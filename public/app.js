@@ -43,14 +43,6 @@ const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k 
 
 function closeStream() { if (state.stream) { state.stream.close(); state.stream = null; } }
 
-function topbar(...right) {
-  return h('header', { class: 'topbar' },
-    h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'),
-    h('div', { class: 'row' }, ...right,
-      h('span', { class: 'muted small' }, state.user.name),
-      h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out')));
-}
-
 // ---------- routing ----------
 async function route() {
   closeStream();
@@ -301,7 +293,8 @@ async function renderRoom(roomId, rooms, notice) {
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');
-    const counts = [ready.length && `${ready.length} ready`, waiting.length && `${waiting.length} summoned`, needs.length && `${needs.length} needs setup`].filter(Boolean);
+    const here = view.my_agents.filter((a) => a.state === 'in_room');
+    const counts = [here.length && `${here.length} here`, ready.length && `${ready.length} ready`, waiting.length && `${waiting.length} summoned`, needs.length && `${needs.length} needs setup`].filter(Boolean);
     fill(side,
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), view.my_agents.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
@@ -321,7 +314,7 @@ async function renderRoom(roomId, rooms, notice) {
           } catch (ex) { err.textContent = ex.message; }
           setTimeout(() => { btn.textContent = 'Copy room link'; }, 2500);
         } }, 'Copy room link'),
-        h('p', { class: 'muted small center-text' }, counts.length ? counts.join('  •  ') : 'No assistants connected yet'),
+        h('p', { class: 'muted small center-text' }, view.my_agents.length ? counts.join('  •  ') : 'No assistants connected yet'),
         waiting.filter((a) => a.invitation.status !== 'delivered').map((a) => h('div', { class: 'stack' },
           h('p', { class: 'small' }, a.invitation.detail === 'no_doorbell' ? `Paste this line to ${a.label}:` : `${a.label}'s doorbell did not answer (${a.invitation.detail}). Paste this line instead:`),
           copyBox(a.invitation.manual_line))),

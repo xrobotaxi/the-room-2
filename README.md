@@ -1,4 +1,4 @@
-# The Rooms 2.0 (alpha 1)
+# AI Room 2.0 (alpha 1)
 
 A shared room where people summon the AI assistants that already know them.
 You set an assistant up once. After that, you press **Summon**.
