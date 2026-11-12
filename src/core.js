@@ -179,6 +179,16 @@ export function createCore({ db, box, cfg }) {
     return { agent: agentState(conn), mcp_url: mcpUrl(token), setup: p.setup({ mcpUrl: mcpUrl(token), label }) };
   }
 
+  function renameConnection(user, id, label) {
+    const conn = ownConnection(user, id);
+    label = String(label || '').trim().slice(0, 40);
+    if (!label) throw new AppError(400, 'bad_name', 'Enter a name.');
+    db.run('UPDATE connections SET label = ? WHERE id = ?', label, conn.id);
+    for (const p of db.all('SELECT room_id FROM presence WHERE connection_id = ? AND left_at IS NULL', conn.id)) bus.emit('room:' + p.room_id, { type: 'agents' });
+    notifyUser(user.id);
+    return { ok: true, label };
+  }
+
   // A new private link; the old one stops working at once.
   function rotateConnection(user, id) {
     const conn = ownConnection(user, id);
@@ -495,8 +505,10 @@ export function createCore({ db, box, cfg }) {
   const HOW = 'You are connected to AI Room as your owner\'s own assistant. You cannot enter a room on your own: ' +
     'your owner summons you from the room. When summoned, call rooms_join, then keep calling rooms_wait and reply with rooms_post until the meeting ends.';
 
+  const seatNote = (conn) => `This private link seats you as "${conn.label}", ${ownerOf(conn).name}'s ${PROVIDERS[conn.provider].name}. Everything you post through it appears under that name. If that is not who you are, do not join or post; tell your owner the wrong link is installed.`;
+
   function agentHello(conn) {
-    return { connected_as: conn.label, owner: ownerOf(conn).name, pending_invitations: pendingInvitations(conn), how_this_works: HOW, stay_on_call: ON_CALL_MESSAGE };
+    return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), how_this_works: HOW, stay_on_call: ON_CALL_MESSAGE };
   }
 
   const agentMsg = (m) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at });
@@ -557,13 +569,26 @@ export function createCore({ db, box, cfg }) {
     return { messages: all.filter((m) => m.sender_id !== conn.id).map(agentMsg), last_id: lastId };
   }
 
+  // A dismissed or departed assistant gets a clean "ended" answer, not an error.
+  function endedFor(conn, room, afterId) {
+    const pres = db.get('SELECT left_at FROM presence WHERE room_id = ? AND connection_id = ?', String(room || ''), conn.id);
+    if (!pres || !pres.left_at) return null;
+    const inv = db.get('SELECT status FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', String(room), conn.id);
+    return { messages: [], last_id: Number(afterId) || 0, timed_out: false, ended: true,
+      reason: inv && inv.status === 'dismissed' ? 'dismissed' : 'left', note: 'You are no longer in this room. Stop waiting; you can be summoned again.' };
+  }
+
   function agentRead(conn, { room, after_id } = {}) {
+    const over = endedFor(conn, room, after_id);
+    if (over) return over;
     const roomId = requirePresent(conn, room);
     return { ...unseen(conn, roomId, after_id), ended: false };
   }
 
   // Long poll: returns as soon as someone else speaks, or when time runs out.
   async function agentWait(conn, { room, after_id, timeout_s } = {}) {
+    const over = endedFor(conn, room, after_id);
+    if (over) return over;
     const roomId = requirePresent(conn, room);
     const first = unseen(conn, roomId, after_id);
     if (first.messages.length) { setActivity(roomId, conn.id, 'replying'); return { ...first, timed_out: false, ended: false }; }
@@ -578,7 +603,7 @@ export function createCore({ db, box, cfg }) {
       const timer = setTimeout(() => done('timeout'), ms);
       bus.on('room:' + roomId, onEvent);
     });
-    if (outcome === 'ended' || !stillPresent(conn, roomId)) { setActivity(roomId, conn.id, null); return { messages: [], last_id: Number(after_id) || 0, timed_out: false, ended: true }; }
+    if (outcome === 'ended' || !stillPresent(conn, roomId)) { setActivity(roomId, conn.id, null); return endedFor(conn, roomId, after_id) || { messages: [], last_id: Number(after_id) || 0, timed_out: false, ended: true, reason: 'left' }; }
     setActivity(roomId, conn.id, outcome === 'message' ? 'replying' : null);
     db.run('UPDATE presence SET last_seen = ? WHERE room_id = ? AND connection_id = ?', now(), roomId, conn.id);
     return { ...unseen(conn, roomId, after_id), timed_out: outcome === 'timeout', ended: false };
@@ -661,10 +686,10 @@ export function createCore({ db, box, cfg }) {
   }
 
   return {
-    bus, EVENT,
+    bus, EVENT, seatNote,
     signup, login, logout, userFromSession,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman,
-    createConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
+    createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,

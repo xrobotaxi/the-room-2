@@ -363,7 +363,16 @@ test('dismiss: the assistant is told the meeting ended and can no longer post', 
   await new Promise((r) => setTimeout(r, 50));
   assert.equal((await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: grok.id })).status, 200);
   assert.equal((await waiting).data.ended, true);
+  const after = await grok.bot.tool('rooms_wait', { room: room.id, after_id: joined.data.last_id, timeout_s: 1 });
+  assert.equal(after.ok, true, 'a wait after dismissal is a clean result, not an error');
+  assert.equal(after.data.ended, true);
+  assert.equal(after.data.reason, 'dismissed');
   assert.equal((await grok.bot.tool('rooms_post', { room: room.id, text: 'still here?' })).ok, false);
+  // Rename, and the link says whose seat it is.
+  assert.equal((await ed.post(`/api/connections/${grok.id}/rename`, { label: 'Grokky' })).status, 200);
+  const hello = await grok.bot.tool('rooms_hello');
+  assert.equal(hello.data.connected_as, 'Grokky');
+  assert.match(hello.data.seat, /seats you as "Grokky", Ed's Grok bot/);
   assert.equal((await grok.bot.tool('rooms_join', { room: room.id })).ok, false, 'cannot walk back in without a new summon');
   assert.equal((await agentIn(ed, room.id, grok.id)).state, 'available');
 });

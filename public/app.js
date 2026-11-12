@@ -471,8 +471,13 @@ function openOneClick(a, refresh) {
 
 function openManage(a, refresh) {
   const err = h('p', { class: 'error', role: 'alert' });
+  const nameBox = h('input', { id: 'rename', value: a.label, maxlength: 40 });
   dialog.replaceChildren(h('div', { class: 'dlg stack' },
     h('h2', {}, a.label),
+    h('form', { class: 'row', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = '';
+      try { await post(`/api/connections/${a.id}/rename`, { label: nameBox.value }); dialog.close(); refresh(); } catch (ex) { err.textContent = ex.message; }
+    } }, h('div', { class: 'grow' }, h('label', { for: 'rename' }, 'Name shown in rooms'), nameBox), h('button', { type: 'submit' }, 'Rename')),
     h('p', { class: 'muted small' }, `${a.provider_name}. ${a.connected ? 'Last heard from ' + new Date(a.last_seen).toLocaleString() + '.' : 'Has not called in yet.'}`),
     h('div', { class: 'row' },
       h('button', { onclick: () => openOneClick(a, refresh) }, 'One-click summon'),

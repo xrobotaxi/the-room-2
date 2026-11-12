@@ -67,7 +67,8 @@ export function createMcp(core) {
         const info = msg.params?.clientInfo;
         core.touchConnection(conn, info ? `${info.name || 'client'} ${info.version || ''}`.trim() : 'unknown client');
         return { protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
-          capabilities: { tools: {}, events: {} }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS };
+          capabilities: { tools: {}, events: {} }, serverInfo: { ...SERVER_INFO, title: `AI Room (seat: ${conn.label})` },
+          instructions: INSTRUCTIONS + ' ' + core.seatNote(conn) };
       }
       // MCP 2.0 discovery (protocol 2026-07-28), which ChatGPT uses to find event support.
       case 'server/discover':

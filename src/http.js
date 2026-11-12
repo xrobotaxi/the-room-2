@@ -131,6 +131,7 @@ export function createHttpServer({ core, mcp, cfg }) {
 
     if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user) });
     if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
+    if (is('POST', 'connections', '*', 'rename')) return send(res, 200, core.renameConnection(user, parts[1], (await readJson(req)).label));
     if (is('POST', 'connections', '*', 'new-link')) { await readJson(req); return send(res, 200, core.rotateConnection(user, parts[1])); }
     if (is('POST', 'connections', '*', 'remove')) { await readJson(req); return send(res, 200, core.revokeConnection(user, parts[1])); }
     if (is('POST', 'connections', '*', 'doorbell')) return send(res, 200, core.setDoorbell(user, parts[1], await readJson(req)));
