@@ -242,3 +242,6 @@ body.ldark-body { background: #0d0e11; }
 .landing.ldark .stepn { background: #f3f3f5; color: #111113; }
 .landing.ldark .card { background: #16171c; border-color: #2a2b33; color: #f3f3f5; }
 .landing.ldark .muted { color: #a0a2ae; }
+
+.whorow .grow { display: flex; flex-direction: column; min-width: 0; }
+.whorow .sub { color: var(--muted); font-size: 0.78rem; line-height: 1.25; }

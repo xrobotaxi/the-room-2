@@ -279,7 +279,7 @@ export function createCore({ db, box, cfg }) {
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id != ? AND c.revoked IS NULL`, room.id, user.id)
       .map((a) => ({ id: a.id, label: a.label, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
-        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id) }));
+        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString() }));
     return { room: { id: room.id, name: room.name, role: room.role }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
   }
 

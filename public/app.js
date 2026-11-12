@@ -172,6 +172,27 @@ function speakerColor(m) {
   return `var(--c${speakers.get(key)})`;
 }
 
+// "12 seconds ago", "5 minutes ago"
+function ago(iso) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 10) return 'just now';
+  if (s < 60) return s + ' seconds ago';
+  const m = Math.round(s / 60); if (m < 60) return m + (m === 1 ? ' minute ago' : ' minutes ago');
+  const hr = Math.round(m / 60); if (hr < 24) return hr + (hr === 1 ? ' hour ago' : ' hours ago');
+  const d = Math.round(hr / 24); return d + (d === 1 ? ' day ago' : ' days ago');
+}
+// A second line under each assistant: is it actually listening, and when did we last hear from it?
+function agentDetail(a) {
+  const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
+  const join = (first) => [first, seen].filter(Boolean).join(', ');
+  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : a.activity === 'listening' ? 'Listening now' : join('In the room, not listening');
+  if (a.state === 'summoned') return 'Waiting for the invitation';
+  if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call') : '';
+  if (a.state === 'away') return join('Not responding');
+  if (a.state === 'awaiting_first_contact') return 'Not set up yet';
+  return '';
+}
+
 function messageEl(m) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -417,7 +438,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
-    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state]));
+    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, h('span', {}, a.label), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state]));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');
