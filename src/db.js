@@ -58,6 +58,10 @@ export function openDb(dataDir) {
   const db = new DatabaseSync(path.join(dataDir, 'rooms.sqlite'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  // Added after alpha 1: which message an assistant's post answers (duplicate-reply guard).
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'reply_to'").get()) {
+    db.exec('ALTER TABLE messages ADD COLUMN reply_to INTEGER');
+  }
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);

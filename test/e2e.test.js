@@ -409,3 +409,27 @@ test('outbound safety: private addresses and plain http are refused in productio
   await assert.rejects(safePost('https://127.0.0.1/x'), (e) => e.reason === 'private_address');
   await assert.rejects(safePost('https://user:pw@example.com/x'), (e) => e.reason === 'bad_url');
 });
+
+test('status and duplicate guard: listening, replying, and one answer per message', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Status' })).body.room;
+  const dot = await connect(ed, 'chatgpt_dot', 'Dot');
+  await dot.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: dot.id });
+  const joined = await dot.bot.tool('rooms_join', { room: room.id });
+  const waiting = dot.bot.tool('rooms_wait', { room: room.id, after_id: joined.data.last_id, timeout_s: 10 });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await agentIn(ed, room.id, dot.id)).activity, 'listening');
+  const q = await ed.post(`/api/rooms/${room.id}/messages`, { text: 'What is my dog called?' });
+  await waiting;
+  assert.equal((await agentIn(ed, room.id, dot.id)).activity, 'replying');
+  // Two handlers answer the same message at once: only the first is posted.
+  const a = await dot.bot.tool('rooms_post', { room: room.id, text: 'Nova.', in_reply_to: q.body.message.id });
+  const b = await dot.bot.tool('rooms_post', { room: room.id, text: 'Nova, your mini Aussie.', in_reply_to: q.body.message.id });
+  assert.equal(a.data.posted, true);
+  assert.equal(b.data.posted, false);
+  assert.equal(b.data.duplicate, true);
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  assert.equal(view.messages.filter((m) => m.from === 'Dot').length, 1);
+  assert.equal(view.my_agents[0].activity, null);
+});

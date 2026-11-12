@@ -25,6 +25,20 @@ export function createCore({ db, box, cfg }) {
   const now = () => Date.now();
   const summonWaiters = new Map(); // connection id -> Set<resolve>
   const loginFailures = new Map();
+  // What each present assistant is doing right now: 'listening' (parked in rooms_wait)
+  // or 'replying' (it has been handed new messages and has not come back yet).
+  const activity = new Map(); // `${roomId}|${connId}` -> { what, at }
+  function setActivity(roomId, connId, what) {
+    const key = roomId + '|' + connId;
+    const prev = activity.get(key);
+    if (what) activity.set(key, { what, at: Date.now() }); else activity.delete(key);
+    if ((prev?.what || null) !== what) bus.emit('room:' + roomId, { type: 'agents' });
+  }
+  function getActivity(roomId, connId) {
+    const a = activity.get(roomId + '|' + connId);
+    if (!a) return null;
+    return a.what === 'replying' && Date.now() - a.at > 90_000 ? null : a.what;
+  }
 
   // ---------- accounts ----------
   const publicUser = (id) => db.get('SELECT id, email, name FROM users WHERE id = ?', id);
@@ -111,7 +125,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- messages ----------
   const fmt = (m) => ({ id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, text: m.body, at: new Date(m.created).toISOString() });
 
-  function addMessage({ roomId, kind, senderId = null, senderName, body, clientMsgId = null }) {
+  function addMessage({ roomId, kind, senderId = null, senderName, body, clientMsgId = null, replyTo = null }) {
     body = String(body ?? '').trim();
     if (!body) throw new AppError(400, 'empty', 'The message is empty.');
     if (body.length > 8000) throw new AppError(400, 'too_long', 'The message is too long (8,000 characters at most).');
@@ -121,8 +135,8 @@ export function createCore({ db, box, cfg }) {
       if (dup) return { message: fmt(dup), duplicate: true };
     }
     const r = db.run(
-      'INSERT INTO messages (room_id, sender_kind, sender_id, sender_name, body, client_msg_id, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      roomId, kind, senderId, senderName, body, clientMsgId, now());
+      'INSERT INTO messages (room_id, sender_kind, sender_id, sender_name, body, client_msg_id, created, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      roomId, kind, senderId, senderName, body, clientMsgId, now(), replyTo);
     const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
     bus.emit('room:' + roomId, { type: 'message', message });
     return { message, duplicate: false };
@@ -226,7 +240,10 @@ export function createCore({ db, box, cfg }) {
     if (!conn.first_seen) return { ...base, state: 'awaiting_first_contact' };
     if (room) {
       const pres = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ?', room.id, conn.id);
-      if (pres && !pres.left_at) return { ...base, state: now() - pres.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away' };
+      if (pres && !pres.left_at) {
+        const fresh = now() - pres.last_seen < PRESENCE_FRESH_MS;
+        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null };
+      }
       const inv = db.get('SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', room.id, conn.id);
       if (inv && (inv.status === 'pending' || inv.status === 'delivered') && inv.expires > now()) {
         return { ...base, state: 'summoned', invitation: viewInvitation(inv, room) };
@@ -251,7 +268,7 @@ export function createCore({ db, box, cfg }) {
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id != ? AND c.revoked IS NULL`, room.id, user.id)
       .map((a) => ({ id: a.id, label: a.label, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
-        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away' }));
+        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id) }));
     return { room: { id: room.id, name: room.name, role: room.role }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
   }
 
@@ -548,7 +565,8 @@ export function createCore({ db, box, cfg }) {
   async function agentWait(conn, { room, after_id, timeout_s } = {}) {
     const roomId = requirePresent(conn, room);
     const first = unseen(conn, roomId, after_id);
-    if (first.messages.length) return { ...first, timed_out: false, ended: false };
+    if (first.messages.length) { setActivity(roomId, conn.id, 'replying'); return { ...first, timed_out: false, ended: false }; }
+    setActivity(roomId, conn.id, 'listening');
     const ms = Math.min(Math.max(Number(timeout_s) || 45, 1), 50) * 1000;
     const outcome = await new Promise((resolve) => {
       const done = (v) => { clearTimeout(timer); bus.off('room:' + roomId, onEvent); resolve(v); };
@@ -559,14 +577,22 @@ export function createCore({ db, box, cfg }) {
       const timer = setTimeout(() => done('timeout'), ms);
       bus.on('room:' + roomId, onEvent);
     });
-    if (outcome === 'ended' || !stillPresent(conn, roomId)) return { messages: [], last_id: Number(after_id) || 0, timed_out: false, ended: true };
+    if (outcome === 'ended' || !stillPresent(conn, roomId)) { setActivity(roomId, conn.id, null); return { messages: [], last_id: Number(after_id) || 0, timed_out: false, ended: true }; }
+    setActivity(roomId, conn.id, outcome === 'message' ? 'replying' : null);
     db.run('UPDATE presence SET last_seen = ? WHERE room_id = ? AND connection_id = ?', now(), roomId, conn.id);
     return { ...unseen(conn, roomId, after_id), timed_out: outcome === 'timeout', ended: false };
   }
 
-  function agentPost(conn, { room, text, client_msg_id } = {}) {
+  function agentPost(conn, { room, text, client_msg_id, in_reply_to } = {}) {
     const roomId = requirePresent(conn, room);
     const body = String(text ?? '').trim();
+    // Duplicate-reply guard: one assistant answers a given message once, even if two
+    // parts of it try at the same moment.
+    const replyTo = Number.isInteger(Number(in_reply_to)) && Number(in_reply_to) > 0 ? Number(in_reply_to) : null;
+    if (replyTo) {
+      const already = db.get('SELECT id FROM messages WHERE room_id = ? AND sender_id = ? AND reply_to = ?', roomId, conn.id, replyTo);
+      if (already) return { posted: false, duplicate: true, id: already.id, note: 'You already answered that message.' };
+    }
     // Loop guard: assistants cannot keep talking to each other indefinitely.
     const tail = db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' ORDER BY id DESC LIMIT ?`, roomId, cfg.agentStreakMax);
     if (tail.length >= cfg.agentStreakMax && tail.every((m) => m.sender_kind === 'agent')) {
@@ -576,7 +602,8 @@ export function createCore({ db, box, cfg }) {
     if (last && last.body === body && now() - last.created < 30_000) return { posted: true, duplicate: true, id: last.id };
     if (last && now() - last.created < cfg.agentMinGapMs) throw new ToolError('Too fast. Wait a moment before posting again.');
     try {
-      const { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id });
+      const { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id, replyTo });
+      setActivity(roomId, conn.id, null);
       return { posted: true, duplicate, id: message.id };
     } catch (e) {
       if (e instanceof AppError) throw new ToolError(e.message);
@@ -587,6 +614,7 @@ export function createCore({ db, box, cfg }) {
   function agentLeave(conn, { room } = {}) {
     const roomId = requirePresent(conn, room);
     db.run('UPDATE presence SET left_at = ? WHERE room_id = ? AND connection_id = ?', now(), roomId, conn.id);
+    setActivity(roomId, conn.id, null);
     systemMessage(roomId, `${conn.label} left.`);
     bus.emit('room:' + roomId, { type: 'agents' });
     return { left: true };

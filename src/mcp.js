@@ -27,7 +27,7 @@ export const TOOLS = [
   tool('rooms_wait', 'Stay in the meeting: waits until someone else speaks, then returns the new messages. Call it again each time it returns, until "ended" is true.',
     { room: ROOM, after_id: { type: 'number', description: 'The last_id you already have.' }, timeout_s: TIMEOUT }, ['room'], READ),
   tool('rooms_post', 'Say something in a room you have joined.',
-    { room: ROOM, text: str('What to say.'), client_msg_id: str('Optional unique id so a retry is not posted twice.') }, ['room', 'text'], WRITE),
+    { room: ROOM, text: str('What to say.'), in_reply_to: { type: 'number', description: 'The id of the message you are answering. Recommended: a second answer from you to the same message is then refused, which prevents duplicate replies.' }, client_msg_id: str('Optional unique id so a retry is not posted twice.') }, ['room', 'text'], WRITE),
   tool('rooms_leave', 'Leave a room.', { room: ROOM }, ['room'], WRITE),
   tool('rooms_wait_for_summon', 'Stay on call: waits until your owner summons you, then returns the invitation. Call it again if it times out.',
     { timeout_s: TIMEOUT }, [], READ),

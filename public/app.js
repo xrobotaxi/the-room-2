@@ -289,7 +289,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
-    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), LABEL[a.state]));
+    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : LABEL[a.state]));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');
