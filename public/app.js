@@ -127,7 +127,7 @@ function preview() {
 }
 
 function renderLanding() {
-  document.body.classList.remove('appview', 'light');
+  document.body.classList.remove('appview', 'light', 'ldark-body');
   const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
   const step = (n, title, text) => h('div', { class: 'card' }, h('div', { class: 'stepn' }, n), h('h3', {}, title), h('p', { class: 'muted' }, text));
   const faq = (q, a) => h('details', { class: 'card' }, h('summary', {}, q), h('p', { class: 'muted' }, a));
@@ -137,6 +137,7 @@ function renderLanding() {
       h('nav', { class: 'row' },
         h('a', { href: '#how', onclick: jump('how') }, 'How it works'),
         h('a', { href: '#faq', onclick: jump('faq') }, 'FAQ'),
+        landingTheme(),
         h('button', { onclick: () => openAuth('login') }, 'Sign in'),
         h('button', { class: 'dark', onclick: () => openAuth('signup') }, 'Get started'))),
     h('main', {},
@@ -184,6 +185,21 @@ function newRoomDialog() {
   dialog.showModal(); name.focus();
 }
 
+function landingTheme() {
+  let dark = false;
+  try { dark = localStorage.getItem('ltheme') === 'dark'; } catch { /* storage unavailable */ }
+  const btn = h('button', { class: 'ltoggle', 'aria-label': 'Switch between light and dark mode' });
+  const apply = () => {
+    document.querySelector('.landing')?.classList.toggle('ldark', dark);
+    document.body.classList.toggle('ldark-body', dark);
+    btn.textContent = dark ? '☀' : '☾';
+    btn.title = dark ? 'Light mode' : 'Dark mode';
+  };
+  btn.onclick = () => { dark = !dark; apply(); try { localStorage.setItem('ltheme', dark ? 'dark' : 'light'); } catch { /* storage unavailable */ } };
+  setTimeout(apply, 0);
+  return btn;
+}
+
 function themeToggle() {
   const apply = (t) => { document.body.classList.toggle('light', t === 'light'); };
   let theme = 'dark';
@@ -202,7 +218,7 @@ async function renderRooms(notice) {
 }
 
 async function renderRoom(roomId, rooms, notice) {
-  document.body.classList.add('appview');
+  document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   if (!rooms) rooms = (await api('GET', '/api/rooms')).rooms;
   let view = null;
   if (roomId) { try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRoom(null, rooms, e.message); } }

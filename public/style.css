@@ -160,9 +160,11 @@ button.big { font-size: 1.08rem; padding: 14px 40px; border-radius: 12px; }
   .pv-side, .pv-right { display: none; }
   .three { grid-template-columns: 1fr; }
   .lnav nav a { display: none; }
-  .lnav { padding: 16px 16px; }
-  .lnav nav { gap: 8px; }
-  .lnav button { padding: 8px 14px; white-space: nowrap; }
+  .lnav { padding: 14px 12px; gap: 8px; }
+  .lnav nav { gap: 6px; }
+  .lbrand { font-size: 1.15rem; gap: 8px; }
+  .lnav button { padding: 8px 10px; font-size: 0.92rem; white-space: nowrap; }
+  .lnav .ltoggle { width: 36px; }
 }
 
 /* ---------- app view (dark by default, light with the toggle) ---------- */
@@ -215,3 +217,20 @@ body.appview input, body.appview textarea { background: var(--paper); }
 
 button.mic { width: 46px; height: 46px; border-radius: 50%; padding: 0; flex: none; background: transparent; font-size: 1.15rem; }
 button.mic[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 52, 60, 0.25); }
+
+/* landing dark mode */
+.ltoggle { width: 40px; padding: 8px 0 !important; font-size: 1.05rem; line-height: 1; }
+body.ldark-body { background: #0d0e11; }
+.landing.ldark { color: #f3f3f5; --card: #16171c; --line: #2a2b33; --ink: #f3f3f5; --muted: #a0a2ae;
+  background:
+    radial-gradient(60% 45% at 8% 22%, #1c1d23 0%, rgba(28,29,35,0) 70%),
+    radial-gradient(55% 40% at 95% 18%, #1c1d23 0%, rgba(28,29,35,0) 70%),
+    #0d0e11; }
+.landing.ldark .eyebrow, .landing.ldark .lead { color: #b6b8c2; }
+.landing.ldark .hero h1 .fade { color: #8b8d98; }
+.landing.ldark .lnav button:not(.dark), .landing.ldark .ltoggle { background: #1b1c22; color: #f3f3f5; border-color: #33343d; }
+.landing.ldark button.dark { background: #f3f3f5; color: #111113; border-color: #f3f3f5; }
+.landing.ldark button.dark:hover { background: #fff; }
+.landing.ldark .stepn { background: #f3f3f5; color: #111113; }
+.landing.ldark .card { background: #16171c; border-color: #2a2b33; color: #f3f3f5; }
+.landing.ldark .muted { color: #a0a2ae; }
