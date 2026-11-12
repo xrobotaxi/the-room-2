@@ -200,6 +200,38 @@ function landingTheme() {
   return btn;
 }
 
+// A soft two-note ding for messages from others. Browsers only allow sound after the
+// person has clicked or typed on the page, so the audio context is created on first use.
+let audioCtx = null;
+const soundOn = () => { try { return localStorage.getItem('muted') !== '1'; } catch { return true; } };
+function ding() {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t = audioCtx.currentTime;
+    [[880, 0], [1318.5, 0.11]].forEach(([freq, at]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(0.12, t + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.35);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t + at); o.stop(t + at + 0.4);
+    });
+  } catch { /* sound is optional */ }
+}
+function soundToggle() {
+  const btn = h('button', { class: 'quiet', 'aria-label': 'Message sound on or off' });
+  const draw = () => { btn.textContent = soundOn() ? '🔔' : '🔕'; btn.title = soundOn() ? 'Sound on' : 'Sound off'; };
+  btn.onclick = () => {
+    try { localStorage.setItem('muted', soundOn() ? '1' : '0'); } catch { /* storage unavailable */ }
+    draw(); if (soundOn()) ding();
+  };
+  draw();
+  return btn;
+}
+
 function themeToggle() {
   const apply = (t) => { document.body.classList.toggle('light', t === 'light'); };
   let theme = 'dark';
@@ -226,7 +258,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'), h('span', { class: 'tab' }, 'Rooms')),
-    h('div', { class: 'row' }, themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
+    h('div', { class: 'row' }, soundToggle(), themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
       h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out'),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
@@ -370,7 +402,11 @@ async function renderRoom(roomId, rooms, notice) {
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {
     const event = JSON.parse(e.data);
-    if (event.type === 'message') addMessage(event.message); else refreshSide();
+    if (event.type === 'message') {
+      const fresh = !seen.has(event.message.id);
+      addMessage(event.message);
+      if (fresh && event.message.kind !== 'system') ding();
+    } else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.
   const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) refreshSide(); else clearInterval(timer); }, 30_000);
