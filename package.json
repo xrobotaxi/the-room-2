@@ -4,7 +4,7 @@
   "description": "The Rooms 2.0: a shared room where people summon the AI assistants that already know them.",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22.13" },
+  "engines": { "node": "22.x" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"

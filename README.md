@@ -34,6 +34,10 @@ npm test           # 14 end-to-end tests with simulated assistants
 
 ## Put it online
 
+The repository includes `render.yaml`, a Render Blueprint: one always-on web service
+with a 1 GB disk. Render generates the encryption key and supplies the address.
+On another host, use the settings below.
+
 Assistants reach the site from their providers' clouds, so it must be on a public
 HTTPS address before any real assistant can connect.
 

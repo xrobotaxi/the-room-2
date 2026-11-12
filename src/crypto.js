@@ -29,8 +29,13 @@ export async function checkPassword(password, stored) {
 
 // AES-256-GCM box for secrets kept at rest (doorbell tokens, webhook signing secrets).
 export function makeBox(keyB64) {
-  const key = Buffer.from(keyB64, 'base64');
-  if (key.length !== 32) throw new Error('ROOMS_MASTER_KEY must be 32 bytes, base64 encoded');
+  // Normally 32 random bytes in base64. Any other secret of 32+ characters is
+  // accepted and hashed down to a key, so a host-generated value always works.
+  let key = Buffer.from(String(keyB64 || ''), 'base64');
+  if (key.length !== 32) {
+    if (String(keyB64 || '').length < 32) throw new Error('ROOMS_MASTER_KEY must be 32 random bytes in base64, or any secret of at least 32 characters');
+    key = crypto.createHash('sha256').update(String(keyB64)).digest();
+  }
   return {
     seal(value) {
       const iv = crypto.randomBytes(12);

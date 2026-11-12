@@ -1,0 +1,20 @@
+# Render Blueprint for The Rooms 2.0.
+# One always-on web service with a small persistent disk for the database.
+services:
+  - type: web
+    name: the-room-2
+    runtime: node
+    plan: starter
+    region: virginia
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: rooms-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ROOMS_DATA_DIR
+        value: /var/data
+      - key: ROOMS_MASTER_KEY
+        generateValue: true # Render creates a base64 256-bit secret; nobody types it
