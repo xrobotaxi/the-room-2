@@ -210,3 +210,6 @@ body.appview input, body.appview textarea { background: var(--paper); }
   body.appview .chat { min-height: 60vh; }
   .motto { display: none; }
 }
+
+button.mic { width: 46px; height: 46px; border-radius: 50%; padding: 0; flex: none; background: transparent; font-size: 1.15rem; }
+button.mic[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 52, 60, 0.25); }

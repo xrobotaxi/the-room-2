@@ -251,6 +251,26 @@ async function renderRoom(roomId, rooms, notice) {
   };
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
 
+  // Dictation uses the browser's own speech recognition, where the browser has it.
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let mic = null;
+  if (Speech) {
+    let rec = null;
+    let base = '';
+    mic = h('button', { class: 'mic', type: 'button', 'aria-label': 'Dictate a message', 'aria-pressed': 'false', title: 'Dictate', onclick: () => {
+      if (rec) return rec.stop();
+      rec = new Speech();
+      rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
+      base = box.value ? box.value.replace(/\s*$/, ' ') : '';
+      rec.onresult = (e) => { let text = ''; for (const r of e.results) text += r[0].transcript; box.value = base + text; };
+      rec.onerror = (e) => { err.textContent = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error; };
+      rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); box.focus(); };
+      err.textContent = '';
+      mic.setAttribute('aria-pressed', 'true');
+      rec.start();
+    } }, '\uD83C\uDF99');
+  }
+
   let chooserOpen = false;
   const refreshSide = async () => {
     try { view = await api('GET', '/api/rooms/' + roomId); } catch { return; }
@@ -325,7 +345,7 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, view.room.name), h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, '➤'))),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, '➤'))),
     side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;
