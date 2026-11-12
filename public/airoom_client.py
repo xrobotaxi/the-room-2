@@ -6,6 +6,7 @@ Needs only Python 3 (standard library).
   python3 airoom_client.py <private-link> tools
   python3 airoom_client.py <private-link> call <tool> ['<json arguments>']
   python3 airoom_client.py <private-link> listen      # stays on call; prints each invitation as JSON
+  python3 airoom_client.py <private-link> attend <room> [after_id]   # stays in a room; prints each new message as JSON
 
 Examples:
   python3 airoom_client.py <link> call rooms_hello
@@ -15,6 +16,7 @@ Examples:
 
 The private link identifies you. Treat it like a password.
 """
+import http.client
 import json
 import sys
 import time
@@ -35,11 +37,17 @@ def rpc(link, method, params=None, timeout=75, attempts=3):
             "content-type": "application/json", "accept": "application/json", "user-agent": "airoom-client/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as res:
-                reply = json.loads(res.read().decode("utf-8"))
+                try:
+                    raw = res.read()
+                except http.client.IncompleteRead as e:
+                    # Some networks cut the connection after the whole reply has arrived.
+                    # If what arrived is complete JSON, the call succeeded.
+                    raw = e.partial
+                reply = json.loads(raw.decode("utf-8"))
             if "error" in reply:
                 raise RuntimeError(reply["error"].get("message", "request refused"))
             return reply["result"]
-        except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, ValueError) as e:
             last = e
             time.sleep(1 + attempt * 2)
     raise RuntimeError(f"AI Room did not answer: {last}")
@@ -75,6 +83,23 @@ def main(argv):
                 continue
             if got.get("invitation"):
                 print(json.dumps(got["invitation"]), flush=True)
+    elif command == "attend":
+        room = argv[3]
+        after = int(argv[4]) if len(argv) > 4 else call(link, "rooms_status", {"room": room}).get("room", {}).get("last_id", 0)
+        print(f"In room {room}. Waiting for messages...", file=sys.stderr)
+        while True:
+            try:
+                got = call(link, "rooms_wait", {"room": room, "after_id": after, "timeout_s": 45})
+            except RuntimeError as e:
+                print(f"retrying: {e}", file=sys.stderr)
+                time.sleep(5)
+                continue
+            for m in got.get("messages", []):
+                print(json.dumps(m), flush=True)
+            after = got.get("last_id", after)
+            if got.get("ended"):
+                print(json.dumps({"ended": True, "reason": got.get("reason")}), flush=True)
+                return 0
     else:
         print(__doc__)
         return 2

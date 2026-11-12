@@ -478,5 +478,18 @@ test('on-call status, rooms_status, and the ready-made Python client', async () 
     assert.equal(status.room.you_are_in, true);
     assert.deepEqual(status.room.ais_here, ['Lil J']);
     assert.deepEqual(status.room.people, ['Ed']);
+    // attend mode prints new messages, then a clean ended line on dismissal.
+    const attend = spawn('python3', [file, muse.url, 'attend', room.id]);
+    let seen = '';
+    attend.stdout.on('data', (d) => { seen += d; });
+    try {
+      await new Promise((r) => setTimeout(r, 700));
+      await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Lil J, you there?' });
+      for (let i = 0; i < 40 && !seen.includes('you there'); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(JSON.parse(seen.trim().split('\n')[0]).text, 'Lil J, you there?');
+      await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: muse.id });
+      for (let i = 0; i < 40 && !seen.includes('"ended"'); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.deepEqual(JSON.parse(seen.trim().split('\n').at(-1)), { ended: true, reason: 'dismissed' });
+    } finally { attend.kill(); }
   } finally { listener.kill(); }
 });
