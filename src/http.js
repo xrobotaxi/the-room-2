@@ -7,7 +7,7 @@ import { AppError } from './core.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const MAX_BODY = 262_144;
 const COOKIE = 'rooms_session';
 
@@ -18,7 +18,9 @@ export function createHttpServer({ core, mcp, cfg }) {
 
   const send = (res, status, body, headers = {}) => {
     const data = body === undefined ? '' : JSON.stringify(body);
-    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
+    // An explicit length (not chunked): some simple HTTP clients mishandle chunked replies.
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(data),
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
     res.end(data);
   };
 
@@ -146,7 +148,7 @@ export function createHttpServer({ core, mcp, cfg }) {
       if (m) return await handleMcp(req, res, m[1]);
       if (p.startsWith('/api/')) return await api(req, res, url);
       if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
-      if (p === '/app.js' || p === '/style.css') return serveStatic(res, p.slice(1));
+      if (p === '/app.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Every other page address is handled by the single-page app (/, /room/..., /join/...).
       return serveStatic(res, 'index.html');
     } catch (e) {

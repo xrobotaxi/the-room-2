@@ -1,4 +1,4 @@
-// The Rooms core: accounts, rooms, messages, assistant connections, summons.
+// AI Room core: accounts, rooms, messages, assistant connections, summons.
 // No HTTP in here; http.js and mcp.js are thin layers over these functions.
 import { EventEmitter } from 'node:events';
 import { rid, sha, safeEq, hashPassword, checkPassword, validWhsec, signWebhook, canonical } from './crypto.js';
@@ -25,6 +25,7 @@ export function createCore({ db, box, cfg }) {
   const now = () => Date.now();
   const summonWaiters = new Map(); // connection id -> Set<resolve>
   const loginFailures = new Map();
+  const offCallTimers = new Map();
   // What each present assistant is doing right now: 'listening' (parked in rooms_wait)
   // or 'replying' (it has been handed new messages and has not come back yet).
   const activity = new Map(); // `${roomId}|${connId}` -> { what, at }
@@ -142,7 +143,7 @@ export function createCore({ db, box, cfg }) {
     return { message, duplicate: false };
   }
 
-  const systemMessage = (roomId, body) => addMessage({ roomId, kind: 'system', senderName: 'The Rooms', body });
+  const systemMessage = (roomId, body) => addMessage({ roomId, kind: 'system', senderName: 'AI Room', body });
 
   const messagesAfter = (roomId, afterId = 0, limit = 200) => db.all(
     'SELECT * FROM messages WHERE room_id = ? AND id > ? ORDER BY id LIMIT ?', roomId, Number(afterId) || 0, limit).map(fmt);
@@ -226,7 +227,7 @@ export function createCore({ db, box, cfg }) {
     return kinds;
   }
 
-  const manualLine = (room) => `Join my room in The Rooms: call rooms_join with room ${room.id}.`;
+  const manualLine = (room) => `Join my room in AI Room: call rooms_join with room ${room.id}.`;
 
   // What the person sees on an assistant's card. Saved, connected, summoned and
   // actually present are four different things and are never merged.
@@ -235,7 +236,7 @@ export function createCore({ db, box, cfg }) {
     const base = {
       id: conn.id, provider: conn.provider, provider_name: p.name, label: conn.label,
       connected: Boolean(conn.first_seen), last_seen: conn.last_seen ? new Date(conn.last_seen).toISOString() : null,
-      armed: armedKinds(conn), one_click: p.oneClick.status,
+      armed: armedKinds(conn), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
     };
     if (!conn.first_seen) return { ...base, state: 'awaiting_first_contact' };
     if (room) {
@@ -307,7 +308,7 @@ export function createCore({ db, box, cfg }) {
 
   async function ringDoorbell(conn, data) {
     const { url, token } = box.open(conn.doorbell_enc);
-    const text = `You are being summoned to a room in The Rooms. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
+    const text = `You are being summoned to a room in AI Room. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
       `Room name: ${tidy(data.room_name)}. Summoned by: ${tidy(data.invited_by)}. Call rooms_join with this room and invitation_id, then stay in the meeting.`;
     const headers = { 'content-type': 'application/json' };
     if (token) headers.authorization = `Bearer ${token}`;
@@ -330,7 +331,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- MCP Events (ChatGPT) ----------
   const EVENT = {
     name: 'room.invitation',
-    description: 'Fires when your owner summons you to a room in The Rooms. Join with rooms_join using the room and invitation_id, then stay with rooms_wait.',
+    description: 'Fires when your owner summons you to a room in AI Room. Join with rooms_join using the room and invitation_id, then stay with rooms_wait.',
     delivery: ['webhook'],
     inputSchema: { type: 'object', properties: { room: { type: 'string', description: 'Only this room id. Leave out for every room you are summoned to.' } }, required: [], additionalProperties: false },
     payloadSchema: { type: 'object', properties: { room: { type: 'string' }, invitation_id: { type: 'string' } }, required: ['room', 'invitation_id'], additionalProperties: false },
@@ -491,7 +492,7 @@ export function createCore({ db, box, cfg }) {
      WHERE i.connection_id = ? AND i.status IN ${LIVE} AND i.expires > ? ORDER BY i.created`, conn.id, now())
     .map((i) => ({ invitation_id: i.id, room: i.room_id, room_name: i.name }));
 
-  const HOW = 'You are connected to The Rooms as your owner\'s own assistant. You cannot enter a room on your own: ' +
+  const HOW = 'You are connected to AI Room as your owner\'s own assistant. You cannot enter a room on your own: ' +
     'your owner summons you from the room. When summoned, call rooms_join, then keep calling rooms_wait and reply with rooms_post until the meeting ends.';
 
   function agentHello(conn) {
@@ -611,6 +612,23 @@ export function createCore({ db, box, cfg }) {
     }
   }
 
+  // "Am I in this room, and who is here?" without joining or waiting.
+  function agentStatus(conn, { room } = {}) {
+    const mine = db.all('SELECT p.room_id, r.name FROM presence p JOIN rooms r ON r.id = p.room_id WHERE p.connection_id = ? AND p.left_at IS NULL', conn.id)
+      .map((r) => ({ room: r.room_id, room_name: r.name }));
+    const out = { connected_as: conn.label, owner: ownerOf(conn).name, rooms_you_are_in: mine, pending_invitations: pendingInvitations(conn) };
+    if (room) {
+      const inRoom = mine.some((r) => r.room === String(room));
+      out.room = { id: String(room), you_are_in: inRoom };
+      if (inRoom) {
+        out.room.people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', String(room)).map((u) => u.name);
+        out.room.ais_here = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL', String(room)).map((c) => c.label);
+        out.room.last_id = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?', String(room)).id;
+      }
+    }
+    return out;
+  }
+
   function agentLeave(conn, { room } = {}) {
     const roomId = requirePresent(conn, room);
     db.run('UPDATE presence SET left_at = ? WHERE room_id = ? AND connection_id = ?', now(), roomId, conn.id);
@@ -627,11 +645,17 @@ export function createCore({ db, box, cfg }) {
     const ms = Math.min(Math.max(Number(timeout_s) || 45, 1), 50) * 1000;
     const set = summonWaiters.get(conn.id) || new Set();
     summonWaiters.set(conn.id, set);
+    clearTimeout(offCallTimers.get(conn.id));
+    const wasOnCall = set.size > 0 || offCallTimers.has(conn.id);
+    offCallTimers.delete(conn.id);
     const got = await new Promise((resolve) => {
       const done = (v) => { clearTimeout(timer); set.delete(done); resolve(v); };
       const timer = setTimeout(() => done(null), ms);
       set.add(done);
+      if (!wasOnCall) notifyUser(conn.user_id);
     });
+    // A listener calls again right after a timeout; only show "off call" if it does not.
+    if (!set.size) { const t = setTimeout(() => { offCallTimers.delete(conn.id); notifyUser(conn.user_id); }, 8000); t.unref?.(); offCallTimers.set(conn.id, t); }
     if (!got) return { invitation: null, timed_out: true };
     return { invitation: { invitation_id: got.invitation_id, room: got.room, room_name: got.room_name }, timed_out: false };
   }
@@ -643,6 +667,6 @@ export function createCore({ db, box, cfg }) {
     createConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss,
     eventsSubscribe, eventsUnsubscribe,
-    agentHello, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
+    agentHello, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };
 }

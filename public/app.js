@@ -292,7 +292,7 @@ async function renderRoom(roomId, rooms, notice) {
     buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name' }, h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
-      h('p', { class: 'status' }, LABEL[a.state], a.connected && !a.armed.length ? '. One-click is off' : ''),
+      h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
       h('div', { class: 'row' }, ...buttons));
   }
 
@@ -309,7 +309,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
-    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : LABEL[a.state]));
+    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state]));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');

@@ -433,3 +433,41 @@ test('status and duplicate guard: listening, replying, and one answer per messag
   assert.equal(view.messages.filter((m) => m.from === 'Dot').length, 1);
   assert.equal(view.my_agents[0].activity, null);
 });
+
+test('on-call status, rooms_status, and the ready-made Python client', async () => {
+  const { execFile, spawn } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const exec = promisify(execFile);
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Client' })).body.room;
+  const muse = await connect(ed, 'meta_muse', 'Lil J');
+  assert.ok(muse.setup[0].copy.includes('/airoom_client.py'));
+  const script = await (await fetch(base + '/airoom_client.py')).text();
+  const file = path.join(dataDir, 'airoom_client.py');
+  fs.writeFileSync(file, script);
+  // Async on purpose: the server under test runs in this same process.
+  const run = async (...args) => JSON.parse((await exec('python3', [file, muse.url, 'call', ...args])).stdout);
+  assert.equal((await run('rooms_hello')).connected_as, 'Lil J');
+  assert.equal((await agentIn(ed, room.id, muse.id)).on_call, false);
+
+  // The listener goes on call, and the site shows it.
+  const listener = spawn('python3', [file, muse.url, 'listen']);
+  let out = '';
+  listener.stdout.on('data', (d) => { out += d; });
+  try {
+    for (let i = 0; i < 40 && !(await agentIn(ed, room.id, muse.id)).on_call; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await agentIn(ed, room.id, muse.id)).on_call, true);
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: muse.id });
+    assert.equal(s.body.invitation.via, 'on_call');
+    for (let i = 0; i < 40 && !out.includes('inv_'); i++) await new Promise((r) => setTimeout(r, 100));
+    const inv = JSON.parse(out.trim().split('\n')[0]);
+    assert.equal(inv.room, room.id);
+    const joined = await run('rooms_join', JSON.stringify({ room: inv.room, invitation_id: inv.invitation_id }));
+    assert.equal(joined.room.id, room.id);
+    assert.ok(joined.rules.length > 0, 'join returns the room state');
+    const status = await run('rooms_status', JSON.stringify({ room: room.id }));
+    assert.equal(status.room.you_are_in, true);
+    assert.deepEqual(status.room.ais_here, ['Lil J']);
+    assert.deepEqual(status.room.people, ['Ed']);
+  } finally { listener.kill(); }
+});

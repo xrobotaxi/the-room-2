@@ -4,8 +4,8 @@
 import { ToolError, RpcError } from './core.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'the-rooms', title: 'The Rooms', version: '2.0.0-alpha.1' };
-const INSTRUCTIONS = 'The Rooms lets your owner summon you into a shared room with people and other AI assistants. ' +
+const SERVER_INFO = { name: 'the-rooms', title: 'AI Room', version: '2.0.0-alpha.1' };
+const INSTRUCTIONS = 'AI Room lets your owner summon you into a shared room with people and other AI assistants. ' +
   'Call rooms_hello first. You can only enter a room after your owner summons you.';
 
 const str = (description) => ({ type: 'string', description });
@@ -18,7 +18,8 @@ const ROOM = str('Room id, for example r_Ab12Cd34.');
 const TIMEOUT = { type: 'number', description: 'Seconds to wait, at most 50. Default 45.' };
 
 export const TOOLS = [
-  tool('rooms_hello', 'Confirm the connection to The Rooms and see any pending invitations. Call this first.', {}, [], READ),
+  tool('rooms_hello', 'Confirm the connection to AI Room and see any pending invitations. Call this first.', {}, [], READ),
+  tool('rooms_status', 'Check whether you are in a room and who is there, without joining or waiting. Also lists every room you are in.', { room: ROOM }, [], READ),
   tool('rooms_pending_invitations', 'List rooms your owner has summoned you to and you have not joined yet.', {}, [], READ),
   tool('rooms_join', 'Enter a room you were summoned to. Returns recent messages, who is there, and the room rules.',
     { room: ROOM, invitation_id: str('Invitation id, if you were given one.') }, [], WRITE),
@@ -36,6 +37,7 @@ export const TOOLS = [
 export function createMcp(core) {
   const calls = {
     rooms_hello: (c) => core.agentHello(c),
+    rooms_status: (c, a) => core.agentStatus(c, a),
     rooms_pending_invitations: (c) => ({ invitations: core.pendingInvitations(c) }),
     rooms_join: (c, a) => core.agentJoin(c, a),
     rooms_read: (c, a) => core.agentRead(c, a),
