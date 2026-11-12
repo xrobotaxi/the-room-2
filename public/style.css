@@ -215,8 +215,16 @@ body.appview input, body.appview textarea { background: var(--paper); }
   .motto { display: none; }
 }
 
-button.mic { width: 46px; height: 46px; border-radius: 50%; padding: 0; flex: none; background: transparent; font-size: 1.15rem; }
-button.mic[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 52, 60, 0.25); }
+button.mic { width: 46px; height: 46px; border-radius: 50%; padding: 0; flex: none; background: transparent; display: flex; align-items: center; justify-content: center; transition: background .3s, box-shadow .3s, border-color .3s; }
+button.mic .micsvg { display: block; flex: none; width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9; overflow: visible; }
+button.mic[aria-pressed="true"] { background: rgba(255, 52, 60, 0.12); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 52, 60, 0.2); }
+
+/* a color for each person; you are the accent red */
+body.appview { --c0: #4da3ff; --c1: #3ddc84; --c2: #ffb347; --c3: #c792ea; --c4: #2dd4bf; --c5: #ff7eb6; }
+body.appview.light { --c0: #1f6fd1; --c1: #1f9d55; --c2: #b3700f; --c3: #7c4dbd; --c4: #0f8f84; --c5: #c2417c; }
+body.appview .msg .text, body.appview .msg .who { color: var(--pc, inherit); }
+body.appview.nocolors .msg .text, body.appview.nocolors .msg .who { color: inherit; }
+body.appview .msg .who .when { color: var(--muted); }
 
 /* landing dark mode */
 .ltoggle { width: 40px; padding: 8px 0 !important; font-size: 1.05rem; line-height: 1; }

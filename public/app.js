@@ -164,13 +164,23 @@ function renderLanding() {
 const LABEL = { awaiting_first_contact: 'Needs setup', available: 'Ready', summoned: 'Summoned', in_room: 'Here now', away: 'Not responding' };
 const avatar = (name, kind = '') => h('span', { class: 'av ' + kind, 'aria-hidden': 'true' }, (name || '?').trim().charAt(0).toUpperCase());
 
+const speakers = new Map();
+function speakerColor(m) {
+  if (m.kind === 'human' && m.sender_id === state.user?.id) return 'var(--accent)';
+  const key = m.kind + ':' + (m.sender_id ?? m.from);
+  if (!speakers.has(key)) speakers.set(key, speakers.size % 6);
+  return `var(--c${speakers.get(key)})`;
+}
+
 function messageEl(m) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : ''),
+  const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : ''),
     h('div', { class: 'grow' },
       h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time)),
       h('div', { class: 'text' }, m.text)));
+  el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
+  return el;
 }
 
 function newRoomDialog() {
@@ -197,6 +207,51 @@ function landingTheme() {
   };
   btn.onclick = () => { dark = !dark; apply(); try { localStorage.setItem('ltheme', dark ? 'dark' : 'light'); } catch { /* storage unavailable */ } };
   setTimeout(apply, 0);
+  return btn;
+}
+
+// The dictation button: an upright mic that tips over and turns red while listening.
+const MIC_SVG = '<svg class="micsvg" viewBox="0 0 48 48" aria-hidden="true"><g class="scene"><g class="mic"><path d="M21 22.5l1.4 19h3.2l1.4-19"/><path d="M21.2 26h5.6" stroke-width="1.5"/><circle cx="24" cy="15" r="7"/><path d="M18 12.5h12M17.6 17.5h12.8" stroke-width="1.4"/></g><path d="M6 44h36"/><g class="hit" stroke-width="1.7"><path d="M35 29l2-5M39 34l4-2M30 25l-1-5"/></g></g></svg>';
+function micAnimator(svg, light) {
+  const scene = svg.querySelector('.scene'), mic = svg.querySelector('.mic'), hit = svg.querySelector('.hit');
+  const base = () => (document.body.classList.contains('light') ? [18, 18, 22] : [243, 243, 245]);
+  const set = (p) => {
+    const q = Math.min(Math.max(p, 0), 1);
+    mic.setAttribute('transform', `translate(${-15.7 * q} 0) rotate(${77 * p} 24 41.5)`);
+    scene.setAttribute('transform', `translate(0 ${-1.8 - 6.2 * q})`);
+    hit.setAttribute('opacity', p > 0.85 ? 1 : 0);
+    const [r, g, b] = base();
+    svg.style.stroke = `rgb(${Math.round(r + (255 - r) * q)},${Math.round(g + (52 - g) * q)},${Math.round(b + (60 - b) * q)})`;
+  };
+  let cur = 0, raf = null;
+  const go = (to) => {
+    cancelAnimationFrame(raf);
+    const from = cur, d = 300; let t0 = null;
+    const step = (t) => {
+      if (t0 === null) t0 = t;
+      const k = Math.min((t - t0) / d, 1), c1 = 1.9, c3 = c1 + 1;
+      const e = to > from ? 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2) : k * k * (3 - 2 * k);
+      cur = from + (to - from) * e; set(cur);
+      if (k < 1) raf = requestAnimationFrame(step); else { cur = to; set(to); }
+    };
+    raf = requestAnimationFrame(step);
+  };
+  set(0);
+  return go;
+}
+
+// Each person's words get their own color. You are red; the others take the next colors
+// in the order they first spoke. Turning colors off makes everyone plain text.
+const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
+function colorsToggle() {
+  const btn = h('button', { class: 'quiet', 'aria-label': 'Color each person\'s messages' });
+  const draw = () => { btn.textContent = colorsOn() ? '\uD83C\uDFA8 Colors: on' : 'Colors: off'; btn.title = 'Give each person a different text color'; };
+  btn.onclick = () => {
+    try { localStorage.setItem('colors', colorsOn() ? 'off' : 'on'); } catch { /* storage unavailable */ }
+    document.body.classList.toggle('nocolors', !colorsOn()); draw();
+  };
+  document.body.classList.toggle('nocolors', !colorsOn());
+  draw();
   return btn;
 }
 
@@ -255,10 +310,11 @@ async function renderRoom(roomId, rooms, notice) {
   let view = null;
   if (roomId) { try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRoom(null, rooms, e.message); } }
   state.room = view ? view.room : null;
+  speakers.clear();
 
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'), h('span', { class: 'tab' }, 'Rooms')),
-    h('div', { class: 'row' }, soundToggle(), themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
+    h('div', { class: 'row' }, colorsToggle(), soundToggle(), themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
       h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out'),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
@@ -305,6 +361,7 @@ async function renderRoom(roomId, rooms, notice) {
   if (Speech) {
     let rec = null;
     let base = '';
+    let drop = null;
     mic = h('button', { class: 'mic', type: 'button', 'aria-label': 'Dictate a message', 'aria-pressed': 'false', title: 'Dictate', onclick: () => {
       if (rec) return rec.stop();
       rec = new Speech();
@@ -312,11 +369,14 @@ async function renderRoom(roomId, rooms, notice) {
       base = box.value ? box.value.replace(/\s*$/, ' ') : '';
       rec.onresult = (e) => { let text = ''; for (const r of e.results) text += r[0].transcript; box.value = base + text; };
       rec.onerror = (e) => { err.textContent = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error; };
-      rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); box.focus(); };
+      rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); drop(0); box.focus(); };
       err.textContent = '';
       mic.setAttribute('aria-pressed', 'true');
+      drop(1);
       rec.start();
-    } }, '\uD83C\uDF99');
+    } });
+    mic.innerHTML = MIC_SVG;
+    drop = micAnimator(mic.querySelector('svg'));
   }
 
   let chooserOpen = false;
