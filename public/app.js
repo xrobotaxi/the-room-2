@@ -45,7 +45,7 @@ function closeStream() { if (state.stream) { state.stream.close(); state.stream 
 
 function topbar(...right) {
   return h('header', { class: 'topbar' },
-    h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, 'The Rooms'),
+    h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'),
     h('div', { class: 'row' }, ...right,
       h('span', { class: 'muted small' }, state.user.name),
       h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out')));
@@ -58,7 +58,7 @@ async function route() {
   const path = location.pathname;
   if (!state.user) {
     state.user = (await api('GET', '/api/me')).user;
-    if (!state.user) return renderAuth();
+    if (!state.user) return renderLanding();
   }
   if (!state.providers.length) {
     const p = await api('GET', '/api/providers');
@@ -74,8 +74,10 @@ async function route() {
   return renderRooms();
 }
 
-// ---------- sign in ----------
-function renderAuth(mode = 'login') {
+// ---------- landing and sign in ----------
+const logo = () => h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
+
+function openAuth(mode = 'login') {
   const signup = mode === 'signup';
   const err = h('p', { class: 'error', role: 'alert' });
   const name = h('input', { id: 'name', autocomplete: 'name', required: true });
@@ -86,6 +88,7 @@ function renderAuth(mode = 'login') {
     try {
       const body = { email: email.value, password: password.value, ...(signup ? { name: name.value } : {}) };
       state.user = (await post(signup ? '/api/signup' : '/api/login', body)).user;
+      dialog.close();
       route();
     } catch (ex) { err.textContent = ex.message; }
   } },
@@ -93,55 +96,148 @@ function renderAuth(mode = 'login') {
     h('div', {}, h('label', { for: 'email' }, 'Email'), email),
     h('div', {}, h('label', { for: 'password' }, signup ? 'Password (8 characters or more)' : 'Password'), password),
     err,
-    h('button', { class: 'primary', type: 'submit' }, signup ? 'Create account' : 'Sign in'));
-  app.replaceChildren(h('main', { class: 'center stack' },
-    h('h1', {}, 'The Rooms'),
-    h('p', { class: 'muted' }, 'One room for you, other people, and the AI assistants that already know you.'),
-    h('div', { class: 'card' }, form),
-    h('button', { class: 'quiet', onclick: () => renderAuth(signup ? 'login' : 'signup') },
+    h('div', { class: 'row' },
+      h('button', { class: 'primary', type: 'submit' }, signup ? 'Create account' : 'Sign in'),
+      h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel')));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' },
+    h('h2', {}, signup ? 'Create your account' : 'Sign in'), form,
+    h('button', { class: 'quiet', type: 'button', onclick: () => openAuth(signup ? 'login' : 'signup') },
       signup ? 'I already have an account' : 'Create an account')));
+  if (!dialog.open) dialog.showModal();
   (signup ? name : email).focus();
 }
 
-// ---------- rooms list ----------
-async function renderRooms(notice) {
-  const { rooms } = await api('GET', '/api/rooms');
-  const err = h('p', { class: 'error', role: 'alert' }, notice || '');
-  const name = h('input', { id: 'roomname', placeholder: 'For example: Weekly planning', required: true, maxlength: 80 });
-  const form = h('form', { class: 'row', onsubmit: async (e) => {
-    e.preventDefault(); err.textContent = '';
-    try { const { room } = await post('/api/rooms', { name: name.value }); go('/room/' + room.id); }
-    catch (ex) { err.textContent = ex.message; }
-  } }, h('div', { class: 'grow' }, name), h('button', { class: 'primary', type: 'submit' }, 'Create room'));
-  app.replaceChildren(topbar(), h('main', { class: 'page stack' },
-    h('h1', {}, 'Your rooms'),
-    rooms.length
-      ? h('ul', { class: 'roomlist' }, rooms.map((r) => h('li', {}, h('a', { href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } }, r.name))))
-      : h('p', { class: 'muted' }, 'No rooms yet. Create your first one.'),
-    h('div', { class: 'card stack' }, h('label', { for: 'roomname' }, 'New room'), form, err)));
+// A picture of the product for the landing page. Sample content, not live data.
+function preview() {
+  const av = (t, cls = '') => h('span', { class: 'pv-av ' + cls }, t);
+  const room = (title, sub, on) => h('div', { class: 'pv-room' + (on ? ' on' : '') }, av('', 'shape'), h('div', {}, h('div', { class: 'pv-t' }, title), h('div', { class: 'pv-s' }, sub)));
+  const msg = (who, time, text, a, cls) => h('div', { class: 'pv-msg' }, av(a, cls), h('div', {}, h('div', {}, h('span', { class: 'pv-t' }, who), h('span', { class: 'pv-s' }, ' ' + time)), h('div', { class: 'pv-x' }, text)));
+  const who = (name, status, a, cls) => h('div', { class: 'pv-who' }, av(a, cls), h('span', { class: 'pv-t grow' }, name), h('span', { class: 'pv-s' }, '● ' + status));
+  return h('div', { class: 'pv', 'aria-hidden': 'true' },
+    h('div', { class: 'pv-top' }, h('span', { class: 'row' }, logo(), h('strong', {}, 'AI ROOM')), h('span', { class: 'row' }, av('E'), h('span', { class: 'pv-s' }, 'Ed'))),
+    h('div', { class: 'pv-body' },
+      h('div', { class: 'pv-side' },
+        h('div', { class: 'pv-new' }, '+  New room'), h('div', { class: 'pv-label' }, 'YOUR ROOMS'),
+        room('Design studio', '3 new', true), room('Astra summon test', 'Last opened today'), room('Test 2', 'Saved conversation')),
+      h('div', { class: 'pv-main' },
+        h('div', { class: 'pv-label' }, 'YOUR AI ROOM'),
+        h('div', { class: 'pv-h' }, 'Your intelligence. Together.'),
+        h('div', { class: 'pv-s pv-lead' }, 'One space for the assistants you already know.'),
+        msg('Astra', '9:42 AM', "I've gathered the next steps. Let's review them together.", 'A', 'dark'),
+        msg('Claude', '9:40 AM', 'The revised layout is ready to compare.', 'C', 'light'),
+        msg('Grok', '9:38 AM', "I'm analyzing the options now.", 'G', 'dark'),
+        msg('Design Studio', '9:36 AM', 'Here are a few design alternatives based on the updated layout.', '', 'shape'),
+        h('div', { class: 'pv-input' }, 'Message this room...')),
+      h('div', { class: 'pv-right' },
+        h('div', { class: 'pv-t' }, 'In this room'), h('div', { class: 'pv-s pv-lead' }, 'Activity reflects recent checks.'),
+        who('Ed', 'Here now', 'E'), who('Astra', 'Responding', 'A', 'dark'), who('Claude', 'Checked 1 min ago', 'C', 'light'),
+        who('Grok', 'Not connected', 'G', 'dark'), who('Design Studio', 'Online', '', 'shape'))));
 }
 
-// ---------- room ----------
-const STATUS = {
-  awaiting_first_contact: 'Set up, but it has not called in yet',
-  available: 'Connected and ready',
-  summoned: 'Summoned',
-  in_room: 'In the room',
-  away: 'In the room, but not responding',
-};
+function renderLanding() {
+  document.body.classList.remove('appview', 'light');
+  const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
+  const step = (n, title, text) => h('div', { class: 'card' }, h('div', { class: 'stepn' }, n), h('h3', {}, title), h('p', { class: 'muted' }, text));
+  const faq = (q, a) => h('details', { class: 'card' }, h('summary', {}, q), h('p', { class: 'muted' }, a));
+  app.replaceChildren(h('div', { class: 'landing' },
+    h('header', { class: 'lnav' },
+      h('a', { class: 'lbrand', href: '/' }, logo(), 'AI ROOM'),
+      h('nav', { class: 'row' },
+        h('a', { href: '#how', onclick: jump('how') }, 'How it works'),
+        h('a', { href: '#faq', onclick: jump('faq') }, 'FAQ'),
+        h('button', { onclick: () => openAuth('login') }, 'Sign in'),
+        h('button', { class: 'dark', onclick: () => openAuth('signup') }, 'Get started'))),
+    h('main', {},
+      h('section', { class: 'hero' },
+        h('p', { class: 'eyebrow' }, 'BRING YOUR AI TOGETHER'),
+        h('h1', {}, 'Your intelligence.', h('br'), h('span', { class: 'fade' }, 'Together.')),
+        h('p', { class: 'lead' }, 'Create shared rooms with the AIs you already know.', h('br'), 'Work, brainstorm, and get more done, all in one place.'),
+        h('div', { class: 'row cta' }, h('button', { class: 'dark big', onclick: () => openAuth('signup') }, 'Get started free  →'))),
+      preview(),
+      h('section', { class: 'lsec', id: 'how' }, h('h2', {}, 'How it works'),
+        h('div', { class: 'three' },
+          step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),
+          step('2', 'Connect your AI once', 'Paste one message to the assistant you already use. It keeps its own memory of you, and we never see your password for it.'),
+          step('3', 'Summon', 'Next time, press one button for each assistant you want in the room. Only those show up.'))),
+      h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
+        h('div', { class: 'stack' },
+          faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
+          faq('Which assistants can I connect?', 'ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini Spark, and any assistant that accepts a custom MCP server.'),
+          faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it.')))),
+    h('footer', { class: 'lfoot muted small' }, 'AI Room')));
+}
+
+// ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
+const LABEL = { awaiting_first_contact: 'Needs setup', available: 'Ready', summoned: 'Summoned', in_room: 'Here now', away: 'Not responding' };
+const avatar = (name, kind = '') => h('span', { class: 'av ' + kind, 'aria-hidden': 'true' }, (name || '?').trim().charAt(0).toUpperCase());
 
 function messageEl(m) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return h('div', { class: 'msg' },
-    h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time)),
-    h('div', { class: 'text' }, m.text));
+  return h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : ''),
+    h('div', { class: 'grow' },
+      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time)),
+      h('div', { class: 'text' }, m.text)));
 }
 
-async function renderRoom(roomId) {
-  let view;
-  try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRooms(e.message); }
-  state.room = view.room;
+function newRoomDialog() {
+  const err = h('p', { class: 'error', role: 'alert' });
+  const name = h('input', { id: 'roomname', placeholder: 'For example: Design studio', required: true, maxlength: 80 });
+  dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); }
+    catch (ex) { err.textContent = ex.message; }
+  } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+  dialog.showModal(); name.focus();
+}
+
+function themeToggle() {
+  const apply = (t) => { document.body.classList.toggle('light', t === 'light'); };
+  let theme = 'dark';
+  try { theme = localStorage.getItem('theme') || 'dark'; } catch { /* storage unavailable */ }
+  apply(theme);
+  return h('button', { class: 'quiet', 'aria-label': 'Switch between light and dark', onclick: () => {
+    theme = theme === 'dark' ? 'light' : 'dark'; apply(theme);
+    try { localStorage.setItem('theme', theme); } catch { /* storage unavailable */ }
+  } }, '☼ / ☾');
+}
+
+async function renderRooms(notice) {
+  const { rooms } = await api('GET', '/api/rooms');
+  if (rooms.length && !notice) { history.replaceState(null, '', '/room/' + rooms[0].id); return renderRoom(rooms[0].id, rooms); }
+  return renderRoom(null, rooms, notice);
+}
+
+async function renderRoom(roomId, rooms, notice) {
+  document.body.classList.add('appview');
+  if (!rooms) rooms = (await api('GET', '/api/rooms')).rooms;
+  let view = null;
+  if (roomId) { try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRoom(null, rooms, e.message); } }
+  state.room = view ? view.room : null;
+
+  const header = h('header', { class: 'topbar' },
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'), h('span', { class: 'tab' }, 'Rooms')),
+    h('div', { class: 'row' }, themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
+      h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out'),
+      h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
+
+  const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
+    h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
+    h('div', { class: 'label' }, 'YOUR ROOMS'),
+    rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')))));
+
+  if (!view) {
+    app.replaceChildren(header, h('div', { class: 'shell' }, left,
+      h('section', { class: 'panel chat empty' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, 'Your intelligence. Together.'),
+        h('p', { class: 'muted' }, 'One space for the assistants you already know.'),
+        notice && h('p', { class: 'error' }, notice),
+        h('div', {}, h('button', { class: 'primary', onclick: newRoomDialog }, 'Create your first room'))),
+      h('aside', {})));
+    return;
+  }
+
   const seen = new Set();
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages' });
   const addMessage = (m) => {
@@ -151,9 +247,9 @@ async function renderRoom(roomId) {
     list.append(messageEl(m));
     if (stick) list.scrollTop = list.scrollHeight;
   };
-  const side = h('aside', { class: 'side stack' });
+  const side = h('aside', { class: 'side' });
   const err = h('p', { class: 'error', role: 'alert' });
-  const box = h('textarea', { placeholder: 'Write a message', 'aria-label': 'Message', maxlength: 8000 });
+  const box = h('textarea', { placeholder: 'Message this room...', 'aria-label': 'Message', maxlength: 8000 });
   const sendMessage = async () => {
     const text = box.value.trim();
     if (!text) return;
@@ -163,70 +259,81 @@ async function renderRoom(roomId) {
   };
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
 
+  let chooserOpen = false;
   const refreshSide = async () => {
     try { view = await api('GET', '/api/rooms/' + roomId); } catch { return; }
     view.messages.forEach(addMessage);
     drawSide();
+    if (chooserOpen && dialog.open) drawChooser();
   };
-
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
+  const summonOne = (a) => post(`/api/rooms/${roomId}/summon`, { connection_id: a.id, request_id: crypto.randomUUID() });
+  const dismissOne = (a) => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id });
+  const leaveChooser = (fn) => () => { chooserOpen = false; fn(); };
 
   function agentCard(a) {
     const buttons = [];
-    let status = STATUS[a.state];
-    const extra = [];
-    if (a.state === 'awaiting_first_contact') {
-      buttons.push(h('button', { onclick: () => openSetup({ agent: a, refresh: refreshSide }) }, 'Finish setup'));
-    } else if (a.state === 'available' || a.state === 'away') {
-      buttons.push(h('button', { class: 'primary', onclick: act(() => post(`/api/rooms/${roomId}/summon`, { connection_id: a.id, request_id: crypto.randomUUID() })) },
-        a.state === 'away' ? 'Summon again' : 'Summon'));
-      if (a.state === 'away') buttons.push(h('button', { onclick: act(() => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id })) }, 'Dismiss'));
-      if (!a.armed.length) extra.push(h('p', { class: 'small muted' }, 'One-click is off: after Summon you paste one line to ', a.label, '. ',
-        h('button', { class: 'quiet', onclick: () => openOneClick(a, refreshSide) }, 'Turn on one-click')));
-    } else if (a.state === 'summoned') {
-      const inv = a.invitation;
-      if (inv.status === 'delivered') status = `Summoned. Waiting for ${a.label} to join`;
-      else {
-        status = inv.detail === 'no_doorbell' ? `Waiting. Paste this line to ${a.label}:` : `The doorbell did not answer (${inv.detail}). Paste this line to ${a.label}:`;
-        extra.push(copyBox(inv.manual_line));
-      }
-      buttons.push(h('button', { onclick: act(() => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id })) }, 'Cancel'));
-    } else if (a.state === 'in_room') {
-      buttons.push(h('button', { onclick: act(() => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id })) }, 'Dismiss'));
-    }
-    buttons.push(h('button', { class: 'quiet', onclick: () => openManage(a, refreshSide) }, 'Manage'));
+    if (a.state === 'awaiting_first_contact') buttons.push(h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ agent: a, refresh: refreshSide })) }, 'Finish setup'));
+    if (a.state === 'available' || a.state === 'away') buttons.push(h('button', { class: 'primary', onclick: act(() => summonOne(a)) }, a.state === 'away' ? 'Summon again' : 'Summon'));
+    if (a.state === 'summoned') buttons.push(h('button', { onclick: act(() => dismissOne(a)) }, 'Cancel'));
+    if (a.state === 'in_room' || a.state === 'away') buttons.push(h('button', { onclick: act(() => dismissOne(a)) }, 'Dismiss'));
+    buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name' }, h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
-      h('p', { class: 'status' }, status), ...extra, h('div', { class: 'row' }, ...buttons));
+      h('p', { class: 'status' }, LABEL[a.state], a.connected && !a.armed.length ? '. One-click is off' : ''),
+      h('div', { class: 'row' }, ...buttons));
+  }
+
+  function drawChooser() {
+    chooserOpen = true;
+    dialog.replaceChildren(h('div', { class: 'dlg stack' },
+      h('div', { class: 'row spread' }, h('h2', {}, 'Your assistants'),
+        h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
+      view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
+        : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
+      h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Done'))));
+    if (!dialog.open) { dialog.addEventListener('close', () => { chooserOpen = false; }, { once: true }); dialog.showModal(); }
   }
 
   function drawSide() {
+    const person = (m) => h('div', { class: 'whorow' }, avatar(m.name), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
+    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai'), h('span', { class: 'grow' }, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), LABEL[a.state]));
+    const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
+    const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
+    const waiting = view.my_agents.filter((a) => a.state === 'summoned');
+    const counts = [ready.length && `${ready.length} ready`, waiting.length && `${waiting.length} summoned`, needs.length && `${needs.length} needs setup`].filter(Boolean);
     fill(side,
-      h('div', { class: 'row spread' }, h('h2', {}, 'Your AIs'),
-        h('button', { class: 'primary', onclick: () => openSetup({ refresh: refreshSide }) }, 'Connect an AI')),
-      view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
-        : h('p', { class: 'muted small' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
-      err,
-      view.other_agents.length ? h('div', { class: 'stack' }, h('h3', {}, 'Other AIs here'),
-        view.other_agents.map((o) => h('div', { class: 'agent' }, h('span', { class: 'name' }, h('span', { class: 'dot ' + o.state }), o.label),
-          h('p', { class: 'status' }, `${o.owner}'s ${o.provider_name}`)))) : null,
-      h('div', { class: 'stack' }, h('h3', {}, 'People'),
-        h('p', { class: 'small' }, view.members.map((m) => m.name).join(', ')),
-        h('button', { onclick: async () => {
-          const { url } = await post(`/api/rooms/${roomId}/invite-link`);
-          dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Invite a person'),
-            h('p', { class: 'muted' }, 'Anyone with this link can join the room after signing in. It works for 7 days.'),
-            copyBox(url, 'Copy link'), h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Done'))));
-          dialog.showModal();
-        } }, 'Invite a person')));
+      h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
+        view.members.map(person), view.my_agents.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
+      h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
+        h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
+          const failed = [];
+          for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }
+          if (failed.length) throw new Error(failed.join(' '));
+        }) }, 'Summon assistants'),
+        h('button', { class: 'wide', onclick: drawChooser }, 'Choose assistants'),
+        h('button', { class: 'wide', onclick: async (e) => {
+          const btn = e.currentTarget;
+          try {
+            const { url } = await post(`/api/rooms/${roomId}/invite-link`);
+            try { await navigator.clipboard.writeText(url); btn.textContent = 'Link copied (works for 7 days)'; }
+            catch { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room link'), copyBox(url, 'Copy link'), h('button', { onclick: () => dialog.close() }, 'Done'))); dialog.showModal(); }
+          } catch (ex) { err.textContent = ex.message; }
+          setTimeout(() => { btn.textContent = 'Copy room link'; }, 2500);
+        } }, 'Copy room link'),
+        h('p', { class: 'muted small center-text' }, counts.length ? counts.join('  •  ') : 'No assistants connected yet'),
+        waiting.filter((a) => a.invitation.status !== 'delivered').map((a) => h('div', { class: 'stack' },
+          h('p', { class: 'small' }, a.invitation.detail === 'no_doorbell' ? `Paste this line to ${a.label}:` : `${a.label}'s doorbell did not answer (${a.invitation.detail}). Paste this line instead:`),
+          copyBox(a.invitation.manual_line))),
+        err));
   }
 
-  app.replaceChildren(
-    topbar(h('strong', {}, view.room.name)),
-    h('div', { class: 'room' },
-      h('section', { class: 'chat' }, list,
-        h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, h('button', { class: 'primary', type: 'submit' }, 'Send'))),
-      side));
+  app.replaceChildren(header, h('div', { class: 'shell' }, left,
+    h('section', { class: 'panel chat' },
+      h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, view.room.name), h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
+      list,
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, '➤'))),
+    side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;
   drawSide();
