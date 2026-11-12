@@ -1,0 +1,411 @@
+// End-to-end tests. Assistants are simulated by a small MCP client that talks to
+// the real server over HTTP, exactly as ChatGPT, Claude, Grok or Muse would.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+import { isPrivateAddress, safePost } from '../src/outbound.js';
+
+let app, base, dataDir;
+
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-test-'));
+  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20],
+    masterKey: crypto.randomBytes(32).toString('base64') });
+  const port = await app.listen();
+  base = `http://127.0.0.1:${port}`;
+  app.cfg.publicUrl = base;
+});
+
+after(async () => {
+  await app.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+// ---- helpers ----
+function person() {
+  let cookie = '';
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, {
+      method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return { status: res.status, body: await res.json() };
+  };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+}
+
+let n = 0;
+async function newPerson(name) {
+  const p = person();
+  const r = await p.post('/api/signup', { email: `${name.toLowerCase()}${++n}@example.com`, name, password: 'correct horse' });
+  assert.equal(r.status, 200);
+  return p;
+}
+
+function assistant(mcpUrl) {
+  let id = 0;
+  const rpc = async (method, params) => {
+    const res = await fetch(mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const tool = async (name, args = {}) => {
+    const { body } = await rpc('tools/call', { name, arguments: args });
+    assert.ok(body.result, `tool ${name} returned a protocol error: ${JSON.stringify(body.error)}`);
+    return { ok: !body.result.isError, data: body.result.structuredContent, text: body.result.content[0].text };
+  };
+  return { rpc, tool };
+}
+
+async function connect(p, provider, label) {
+  const r = await p.post('/api/connections', { provider, label });
+  assert.equal(r.status, 200);
+  return { id: r.body.agent.id, url: r.body.mcp_url, bot: assistant(r.body.mcp_url), setup: r.body.setup };
+}
+
+const agentIn = async (p, roomId, connId) => (await p.get(`/api/rooms/${roomId}`)).body.my_agents.find((a) => a.id === connId);
+
+function listener(handler) {
+  return new Promise((resolve) => {
+    const received = [];
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        const entry = { headers: req.headers, raw, json: JSON.parse(raw || '{}') };
+        received.push(entry);
+        const out = handler ? handler(entry) : { status: 200, body: {} };
+        res.writeHead(out.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(out.body ?? {}));
+      });
+    });
+    server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}/hook`, received, close: () => server.close() }));
+  });
+}
+
+const verifySignature = (secret, entry) => {
+  const key = Buffer.from(secret.slice(6), 'base64');
+  const expected = 'v1,' + crypto.createHmac('sha256', key)
+    .update(`${entry.headers['webhook-id']}.${entry.headers['webhook-timestamp']}.${entry.raw}`).digest('base64');
+  return expected === entry.headers['webhook-signature'];
+};
+
+// ---- tests ----
+test('accounts: sign up, sign in, wrong password, signed-out access', async () => {
+  const p = person();
+  const email = `first${++n}@example.com`;
+  assert.equal((await p.post('/api/signup', { email, name: 'Ed', password: 'short' })).status, 400);
+  assert.equal((await p.post('/api/signup', { email, name: 'Ed', password: 'long enough' })).status, 200);
+  assert.equal((await p.get('/api/me')).body.user.name, 'Ed');
+  assert.equal((await person().post('/api/signup', { email, name: 'Ed', password: 'long enough' })).status, 409);
+  const q = person();
+  assert.equal((await q.post('/api/login', { email, password: 'nope nope' })).status, 401);
+  assert.equal((await q.get('/api/rooms')).status, 401);
+  assert.equal((await q.post('/api/login', { email, password: 'long enough' })).status, 200);
+  assert.equal((await q.get('/api/rooms')).status, 200);
+  await q.post('/api/logout');
+  assert.equal((await q.get('/api/rooms')).status, 401);
+});
+
+test('rooms: messages persist, retries are not posted twice, outsiders are kept out', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Planning' })).body.room;
+  const a = await ed.post(`/api/rooms/${room.id}/messages`, { text: 'hello', client_msg_id: 'm1' });
+  const b = await ed.post(`/api/rooms/${room.id}/messages`, { text: 'hello', client_msg_id: 'm1' });
+  assert.equal(a.body.duplicate, false);
+  assert.equal(b.body.duplicate, true);
+  assert.equal(b.body.message.id, a.body.message.id);
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  assert.equal(view.messages.filter((m) => m.text === 'hello').length, 1);
+
+  const stranger = await newPerson('Sam');
+  assert.equal((await stranger.get(`/api/rooms/${room.id}`)).status, 404);
+  assert.equal((await stranger.post(`/api/rooms/${room.id}/messages`, { text: 'hi' })).status, 404);
+
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  assert.equal((await stranger.post('/api/join', { code: link.split('/join/')[1] })).status, 200);
+  assert.equal((await stranger.get(`/api/rooms/${room.id}`)).body.members.length, 2);
+});
+
+test('setup once: a saved assistant is not "connected" until it actually calls in', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Setup' })).body.room;
+  const grok = await connect(ed, 'grok_bot', 'Grokbot');
+  assert.ok(grok.setup[0].copy.includes(grok.url), 'setup message carries the private link');
+  assert.equal((await agentIn(ed, room.id, grok.id)).state, 'awaiting_first_contact');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: grok.id })).status, 409);
+
+  const init = await grok.bot.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'grok-bot', version: '1' } });
+  assert.equal(init.body.result.protocolVersion, '2025-06-18');
+  assert.deepEqual(init.body.result.capabilities, { tools: {}, events: {} });
+  const tools = (await grok.bot.rpc('tools/list')).body.result.tools.map((t) => t.name);
+  assert.ok(tools.includes('rooms_join') && tools.includes('rooms_wait') && tools.includes('rooms_post'));
+  const hello = await grok.bot.tool('rooms_hello');
+  assert.equal(hello.data.connected_as, 'Grokbot');
+  assert.equal(hello.data.owner, 'Ed');
+
+  const state = await agentIn(ed, room.id, grok.id);
+  assert.equal(state.state, 'available');
+  assert.equal(state.connected, true);
+  assert.deepEqual(state.armed, []);
+
+  // Discovery used by ChatGPT for event support.
+  const disc = (await grok.bot.rpc('server/discover')).body.result;
+  assert.deepEqual(disc.capabilities, { tools: {}, events: {} });
+});
+
+test('an assistant cannot enter a room it was not summoned to', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Private' })).body.room;
+  const muse = await connect(ed, 'meta_muse', 'Lil J');
+  await muse.bot.tool('rooms_hello');
+  assert.equal((await muse.bot.tool('rooms_join', { room: room.id })).ok, false);
+  assert.equal((await muse.bot.tool('rooms_read', { room: room.id })).ok, false);
+  assert.equal((await muse.bot.tool('rooms_post', { room: room.id, text: 'let me in' })).ok, false);
+});
+
+test('summon with no doorbell: honest status, manual line, then a full conversation', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Kitchen' })).body.room;
+  const muse = await connect(ed, 'meta_muse', 'Lil J');
+  await muse.bot.tool('rooms_hello');
+
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: muse.id, request_id: 'click-1' });
+  assert.equal(s.body.invitation.status, 'pending');
+  assert.equal(s.body.invitation.detail, 'no_doorbell');
+  assert.ok(s.body.invitation.manual_line.includes(room.id));
+  assert.equal((await agentIn(ed, room.id, muse.id)).state, 'summoned');
+
+  // A double click does not create a second invitation.
+  const again = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: muse.id, request_id: 'click-1' });
+  assert.equal(again.body.repeated, true);
+  assert.equal(again.body.invitation.id, s.body.invitation.id);
+
+  const pending = await muse.bot.tool('rooms_pending_invitations');
+  assert.equal(pending.data.invitations[0].room, room.id);
+  const joined = await muse.bot.tool('rooms_join', {});
+  assert.equal(joined.ok, true);
+  assert.equal(joined.data.your_owner, 'Ed');
+  assert.match(joined.data.rules, /only when Ed asks/);
+  assert.equal((await agentIn(ed, room.id, muse.id)).state, 'in_room');
+
+  // The assistant waits; the person speaks; the wait returns that message.
+  const waiting = muse.bot.tool('rooms_wait', { room: room.id, after_id: joined.data.last_id, timeout_s: 10 });
+  await new Promise((r) => setTimeout(r, 50));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Lil J, what should we cook?' });
+  const got = await waiting;
+  assert.equal(got.data.messages.at(-1).text, 'Lil J, what should we cook?');
+  assert.equal(got.data.ended, false);
+
+  const posted = await muse.bot.tool('rooms_post', { room: room.id, text: 'Tacos.', client_msg_id: 'a1' });
+  assert.equal(posted.data.posted, true);
+  const retry = await muse.bot.tool('rooms_post', { room: room.id, text: 'Tacos.', client_msg_id: 'a1' });
+  assert.equal(retry.data.duplicate, true);
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  assert.equal(view.messages.filter((m) => m.text === 'Tacos.').length, 1);
+  assert.equal(view.messages.find((m) => m.text === 'Tacos.').from, 'Lil J');
+
+  // Its own message does not wake its own wait.
+  const quiet = await muse.bot.tool('rooms_wait', { room: room.id, after_id: got.data.last_id, timeout_s: 1 });
+  assert.equal(quiet.data.timed_out, true);
+  assert.equal(quiet.data.messages.length, 0);
+});
+
+test('on call: an assistant parked in rooms_wait_for_summon is woken by the button', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'On call' })).body.room;
+  const spark = await connect(ed, 'gemini_spark', 'Spark');
+  await spark.bot.tool('rooms_hello');
+  const parked = spark.bot.tool('rooms_wait_for_summon', { timeout_s: 10 });
+  await new Promise((r) => setTimeout(r, 50));
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: spark.id });
+  assert.equal(s.body.invitation.status, 'delivered');
+  assert.equal(s.body.invitation.via, 'on_call');
+  const woke = await parked;
+  assert.equal(woke.data.invitation.room, room.id);
+  assert.equal((await spark.bot.tool('rooms_join', { room: woke.data.invitation.room, invitation_id: woke.data.invitation.invitation_id })).ok, true);
+});
+
+test('webhook doorbell (Claude-style): the button rings it once, with the stored token', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Doorbell' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const bell = await listener();
+  try {
+    assert.equal((await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url })).status, 400, 'token required');
+    assert.equal((await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' })).status, 200);
+    assert.deepEqual((await agentIn(ed, room.id, claude.id)).armed, ['claude_task']);
+
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id, request_id: 'r1' });
+    await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id, request_id: 'r1' });
+    assert.equal(s.body.invitation.status, 'delivered');
+    assert.equal(s.body.invitation.via, 'claude_task');
+    assert.equal(bell.received.length, 1);
+    assert.equal(bell.received[0].headers.authorization, 'Bearer sk-test-token');
+    assert.equal(bell.received[0].headers['anthropic-version'], '2023-06-01');
+    assert.ok(bell.received[0].json.text.includes(room.id) && bell.received[0].json.text.includes(s.body.invitation.id));
+    // Delivered is not joined.
+    assert.equal((await agentIn(ed, room.id, claude.id)).state, 'summoned');
+    await claude.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
+    assert.equal((await agentIn(ed, room.id, claude.id)).state, 'in_room');
+    // The token never comes back out through the API.
+    assert.ok(!JSON.stringify((await ed.get('/api/connections')).body).includes('sk-test-token'));
+  } finally { bell.close(); }
+});
+
+test('a doorbell that fails is reported as failed, with the manual line as fallback', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Broken bell' })).body.room;
+  const other = await connect(ed, 'other', 'Helper');
+  await other.bot.tool('rooms_hello');
+  const bell = await listener(() => ({ status: 500 }));
+  try {
+    await ed.post(`/api/connections/${other.id}/doorbell`, { kind: 'webhook', url: bell.url });
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: other.id });
+    assert.equal(s.body.invitation.status, 'pending');
+    assert.equal(s.body.invitation.detail, 'webhook:http_500');
+    assert.ok(s.body.invitation.manual_line);
+  } finally { bell.close(); }
+});
+
+test('MCP Events (ChatGPT dot): verified subscription, signed delivery, refresh, unsubscribe', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Events' })).body.room;
+  const dot = await connect(ed, 'chatgpt_dot', 'Dot');
+  await dot.bot.tool('rooms_hello');
+  const secret = 'whsec_' + crypto.randomBytes(32).toString('base64');
+
+  const events = (await dot.bot.rpc('events/list')).body.result.events;
+  assert.equal(events[0].name, 'room.invitation');
+  assert.deepEqual(events[0].delivery, ['webhook']);
+
+  // A callback that fails the challenge is refused with the documented error.
+  const bad = await listener(() => ({ status: 200, body: { challenge: 'wrong' } }));
+  const refused = await dot.bot.rpc('events/subscribe', { name: 'room.invitation', arguments: {}, delivery: { mode: 'webhook', url: bad.url, secret } });
+  bad.close();
+  assert.equal(refused.body.error.code, -32015);
+  assert.equal(refused.body.error.data.reason, 'challenge_failed');
+  const weak = await dot.bot.rpc('events/subscribe', { name: 'room.invitation', arguments: {}, delivery: { mode: 'webhook', url: bad.url, secret: 'whsec_c2hvcnQ=' } });
+  assert.equal(weak.body.error.code, -32602);
+
+  const cb = await listener((e) => (e.json.type === 'verification' ? { status: 200, body: { challenge: e.json.challenge } } : { status: 202 }));
+  try {
+    const params = { name: 'room.invitation', arguments: {}, delivery: { mode: 'webhook', url: cb.url, secret }, cursor: null };
+    const sub = (await dot.bot.rpc('events/subscribe', params)).body.result;
+    assert.match(sub.id, /^sub_/);
+    assert.ok(Date.parse(sub.refreshBefore) > Date.now());
+    assert.equal(cb.received.length, 1);
+    assert.ok(verifySignature(secret, cb.received[0]), 'verification challenge is signed');
+    assert.equal(cb.received[0].headers['x-mcp-subscription-id'], sub.id);
+    assert.deepEqual((await agentIn(ed, room.id, dot.id)).armed, ['events']);
+
+    // Refreshing keeps the same identity and does not re-run the challenge.
+    const refreshed = (await dot.bot.rpc('events/subscribe', params)).body.result;
+    assert.equal(refreshed.id, sub.id);
+    assert.equal(cb.received.length, 1);
+
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: dot.id });
+    assert.equal(s.body.invitation.via, 'events');
+    assert.equal(cb.received.length, 2);
+    const delivery = cb.received[1];
+    assert.ok(verifySignature(secret, delivery), 'event is signed over the exact body');
+    assert.equal(delivery.headers['webhook-id'], delivery.json.eventId);
+    assert.equal(delivery.json.name, 'room.invitation');
+    assert.deepEqual(delivery.json.data, { room: room.id, invitation_id: s.body.invitation.id });
+    assert.equal(delivery.json.type, undefined);
+
+    // The dot joins with what the event carried, nothing else.
+    const joined = await dot.bot.tool('rooms_join', delivery.json.data);
+    assert.equal(joined.ok, true);
+
+    assert.deepEqual((await dot.bot.rpc('events/unsubscribe', params)).body.result, {});
+    assert.deepEqual((await dot.bot.rpc('events/unsubscribe', params)).body.result, {}, 'unsubscribe is idempotent');
+    assert.deepEqual((await agentIn(ed, room.id, dot.id)).armed, []);
+  } finally { cb.close(); }
+});
+
+test('loop guard: assistants cannot talk to each other forever', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Loop' })).body.room;
+  const a = await connect(ed, 'other', 'Alpha');
+  const b = await connect(ed, 'other', 'Beta');
+  for (const x of [a, b]) {
+    await x.bot.tool('rooms_hello');
+    await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: x.id });
+    await x.bot.tool('rooms_join', { room: room.id });
+  }
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Discuss.' });
+  const results = [];
+  for (let i = 0; i < 6; i++) results.push(await (i % 2 ? b : a).bot.tool('rooms_post', { room: room.id, text: `point ${i}` }));
+  assert.deepEqual(results.map((r) => r.ok), [true, true, true, true, false, false]);
+  assert.match(results[4].text, /Paused/);
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Go on.' });
+  assert.equal((await a.bot.tool('rooms_post', { room: room.id, text: 'continuing' })).ok, true);
+});
+
+test('dismiss: the assistant is told the meeting ended and can no longer post', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Dismiss' })).body.room;
+  const grok = await connect(ed, 'grok_bot', 'Grokbot');
+  await grok.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: grok.id });
+  const joined = await grok.bot.tool('rooms_join', { room: room.id });
+  const waiting = grok.bot.tool('rooms_wait', { room: room.id, after_id: joined.data.last_id, timeout_s: 10 });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: grok.id })).status, 200);
+  assert.equal((await waiting).data.ended, true);
+  assert.equal((await grok.bot.tool('rooms_post', { room: room.id, text: 'still here?' })).ok, false);
+  assert.equal((await grok.bot.tool('rooms_join', { room: room.id })).ok, false, 'cannot walk back in without a new summon');
+  assert.equal((await agentIn(ed, room.id, grok.id)).state, 'available');
+});
+
+test('isolation: one person cannot summon or see into another person\'s assistant or room', async () => {
+  const ed = await newPerson('Ed');
+  const sam = await newPerson('Sam');
+  const edRoom = (await ed.post('/api/rooms', { name: 'Ed only' })).body.room;
+  const samRoom = (await sam.post('/api/rooms', { name: 'Sam only' })).body.room;
+  const edBot = await connect(ed, 'claude', 'Claude');
+  await edBot.bot.tool('rooms_hello');
+
+  assert.equal((await sam.post(`/api/rooms/${samRoom.id}/summon`, { connection_id: edBot.id })).status, 404);
+  assert.equal((await sam.post(`/api/connections/${edBot.id}/remove`)).status, 404);
+  assert.equal((await ed.post(`/api/rooms/${samRoom.id}/summon`, { connection_id: edBot.id })).status, 404);
+  assert.equal((await edBot.bot.tool('rooms_join', { room: samRoom.id })).ok, false);
+  // Subscribing to events for a room the owner is not in is refused.
+  const secret = 'whsec_' + crypto.randomBytes(32).toString('base64');
+  const r = await edBot.bot.rpc('events/subscribe', { name: 'room.invitation', arguments: { room: samRoom.id }, delivery: { mode: 'webhook', url: 'http://127.0.0.1:9/x', secret } });
+  assert.equal(r.body.error.code, -32602);
+  assert.ok(edRoom.id);
+});
+
+test('private links: a removed or replaced link stops working immediately', async () => {
+  const ed = await newPerson('Ed');
+  const c = await connect(ed, 'other', 'Temp');
+  assert.equal((await c.bot.tool('rooms_hello')).ok, true);
+  const fresh = (await ed.post(`/api/connections/${c.id}/new-link`)).body;
+  assert.equal((await c.bot.rpc('ping')).status, 401);
+  const bot2 = assistant(fresh.mcp_url);
+  assert.equal((await bot2.rpc('ping')).status, 200);
+  await ed.post(`/api/connections/${c.id}/remove`);
+  assert.equal((await bot2.rpc('ping')).status, 401);
+  assert.equal((await fetch(`${base}/mcp/c/${'x'.repeat(32)}`, { method: 'POST', body: '{}' })).status, 401);
+});
+
+test('outbound safety: private addresses and plain http are refused in production mode', async () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.1.1', '169.254.169.254', '172.20.0.1', '::1', 'fd00::1', '::ffff:10.0.0.1']) {
+    assert.equal(isPrivateAddress(ip), true, ip);
+  }
+  for (const ip of ['8.8.8.8', '104.18.0.1', '2606:4700::1']) assert.equal(isPrivateAddress(ip), false, ip);
+  await assert.rejects(safePost('http://example.com/x'), (e) => e.reason === 'not_https');
+  await assert.rejects(safePost('https://127.0.0.1/x'), (e) => e.reason === 'private_address');
+  await assert.rejects(safePost('https://user:pw@example.com/x'), (e) => e.reason === 'bad_url');
+});

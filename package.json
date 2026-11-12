@@ -1,0 +1,12 @@
+{
+  "name": "the-rooms",
+  "version": "2.0.0-alpha.1",
+  "description": "The Rooms 2.0: a shared room where people summon the AI assistants that already know them.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  }
+}

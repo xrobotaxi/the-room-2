@@ -1,0 +1,45 @@
+// Wires the pieces together. Used by server.js and by the tests.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openDb } from './db.js';
+import { makeBox } from './crypto.js';
+import { createCore } from './core.js';
+import { createMcp } from './mcp.js';
+import { createHttpServer } from './http.js';
+
+function masterKey(dataDir, fromEnv) {
+  if (fromEnv) return fromEnv;
+  // Development convenience only. In production set ROOMS_MASTER_KEY so the key
+  // is not stored next to the data it protects.
+  const file = path.join(dataDir, 'master.key');
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(file, crypto.randomBytes(32).toString('base64'), { mode: 0o600 });
+    console.warn('ROOMS_MASTER_KEY not set: generated a key in the data folder. Set ROOMS_MASTER_KEY before going live.');
+  }
+  return fs.readFileSync(file, 'utf8').trim();
+}
+
+export function createApp(options = {}) {
+  const port = options.port ?? 8787;
+  const dataDir = options.dataDir ?? './data';
+  const cfg = {
+    publicUrl: (options.publicUrl ?? `http://localhost:${port}`).replace(/\/+$/, ''),
+    allowPrivateCallbacks: options.allowPrivateCallbacks ?? false, // tests only
+    agentStreakMax: options.agentStreakMax ?? 8,
+    agentMinGapMs: options.agentMinGapMs ?? 1500,
+    inviteTtlMs: options.inviteTtlMs ?? 10 * 60_000,
+    retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
+  };
+  const db = openDb(dataDir);
+  const box = makeBox(masterKey(dataDir, options.masterKey));
+  const core = createCore({ db, box, cfg });
+  const mcp = createMcp(core);
+  const server = createHttpServer({ core, mcp, cfg });
+  return {
+    server, core, cfg,
+    listen: () => new Promise((resolve) => server.listen(port, () => resolve(server.address().port))),
+    close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => { db.close(); resolve(); }); }),
+  };
+}

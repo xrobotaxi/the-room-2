@@ -1,0 +1,73 @@
+// SQLite storage (Node's built-in driver; no native add-ons to install).
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  pass_hash TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rooms (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS room_members (
+  room_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, joined INTEGER NOT NULL,
+  PRIMARY KEY (room_id, user_id));
+CREATE TABLE IF NOT EXISTS room_invite_links (
+  code_hash TEXT PRIMARY KEY, room_id TEXT NOT NULL, created_by TEXT NOT NULL, expires INTEGER NOT NULL);
+
+-- One row per personal assistant a user has connected. The assistant reaches us
+-- through a private link; only the hash of that link's token is stored.
+CREATE TABLE IF NOT EXISTS connections (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, provider TEXT NOT NULL, label TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE, first_seen INTEGER, last_seen INTEGER, client_info TEXT,
+  doorbell_kind TEXT, doorbell_enc TEXT, created INTEGER NOT NULL, revoked INTEGER);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL,
+  sender_kind TEXT NOT NULL,            -- human | agent | system
+  sender_id TEXT, sender_name TEXT NOT NULL, body TEXT NOT NULL,
+  client_msg_id TEXT, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS messages_dedupe ON messages (room_id, sender_id, client_msg_id)
+  WHERE client_msg_id IS NOT NULL;
+
+-- A summon. "delivered" means a doorbell accepted it, not that the assistant joined.
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY, room_id TEXT NOT NULL, connection_id TEXT NOT NULL, created_by TEXT NOT NULL,
+  request_id TEXT NOT NULL, status TEXT NOT NULL, via TEXT, detail TEXT,
+  created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  UNIQUE (connection_id, request_id));
+CREATE INDEX IF NOT EXISTS invitations_conn ON invitations (connection_id, room_id, created);
+
+CREATE TABLE IF NOT EXISTS presence (
+  room_id TEXT NOT NULL, connection_id TEXT NOT NULL, joined INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL, left_at INTEGER, PRIMARY KEY (room_id, connection_id));
+
+-- MCP Events subscriptions (how ChatGPT's dot is woken). Survives restarts.
+CREATE TABLE IF NOT EXISTS event_subs (
+  id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, name TEXT NOT NULL, args TEXT NOT NULL,
+  url TEXT NOT NULL, secret_enc TEXT NOT NULL, expires INTEGER NOT NULL,
+  active INTEGER NOT NULL, created INTEGER NOT NULL, refreshed INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS event_subs_conn ON event_subs (connection_id, active);
+`;
+
+export function openDb(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const db = new DatabaseSync(path.join(dataDir, 'rooms.sqlite'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA);
+  const cache = new Map();
+  const prep = (sql) => {
+    let s = cache.get(sql);
+    if (!s) { s = db.prepare(sql); cache.set(sql, s); }
+    return s;
+  };
+  return {
+    get: (sql, ...p) => prep(sql).get(...p),
+    all: (sql, ...p) => prep(sql).all(...p),
+    run: (sql, ...p) => prep(sql).run(...p),
+    close: () => db.close(),
+  };
+}

@@ -1,0 +1,161 @@
+// HTTP layer: the website's API, live updates, static files, and the MCP endpoint.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AppError } from './core.js';
+import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
+
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const MAX_BODY = 262_144;
+const COOKIE = 'rooms_session';
+
+export function createHttpServer({ core, mcp, cfg }) {
+  const secure = cfg.publicUrl.startsWith('https://');
+  const origin = new URL(cfg.publicUrl).origin;
+  const mcpHits = new Map(); // connection id -> { count, windowStart }
+
+  const send = (res, status, body, headers = {}) => {
+    const data = body === undefined ? '' : JSON.stringify(body);
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
+    res.end(data);
+  };
+
+  async function readJson(req) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BODY) throw new AppError(413, 'too_large', 'Request is too large.');
+      chunks.push(chunk);
+    }
+    if (!size) return {};
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AppError(400, 'bad_json', 'Request was not valid JSON.'); }
+  }
+
+  const cookie = (req) => {
+    const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
+    return m ? m[1] : null;
+  };
+  const setCookie = (token, maxAge) =>
+    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+
+  function serveStatic(res, file) {
+    const full = path.join(PUBLIC_DIR, file);
+    if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
+    res.writeHead(200, {
+      'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
+      'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+      'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    });
+    fs.createReadStream(full).pipe(res);
+    return true;
+  }
+
+  // Live updates for one room: new messages and assistant status changes.
+  function stream(req, res, user, roomId) {
+    const room = core.requireMember(user, roomId);
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.write('retry: 3000\n\n');
+    const push = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+    const onRoom = (e) => push(e.type === 'message' ? e : { type: 'agents' });
+    const onUser = () => push({ type: 'agents' });
+    core.bus.on('room:' + room.id, onRoom);
+    core.bus.on('user:' + user.id, onUser);
+    const beat = setInterval(() => res.write(': keep-alive\n\n'), 25_000);
+    req.on('close', () => { clearInterval(beat); core.bus.off('room:' + room.id, onRoom); core.bus.off('user:' + user.id, onUser); });
+  }
+
+  async function handleMcp(req, res, token) {
+    const conn = core.connectionFromToken(token);
+    if (!conn) return send(res, 401, { error: { code: 'unknown_link', message: 'This private link is not valid. Ask your owner for a new one.' } });
+    if (req.method !== 'POST') return send(res, 405, { error: { code: 'method_not_allowed', message: 'POST JSON-RPC messages to this address.' } }, { allow: 'POST' });
+    const hit = mcpHits.get(conn.id);
+    const t = Date.now();
+    if (!hit || t - hit.windowStart > 60_000) mcpHits.set(conn.id, { count: 1, windowStart: t });
+    else if (++hit.count > 240) return send(res, 429, { error: { code: 'slow_down', message: 'Too many requests. Slow down.' } }, { 'retry-after': '30' });
+
+    let payload;
+    try { payload = await readJson(req); } catch (e) {
+      return send(res, 200, { jsonrpc: '2.0', id: null, error: { code: -32700, message: e.message } });
+    }
+    if (Array.isArray(payload)) {
+      const out = (await Promise.all(payload.slice(0, 20).map((m) => mcp.handle(conn, m)))).filter(Boolean);
+      return out.length ? send(res, 200, out) : send(res, 202);
+    }
+    const out = await mcp.handle(conn, payload);
+    return out ? send(res, 200, out) : send(res, 202);
+  }
+
+  async function api(req, res, url) {
+    const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
+    const method = req.method;
+    const is = (m, ...shape) => method === m && parts.length === shape.length && shape.every((s, i) => s === '*' || s === parts[i]);
+
+    if (method !== 'GET') {
+      // Same-site requests only: blocks cross-site form posts using the session cookie.
+      if (req.headers.origin && req.headers.origin !== origin) throw new AppError(403, 'bad_origin', 'Request came from another site.');
+      if (!(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError(415, 'bad_type', 'Send JSON.');
+    }
+
+    if (is('POST', 'signup') || is('POST', 'login')) {
+      const body = await readJson(req);
+      const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
+      return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
+    }
+    if (is('POST', 'logout')) {
+      core.logout(cookie(req));
+      return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
+    }
+
+    const user = core.userFromSession(cookie(req));
+    if (is('GET', 'me')) return send(res, 200, { user });
+    if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
+
+    if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog(), on_call_message: ON_CALL_MESSAGE });
+    if (is('GET', 'rooms')) return send(res, 200, { rooms: core.listRooms(user) });
+    if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
+    if (is('POST', 'join')) return send(res, 200, { room: core.joinByCode(user, (await readJson(req)).code) });
+    if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
+    if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
+    if (is('POST', 'rooms', '*', 'messages')) return send(res, 200, core.postAsHuman(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'invite-link')) { await readJson(req); return send(res, 200, core.makeInviteLink(user, parts[1])); }
+    if (is('POST', 'rooms', '*', 'summon')) {
+      const body = await readJson(req);
+      return send(res, 200, await core.summon(user, parts[1], body.connection_id, body.request_id));
+    }
+    if (is('POST', 'rooms', '*', 'dismiss')) return send(res, 200, core.dismiss(user, parts[1], (await readJson(req)).connection_id));
+
+    if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user) });
+    if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
+    if (is('POST', 'connections', '*', 'new-link')) { await readJson(req); return send(res, 200, core.rotateConnection(user, parts[1])); }
+    if (is('POST', 'connections', '*', 'remove')) { await readJson(req); return send(res, 200, core.revokeConnection(user, parts[1])); }
+    if (is('POST', 'connections', '*', 'doorbell')) return send(res, 200, core.setDoorbell(user, parts[1], await readJson(req)));
+    if (is('POST', 'connections', '*', 'doorbell-off')) { await readJson(req); return send(res, 200, core.clearDoorbell(user, parts[1])); }
+
+    throw new AppError(404, 'not_found', 'Not found.');
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://local');
+      const p = url.pathname;
+      if (p === '/healthz') return send(res, 200, { ok: true });
+      const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
+      if (m) return await handleMcp(req, res, m[1]);
+      if (p.startsWith('/api/')) return await api(req, res, url);
+      if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
+      if (p === '/app.js' || p === '/style.css') return serveStatic(res, p.slice(1));
+      // Every other page address is handled by the single-page app (/, /room/..., /join/...).
+      return serveStatic(res, 'index.html');
+    } catch (e) {
+      if (e instanceof AppError) return send(res, e.status, { error: { code: e.code, message: e.message } });
+      console.error('server error', e);
+      if (!res.headersSent) send(res, 500, { error: { code: 'server_error', message: 'Something went wrong on our side.' } });
+      else res.end();
+    }
+  });
+  server.requestTimeout = 0; // long polls and live streams stay open
+  return server;
+}
