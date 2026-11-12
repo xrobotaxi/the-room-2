@@ -577,13 +577,14 @@ function openOneClick(a, refresh) {
   };
   const forms = {
     claude_task: () => {
-      const url = h('input', { 'aria-label': 'Fire URL', placeholder: 'Fire URL' });
-      const token = h('input', { 'aria-label': 'Token', placeholder: 'Token', type: 'password', autocomplete: 'off' });
+      // Plain text boxes with no login-style names, so a browser's password manager does not fill them with a saved email or password.
+      const url = h('input', { 'aria-label': 'Fire URL', placeholder: 'Fire URL', name: 'doorbell-fire-url', autocomplete: 'off', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
+      const token = h('input', { 'aria-label': 'Token', placeholder: 'Token', name: 'doorbell-fire-key', class: 'secret', autocomplete: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
       return h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save({ kind: 'claude_task', url: url.value.trim(), token: token.value.trim() }); } },
         url, token, h('button', { class: 'primary', type: 'submit' }, 'Save'));
     },
     webhook: () => {
-      const url = h('input', { 'aria-label': 'Webhook address', placeholder: 'https://...' });
+      const url = h('input', { 'aria-label': 'Webhook address', placeholder: 'https://...', name: 'doorbell-webhook-url', autocomplete: 'off', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
       return h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save({ kind: 'webhook', url: url.value.trim() }); } },
         url, h('button', { class: 'primary', type: 'submit' }, 'Save'));
     },

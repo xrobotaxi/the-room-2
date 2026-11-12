@@ -245,3 +245,5 @@ body.ldark-body { background: #0d0e11; }
 
 .whorow .grow { display: flex; flex-direction: column; min-width: 0; }
 .whorow .sub { color: var(--muted); font-size: 0.78rem; line-height: 1.25; }
+
+input.secret { -webkit-text-security: disc; text-security: disc; }
