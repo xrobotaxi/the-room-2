@@ -493,3 +493,40 @@ test('on-call status, rooms_status, and the ready-made Python client', async () 
     } finally { attend.kill(); }
   } finally { listener.kill(); }
 });
+
+test('quiet rule: an assistant is let go after 10 quiet minutes, a person speaking resets the clock', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Quiet' })).body.room;
+  const bot = await connect(ed, 'grok_bot', 'Quietbot');
+  await bot.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
+  const joined = await bot.bot.tool('rooms_join', { room: room.id });
+  assert.match(joined.data.rules, /stay until Ed dismisses you/);
+  assert.match(joined.data.rules, /10 minutes/);
+
+  const realNow = Date.now;
+  try {
+    // 9 minutes of quiet: still here.
+    Date.now = () => realNow() + 9 * 60_000;
+    app.core.sweepQuiet();
+    assert.notEqual((await agentIn(ed, room.id, bot.id)).state, 'available', 'still in the room at 9 minutes');
+    // A person speaks at minute 9: the clock restarts.
+    await ed.post(`/api/rooms/${room.id}/messages`, { text: 'still around?' });
+    Date.now = () => realNow() + 18 * 60_000;
+    app.core.sweepQuiet();
+    assert.notEqual((await agentIn(ed, room.id, bot.id)).state, 'available', '9 minutes after a person spoke is not yet 10');
+    // 11 minutes after the last person spoke: let go.
+    Date.now = () => realNow() + 20 * 60_000;
+    app.core.sweepQuiet();
+  } finally { Date.now = realNow; }
+
+  const after = await bot.bot.tool('rooms_wait', { room: room.id, after_id: joined.data.last_id, timeout_s: 1 });
+  assert.equal(after.data.ended, true);
+  assert.equal(after.data.reason, 'quiet');
+  assert.match(after.data.note, /summoned again/);
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  assert.ok(view.messages.some((m) => /Quietbot left: the room was quiet for 10 minutes/.test(m.text)));
+  assert.equal((await agentIn(ed, room.id, bot.id)).state, 'available');
+  // And it can be summoned again.
+  assert.equal((await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id })).status, 200);
+});

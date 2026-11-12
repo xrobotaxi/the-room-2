@@ -30,6 +30,7 @@ export function createApp(options = {}) {
     agentStreakMax: options.agentStreakMax ?? 8,
     agentMinGapMs: options.agentMinGapMs ?? 1500,
     inviteTtlMs: options.inviteTtlMs ?? 10 * 60_000,
+    quietMs: options.quietMs ?? 10 * 60_000, // an assistant leaves when no person has written for this long
     retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
   };
   const db = openDb(dataDir);
@@ -37,9 +38,16 @@ export function createApp(options = {}) {
   const core = createCore({ db, box, cfg });
   const mcp = createMcp(core);
   const server = createHttpServer({ core, mcp, cfg });
+  let sweeper = null;
   return {
     server, core, cfg,
-    listen: () => new Promise((resolve) => server.listen(port, () => resolve(server.address().port))),
-    close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => { db.close(); resolve(); }); }),
+    listen: () => new Promise((resolve) => {
+      server.listen(port, () => {
+        sweeper = setInterval(() => { try { core.sweepQuiet(); } catch (e) { console.error('quiet sweep failed:', e.message); } }, options.sweepEveryMs ?? 30_000);
+        sweeper.unref();
+        resolve(server.address().port);
+      });
+    }),
+    close: () => new Promise((resolve) => { clearInterval(sweeper); server.closeAllConnections?.(); server.close(() => { db.close(); resolve(); }); }),
   };
 }
