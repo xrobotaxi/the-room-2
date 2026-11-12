@@ -482,18 +482,25 @@ function openManage(a, refresh) {
     h('div', { class: 'row' },
       h('button', { onclick: () => openOneClick(a, refresh) }, 'One-click summon'),
       h('button', { onclick: () => {
-        if (a.connected && !confirm(`Make a new private link for ${a.label}? The current link stops working right away and you will set it up again.`)) return;
-        openSetup({ agent: a, refresh });
+        if (!a.connected) return openSetup({ agent: a, refresh });
+        askConfirm(`Make a new private link for ${a.label}?`, 'The current link stops working right away, wherever it is installed. You will then paste a new setup message to the assistant.',
+          'Make new link', () => openSetup({ agent: a, refresh }), () => openManage(a, refresh));
       } }, 'Make a new private link')),
     h('p', { class: 'small muted' }, 'A new private link switches the old one off at once. Use it if the link may have been seen by someone else.'),
     h('div', { class: 'row' },
-      h('button', { onclick: async () => {
-        if (!confirm(`Remove ${a.label}? Its private link stops working and it leaves every room.`)) return;
-        try { await post(`/api/connections/${a.id}/remove`); dialog.close(); refresh(); } catch (ex) { err.textContent = ex.message; }
-      } }, 'Remove this AI'),
+      h('button', { onclick: () => askConfirm(`Remove ${a.label}?`, 'Its private link stops working and it leaves every room.', 'Remove',
+        async () => { try { await post(`/api/connections/${a.id}/remove`); dialog.close(); refresh(); } catch (ex) { openManage(a, refresh); } },
+        () => openManage(a, refresh)) }, 'Remove this AI'),
       h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close')),
     err));
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
+}
+
+// Confirmation shown inside the page (browser pop-up prompts are blocked in some browsers).
+function askConfirm(title, detail, yesLabel, onYes, onNo) {
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, title), h('p', { class: 'muted' }, detail),
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: onYes }, yesLabel), h('button', { onclick: onNo }, 'Cancel'))));
+  if (!dialog.open) dialog.showModal();
 }
 
 route().catch((e) => { app.replaceChildren(h('main', { class: 'center' }, h('p', { class: 'error' }, e.message))); });
