@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS presence (
   room_id TEXT NOT NULL, connection_id TEXT NOT NULL, joined INTEGER NOT NULL,
   last_seen INTEGER NOT NULL, left_at INTEGER, PRIMARY KEY (room_id, connection_id));
 
+-- One-time password reset links. Only the hash of the link's token is stored.
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets (user_id, created);
+
 -- MCP Events subscriptions (how ChatGPT's dot is woken). Survives restarts.
 CREATE TABLE IF NOT EXISTS event_subs (
   id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, name TEXT NOT NULL, args TEXT NOT NULL,

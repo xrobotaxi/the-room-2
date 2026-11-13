@@ -119,6 +119,8 @@ export function createHttpServer({ core, mcp, cfg }) {
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
       return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
+    if (is('POST', 'password', 'forgot')) return send(res, 200, await core.requestPasswordReset(await readJson(req)));
+    if (is('POST', 'password', 'reset')) return send(res, 200, await core.resetPassword(await readJson(req)));
     if (is('POST', 'logout')) {
       core.logout(cookie(req));
       return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });

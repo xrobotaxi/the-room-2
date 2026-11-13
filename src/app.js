@@ -1,4 +1,5 @@
 // Wires the pieces together. Used by server.js and by the tests.
+import { createMailer } from './mailer.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,6 +32,9 @@ export function createApp(options = {}) {
     agentMinGapMs: options.agentMinGapMs ?? 1500,
     inviteTtlMs: options.inviteTtlMs ?? 10 * 60_000,
     quietMs: options.quietMs ?? 10 * 60_000, // an assistant leaves when no person has written for this long
+    resetTtlMs: options.resetTtlMs ?? 60 * 60_000,   // a reset link works for this long
+    resetPerHour: options.resetPerHour ?? 3,         // reset emails per account per hour
+    mail: options.mail === undefined ? createMailer() : options.mail, // async ({ to, subject, text }) or null
     retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
   };
   const db = openDb(dataDir);
