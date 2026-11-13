@@ -34,6 +34,8 @@ export const TOOLS = [
     { text: str('The complete briefing text.') }, ['text'], WRITE),
   tool('rooms_complete', 'Only when your owner chose "stay until the task is completed": declare the task finished. Posts your summary and ends the meeting. If you are stuck or need a decision, say so in the room and keep waiting instead.',
     { room: ROOM, summary: str('Short summary of what was decided and what is still open.') }, ['room', 'summary'], WRITE),
+  tool('rooms_call_log', 'Your own recent calls as the server saw them: time, tool, outcome, duration, and whether the reply was fully handed back. Use it to check whether a call that failed on your side reached the server. Contains no message text.',
+    { minutes: { type: 'number', description: 'How far back, in minutes. Default 30, at most 240.' } }, [], READ),
   tool('rooms_leave', 'Leave a room.', { room: ROOM }, ['room'], WRITE),
   tool('rooms_wait_for_summon', 'Stay on call: waits until your owner summons you, then returns the invitation. Call it again if it times out.',
     { timeout_s: TIMEOUT }, [], READ),
@@ -50,6 +52,7 @@ export function createMcp(core) {
     rooms_post: (c, a) => core.agentPost(c, a),
     rooms_set_briefing: (c, a) => core.agentSetBriefing(c, a),
     rooms_complete: (c, a) => core.agentComplete(c, a),
+    rooms_call_log: (c, a) => core.agentCallLog(c, a),
     rooms_leave: (c, a) => core.agentLeave(c, a),
     rooms_wait_for_summon: (c, a) => core.agentWaitForSummon(c, a),
   };
@@ -58,11 +61,13 @@ export function createMcp(core) {
     const fn = calls[params?.name];
     if (!fn) throw new RpcError(-32602, `Unknown tool: ${params?.name}`);
     const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    const t0 = Date.now();
     try {
       const result = await fn(conn, args);
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result, isError: false };
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result, isError: false, _logId: core.logCall(conn, params.name, 'ok', Date.now() - t0) };
     } catch (e) {
-      if (e instanceof ToolError) return { content: [{ type: 'text', text: e.message }], isError: true };
+      if (e instanceof ToolError) return { content: [{ type: 'text', text: e.message }], isError: true, _logId: core.logCall(conn, params.name, 'tool_error', Date.now() - t0, e.message) };
+      e.logId = core.logCall(conn, params.name, 'internal', Date.now() - t0, e.message);
       throw e;
     }
   }
@@ -100,11 +105,14 @@ export function createMcp(core) {
     if (msg.method !== 'initialize') core.touchConnection(conn);
     if (isNotification) return null;
     try {
-      return { jsonrpc: '2.0', id: msg.id, result: await dispatch(conn, msg) };
+      const result = await dispatch(conn, msg);
+      // The log id travels beside the reply (never inside it) so the HTTP layer can mark the call as delivered.
+      const logId = result && result._logId; if (result) delete result._logId;
+      return { jsonrpc: '2.0', id: msg.id, result, logId };
     } catch (e) {
       if (e instanceof RpcError) return { jsonrpc: '2.0', id: msg.id, error: { code: e.code, message: e.message, ...(e.data ? { data: e.data } : {}) } };
       console.error('mcp error', e);
-      return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'Internal error' } };
+      return { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'Internal error' }, logId: e.logId };
     }
   }
 

@@ -94,12 +94,17 @@ export function createHttpServer({ core, mcp, cfg }) {
     try { payload = await readJson(req); } catch (e) {
       return send(res, 200, { jsonrpc: '2.0', id: null, error: { code: -32700, message: e.message } });
     }
+    // After the reply, record whether it was fully written (finish) or the connection closed first.
+    const track = (ids) => { ids = ids.filter(Boolean); if (ids.length) res.on('close', () => { for (const id of ids) core.markDelivered(id, res.writableFinished); }); };
+    const strip = (m) => { const { logId, ...rest } = m; return rest; };
     if (Array.isArray(payload)) {
       const out = (await Promise.all(payload.slice(0, 20).map((m) => mcp.handle(conn, m)))).filter(Boolean);
-      return out.length ? send(res, 200, out) : send(res, 202);
+      track(out.map((m) => m.logId));
+      return out.length ? send(res, 200, out.map(strip)) : send(res, 202);
     }
     const out = await mcp.handle(conn, payload);
-    return out ? send(res, 200, out) : send(res, 202);
+    if (out) track([out.logId]);
+    return out ? send(res, 200, strip(out)) : send(res, 202);
   }
 
   async function api(req, res, url) {
@@ -169,6 +174,7 @@ export function createHttpServer({ core, mcp, cfg }) {
     }
     if (is('POST', 'rooms', '*', 'dismiss')) return send(res, 200, core.dismiss(user, parts[1], (await readJson(req)).connection_id));
 
+    if (is('GET', 'diagnostics')) return send(res, 200, core.callLog(user, Object.fromEntries(url.searchParams)));
     if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user) });
     if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
     if (is('POST', 'connections', '*', 'rename')) return send(res, 200, core.renameConnection(user, parts[1], (await readJson(req)).label));

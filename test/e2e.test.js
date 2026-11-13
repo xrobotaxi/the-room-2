@@ -832,3 +832,36 @@ test('password reset: links expire, a new request replaces nothing it should not
   // The signed-in session of the owner is untouched by merely asking.
   assert.equal((await ed.get('/api/me')).body.user.email, email);
 });
+
+test('call log: every assistant call is recorded with its outcome; owners see only their own; assistants can read their own', async () => {
+  const ed = await newPerson('Logger');
+  const other = await newPerson('Nosy');
+  const room = (await ed.post('/api/rooms', { name: 'Log' })).body.room;
+  const bot = await connect(ed, 'grok_bot', 'Logbot');
+  const stranger = await connect(other, 'grok_bot', 'Strangerbot');
+  await bot.bot.tool('rooms_hello');
+  await stranger.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
+  await bot.bot.tool('rooms_join', { room: room.id });
+  assert.equal((await bot.bot.tool('rooms_post', { room: room.id, text: 'secret-body-text', client_msg_id: 'l1' })).ok, true);
+  assert.equal((await bot.bot.tool('rooms_post', { room: 'r_nope', text: 'x' })).ok, false); // answered with a message: tool_error
+
+  await new Promise((r) => setTimeout(r, 100)); // replies are marked delivered when the connection closes
+  const log = (await ed.get('/api/diagnostics?minutes=10')).body;
+  const mine = log.calls.filter((c) => c.assistant === 'Logbot');
+  assert.deepEqual(mine.map((c) => [c.tool, c.outcome]).reverse(),
+    [['rooms_hello', 'ok'], ['rooms_join', 'ok'], ['rooms_post', 'ok'], ['rooms_post', 'tool_error']]);
+  assert.ok(mine.every((c) => c.reply_delivered === true && typeof c.ms === 'number'));
+  assert.match(mine[0].error, /not in that room|You are not/i);
+  assert.equal(log.summary.Logbot.calls, 4);
+  assert.equal(log.summary.Logbot.tool_error, 1);
+  assert.ok(!log.calls.some((c) => c.assistant === 'Strangerbot'), "another person's assistants are not shown");
+  assert.ok(!JSON.stringify(log).includes('secret-body-text'), 'no message text in the log');
+  assert.equal((await ed.get('/api/diagnostics?minutes=10&assistant=Strangerbot')).body.calls.length, 0);
+  assert.equal((await person().get('/api/diagnostics')).status, 401);
+
+  const own = await bot.bot.tool('rooms_call_log', { minutes: 5 });
+  assert.equal(own.data.assistant, 'Logbot');
+  assert.ok(own.data.calls.some((c) => c.tool === 'rooms_post' && c.outcome === 'ok'));
+  assert.ok(!own.data.calls.some((c) => c.assistant === 'Strangerbot'));
+});
