@@ -27,9 +27,14 @@ button.primary:hover { filter: brightness(1.08); }
 button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; }
 button.quiet:hover { color: var(--ink); text-decoration: underline; }
 button:disabled { opacity: 0.55; cursor: default; }
+input, textarea, select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
 select { color: var(--ink); }
 select option { background: var(--card); color: var(--ink); } /* the open list follows the theme too */
-input, textarea, select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
+/* Our own arrow instead of the phone's, which stays dark on the dark card. Drawn with gradients in the theme's text colour
+   (the site's security policy does not allow data: images). */
+select { -webkit-appearance: none; appearance: none; padding-right: 40px; background-repeat: no-repeat; background-size: 7px 7px, 7px 7px;
+  background-position: calc(100% - 21px) 50%, calc(100% - 14px) 50%;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); }
 label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 4px; }
 .error { color: var(--bad); font-size: 0.9rem; min-height: 1.3em; }
 
