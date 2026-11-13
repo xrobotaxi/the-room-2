@@ -256,6 +256,12 @@ function pictureRow() {
   return h('div', { class: 'stack' }, h('label', {}, 'Profile picture'), h('div', { class: 'row' }, avatar(state.user.name, '', '', state.user.id), file, remove), status);
 }
 
+const sendIcon = () => {
+  const el = h('span', { class: 'sendicon', 'aria-hidden': 'true' });
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
+  return el;
+};
+
 async function briefingDialog() {
   const err = h('p', { class: 'error', role: 'alert' });
   const info = h('p', { class: 'muted small' });
@@ -551,7 +557,7 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, view.room.name), h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, '➤'))),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
     side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;
