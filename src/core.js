@@ -323,7 +323,10 @@ export function createCore({ db, box, cfg }) {
       `Room name: ${tidy(data.room_name)}. Summoned by: ${tidy(data.invited_by)}. Call rooms_join with this room and invitation_id, then stay in the meeting.`;
     const headers = { 'content-type': 'application/json' };
     // A bare key is sent as a Bearer token; a pasted header value such as "Bearer abc" or "Basic abc" is sent exactly as given.
-    if (token) headers.authorization = /^(bearer|basic|token)\s/i.test(token) ? token : `Bearer ${token}`;
+    if (token) {
+      const value = String(token).replace(/^authorization:\s*/i, '').trim();
+      headers.authorization = /^(bearer|basic|token)\s/i.test(value) ? value : `Bearer ${value}`;
+    }
     let body;
     if (conn.doorbell_kind === 'claude_task') {
       headers['anthropic-beta'] = 'experimental-cc-routine-2026-04-01';
