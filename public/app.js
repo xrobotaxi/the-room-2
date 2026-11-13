@@ -48,6 +48,7 @@ async function route() {
   closeStream();
   if (dialog.open) dialog.close();
   const path = location.pathname;
+  if (path === '/reset') return renderReset();
   if (!state.user) {
     state.user = (await api('GET', '/api/me')).user;
     if (!state.user) return renderLanding();
@@ -69,6 +70,58 @@ async function route() {
 // ---------- landing and sign in ----------
 const logo = () => h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
 
+// ---------- password reset ----------
+function openForgot(prefill = '') {
+  const err = h('p', { class: 'error', role: 'alert' });
+  const email = h('input', { id: 'forgot-email', type: 'email', autocomplete: 'email', required: true, value: prefill });
+  const form = h('form', { class: 'stack', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    try {
+      await post('/api/password/forgot', { email: email.value });
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Check your email'),
+        h('p', {}, 'If that address has an account, we sent a link to choose a new password. It works for one hour.'),
+        h('p', { class: 'muted small' }, 'Nothing there? Check spam, or try again in a few minutes.'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
+    } catch (ex) { err.textContent = ex.message; }
+  } },
+    h('p', { class: 'muted' }, 'Enter your email and we will send you a link to choose a new password.'),
+    h('div', {}, h('label', { for: 'forgot-email' }, 'Email'), email), err,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Send reset link'),
+      h('button', { type: 'button', onclick: () => openAuth('login') }, 'Back')));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Reset your password'), form));
+  if (!dialog.open) dialog.showModal();
+  email.focus();
+}
+
+// The emailed link is /reset#t=TOKEN. The token is kept in the address fragment so it never reaches server logs,
+// and is removed from the address bar as soon as the page has read it.
+function renderReset() {
+  const m = /[#&]t=([\w-]+)/.exec(location.hash);
+  if (m) { state.resetToken = m[1]; history.replaceState(null, '', '/reset'); }
+  const token = state.resetToken || '';
+  const err = h('p', { class: 'error', role: 'alert' });
+  const pw = h('input', { id: 'new-password', type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+  const pw2 = h('input', { id: 'new-password2', type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+  const form = h('form', { class: 'stack', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    if (pw.value !== pw2.value) { err.textContent = 'The two passwords do not match.'; return; }
+    try {
+      await post('/api/password/reset', { token, password: pw.value });
+      state.resetToken = '';
+      fill(app, h('main', { class: 'center' }, h('div', { class: 'card stack' }, h('h1', {}, 'Password changed'),
+        h('p', {}, 'You were signed out everywhere. Sign in with your new password.'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { state.user = null; history.replaceState(null, '', '/'); route().then(() => openAuth('login')); } }, 'Sign in')))));
+    } catch (ex) { err.textContent = ex.message; }
+  } },
+    h('div', {}, h('label', { for: 'new-password' }, 'New password (8 characters or more)'), pw),
+    h('div', {}, h('label', { for: 'new-password2' }, 'Type it again'), pw2), err,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Change password'),
+      h('button', { type: 'button', onclick: () => { history.replaceState(null, '', '/'); route(); } }, 'Cancel')));
+  fill(app, h('main', { class: 'center' }, h('div', { class: 'card stack' }, h('h1', {}, 'Choose a new password'),
+    token ? form : h('div', { class: 'stack' }, h('p', {}, 'This reset link is missing or incomplete. Open the link from your email again, or ask for a new one.'),
+      h('button', { class: 'primary', onclick: () => { history.replaceState(null, '', '/'); route().then(() => openForgot()); } }, 'Send me a new link')))));
+}
+
 function openAuth(mode = 'login') {
   const signup = mode === 'signup';
   const err = h('p', { class: 'error', role: 'alert' });
@@ -88,6 +141,7 @@ function openAuth(mode = 'login') {
     h('div', {}, h('label', { for: 'email' }, 'Email'), email),
     h('div', {}, h('label', { for: 'password' }, signup ? 'Password (8 characters or more)' : 'Password'), password),
     err,
+    !signup && h('button', { class: 'quiet', type: 'button', onclick: () => openForgot(email.value) }, 'Forgot your password?'),
     h('div', { class: 'row' },
       h('button', { class: 'primary', type: 'submit' }, signup ? 'Create account' : 'Sign in'),
       h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel')));

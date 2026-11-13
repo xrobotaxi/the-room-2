@@ -84,6 +84,47 @@ export function createCore({ db, box, cfg }) {
     return newSession(row.id);
   }
 
+  // ---------- password reset ----------
+  // Asking never reveals whether an email has an account: the answer is always the same.
+  // The link carries a random token (only its hash is stored); it works once, for cfg.resetTtlMs.
+  async function requestPasswordReset({ email } = {}) {
+    email = String(email || '').trim().toLowerCase();
+    const answer = { ok: true };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return answer;
+    const row = db.get('SELECT id, name FROM users WHERE email = ?', email);
+    if (!row) return answer;
+    const recent = db.get('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created > ?', row.id, now() - 60 * 60_000).n;
+    if (recent >= cfg.resetPerHour) return answer;
+    if (!cfg.mail) { console.error('password reset requested but email is not configured (set RESEND_API_KEY and MAIL_FROM)'); return answer; }
+    const token = rid('', 32);
+    db.run('DELETE FROM password_resets WHERE user_id = ? AND expires < ?', row.id, now());
+    db.run('INSERT INTO password_resets (token_hash, user_id, created, expires) VALUES (?, ?, ?, ?)', sha(token), row.id, now(), now() + cfg.resetTtlMs);
+    const link = `${cfg.publicUrl}/reset#t=${token}`;
+    // Sent in the background so the answer takes the same time whether or not the account exists.
+    Promise.resolve().then(() => cfg.mail({ to: email, subject: 'Reset your AI Room password',
+      text: `Hi ${row.name},\n\nSomeone asked to reset the password for your AI Room account. To choose a new one, open this link within ${Math.round(cfg.resetTtlMs / 60_000)} minutes:\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password stays the same.\n` }))
+      .catch((e) => console.error('password reset email failed:', e.message));
+    return answer;
+  }
+
+  async function resetPassword({ token, password } = {}) {
+    const bad = new AppError(400, 'bad_reset', 'That reset link is not valid or has expired. Ask for a new one.');
+    token = String(token || '');
+    if (!token) throw bad;
+    if (String(password || '').length < 8) throw new AppError(400, 'weak_password', 'Use a password of at least 8 characters.');
+    const r = db.get('SELECT user_id, expires FROM password_resets WHERE token_hash = ?', sha(token));
+    if (!r || r.expires < now()) throw bad;
+    // Burn the token first so two requests cannot both use it.
+    if (!db.run('DELETE FROM password_resets WHERE token_hash = ?', sha(token)).changes) throw bad;
+    const hash = await hashPassword(String(password));
+    db.run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, r.user_id);
+    db.run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
+    db.run('DELETE FROM sessions WHERE user_id = ?', r.user_id); // sign out everywhere
+    const u = db.get('SELECT email FROM users WHERE id = ?', r.user_id);
+    if (u) loginFailures.delete(u.email);
+    return { ok: true };
+  }
+
   function userFromSession(token) {
     if (!token) return null;
     const s = db.get('SELECT user_id, expires FROM sessions WHERE token_hash = ?', sha(token));
@@ -904,7 +945,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote,
-    signup, login, logout, userFromSession,
+    signup, login, logout, userFromSession, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman, addFile, getFile,
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

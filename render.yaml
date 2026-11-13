@@ -18,3 +18,8 @@ services:
         value: /var/data
       - key: ROOMS_MASTER_KEY
         generateValue: true # Render creates a base64 256-bit secret; nobody types it
+      # Password reset emails (Resend, https://resend.com). Without these the site runs, but "Forgot your password?" cannot send a link.
+      - key: RESEND_API_KEY
+        sync: false # you paste this in Render's dashboard
+      - key: MAIL_FROM
+        sync: false # for example: AI Room <no-reply@yourdomain.com>, on a domain verified with Resend

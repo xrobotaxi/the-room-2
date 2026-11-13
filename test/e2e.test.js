@@ -11,10 +11,11 @@ import { createApp } from '../src/app.js';
 import { isPrivateAddress, safePost } from '../src/outbound.js';
 
 let app, base, dataDir;
+const sentMail = [];
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-test-'));
-  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, onCallGraceMs: 400, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20],
+  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, onCallGraceMs: 400, mail: async (m) => { sentMail.push(m); }, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20],
     masterKey: crypto.randomBytes(32).toString('base64') });
   const port = await app.listen();
   base = `http://127.0.0.1:${port}`;
@@ -772,4 +773,62 @@ test('summon prefers a live on-call session: the fallback doorbell is not rung, 
     assert.equal(s3.body.invitation.via, 'claude_task');
     assert.equal(bell.received.length, 1);
   } finally { await bell.close(); }
+});
+
+test('password reset: emailed one-time link, same answer for unknown emails, expires, signs out everywhere', async () => {
+  const ed = await newPerson('Reset');
+  const email = (await ed.get('/api/me')).body.user.email;
+  const other = person();
+  const waitMail = async (to) => { for (let i = 0; i < 50 && !sentMail.some((m) => m.to === to); i++) await new Promise((r) => setTimeout(r, 20)); return sentMail.filter((m) => m.to === to); };
+
+  // Unknown and malformed emails get the same answer and no mail.
+  const nobody = await other.post('/api/password/forgot', { email: 'nobody-here@example.com' });
+  assert.deepEqual([nobody.status, nobody.body], [200, { ok: true }]);
+  assert.deepEqual((await other.post('/api/password/forgot', { email: 'not an email' })).body, { ok: true });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(sentMail.filter((m) => m.to === 'nobody-here@example.com').length, 0);
+
+  // A real account gets one email with a link.
+  const asked = await other.post('/api/password/forgot', { email: email.toUpperCase() });
+  assert.deepEqual(asked.body, { ok: true });
+  const [mail] = await waitMail(email);
+  assert.match(mail.subject, /Reset your AI Room password/);
+  const token = /\/reset#t=([\w-]+)/.exec(mail.text)[1];
+
+  // Bad tokens and weak passwords are refused and do not burn the real token.
+  assert.equal((await other.post('/api/password/reset', { token: 'nope', password: 'brand new pass' })).status, 400);
+  assert.equal((await other.post('/api/password/reset', { token, password: 'short' })).status, 400);
+
+  // The real token works once. Old sessions die; the old password stops working; the new one works.
+  assert.equal((await ed.get('/api/me')).body.user.email, email);
+  const done = await other.post('/api/password/reset', { token, password: 'brand new pass' });
+  assert.deepEqual([done.status, done.body], [200, { ok: true }]);
+  assert.equal((await ed.get('/api/me')).body.user, null, 'existing sessions are signed out');
+  assert.equal((await other.post('/api/login', { email, password: 'correct horse' })).status, 401);
+  assert.equal((await other.post('/api/login', { email, password: 'brand new pass' })).status, 200);
+  assert.equal((await other.post('/api/password/reset', { token, password: 'another pass 1' })).status, 400, 'a link works only once');
+});
+
+test('password reset: links expire, a new request replaces nothing it should not, and requests are rate limited', async () => {
+  const ed = await newPerson('Expiry');
+  const email = (await ed.get('/api/me')).body.user.email;
+  const anon = person();
+  const mailsFor = () => sentMail.filter((m) => m.to === email);
+  const settle = () => new Promise((r) => setTimeout(r, 60));
+
+  await anon.post('/api/password/forgot', { email }); await settle();
+  const token = /#t=([\w-]+)/.exec(mailsFor()[0].text)[1];
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + 61 * 60_000;
+    assert.equal((await anon.post('/api/password/reset', { token, password: 'brand new pass' })).status, 400, 'expired after an hour');
+  } finally { Date.now = realNow; }
+
+  // Three requests per hour per account; the fourth sends nothing.
+  await anon.post('/api/password/forgot', { email }); await anon.post('/api/password/forgot', { email }); await settle();
+  assert.equal(mailsFor().length, 3);
+  await anon.post('/api/password/forgot', { email }); await settle();
+  assert.equal(mailsFor().length, 3, 'rate limited');
+  // The signed-in session of the owner is untouched by merely asking.
+  assert.equal((await ed.get('/api/me')).body.user.email, email);
 });
