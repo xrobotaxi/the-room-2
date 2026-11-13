@@ -339,10 +339,27 @@ function micAnimator(svg, light) {
 
 // Each person's words get their own color. You are red; the others take the next colors
 // in the order they first spoke. Turning colors off makes everyone plain text.
+const TB_ICONS = {
+  palette: '<path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><circle cx="8.5" cy="10.5" r="1"/><circle cx="12.5" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>',
+  volume: '<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>',
+  moon: '<path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/>',
+};
+const SLASH = '<path d="M3 3l18 18"/>';
+// A round, thin-line icon button for the top bar. Dimmed and slashed when the feature is off.
+function iconButton(label) {
+  const btn = h('button', { class: 'quiet iconbtn', 'aria-label': label });
+  btn.setIcon = (name, off = false) => {
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TB_ICONS[name] + (off ? SLASH : '') + '</svg>';
+    btn.classList.toggle('off', off);
+  };
+  return btn;
+}
+
 const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
 function colorsToggle() {
-  const btn = h('button', { class: 'quiet', 'aria-label': 'Color each person\'s messages' });
-  const draw = () => { btn.textContent = colorsOn() ? '\uD83C\uDFA8 Colors: on' : 'Colors: off'; btn.title = 'Give each person a different text color'; };
+  const btn = iconButton('Color each person\'s messages');
+  const draw = () => { btn.setIcon('palette', !colorsOn()); btn.title = colorsOn() ? 'Colors on' : 'Colors off'; };
   btn.onclick = () => {
     try { localStorage.setItem('colors', colorsOn() ? 'off' : 'on'); } catch { /* storage unavailable */ }
     document.body.classList.toggle('nocolors', !colorsOn()); draw();
@@ -374,8 +391,8 @@ function ding() {
   } catch { /* sound is optional */ }
 }
 function soundToggle() {
-  const btn = h('button', { class: 'quiet', 'aria-label': 'Message sound on or off' });
-  const draw = () => { btn.textContent = soundOn() ? '🔔' : '🔕'; btn.title = soundOn() ? 'Sound on' : 'Sound off'; };
+  const btn = iconButton('Message sound on or off');
+  const draw = () => { btn.setIcon('volume', !soundOn()); btn.title = soundOn() ? 'Sound on' : 'Sound off'; };
   btn.onclick = () => {
     try { localStorage.setItem('muted', soundOn() ? '1' : '0'); } catch { /* storage unavailable */ }
     draw(); if (soundOn()) ding();
@@ -389,10 +406,14 @@ function themeToggle() {
   let theme = 'dark';
   try { theme = localStorage.getItem('theme') || 'dark'; } catch { /* storage unavailable */ }
   apply(theme);
-  return h('button', { class: 'quiet', 'aria-label': 'Switch between light and dark', onclick: () => {
-    theme = theme === 'dark' ? 'light' : 'dark'; apply(theme);
+  const btn = iconButton('Switch between light and dark');
+  const draw = () => { btn.setIcon(theme === 'dark' ? 'moon' : 'sun'); btn.title = theme === 'dark' ? 'Dark mode' : 'Light mode'; };
+  btn.onclick = () => {
+    theme = theme === 'dark' ? 'light' : 'dark'; apply(theme); draw();
     try { localStorage.setItem('theme', theme); } catch { /* storage unavailable */ }
-  } }, '☼ / ☾');
+  };
+  draw();
+  return btn;
 }
 
 async function renderRooms(notice) {
