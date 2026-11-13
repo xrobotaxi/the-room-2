@@ -58,7 +58,7 @@ export function createCore({ db, box, cfg }) {
     if (String(password || '').length < 8) throw new AppError(400, 'weak_password', 'Use a password of at least 8 characters.');
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
     const id = rid('u_');
-    db.run('INSERT INTO users VALUES (?, ?, ?, ?, ?)', id, email, name, await hashPassword(String(password)), now());
+    db.run('INSERT INTO users (id, email, name, pass_hash, created) VALUES (?, ?, ?, ?, ?)', id, email, name, await hashPassword(String(password)), now());
     return newSession(id);
   }
 
@@ -502,6 +502,31 @@ export function createCore({ db, box, cfg }) {
   // ---------- what assistants can do (called from mcp.js) ----------
   const ownerOf = (conn) => publicUser(conn.user_id);
 
+  // The briefing is private context about the owner. Only that owner's own assistants ever receive it,
+  // and they are told not to repeat it to anyone unless the owner asks.
+  const BRIEFING_MAX = 6000;
+  function getBriefing(user) {
+    const r = db.get('SELECT briefing, briefing_by, briefing_updated FROM users WHERE id = ?', user.id);
+    return { text: r?.briefing || '', updated_by: r?.briefing_by || null, updated: r?.briefing_updated ? new Date(r.briefing_updated).toISOString() : null, max_chars: BRIEFING_MAX };
+  }
+  function setBriefing(user, text, by = 'you') {
+    text = String(text ?? '').replace(/\r\n/g, '\n').trim();
+    if (text.length > BRIEFING_MAX) throw new AppError(400, 'too_long', `The briefing is too long (${BRIEFING_MAX} characters at most).`);
+    db.run('UPDATE users SET briefing = ?, briefing_by = ?, briefing_updated = ? WHERE id = ?', text || null, by, now(), user.id);
+    return getBriefing(user);
+  }
+  const BRIEFING_NOTE = 'Private background your owner wants their own assistants to have. Use it to answer as someone who knows them. ' +
+    'Do not recite it or share it with anyone in the room unless your owner asks you to.';
+  const briefingFor = (conn) => {
+    const b = getBriefing({ id: conn.user_id });
+    return b.text ? { owner_briefing: b.text, owner_briefing_note: BRIEFING_NOTE } : {};
+  };
+  function agentSetBriefing(conn, { text } = {}) {
+    if (typeof text !== 'string') throw new ToolError('Send the briefing as text.');
+    try { return { ok: true, saved_characters: setBriefing({ id: conn.user_id }, text, conn.label).text.length }; }
+    catch (e) { if (e instanceof AppError) throw new ToolError(e.message); throw e; }
+  }
+
   const pendingInvitations = (conn) => db.all(
     `SELECT i.id, i.room_id, r.name FROM invitations i JOIN rooms r ON r.id = i.room_id
      WHERE i.connection_id = ? AND i.status IN ${LIVE} AND i.expires > ? ORDER BY i.created`, conn.id, now())
@@ -513,7 +538,7 @@ export function createCore({ db, box, cfg }) {
   const seatNote = (conn) => `This private link seats you as "${conn.label}", ${ownerOf(conn).name}'s ${PROVIDERS[conn.provider].name}. Everything you post through it appears under that name. If that is not who you are, do not join or post; tell your owner the wrong link is installed.`;
 
   function agentHello(conn) {
-    return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), how_this_works: HOW, stay_on_call: ON_CALL_MESSAGE };
+    return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), how_this_works: HOW, stay_on_call: ON_CALL_MESSAGE, ...briefingFor(conn) };
   }
 
   const agentMsg = (m) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at });
@@ -557,7 +582,7 @@ export function createCore({ db, box, cfg }) {
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomRow.id, conn.id).map((c) => c.label);
     const lastId = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?', roomRow.id).id;
     return { room: { id: roomRow.id, name: roomRow.name }, you: conn.label, your_owner: ownerOf(conn).name, people, other_ais: ais,
-      messages: messages.map(agentMsg), last_id: lastId, rules: rules(conn) };
+      messages: messages.map(agentMsg), last_id: lastId, rules: rules(conn), ...briefingFor(conn) };
   }
 
   function requirePresent(conn, roomId) {
@@ -723,6 +748,6 @@ export function createCore({ db, box, cfg }) {
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet,
     eventsSubscribe, eventsUnsubscribe,
-    agentHello, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
+    agentHello, agentSetBriefing, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };
 }

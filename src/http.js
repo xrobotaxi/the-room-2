@@ -115,6 +115,8 @@ export function createHttpServer({ core, mcp, cfg }) {
     if (is('GET', 'me')) return send(res, 200, { user });
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
 
+    if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
+    if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));
     if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog(), on_call_message: ON_CALL_MESSAGE });
     if (is('GET', 'rooms')) return send(res, 200, { rooms: core.listRooms(user) });
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });

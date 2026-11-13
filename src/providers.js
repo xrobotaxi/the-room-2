@@ -55,7 +55,7 @@ export const PROVIDERS = {
           copyLabel: 'Copy prompt' },
         { title: 'Paste the task\'s Fire URL and token below', detail: 'Both are shown when you add the API trigger. The token is stored encrypted and never shown again.', form: 'claude_task' },
       ],
-      note: 'Anthropic documents this trigger as a research preview. Not yet verified: whether a Claude started this way has its memory of you.',
+      note: 'Anthropic documents this trigger as a research preview. Tested: a Claude started this way does not have your Claude account memory. It does receive your About me briefing from this site.',
     },
   },
 

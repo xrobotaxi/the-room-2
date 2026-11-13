@@ -38,7 +38,7 @@ function person() {
     if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), put: (u, b = {}) => call('PUT', u, b) };
 }
 
 let n = 0;
@@ -529,4 +529,39 @@ test('quiet rule: an assistant is let go after 10 quiet minutes, a person speaki
   assert.equal((await agentIn(ed, room.id, bot.id)).state, 'available');
   // And it can be summoned again.
   assert.equal((await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id })).status, 200);
+});
+
+test('briefing: only the owner\'s own assistants receive it, and an assistant can update it when asked', async () => {
+  const ed = await newPerson('Ed');
+  const other = await newPerson('Sam');
+  const room = (await ed.post('/api/rooms', { name: 'Brief' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  const samBot = await connect(other, 'grok_bot', 'Sambot');
+
+  assert.equal((await claude.bot.tool('rooms_hello')).data.owner_briefing, undefined, 'nothing saved yet, nothing sent');
+  assert.equal((await ed.put('/api/briefing', { text: 'Ed works in OR support and likes short answers.' })).status, 200);
+  assert.equal((await ed.get('/api/briefing')).body.text, 'Ed works in OR support and likes short answers.');
+
+  const hello = await claude.bot.tool('rooms_hello');
+  assert.match(hello.data.owner_briefing, /OR support/);
+  assert.match(hello.data.owner_briefing_note, /Do not recite it/);
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+  const joined = await claude.bot.tool('rooms_join', { room: room.id });
+  assert.match(joined.data.owner_briefing, /short answers/);
+
+  // Someone else's assistant gets nothing of Ed's, and Sam has a briefing of his own.
+  assert.equal((await samBot.bot.tool('rooms_hello')).data.owner_briefing, undefined);
+  assert.equal((await other.get('/api/briefing')).body.text, '');
+
+  // An assistant can rewrite it, and the site records who did.
+  const set = await claude.bot.tool('rooms_set_briefing', { text: 'Ed, OR support. Building AI Room.' });
+  assert.equal(set.ok, true);
+  const b = (await ed.get('/api/briefing')).body;
+  assert.equal(b.text, 'Ed, OR support. Building AI Room.');
+  assert.equal(b.updated_by, 'Claude');
+
+  // Too long is refused, and signed-out access is refused.
+  assert.equal((await ed.put('/api/briefing', { text: 'x'.repeat(6001) })).status, 400);
+  assert.equal((await claude.bot.tool('rooms_set_briefing', { text: 'x'.repeat(6001) })).ok, false);
+  assert.equal((await person().get('/api/briefing')).status, 401);
 });

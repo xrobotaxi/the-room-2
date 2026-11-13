@@ -222,6 +222,28 @@ function messageEl(m) {
   return el;
 }
 
+async function briefingDialog() {
+  const err = h('p', { class: 'error', role: 'alert' });
+  const info = h('p', { class: 'muted small' });
+  const box = h('textarea', { rows: 12, maxlength: 6000, 'aria-label': 'About me', placeholder: 'For example: my name, what I do for work, what I am building, how I like answers (short, plain, no fluff).' });
+  const count = h('span', { class: 'muted small' });
+  const show = (b) => {
+    box.value = b.text; count.textContent = `${b.text.length} / ${b.max_chars}`;
+    info.textContent = b.updated ? `Last updated by ${b.updated_by} on ${new Date(b.updated).toLocaleString()}.` : 'Nothing saved yet.';
+  };
+  box.addEventListener('input', () => { count.textContent = `${box.value.length} / 6000`; });
+  dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    try { show(await api('PUT', '/api/briefing', { text: box.value })); info.textContent = 'Saved. ' + info.textContent; }
+    catch (ex) { err.textContent = ex.message; }
+  } }, h('h2', {}, 'About me'),
+  h('p', { class: 'muted small' }, 'Private background that only your own assistants receive when they connect, so a fresh one can answer like it knows you. They are told not to share it unless you ask. Leave out anything sensitive.'),
+  box, h('div', { class: 'row spread' }, info, count), err,
+  h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  dialog.showModal(); box.focus();
+  try { show(await api('GET', '/api/briefing')); } catch (ex) { err.textContent = ex.message; }
+}
+
 function newRoomDialog() {
   const err = h('p', { class: 'error', role: 'alert' });
   const name = h('input', { id: 'roomname', placeholder: 'For example: Design studio', required: true, maxlength: 80 });
@@ -353,7 +375,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'), h('span', { class: 'tab' }, 'Rooms')),
-    h('div', { class: 'row' }, colorsToggle(), soundToggle(), themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
+    h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: briefingDialog }, 'About me'), colorsToggle(), soundToggle(), themeToggle(), avatar(state.user.name), h('span', { class: 'small' }, state.user.name),
       h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out'),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 

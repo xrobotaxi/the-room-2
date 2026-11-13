@@ -29,6 +29,8 @@ export const TOOLS = [
     { room: ROOM, after_id: { type: 'number', description: 'The last_id you already have.' }, timeout_s: TIMEOUT }, ['room'], READ),
   tool('rooms_post', 'Say something in a room you have joined.',
     { room: ROOM, text: str('What to say.'), in_reply_to: { type: 'number', description: 'The id of the message you are answering. Recommended: a second answer from you to the same message is then refused, which prevents duplicate replies.' }, client_msg_id: str('Optional unique id so a retry is not posted twice.') }, ['room', 'text'], WRITE),
+  tool('rooms_set_briefing', 'Replace the private briefing about your owner that all of their assistants read when they connect (name, work, projects, preferences). Only call this when your owner asks you to. Send the complete new briefing, plain text, at most 6000 characters. Leave out health, money, and other sensitive details unless your owner says to include them.',
+    { text: str('The complete briefing text.') }, ['text'], WRITE),
   tool('rooms_leave', 'Leave a room.', { room: ROOM }, ['room'], WRITE),
   tool('rooms_wait_for_summon', 'Stay on call: waits until your owner summons you, then returns the invitation. Call it again if it times out.',
     { timeout_s: TIMEOUT }, [], READ),
@@ -43,6 +45,7 @@ export function createMcp(core) {
     rooms_read: (c, a) => core.agentRead(c, a),
     rooms_wait: (c, a) => core.agentWait(c, a),
     rooms_post: (c, a) => core.agentPost(c, a),
+    rooms_set_briefing: (c, a) => core.agentSetBriefing(c, a),
     rooms_leave: (c, a) => core.agentLeave(c, a),
     rooms_wait_for_summon: (c, a) => core.agentWaitForSummon(c, a),
   };
