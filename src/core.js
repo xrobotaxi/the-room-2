@@ -330,7 +330,7 @@ export function createCore({ db, box, cfg }) {
       headers['anthropic-version'] = '2023-06-01';
       body = JSON.stringify({ text });
     } else {
-      body = JSON.stringify({ type: 'room.invitation', room: data.room, invitation_id: data.invitation_id, text });
+      body = JSON.stringify({ type: 'room.invitation', room: data.room, invitation_id: data.invitation_id, room_name: tidy(data.room_name), summoned_by: tidy(data.invited_by), text });
     }
     try {
       const res = await safePost(url, { headers, body }, { allowPrivate: cfg.allowPrivateCallbacks });
