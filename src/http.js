@@ -115,6 +115,13 @@ export function createHttpServer({ core, mcp, cfg }) {
     if (is('GET', 'me')) return send(res, 200, { user });
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
 
+    if (is('PUT', 'avatar')) return send(res, 200, core.setAvatar(user, (await readJson(req)).image));
+    if (is('GET', 'avatars', '*')) {
+      const a = core.getAvatar(parts[1]);
+      if (!a) throw new AppError(404, 'no_avatar', 'No picture.');
+      res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
+      return res.end(a.data);
+    }
     if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
     if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));
     if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog(), on_call_message: ON_CALL_MESSAGE });

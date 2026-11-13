@@ -38,7 +38,7 @@ function person() {
     if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), put: (u, b = {}) => call('PUT', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), put: (u, b = {}) => call('PUT', u, b), cookie: () => cookie };
 }
 
 let n = 0;
@@ -564,4 +564,23 @@ test('briefing: only the owner\'s own assistants receive it, and an assistant ca
   assert.equal((await ed.put('/api/briefing', { text: 'x'.repeat(6001) })).status, 400);
   assert.equal((await claude.bot.tool('rooms_set_briefing', { text: 'x'.repeat(6001) })).ok, false);
   assert.equal((await person().get('/api/briefing')).status, 401);
+});
+
+test('profile picture: stored for one account, served to signed-in people, bad files refused', async () => {
+  const ed = await newPerson('Ed');
+  const sam = await newPerson('Sam');
+  const room = (await ed.post('/api/rooms', { name: 'Pics' })).body.room;
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+  assert.equal((await ed.put('/api/avatar', { image: png })).status, 200);
+  const me = (await ed.get('/api/me')).body.user;
+  assert.ok(me.avatar_v, 'the signed-in user knows they have a picture');
+  assert.ok((await ed.get(`/api/rooms/${room.id}`)).body.members.find((m) => m.name === 'Ed').avatar_v);
+  assert.equal((await sam.get('/api/me')).body.user.avatar_v, null, 'other accounts have none');
+  const res = await fetch(`${base}/api/avatars/${me.id}`, { headers: { cookie: ed.cookie() } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(`${base}/api/avatars/${me.id}`)).status, 401, 'signed-out people get nothing');
+  assert.equal((await ed.put('/api/avatar', { image: 'data:text/html;base64,PGI+' })).status, 400);
+  assert.equal((await ed.put('/api/avatar', { image: '' })).status, 200);
+  assert.equal((await ed.get('/api/me')).body.user.avatar_v, null);
 });

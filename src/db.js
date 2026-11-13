@@ -63,7 +63,7 @@ export function openDb(dataDir) {
     db.exec('ALTER TABLE messages ADD COLUMN reply_to INTEGER');
   }
   // Added later: a private briefing about the owner that their own assistants read when they connect.
-  for (const [col, type] of [['briefing', 'TEXT'], ['briefing_by', 'TEXT'], ['briefing_updated', 'INTEGER']]) {
+  for (const [col, type] of [['briefing', 'TEXT'], ['briefing_by', 'TEXT'], ['briefing_updated', 'INTEGER'], ['avatar', 'BLOB'], ['avatar_mime', 'TEXT'], ['avatar_v', 'INTEGER']]) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('users') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
   const cache = new Map();

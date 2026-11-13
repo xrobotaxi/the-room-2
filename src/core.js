@@ -42,7 +42,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => db.get('SELECT id, email, name FROM users WHERE id = ?', id);
+  const publicUser = (id) => db.get('SELECT id, email, name, avatar_v FROM users WHERE id = ?', id);
 
   function newSession(userId) {
     const token = rid('', 32);
@@ -274,7 +274,7 @@ export function createCore({ db, box, cfg }) {
 
   function roomView(user, roomId) {
     const room = requireMember(user, roomId);
-    const members = db.all('SELECT u.id, u.name, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
+    const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
     const others = db.all(
       `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen FROM presence p
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
@@ -504,6 +504,20 @@ export function createCore({ db, box, cfg }) {
 
   // The briefing is private context about the owner. Only that owner's own assistants ever receive it,
   // and they are told not to repeat it to anyone unless the owner asks.
+  // Profile picture: a small image stored with the account and shown next to that person's messages.
+  const AVATAR_MAX = 150_000;
+  function setAvatar(user, dataUrl) {
+    if (dataUrl === '' || dataUrl === null) { db.run('UPDATE users SET avatar = NULL, avatar_mime = NULL, avatar_v = NULL WHERE id = ?', user.id); return { avatar_v: null }; }
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+    if (!m) throw new AppError(400, 'bad_image', 'Choose a PNG, JPEG, or WebP picture.');
+    const buf = Buffer.from(m[2], 'base64');
+    if (!buf.length || buf.length > AVATAR_MAX) throw new AppError(400, 'bad_image', 'That picture is too large.');
+    const v = now();
+    db.run('UPDATE users SET avatar = ?, avatar_mime = ?, avatar_v = ? WHERE id = ?', buf, m[1], v, user.id);
+    return { avatar_v: v };
+  }
+  const getAvatar = (userId) => { const r = db.get('SELECT avatar, avatar_mime FROM users WHERE id = ?', String(userId)); return r?.avatar ? { mime: r.avatar_mime, data: Buffer.from(r.avatar) } : null; };
+
   const BRIEFING_MAX = 6000;
   function getBriefing(user) {
     const r = db.get('SELECT briefing, briefing_by, briefing_updated FROM users WHERE id = ?', user.id);
@@ -748,6 +762,6 @@ export function createCore({ db, box, cfg }) {
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet,
     eventsSubscribe, eventsUnsubscribe,
-    agentHello, agentSetBriefing, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
+    agentHello, setAvatar, getAvatar, agentSetBriefing, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };
 }
