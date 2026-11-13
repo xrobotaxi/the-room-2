@@ -322,7 +322,8 @@ export function createCore({ db, box, cfg }) {
     const text = `You are being summoned to a room in AI Room. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
       `Room name: ${tidy(data.room_name)}. Summoned by: ${tidy(data.invited_by)}. Call rooms_join with this room and invitation_id, then stay in the meeting.`;
     const headers = { 'content-type': 'application/json' };
-    if (token) headers.authorization = `Bearer ${token}`;
+    // A bare key is sent as a Bearer token; a pasted header value such as "Bearer abc" or "Basic abc" is sent exactly as given.
+    if (token) headers.authorization = /^(bearer|basic|token)\s/i.test(token) ? token : `Bearer ${token}`;
     let body;
     if (conn.doorbell_kind === 'claude_task') {
       headers['anthropic-beta'] = 'experimental-cc-routine-2026-04-01';

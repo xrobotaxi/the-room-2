@@ -604,8 +604,9 @@ function openOneClick(a, refresh) {
     },
     webhook: () => {
       const url = h('input', { 'aria-label': 'Webhook address', placeholder: 'https://...', name: 'doorbell-webhook-url', autocomplete: 'off', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
-      return h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save({ kind: 'webhook', url: url.value.trim() }); } },
-        url, h('button', { class: 'primary', type: 'submit' }, 'Save'));
+      const key = h('input', { 'aria-label': 'Key (optional)', placeholder: 'Key or authorization header (optional)', name: 'doorbell-webhook-key', class: 'secret', autocomplete: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
+      return h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save({ kind: 'webhook', url: url.value.trim(), token: key.value.trim() || undefined }); } },
+        url, key, h('button', { class: 'primary', type: 'submit' }, 'Save'));
     },
   };
   dialog.replaceChildren(h('div', { class: 'dlg stack' },
