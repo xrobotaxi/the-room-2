@@ -334,6 +334,8 @@ function micAnimator(svg, light) {
     raf = requestAnimationFrame(step);
   };
   set(0);
+  // Re-tint the mic whenever the page switches between light and dark.
+  new MutationObserver(() => set(cur)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   return go;
 }
 
