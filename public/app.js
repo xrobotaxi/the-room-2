@@ -445,8 +445,10 @@ async function renderRoom(roomId, rooms, notice) {
   const side = h('aside', { class: 'side' });
   const err = h('p', { class: 'error', role: 'alert' });
   const box = h('textarea', { placeholder: 'Message this room...', 'aria-label': 'Message', maxlength: 8000 });
+  let stopDictation = () => {};
   const sendMessage = async () => {
     const text = box.value.trim();
+    stopDictation(); // sending ends dictation, and late speech results must not refill the box
     if (!text) return;
     err.textContent = '';
     try { box.value = ''; addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); }
@@ -461,6 +463,7 @@ async function renderRoom(roomId, rooms, notice) {
     let rec = null;
     let base = '';
     let drop = null;
+    stopDictation = () => { if (rec) { rec.onresult = null; try { rec.abort(); } catch { rec.stop(); } } };
     mic = h('button', { class: 'mic', type: 'button', 'aria-label': 'Dictate a message', 'aria-pressed': 'false', title: 'Dictate', onclick: () => {
       if (rec) return rec.stop();
       rec = new Speech();
