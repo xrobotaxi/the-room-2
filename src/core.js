@@ -98,7 +98,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   const listRooms = (user) => db.all(
-    'SELECT r.id, r.name, m.role FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? ORDER BY r.created DESC', user.id);
+    'SELECT r.id, r.name, m.role FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? ORDER BY r.created ASC, r.rowid ASC', user.id);
 
   function requireMember(user, roomId) {
     const room = db.get(

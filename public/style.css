@@ -254,3 +254,5 @@ input.secret { -webkit-text-security: disc; text-security: disc; }
 .choices .av { width: 32px; height: 32px; }
 .choices .pn { display: flex; flex-direction: column; }
 .agent .name .av { width: 28px; height: 28px; margin-right: 8px; }
+
+.roomlink .dot.here { margin: 0 4px 0 auto; flex: none; box-shadow: 0 0 6px var(--good); }

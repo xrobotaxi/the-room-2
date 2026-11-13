@@ -349,7 +349,8 @@ async function renderRoom(roomId, rooms, notice) {
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     h('div', { class: 'label' }, 'YOUR ROOMS'),
     rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
-      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')))));
+      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
+      r.id === roomId && h('span', { class: 'dot in_room here', title: 'You are in this room', role: 'img', 'aria-label': 'You are in this room' }))));
 
   if (!view) {
     app.replaceChildren(header, h('div', { class: 'shell' }, left,
