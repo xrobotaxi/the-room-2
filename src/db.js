@@ -73,6 +73,9 @@ export function openDb(dataDir) {
   for (const [col, type] of [['briefing', 'TEXT'], ['briefing_by', 'TEXT'], ['briefing_updated', 'INTEGER'], ['avatar', 'BLOB'], ['avatar_mime', 'TEXT'], ['avatar_v', 'INTEGER']]) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('users') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
+  // Added later: what an assistant said about itself when it joined: 'account' (it can read its owner's
+  // account memory in this session) or 'none' (a fresh session). Null = it did not say.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('presence') WHERE name = 'memory'").get()) db.exec('ALTER TABLE presence ADD COLUMN memory TEXT');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);

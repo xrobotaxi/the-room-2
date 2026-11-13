@@ -14,7 +14,7 @@ let app, base, dataDir;
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-test-'));
-  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20],
+  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, onCallGraceMs: 400, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20],
     masterKey: crypto.randomBytes(32).toString('base64') });
   const port = await app.listen();
   base = `http://127.0.0.1:${port}`;
@@ -627,4 +627,74 @@ test('shared files: members can upload and open them, others and signed-out visi
   assert.equal((await upload(ed, 'run.exe', 'application/octet-stream', Buffer.from('MZ'))).status, 415);
   assert.equal((await upload(ed, 'empty.txt', 'text/plain', Buffer.alloc(0))).status, 400);
   assert.equal((await upload(ed, 'big.bin', 'application/octet-stream', Buffer.alloc(10 * 1024 * 1024 + 1))).status, 413);
+});
+
+test('which Claude joined: the assistant says whether it has account memory, and the room shows it', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Which' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const lines = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => m.kind === 'system').map((m) => m.text);
+
+  // A session with account memory says so.
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+  await claude.bot.tool('rooms_join', { room: room.id, memory: 'account' });
+  let a = await agentIn(ed, room.id, claude.id);
+  assert.equal(a.memory, 'account');
+  assert.ok((await lines()).some((t) => /Claude joined\. It reports that it has Ed's account memory/.test(t)));
+
+  // A fresh session takes over the same seat: the label flips and the room is told. It is never left as "has memory".
+  await claude.bot.tool('rooms_join', { room: room.id, memory: 'none' });
+  a = await agentIn(ed, room.id, claude.id);
+  assert.equal(a.memory, 'none');
+  assert.ok((await lines()).some((t) => /reports no account memory: this is a fresh session, not the Claude that knows Ed/.test(t)));
+
+  // Saying nothing, or something invalid, is shown as not reported; never as memory.
+  await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+  await claude.bot.tool('rooms_join', { room: room.id });
+  assert.equal((await agentIn(ed, room.id, claude.id)).memory, null);
+  assert.ok((await lines()).some((t) => /did not say whether it has Ed's account memory/.test(t)));
+  const list = await claude.bot.rpc('tools/list');
+  assert.deepEqual(list.body.result.tools.find((t) => t.name === 'rooms_join').inputSchema.properties.memory.enum, ['account', 'none']);
+});
+
+test('summon prefers a live on-call session: the fallback doorbell is not rung, even in the gap between two waits', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Prefer' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const bell = await listener();
+  try {
+    await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' });
+
+    // 1. The session is parked in rooms_wait_for_summon: Summon wakes it directly.
+    const parked = claude.bot.tool('rooms_wait_for_summon', { timeout_s: 10 });
+    for (let i = 0; i < 40 && !(await agentIn(ed, room.id, claude.id)).on_call; i++) await new Promise((r) => setTimeout(r, 50));
+    const s1 = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+    assert.equal(s1.body.invitation.via, 'on_call');
+    assert.equal((await parked).data.invitation.room, room.id);
+    assert.equal(bell.received.length, 0);
+    await claude.bot.tool('rooms_join', { room: room.id, memory: 'account' });
+    assert.equal((await agentIn(ed, room.id, claude.id)).reached_via, 'on_call');
+    await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
+
+    // 2. The session's wait just timed out and it has not called again yet. Summon holds the doorbell;
+    //    the session comes back, takes the invitation itself, and the doorbell stays silent.
+    assert.equal((await claude.bot.tool('rooms_wait_for_summon', { timeout_s: 1 })).data.timed_out, true);
+    const pressed = ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+    await new Promise((r) => setTimeout(r, 100));
+    const back = await claude.bot.tool('rooms_wait_for_summon', { timeout_s: 5 });
+    assert.equal(back.data.invitation.room, room.id);
+    assert.equal((await pressed).body.invitation.via, 'on_call');
+    assert.equal(bell.received.length, 0, 'fallback doorbell not rung while a live session is around');
+    await claude.bot.tool('rooms_join', { room: room.id, memory: 'account' });
+    await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
+
+    // 3. Nobody on call any more: after the short grace, the doorbell is the fallback.
+    await new Promise((r) => setTimeout(r, 500));
+    const s3 = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+    assert.equal(s3.body.invitation.via, 'claude_task');
+    assert.equal(bell.received.length, 1);
+  } finally { await bell.close(); }
 });

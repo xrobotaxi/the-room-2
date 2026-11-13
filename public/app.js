@@ -215,13 +215,16 @@ function ago(iso) {
   const d = Math.round(hr / 24); return d + (d === 1 ? ' day ago' : ' days ago');
 }
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
+// Which assistant is this? Shown as the assistant's own statement, made when it joined.
+const MEMORY_LABEL = { account: 'Has your account memory (it says)', none: 'No account memory: fresh session' };
+const memoryLabel = (a) => (a.state === 'in_room' || a.state === 'away') ? (MEMORY_LABEL[a.memory] || 'Memory not reported') : '';
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
-  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : a.activity === 'listening' ? 'Listening now' : join('In the room, not listening');
+  if (a.state === 'in_room') return [memoryLabel(a), a.activity === 'replying' ? 'Writing a reply' : a.activity === 'listening' ? 'Listening now' : join('In the room, not listening')].join(' · ');
   if (a.state === 'summoned') return 'Waiting for the invitation';
   if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call') : '';
-  if (a.state === 'away') return join('Not responding');
+  if (a.state === 'away') return [memoryLabel(a), join('Not responding')].join(' · ');
   if (a.state === 'awaiting_first_contact') return 'Not set up yet';
   return '';
 }

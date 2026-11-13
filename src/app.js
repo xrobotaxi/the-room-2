@@ -31,6 +31,9 @@ export function createApp(options = {}) {
     agentMinGapMs: options.agentMinGapMs ?? 1500,
     inviteTtlMs: options.inviteTtlMs ?? 10 * 60_000,
     quietMs: options.quietMs ?? 10 * 60_000, // an assistant leaves when no person has written for this long
+    // An on-call assistant is between two waits for a few seconds each minute. If Summon lands in that gap,
+    // hold the fallback doorbell this long so the live session picks the invitation up itself.
+    onCallGraceMs: options.onCallGraceMs ?? 20_000,
     retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
   };
   const db = openDb(dataDir);

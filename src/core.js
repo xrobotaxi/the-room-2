@@ -29,6 +29,9 @@ export function createCore({ db, box, cfg }) {
   const summonWaiters = new Map(); // connection id -> Set<resolve>
   const loginFailures = new Map();
   const offCallTimers = new Map();
+  const lastOnCall = new Map();   // connection id -> when its last on-call wait returned
+  const summonHolds = new Map();  // connection id -> Set<resolve>: summons waiting for a live session to pick up
+  const releaseHolds = (connId) => { for (const r of [...(summonHolds.get(connId) || [])]) r(); };
   // What each present assistant is doing right now: 'listening' (parked in rooms_wait)
   // or 'replying' (it has been handed new messages and has not come back yet).
   const activity = new Map(); // `${roomId}|${connId}` -> { what, at }
@@ -289,7 +292,8 @@ export function createCore({ db, box, cfg }) {
       const pres = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ?', room.id, conn.id);
       if (pres && !pres.left_at) {
         const fresh = now() - pres.last_seen < PRESENCE_FRESH_MS;
-        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null };
+        const via = db.get(`SELECT via FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, room.id, conn.id)?.via || null;
+        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null, memory: pres.memory || null, reached_via: via };
       }
       const inv = db.get('SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', room.id, conn.id);
       if (inv && (inv.status === 'pending' || inv.status === 'delivered') && inv.expires > now()) {
@@ -311,11 +315,11 @@ export function createCore({ db, box, cfg }) {
     const room = requireMember(user, roomId);
     const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
     const others = db.all(
-      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen FROM presence p
+      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen, p.memory FROM presence p
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id != ? AND c.revoked IS NULL`, room.id, user.id)
       .map((a) => ({ id: a.id, label: a.label, provider: a.provider, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
-        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString() }));
+        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(), memory: a.memory || null }));
     return { room: { id: room.id, name: room.name, role: room.role }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
   }
 
@@ -504,6 +508,21 @@ export function createCore({ db, box, cfg }) {
     let via = null;
     let detail = 'no_doorbell';
     if (wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
+    // A live on-call session that is between two waits: give it a moment to come back and take the
+    // invitation itself, so the fallback doorbell does not start a second (possibly memory-less) session.
+    if (!via) {
+      const left = cfg.onCallGraceMs - (now() - (lastOnCall.get(conn.id) || 0));
+      if (left > 0) {
+        await new Promise((resolve) => {
+          const set = summonHolds.get(conn.id) || new Set();
+          summonHolds.set(conn.id, set);
+          const done = () => { clearTimeout(timer); set.delete(done); resolve(); };
+          const timer = setTimeout(done, left);
+          set.add(done);
+        });
+        if (db.get('SELECT status FROM invitations WHERE id = ?', id).status !== 'pending') via = 'on_call';
+      }
+    }
     if (!via) {
       for (const sub of activeSubs(conn.id, room.id)) {
         const r = await sendEvent(sub, inv, data);
@@ -516,7 +535,10 @@ export function createCore({ db, box, cfg }) {
       if (r.ok) via = conn.doorbell_kind; else detail = conn.doorbell_kind + ':' + r.reason;
     }
     // The assistant may already have joined while we were delivering; never overwrite that.
-    if (via) db.run(`UPDATE invitations SET status = 'delivered', via = ? WHERE id = ? AND status = 'pending'`, via, id);
+    if (via) {
+      db.run(`UPDATE invitations SET status = 'delivered' WHERE id = ? AND status = 'pending'`, id);
+      db.run('UPDATE invitations SET via = ? WHERE id = ? AND via IS NULL', via, id);
+    }
     else db.run(`UPDATE invitations SET detail = ? WHERE id = ? AND status = 'pending'`, detail, id);
     bus.emit('room:' + room.id, { type: 'agents' });
     return { invitation: viewInvitation(db.get('SELECT * FROM invitations WHERE id = ?', id), room), repeated: false };
@@ -602,7 +624,18 @@ export function createCore({ db, box, cfg }) {
       `Once you are in the room, stay until ${owner} dismisses you. If no person has written in the room for ${Math.round(cfg.quietMs / 60_000)} minutes, the room will let you go by itself: rooms_wait then returns "ended" with the reason "quiet", and you can be summoned again.`;
   }
 
-  function agentJoin(conn, { room, invitation_id } = {}) {
+  // Which Claude is this? The site cannot look inside an assistant, so the assistant says so itself when it joins,
+  // and the room shows that as the assistant's own statement.
+  const MEMORY_VALUES = new Set(['account', 'none']);
+  const joinLine = (conn, memory) => {
+    const owner = ownerOf(conn).name;
+    if (memory === 'account') return `${conn.label} joined. It reports that it has ${owner}'s account memory.`;
+    if (memory === 'none') return `${conn.label} joined. It reports no account memory: this is a fresh session, not the ${conn.label} that knows ${owner}.`;
+    return `${conn.label} joined. It did not say whether it has ${owner}'s account memory.`;
+  };
+
+  function agentJoin(conn, { room, invitation_id, memory } = {}) {
+    memory = MEMORY_VALUES.has(memory) ? memory : null;
     let inv;
     if (invitation_id) inv = db.get('SELECT * FROM invitations WHERE id = ? AND connection_id = ?', String(invitation_id), conn.id);
     else if (room) inv = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status IN ('pending','delivered','joined') ORDER BY created DESC LIMIT 1`, String(room), conn.id);
@@ -622,10 +655,13 @@ export function createCore({ db, box, cfg }) {
 
     const before = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ?', roomRow.id, conn.id);
     db.run(`UPDATE invitations SET status = 'joined' WHERE id = ?`, inv.id);
-    db.run(`INSERT INTO presence (room_id, connection_id, joined, last_seen) VALUES (?, ?, ?, ?)
-            ON CONFLICT(room_id, connection_id) DO UPDATE SET joined = excluded.joined, last_seen = excluded.last_seen, left_at = NULL`, roomRow.id, conn.id, now(), now());
+    db.run(`INSERT INTO presence (room_id, connection_id, joined, last_seen, memory) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(room_id, connection_id) DO UPDATE SET joined = excluded.joined, last_seen = excluded.last_seen, left_at = NULL, memory = excluded.memory`, roomRow.id, conn.id, now(), now(), memory);
+    releaseHolds(conn.id);
     const messages = recentMessages(roomRow.id, 30);
-    if (!before || before.left_at) systemMessage(roomRow.id, `${conn.label} joined.`);
+    // A new arrival is announced with what it said about its memory. So is a second session taking over the same
+    // seat with a different answer, so a fresh Claude can never sit silently behind a "has memory" label.
+    if (!before || before.left_at || (before.memory || null) !== memory) systemMessage(roomRow.id, joinLine(conn, memory));
     bus.emit('room:' + roomRow.id, { type: 'agents' });
     const people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', roomRow.id).map((u) => u.name);
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomRow.id, conn.id).map((c) => c.label);
@@ -771,7 +807,11 @@ export function createCore({ db, box, cfg }) {
   // The universal doorbell: an assistant that is "on call" parks here and is woken by Summon.
   async function agentWaitForSummon(conn, { timeout_s } = {}) {
     const pending = pendingInvitations(conn);
-    if (pending.length) return { invitation: pending[0], timed_out: false };
+    if (pending.length) {
+      db.run(`UPDATE invitations SET status = 'delivered', via = COALESCE(via, 'on_call') WHERE id = ? AND status = 'pending'`, pending[0].invitation_id);
+      releaseHolds(conn.id);
+      return { invitation: pending[0], timed_out: false };
+    }
     const ms = Math.min(Math.max(Number(timeout_s) || 45, 1), 50) * 1000;
     const set = summonWaiters.get(conn.id) || new Set();
     summonWaiters.set(conn.id, set);
@@ -784,6 +824,7 @@ export function createCore({ db, box, cfg }) {
       set.add(done);
       if (!wasOnCall) notifyUser(conn.user_id);
     });
+    lastOnCall.set(conn.id, now());
     // A listener calls again right after a timeout; only show "off call" if it does not.
     if (!set.size) { const t = setTimeout(() => { offCallTimers.delete(conn.id); notifyUser(conn.user_id); }, 8000); t.unref?.(); offCallTimers.set(conn.id, t); }
     if (!got) return { invitation: null, timed_out: true };
