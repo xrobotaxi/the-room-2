@@ -865,3 +865,27 @@ test('call log: every assistant call is recorded with its outcome; owners see on
   assert.ok(own.data.calls.some((c) => c.tool === 'rooms_post' && c.outcome === 'ok'));
   assert.ok(!own.data.calls.some((c) => c.assistant === 'Strangerbot'));
 });
+
+test('summons: two presses a moment apart are one summon; the timeline shows each step; join rules ask for a greeting', async () => {
+  const ed = await newPerson('Doubler');
+  const room = (await ed.post('/api/rooms', { name: 'Twice' })).body.room;
+  const bot = await connect(ed, 'grok_bot', 'Twin');
+  await bot.bot.tool('rooms_hello');
+  const [a, b] = await Promise.all([
+    ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id, request_id: 'tab-1' }),
+    ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id, request_id: 'tab-2' }),
+  ]);
+  assert.equal(a.body.invitation.id, b.body.invitation.id, 'one invitation for both presses');
+  assert.ok(a.body.repeated || b.body.repeated);
+  const joined = await bot.bot.tool('rooms_join', { room: room.id });
+  assert.match(joined.data.rules, /I'm here/, 'told to greet right after joining');
+  assert.equal((await bot.bot.tool('rooms_post', { room: room.id, text: "I'm here" })).ok, true);
+
+  await new Promise((r) => setTimeout(r, 100));
+  const log = (await ed.get('/api/diagnostics?minutes=10&assistant=Twin')).body;
+  assert.equal(log.summons.length, 1, 'the double press made one summon, not two');
+  const s = log.summons[0];
+  assert.equal(s.status, 'joined');
+  for (const k of ['delivered_ms', 'worker_started_ms', 'joined_ms', 'first_reply_ms']) assert.equal(typeof s[k], 'number', k);
+  assert.ok(s.joined_ms <= s.first_reply_ms);
+});

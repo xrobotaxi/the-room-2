@@ -90,6 +90,9 @@ export function openDb(dataDir) {
   if (!db.prepare("SELECT 1 FROM pragma_table_info('presence') WHERE name = 'memory'").get()) db.exec('ALTER TABLE presence ADD COLUMN memory TEXT');
   // Added later: how long an assistant stays (10 | 30 | 60 | task), chosen when it is summoned.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name = 'stay'").get()) db.exec('ALTER TABLE invitations ADD COLUMN stay TEXT');
+  for (const [col, type] of [['rung', 'INTEGER'], ['ring_ms', 'INTEGER'], ['ring_info', 'TEXT'], ['joined_at', 'INTEGER']]) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name = ?").get(col)) db.exec(`ALTER TABLE invitations ADD COLUMN ${col} ${type}`);
+  }
   // Added later: when the "room closes soon" notice was posted for an assistant (null = not yet).
   if (!db.prepare("SELECT 1 FROM pragma_table_info('presence') WHERE name = 'warned'").get()) db.exec('ALTER TABLE presence ADD COLUMN warned INTEGER');
   const cache = new Map();

@@ -34,6 +34,7 @@ export function createApp(options = {}) {
     // An on-call assistant is between two waits for a few seconds each minute. If Summon lands in that gap,
     // hold the fallback doorbell this long so the live session picks the invitation up itself.
     onCallGraceMs: options.onCallGraceMs ?? 20_000,
+    summonMergeMs: options.summonMergeMs ?? 3_000,
     // How long an assistant stays, chosen when it is summoned. The three timed choices are idle limits:
     // the clock restarts whenever a person or an assistant writes. "task" stays until the task is done.
     stayMs: options.stayMs ?? { '10': 10 * 60_000, '30': 30 * 60_000, '60': 60 * 60_000 },
