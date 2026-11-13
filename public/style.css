@@ -27,7 +27,7 @@ button.primary:hover { filter: brightness(1.08); }
 button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; }
 button.quiet:hover { color: var(--ink); text-decoration: underline; }
 button:disabled { opacity: 0.55; cursor: default; }
-input, textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
+input, textarea, select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
 label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 4px; }
 .error { color: var(--bad); font-size: 0.9rem; min-height: 1.3em; }
 

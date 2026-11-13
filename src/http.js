@@ -163,7 +163,7 @@ export function createHttpServer({ core, mcp, cfg }) {
     if (is('POST', 'rooms', '*', 'invite-link')) { await readJson(req); return send(res, 200, core.makeInviteLink(user, parts[1])); }
     if (is('POST', 'rooms', '*', 'summon')) {
       const body = await readJson(req);
-      return send(res, 200, await core.summon(user, parts[1], body.connection_id, body.request_id));
+      return send(res, 200, await core.summon(user, parts[1], body.connection_id, body.request_id, body.stay));
     }
     if (is('POST', 'rooms', '*', 'dismiss')) return send(res, 200, core.dismiss(user, parts[1], (await readJson(req)).connection_id));
 

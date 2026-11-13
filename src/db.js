@@ -76,6 +76,10 @@ export function openDb(dataDir) {
   // Added later: what an assistant said about itself when it joined: 'account' (it can read its owner's
   // account memory in this session) or 'none' (a fresh session). Null = it did not say.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('presence') WHERE name = 'memory'").get()) db.exec('ALTER TABLE presence ADD COLUMN memory TEXT');
+  // Added later: how long an assistant stays (10 | 30 | 60 | task), chosen when it is summoned.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name = 'stay'").get()) db.exec('ALTER TABLE invitations ADD COLUMN stay TEXT');
+  // Added later: when the "room closes soon" notice was posted for an assistant (null = not yet).
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('presence') WHERE name = 'warned'").get()) db.exec('ALTER TABLE presence ADD COLUMN warned INTEGER');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);
