@@ -33,6 +33,13 @@ CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS messages_dedupe ON messages (room_id, sender_id, client_msg_id)
   WHERE client_msg_id IS NOT NULL;
 
+-- Pictures and files shared in a room. Stored on the data disk; only room members can read them.
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY, room_id TEXT NOT NULL, message_id INTEGER NOT NULL, uploader_id TEXT NOT NULL,
+  name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS attachments_message ON attachments (message_id);
+CREATE INDEX IF NOT EXISTS attachments_room ON attachments (room_id);
+
 -- A summon. "delivered" means a doorbell accepted it, not that the assistant joined.
 CREATE TABLE IF NOT EXISTS invitations (
   id TEXT PRIMARY KEY, room_id TEXT NOT NULL, connection_id TEXT NOT NULL, created_by TEXT NOT NULL,

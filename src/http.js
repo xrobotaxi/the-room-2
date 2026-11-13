@@ -9,6 +9,7 @@ import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const MAX_BODY = 262_144;
+const MAX_UPLOAD = 10 * 1024 * 1024;
 const COOKIE = 'rooms_session';
 
 export function createHttpServer({ core, mcp, cfg }) {
@@ -34,6 +35,17 @@ export function createHttpServer({ core, mcp, cfg }) {
     }
     if (!size) return {};
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AppError(400, 'bad_json', 'Request was not valid JSON.'); }
+  }
+
+  async function readRaw(req, limit) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw new AppError(413, 'file_too_large', 'Files can be 10 MB at most.');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
   }
 
   const cookie = (req) => {
@@ -98,7 +110,8 @@ export function createHttpServer({ core, mcp, cfg }) {
     if (method !== 'GET') {
       // Same-site requests only: blocks cross-site form posts using the session cookie.
       if (req.headers.origin && req.headers.origin !== origin) throw new AppError(403, 'bad_origin', 'Request came from another site.');
-      if (!(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError(415, 'bad_type', 'Send JSON.');
+      const isUpload = method === 'POST' && parts[0] === 'rooms' && parts[2] === 'files';
+      if (!isUpload && !(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError(415, 'bad_type', 'Send JSON.');
     }
 
     if (is('POST', 'signup') || is('POST', 'login')) {
@@ -131,6 +144,22 @@ export function createHttpServer({ core, mcp, cfg }) {
     if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
     if (is('POST', 'rooms', '*', 'messages')) return send(res, 200, core.postAsHuman(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'files')) {
+      core.requireMember(user, parts[1]); // check membership before reading a large body
+      const data = await readRaw(req, MAX_UPLOAD);
+      let name = 'file', caption = '';
+      try { name = decodeURIComponent(req.headers['x-file-name'] || 'file'); caption = decodeURIComponent(req.headers['x-caption'] || ''); } catch { /* keep defaults */ }
+      return send(res, 200, core.addFile(user, parts[1], { name, mime: String(req.headers['content-type'] || '').split(';')[0], data, caption }));
+    }
+    if (is('GET', 'files', '*')) {
+      const f = core.getFile(user, parts[1]);
+      const inline = f.mime.startsWith('image/');
+      const safeName = f.name.replace(/["\r\n]/g, '_');
+      res.writeHead(200, { 'content-type': f.mime, 'content-length': f.data.length, 'cache-control': 'private, max-age=3600',
+        'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+        'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}; filename="${safeName}"` });
+      return res.end(f.data);
+    }
     if (is('POST', 'rooms', '*', 'invite-link')) { await readJson(req); return send(res, 200, core.makeInviteLink(user, parts[1])); }
     if (is('POST', 'rooms', '*', 'summon')) {
       const body = await readJson(req);

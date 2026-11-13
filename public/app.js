@@ -164,6 +164,10 @@ function renderLanding() {
 const LABEL = { awaiting_first_contact: 'Needs setup', available: 'Ready', summoned: 'Summoned', in_room: 'Here now', away: 'Not responding' };
 // Small outline icons for the side-panel buttons (service bell, grid, link).
 const BTN_ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  photo: '<path d="M15 8h.01"/><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 15l4-4a3 5 0 0 1 3 0l5 5"/><path d="M14 14l1-1a3 5 0 0 1 3 0l2 2"/>',
+  file: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1-2-2v-14a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>',
+  folder: '<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2"/>',
   bell: '<path d="M5 18a7 7 0 0 1 14 0z"/><path d="M3.5 20.5h17"/><path d="M12 11V9.5M10.5 9.5h3"/><path d="M12 3.5v2M6 5.5l1.2 1.4M18 5.5l-1.2 1.4"/>',
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   link: '<path d="M9 15l6-6"/><path d="M11 6l.463-.536a5 5 0 0 1 7.071 7.072l-.534.464"/><path d="M13 18l-.397.534a5.068 5.068 0 0 1-7.127 0 4.972 4.972 0 0 1 0-7.071l.524-.463"/>',
@@ -222,13 +226,45 @@ function agentDetail(a) {
   return '';
 }
 
+const prettySize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
+function attachmentEl(a) {
+  if (a.image) return h('a', { class: 'att-img', href: a.url, target: '_blank', rel: 'noopener', title: a.name }, h('img', { src: a.url, alt: a.name, loading: 'lazy' }));
+  const icon = btnIcon('file');
+  return h('a', { class: 'att-file', href: a.url, download: a.name }, icon, h('span', { class: 'att-name' }, a.name), h('span', { class: 'att-size' }, prettySize(a.size)));
+}
+
+// A zip with no compression, so a folder can travel as one file. Built here in the browser.
+const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+async function zipFiles(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.webkitRelativePath || f.name), data = new Uint8Array(await f.arrayBuffer()), crc = crc32(data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
+    local.setUint32(14, crc, true); local.setUint32(18, data.length, true); local.setUint32(22, data.length, true); local.setUint16(26, name.length, true);
+    parts.push(local.buffer, name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, offset, true);
+    central.push(c.buffer, name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((n, p) => n + (p.byteLength ?? p.length), 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+}
+
 function messageEl(m) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : '', m.provider, m.kind === 'human' ? m.sender_id : ''),
     h('div', { class: 'grow' },
       h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time)),
-      h('div', { class: 'text' }, m.text)));
+      h('div', { class: 'text' }, m.text),
+      (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
   return el;
 }
@@ -479,6 +515,55 @@ async function renderRoom(roomId, rooms, notice) {
   };
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
 
+  // The plus button at the left of the message bar: pictures, files, and whole folders (sent as one zip).
+  const MAX_FILE = 10 * 1024 * 1024;
+  const uploadFiles = async (files) => {
+    files = [...files];
+    if (!files.length) return;
+    err.textContent = '';
+    plus.disabled = true;
+    try {
+      let caption = box.value.trim();
+      if (caption.length > 800) { await post(`/api/rooms/${roomId}/messages`, { text: caption, client_msg_id: crypto.randomUUID() }); caption = ''; }
+      box.value = '';
+      for (const f of files) {
+        if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 10 MB, so it was skipped.`; continue; }
+        const r = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-caption': encodeURIComponent(caption) }, body: f });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error?.message || 'The upload did not work.');
+        addMessage(body.message);
+        caption = '';
+      }
+    } catch (ex) { err.textContent = ex.message; } finally { plus.disabled = false; }
+  };
+  const pick = (attrs, onFiles) => {
+    const input = h('input', { type: 'file', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true', ...attrs });
+    input.addEventListener('change', async () => { const files = [...input.files]; input.value = ''; menu.classList.remove('open'); await onFiles(files); });
+    return input;
+  };
+  const photoInput = pick({ accept: 'image/*', multiple: true }, uploadFiles);
+  const fileInput = pick({ multiple: true }, uploadFiles);
+  const folderInput = pick({ webkitdirectory: true }, async (files) => {
+    if (!files.length) return;
+    try {
+      const top = (files[0].webkitRelativePath || '').split('/')[0] || 'folder';
+      const total = files.reduce((n, f) => n + f.size, 0);
+      if (total > MAX_FILE) { err.textContent = `That folder is ${prettySize(total)}. Folders can be 10 MB at most.`; return; }
+      const blob = await zipFiles(files);
+      await uploadFiles([new File([blob], top + '.zip', { type: 'application/zip' })]);
+    } catch (ex) { err.textContent = ex.message; }
+  });
+  const menuItem = (icon, label, input) => h('button', { type: 'button', class: 'menuitem', onclick: () => input.click() }, btnIcon(icon), h('span', {}, label));
+  const menu = h('div', { class: 'attachmenu', role: 'menu' },
+    menuItem('photo', 'Photo', photoInput), menuItem('file', 'File', fileInput),
+    'webkitdirectory' in document.createElement('input') && !/iPhone|iPad/.test(navigator.userAgent) ? menuItem('folder', 'Folder', folderInput) : null);
+  const plus = h('button', { type: 'button', class: 'plus', 'aria-label': 'Add a picture, file, or folder', 'aria-haspopup': 'menu', title: 'Add', onclick: (e) => { e.stopPropagation(); menu.classList.toggle('open'); } });
+  plus.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + BTN_ICONS.plus + '</svg>';
+  const plusWrap = h('div', { class: 'pluswrap' }, plus, menu, photoInput, fileInput, folderInput);
+  document.addEventListener('click', () => menu.classList.remove('open'));
+  box.addEventListener('paste', (e) => { const files = e.clipboardData?.files; if (files && files.length) { e.preventDefault(); uploadFiles(files); } });
+
   // Dictation uses the browser's own speech recognition, where the browser has it.
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   let mic = null;
@@ -579,7 +664,7 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, view.room.name), h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
     side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;

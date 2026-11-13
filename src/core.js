@@ -16,6 +16,9 @@ export class RpcError extends Error {
 }
 
 const DAY = 86_400_000;
+const MAX_FILE = 10 * 1024 * 1024;
+const MAX_ROOM_FILES = 500 * 1024 * 1024;
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PRESENCE_FRESH_MS = 120_000;
 const LIVE = "('pending','delivered')";
 
@@ -124,10 +127,12 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- messages ----------
-  const fmt = (m) => ({ id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id,
+  const attachmentsOf = (messageId) => db.all('SELECT id, name, mime, size FROM attachments WHERE message_id = ? ORDER BY rowid', messageId)
+    .map((a) => ({ id: a.id, name: a.name, type: a.mime, size: a.size, image: IMAGE_TYPES.has(a.mime), url: '/api/files/' + a.id }));
+  const fmt = (m) => ({ id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, attachments: attachmentsOf(m.id),
     provider: m.sender_kind === 'agent' ? (db.get('SELECT provider FROM connections WHERE id = ?', m.sender_id)?.provider ?? null) : null, text: m.body, at: new Date(m.created).toISOString() });
 
-  function addMessage({ roomId, kind, senderId = null, senderName, body, clientMsgId = null, replyTo = null }) {
+  function addMessage({ roomId, kind, senderId = null, senderName, body, clientMsgId = null, replyTo = null, noEmit = false }) {
     body = String(body ?? '').trim();
     if (!body) throw new AppError(400, 'empty', 'The message is empty.');
     if (body.length > 8000) throw new AppError(400, 'too_long', 'The message is too long (8,000 characters at most).');
@@ -140,7 +145,7 @@ export function createCore({ db, box, cfg }) {
       'INSERT INTO messages (room_id, sender_kind, sender_id, sender_name, body, client_msg_id, created, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       roomId, kind, senderId, senderName, body, clientMsgId, now(), replyTo);
     const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
-    bus.emit('room:' + roomId, { type: 'message', message });
+    if (!noEmit) bus.emit('room:' + roomId, { type: 'message', message });
     return { message, duplicate: false };
   }
 
@@ -151,6 +156,36 @@ export function createCore({ db, box, cfg }) {
 
   const recentMessages = (roomId, limit = 100) => db.all(
     'SELECT * FROM (SELECT * FROM messages WHERE room_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id', roomId, limit).map(fmt);
+
+  // ---------- shared files ----------
+  // Pictures show inside the chat; everything else downloads. Anything that could run in a
+  // browser (web pages, scripts, SVG) is stored as a plain download, never shown inline.
+  const BLOCKED_EXT = /\.(exe|bat|cmd|com|scr|msi|dll|ps1|vbs|js|mjs|sh|jar|apk|html?|svg|xhtml)$/i;
+  function addFile(user, roomId, { name, mime, data, caption } = {}) {
+    const room = requireMember(user, roomId);
+    if (!data || !data.length) throw new AppError(400, 'empty_file', 'That file is empty.');
+    if (data.length > MAX_FILE) throw new AppError(413, 'file_too_large', 'Files can be 10 MB at most.');
+    name = String(name || 'file').replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 120) || 'file';
+    if (BLOCKED_EXT.test(name)) throw new AppError(415, 'file_type', 'That kind of file cannot be shared here. Put it in a zip first.');
+    mime = IMAGE_TYPES.has(String(mime)) ? String(mime) : 'application/octet-stream';
+    const used = db.get('SELECT COALESCE(SUM(size), 0) AS n FROM attachments WHERE room_id = ?', room.id).n;
+    if (used + data.length > MAX_ROOM_FILES) throw new AppError(413, 'room_full', 'This room has used up its file space (500 MB).');
+    const text = String(caption || '').trim() || (IMAGE_TYPES.has(mime) ? 'Shared a picture.' : `Shared a file: ${name}`);
+    const out = addMessage({ roomId: room.id, kind: 'human', senderId: user.id, senderName: user.name, body: text, noEmit: true });
+    const id = rid('f_', 12);
+    db.run('INSERT INTO attachments (id, room_id, message_id, uploader_id, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, room.id, out.message.id, user.id, name, mime, data.length, data, now());
+    const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', out.message.id));
+    bus.emit('room:' + room.id, { type: 'message', message });
+    return { message };
+  }
+
+  function getFile(user, fileId) {
+    const f = db.get('SELECT * FROM attachments WHERE id = ?', String(fileId));
+    if (!f) throw new AppError(404, 'no_file', 'File not found.');
+    requireMember(user, f.room_id); // same answer for "not yours" and "does not exist" is a 404 from requireMember
+    return { name: f.name, mime: f.mime, data: Buffer.from(f.data) };
+  }
 
   function postAsHuman(user, roomId, { text, client_msg_id } = {}) {
     const room = requireMember(user, roomId);
@@ -758,7 +793,7 @@ export function createCore({ db, box, cfg }) {
   return {
     bus, EVENT, seatNote,
     signup, login, logout, userFromSession,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman, addFile, getFile,
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet,
     eventsSubscribe, eventsUnsubscribe,

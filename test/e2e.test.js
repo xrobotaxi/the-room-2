@@ -584,3 +584,47 @@ test('profile picture: stored for one account, served to signed-in people, bad f
   assert.equal((await ed.put('/api/avatar', { image: '' })).status, 200);
   assert.equal((await ed.get('/api/me')).body.user.avatar_v, null);
 });
+
+test('shared files: members can upload and open them, others and signed-out visitors cannot, risky files refused', async () => {
+  const ed = await newPerson('Ed');
+  const sam = await newPerson('Sam');
+  const room = (await ed.post('/api/rooms', { name: 'Files' })).body.room;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
+  const upload = (who, name, type, data, caption = '', roomId = room.id) => fetch(`${base}/api/rooms/${roomId}/files`, {
+    method: 'POST', headers: { 'content-type': type, 'x-file-name': encodeURIComponent(name), 'x-caption': encodeURIComponent(caption), ...(who ? { cookie: who.cookie() } : {}) }, body: data });
+
+  const ok = await upload(ed, 'dot.png', 'image/png', png, 'look at this');
+  assert.equal(ok.status, 200);
+  const msg = (await ok.json()).message;
+  assert.equal(msg.text, 'look at this');
+  assert.equal(msg.attachments.length, 1);
+  assert.equal(msg.attachments[0].image, true);
+  assert.ok((await ed.get(`/api/rooms/${room.id}`)).body.messages.some((m) => m.attachments.length === 1), 'the room history shows the attachment');
+
+  const got = await fetch(`${base}${msg.attachments[0].url}`, { headers: { cookie: ed.cookie() } });
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get('content-type'), 'image/png');
+  assert.equal(got.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await got.arrayBuffer()), png);
+
+  assert.equal((await fetch(`${base}${msg.attachments[0].url}`)).status, 401, 'signed-out people get nothing');
+  assert.equal((await fetch(`${base}${msg.attachments[0].url}`, { headers: { cookie: sam.cookie() } })).status, 404, 'non-members get nothing');
+  assert.equal((await upload(sam, 'x.png', 'image/png', png)).status, 404, 'non-members cannot upload');
+  assert.equal((await upload(null, 'x.png', 'image/png', png)).status, 401);
+
+  const doc = await upload(ed, 'notes.pdf', 'application/pdf', Buffer.from('%PDF-1.4 hi'));
+  assert.equal(doc.status, 200);
+  const docMsg = (await doc.json()).message;
+  assert.equal(docMsg.attachments[0].image, false);
+  assert.equal(docMsg.text, 'Shared a file: notes.pdf');
+  const docGot = await fetch(`${base}${docMsg.attachments[0].url}`, { headers: { cookie: ed.cookie() } });
+  assert.equal(docGot.headers.get('content-type'), 'application/octet-stream', 'documents download instead of running in the browser');
+  assert.match(docGot.headers.get('content-disposition'), /^attachment/);
+
+  const fake = await upload(ed, 'sneaky.png', 'text/html', Buffer.from('<script>alert(1)</script>'));
+  assert.equal((await fake.json()).message.attachments[0].image, false, 'a page pretending to be a picture is not shown as one');
+  assert.equal((await upload(ed, 'page.html', 'text/html', Buffer.from('<b>x</b>'))).status, 415);
+  assert.equal((await upload(ed, 'run.exe', 'application/octet-stream', Buffer.from('MZ'))).status, 415);
+  assert.equal((await upload(ed, 'empty.txt', 'text/plain', Buffer.alloc(0))).status, 400);
+  assert.equal((await upload(ed, 'big.bin', 'application/octet-stream', Buffer.alloc(10 * 1024 * 1024 + 1))).status, 413);
+});
