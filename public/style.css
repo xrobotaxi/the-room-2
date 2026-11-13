@@ -267,5 +267,5 @@ button.wide { display: flex; align-items: center; justify-content: center; gap: 
 .av.photo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 
 button.send, button.mic { width: 46px; height: 46px; min-width: 46px; box-sizing: border-box; }
-button.send { display: flex; align-items: center; justify-content: center; font-size: 0; }
-.sendicon { display: inline-flex; }
+button.send { display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+.sendicon { display: inline-block; transform: rotate(-90deg); line-height: 1; }
