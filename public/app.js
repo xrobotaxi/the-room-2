@@ -156,7 +156,7 @@ function renderLanding() {
         h('div', { class: 'stack' },
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini Spark, and any assistant that accepts a custom MCP server.'),
-          faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it.')))),
+          faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
     h('footer', { class: 'lfoot muted small' }, 'AI Room')));
 }
 
@@ -598,7 +598,13 @@ async function renderRoom(roomId, rooms, notice) {
     if (chooserOpen && dialog.open) drawChooser();
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
-  const summonOne = (a) => post(`/api/rooms/${roomId}/summon`, { connection_id: a.id, request_id: crypto.randomUUID() });
+  // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
+  let stay = '30';
+  const STAYS = [['10', '10 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['task', 'Until the task is completed']];
+  const stayPicker = () => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, 'Stay in the room'),
+    h('select', { 'aria-label': 'How long assistants stay', onchange: (e) => { stay = e.target.value; } },
+      STAYS.map(([v, l]) => h('option', { value: v, ...(v === stay ? { selected: true } : {}) }, l))));
+  const summonOne = (a) => post(`/api/rooms/${roomId}/summon`, { connection_id: a.id, request_id: crypto.randomUUID(), stay });
   const dismissOne = (a) => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id });
   const leaveChooser = (fn) => () => { chooserOpen = false; fn(); };
 
@@ -620,6 +626,7 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' },
       h('div', { class: 'row spread' }, h('h2', {}, 'Your assistants'),
         h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
+      stayPicker(),
       view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
         : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
       h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Done'))));
@@ -638,6 +645,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), view.my_agents.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
+        stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
           const failed = [];
           for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }

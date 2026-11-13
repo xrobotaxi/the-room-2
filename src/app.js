@@ -30,7 +30,12 @@ export function createApp(options = {}) {
     agentStreakMax: options.agentStreakMax ?? 8,
     agentMinGapMs: options.agentMinGapMs ?? 1500,
     inviteTtlMs: options.inviteTtlMs ?? 10 * 60_000,
-    quietMs: options.quietMs ?? 10 * 60_000, // an assistant leaves when no person has written for this long
+    // How long an assistant stays, chosen when it is summoned. The three timed choices are idle limits:
+    // the clock restarts whenever a person or an assistant writes. "task" stays until the task is done.
+    stayMs: options.stayMs ?? { '10': 10 * 60_000, '30': 30 * 60_000, '60': 60 * 60_000 },
+    defaultStay: options.defaultStay ?? '30',
+    taskMaxMs: options.taskMaxMs ?? 8 * 60 * 60_000, // safety ceiling for "until the task is completed"
+    warnMs: options.warnMs ?? 2 * 60_000,            // "room closes soon" notice this long before the end
     retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
   };
   const db = openDb(dataDir);

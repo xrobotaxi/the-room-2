@@ -494,7 +494,7 @@ test('on-call status, rooms_status, and the ready-made Python client', async () 
   } finally { listener.kill(); }
 });
 
-test('quiet rule: an assistant is let go after 10 quiet minutes, a person speaking resets the clock', async () => {
+test('quiet rule: default stay is 30 minutes of quiet, a person speaking resets the clock, a warning comes first', async () => {
   const ed = await newPerson('Ed');
   const room = (await ed.post('/api/rooms', { name: 'Quiet' })).body.room;
   const bot = await connect(ed, 'grok_bot', 'Quietbot');
@@ -502,21 +502,24 @@ test('quiet rule: an assistant is let go after 10 quiet minutes, a person speaki
   await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
   const joined = await bot.bot.tool('rooms_join', { room: room.id });
   assert.match(joined.data.rules, /stay until Ed dismisses you/);
-  assert.match(joined.data.rules, /10 minutes/);
+  assert.match(joined.data.rules, /30 minutes/);
 
   const realNow = Date.now;
   try {
-    // 9 minutes of quiet: still here.
-    Date.now = () => realNow() + 9 * 60_000;
-    app.core.sweepQuiet();
-    assert.notEqual((await agentIn(ed, room.id, bot.id)).state, 'available', 'still in the room at 9 minutes');
-    // A person speaks at minute 9: the clock restarts.
-    await ed.post(`/api/rooms/${room.id}/messages`, { text: 'still around?' });
-    Date.now = () => realNow() + 18 * 60_000;
-    app.core.sweepQuiet();
-    assert.notEqual((await agentIn(ed, room.id, bot.id)).state, 'available', '9 minutes after a person spoke is not yet 10');
-    // 11 minutes after the last person spoke: let go.
     Date.now = () => realNow() + 20 * 60_000;
+    app.core.sweepQuiet();
+    assert.notEqual((await agentIn(ed, room.id, bot.id)).state, 'available', 'still in the room at 20 minutes');
+    // Two minutes before the end: one notice is posted, once.
+    Date.now = () => realNow() + 28.5 * 60_000;
+    app.core.sweepQuiet(); app.core.sweepQuiet();
+    let view = (await ed.get(`/api/rooms/${room.id}`)).body;
+    assert.equal(view.messages.filter((m) => /Quietbot will leave in about \d+ minutes/.test(m.text)).length, 1);
+    // A person speaks: the clock restarts and the notice can come again later.
+    await ed.post(`/api/rooms/${room.id}/messages`, { text: 'still around?' });
+    Date.now = () => realNow() + 50 * 60_000;
+    app.core.sweepQuiet();
+    assert.notEqual((await agentIn(ed, room.id, bot.id)).state, 'available', '21.5 minutes after a person spoke is not yet 30');
+    Date.now = () => realNow() + 60 * 60_000;
     app.core.sweepQuiet();
   } finally { Date.now = realNow; }
 
@@ -525,10 +528,82 @@ test('quiet rule: an assistant is let go after 10 quiet minutes, a person speaki
   assert.equal(after.data.reason, 'quiet');
   assert.match(after.data.note, /summoned again/);
   const view = (await ed.get(`/api/rooms/${room.id}`)).body;
-  assert.ok(view.messages.some((m) => /Quietbot left: the room was quiet for 10 minutes/.test(m.text)));
+  assert.ok(view.messages.some((m) => /Quietbot left: the room was quiet for 30 minutes/.test(m.text)));
   assert.equal((await agentIn(ed, room.id, bot.id)).state, 'available');
-  // And it can be summoned again.
   assert.equal((await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id })).status, 200);
+});
+
+test('stay choices: 10 minutes, 1 hour; assistant posts count as activity but a wrap-up after the notice does not', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Stay' })).body.room;
+  const bad = await connect(ed, 'grok_bot', 'Badbot');
+  await bad.bot.tool('rooms_hello');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bad.id, stay: '5' })).status, 400);
+
+  const short = await connect(ed, 'grok_bot', 'Shortbot');
+  const long = await connect(ed, 'claude', 'Longbot');
+  await short.bot.tool('rooms_hello'); await long.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: short.id, stay: '10' });
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: long.id, stay: '60' });
+  const js = await short.bot.tool('rooms_join', { room: room.id });
+  const jl = await long.bot.tool('rooms_join', { room: room.id });
+  assert.match(js.data.rules, /10 minutes/);
+  assert.match(jl.data.rules, /60 minutes/);
+
+  const realNow = Date.now;
+  try {
+    // Longbot works at minute 9, which keeps the room alive for Shortbot too (activity from any participant).
+    Date.now = () => realNow() + 9 * 60_000;
+    await long.bot.tool('rooms_post', { room: room.id, text: 'Working on the outline.' });
+    Date.now = () => realNow() + 15 * 60_000;
+    app.core.sweepQuiet();
+    assert.notEqual((await agentIn(ed, room.id, short.id)).state, 'available', 'assistant activity restarts the clock');
+    // Shortbot's notice appears around minute 17; its own wrap-up post must not extend the stay.
+    Date.now = () => realNow() + 17.5 * 60_000;
+    app.core.sweepQuiet();
+    Date.now = () => realNow() + 18 * 60_000;
+    await short.bot.tool('rooms_post', { room: room.id, text: 'Summary: outline drafted, review left.' });
+    Date.now = () => realNow() + 19.5 * 60_000;
+    app.core.sweepQuiet();
+  } finally { Date.now = realNow; }
+  assert.equal((await agentIn(ed, room.id, short.id)).state, 'available', 'Shortbot left after 10 idle minutes');
+  assert.equal((await agentIn(ed, room.id, long.id)).state, 'in_room', 'Longbot (1 hour) is still here');
+});
+
+test('until the task is completed: no idle limit, rooms_complete ends the meeting for task-mode assistants', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Task' })).body.room;
+  const a = await connect(ed, 'claude', 'Taskbot');
+  const b = await connect(ed, 'grok_bot', 'Helperbot');
+  const c = await connect(ed, 'gemini_spark', 'Timedbot');
+  for (const x of [a, b, c]) await x.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id, stay: 'task' });
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: b.id, stay: 'task' });
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: c.id, stay: '60' });
+  const ja = await a.bot.tool('rooms_join', { room: room.id });
+  await b.bot.tool('rooms_join', { room: room.id });
+  await c.bot.tool('rooms_join', { room: room.id });
+  assert.match(ja.data.rules, /rooms_complete/);
+
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + 3 * 60 * 60_000; // three silent hours
+    app.core.sweepQuiet();
+  } finally { Date.now = realNow; }
+  assert.equal((await agentIn(ed, room.id, a.id)).state, 'in_room', 'task mode ignores idle time');
+  assert.equal((await agentIn(ed, room.id, c.id)).state, 'available', 'the 1-hour assistant was let go by idle time');
+
+  const noSummary = await a.bot.tool('rooms_complete', { room: room.id, summary: '  ' });
+  assert.equal(noSummary.ok, false);
+  const done = await a.bot.tool('rooms_complete', { room: room.id, summary: 'Plan agreed. Budget still open.' });
+  assert.equal(done.data.completed, true);
+  assert.equal(done.data.assistants_released, 2);
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  assert.ok(view.messages.some((m) => /Task complete\. Plan agreed/.test(m.text)));
+  const end = await b.bot.tool('rooms_wait', { room: room.id, after_id: 0, timeout_s: 1 });
+  assert.equal(end.data.ended, true);
+  assert.equal(end.data.reason, 'complete');
+  assert.equal((await agentIn(ed, room.id, a.id)).state, 'available');
 });
 
 test('briefing: only the owner\'s own assistants receive it, and an assistant can update it when asked', async () => {
