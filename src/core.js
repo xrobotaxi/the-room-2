@@ -599,6 +599,44 @@ export function createCore({ db, box, cfg }) {
     return { ok: true };
   }
 
+  // ---------- call log ----------
+  // outcome: ok | tool_error (the server answered with a message for the assistant) | internal (an unexpected exception).
+  // delivered is filled in once the reply has been fully written to the connection (1) or the connection closed first (0).
+  const CALL_LOG_KEEP = 3000;
+  let callLogWrites = 0;
+  function logCall(conn, tool, outcome, ms, error) {
+    try { return logCallRow(conn, tool, outcome, ms, error); } catch { return 0; } // logging must never break a call
+  }
+  function logCallRow(conn, tool, outcome, ms, error) {
+    const r = db.run('INSERT INTO mcp_calls (at, connection_id, label, tool, outcome, ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      now(), conn.id, conn.label, String(tool).slice(0, 60), outcome, Math.max(0, Math.round(ms)), error ? String(error).slice(0, 300) : null);
+    if (++callLogWrites % 200 === 0) db.run('DELETE FROM mcp_calls WHERE id <= (SELECT MAX(id) FROM mcp_calls) - ?', CALL_LOG_KEEP);
+    return Number(r.lastInsertRowid);
+  }
+  const markDelivered = (id, ok) => { try { if (id) db.run('UPDATE mcp_calls SET delivered = ? WHERE id = ?', ok ? 1 : 0, id); } catch { /* db closed or busy */ } };
+
+  const viewCall = (c) => ({ at: new Date(c.at).toISOString(), assistant: c.label, tool: c.tool, outcome: c.outcome, ms: c.ms,
+    reply_delivered: c.delivered === null ? null : Boolean(c.delivered), error: c.error || null });
+  // Everything this person's assistants did in the last `minutes` minutes, newest first, plus a count per assistant.
+  function callLog(user, { minutes = 60, assistant = null, limit = 200 } = {}) {
+    minutes = Math.min(Math.max(Number(minutes) || 60, 1), 1440);
+    limit = Math.min(Math.max(Number(limit) || 200, 1), 500);
+    const since = now() - minutes * 60_000;
+    const rows = db.all(`SELECT c.* FROM mcp_calls c JOIN connections k ON k.id = c.connection_id
+      WHERE k.user_id = ? AND c.at >= ? AND (? IS NULL OR c.label = ?) ORDER BY c.id DESC LIMIT ?`, user.id, since, assistant, assistant, limit);
+    const summary = {};
+    for (const c of rows) {
+      const s = (summary[c.label] ||= { calls: 0, ok: 0, tool_error: 0, internal: 0, reply_not_delivered: 0 });
+      s.calls += 1; s[c.outcome] += 1; if (c.delivered === 0) s.reply_not_delivered += 1;
+    }
+    return { since: new Date(since).toISOString(), summary, calls: rows.map(viewCall) };
+  }
+  function agentCallLog(conn, { minutes = 30 } = {}) {
+    minutes = Math.min(Math.max(Number(minutes) || 30, 1), 240);
+    const rows = db.all('SELECT * FROM mcp_calls WHERE connection_id = ? AND at >= ? ORDER BY id DESC LIMIT 100', conn.id, now() - minutes * 60_000);
+    return { assistant: conn.label, note: 'Your own recent calls as the server saw them. A call listed here reached the server, even if your side saw an error.', calls: rows.map(viewCall) };
+  }
+
   // ---------- what assistants can do (called from mcp.js) ----------
   const ownerOf = (conn) => publicUser(conn.user_id);
 
@@ -945,7 +983,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote,
-    signup, login, logout, userFromSession, requestPasswordReset, resetPassword,
+    signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman, addFile, getFile,
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

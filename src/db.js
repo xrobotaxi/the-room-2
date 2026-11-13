@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS presence (
   room_id TEXT NOT NULL, connection_id TEXT NOT NULL, joined INTEGER NOT NULL,
   last_seen INTEGER NOT NULL, left_at INTEGER, PRIMARY KEY (room_id, connection_id));
 
+-- A short rolling log of what assistants asked the server to do (no message text, no arguments): when, which assistant,
+-- which tool, how it ended, how long it took, and whether the reply was fully handed back. Answers "did that call reach us?".
+CREATE TABLE IF NOT EXISTS mcp_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, connection_id TEXT NOT NULL, label TEXT NOT NULL,
+  tool TEXT NOT NULL, outcome TEXT NOT NULL, ms INTEGER NOT NULL, error TEXT, delivered INTEGER);
+CREATE INDEX IF NOT EXISTS mcp_calls_conn ON mcp_calls (connection_id, id);
+
 -- One-time password reset links. Only the hash of the link's token is stored.
 CREATE TABLE IF NOT EXISTS password_resets (
   token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
