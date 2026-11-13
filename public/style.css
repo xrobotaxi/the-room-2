@@ -259,3 +259,6 @@ input.secret { -webkit-text-security: disc; text-security: disc; }
 .roomlink .dot.here.on { background: #4da3ff; border-color: #4da3ff; box-shadow: 0 0 8px #4da3ff; }
 body.light .roomlink .dot.here { border-color: #c4c7d0; }
 body.light .roomlink .dot.here.on { border-color: #2f86e6; background: #2f86e6; box-shadow: 0 0 8px rgba(47,134,230,.7); }
+
+button.wide { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.bicon { display: inline-flex; flex: none; }
