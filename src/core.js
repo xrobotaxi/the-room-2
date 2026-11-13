@@ -685,7 +685,8 @@ export function createCore({ db, box, cfg }) {
   function agentCallLog(conn, { minutes = 30 } = {}) {
     minutes = Math.min(Math.max(Number(minutes) || 30, 1), 240);
     const rows = db.all('SELECT * FROM mcp_calls WHERE connection_id = ? AND at >= ? ORDER BY id DESC LIMIT 100', conn.id, now() - minutes * 60_000);
-    return { assistant: conn.label, note: 'Your own recent calls as the server saw them. A call listed here reached the server, even if your side saw an error.', calls: rows.map(viewCall) };
+    const summons = db.all('SELECT i.*, ? AS label FROM invitations i WHERE i.connection_id = ? AND i.created >= ? ORDER BY i.created DESC LIMIT 20', conn.label, conn.id, now() - minutes * 60_000).map(viewTiming);
+    return { assistant: conn.label, note: 'Your own recent calls as the server saw them. A call listed here reached the server, even if your side saw an error. summons: how long each of your own summons took, in ms from the moment Summon was pressed.', summons, calls: rows.map(viewCall) };
   }
 
   // ---------- what assistants can do (called from mcp.js) ----------
