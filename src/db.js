@@ -92,6 +92,16 @@ export function openDb(dataDir) {
   if (!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name = 'stay'").get()) db.exec('ALTER TABLE invitations ADD COLUMN stay TEXT');
   // Added later: when the "room closes soon" notice was posted for an assistant (null = not yet).
   if (!db.prepare("SELECT 1 FROM pragma_table_info('presence') WHERE name = 'warned'").get()) db.exec('ALTER TABLE presence ADD COLUMN warned INTEGER');
+  // Added later: timing of each summon, so a slow or silent one can be measured instead of guessed at.
+  //   created      = the summon event (already stored)
+  //   t_ring_start / t_ring_done / ring_info = the wake-up call the site made, and what came back (status + a short, token-free snippet)
+  //   t_worker     = the assistant's first call to the server after the summon (a session actually started and reached us)
+  //   t_joined     = rooms_join succeeded
+  //   t_reply      = its first post after joining
+  for (const col of ['t_ring_start', 't_ring_done', 't_worker', 't_joined', 't_reply']) {
+    if (!db.prepare(`SELECT 1 FROM pragma_table_info('invitations') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE invitations ADD COLUMN ${col} INTEGER`);
+  }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name = 'ring_info'").get()) db.exec('ALTER TABLE invitations ADD COLUMN ring_info TEXT');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);

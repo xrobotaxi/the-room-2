@@ -44,6 +44,11 @@ export function createApp(options = {}) {
     resetPerHour: options.resetPerHour ?? 3,         // reset emails per account per hour
     mail: options.mail === undefined ? createMailer() : options.mail, // async ({ to, subject, text }) or null
     retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
+    // A second Summon for the same assistant and room within this long of the first is the same summon.
+    mergeWindowMs: options.mergeWindowMs ?? 10_000,
+    // A woken assistant that has not made a single call after this long gets a plain "nothing connected" notice.
+    contactWarnMs: options.contactWarnMs ?? 60_000,
+    log: options.log ?? console.log,
   };
   const db = openDb(dataDir);
   const box = makeBox(masterKey(dataDir, options.masterKey));

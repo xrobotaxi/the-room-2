@@ -32,6 +32,11 @@ export function createCore({ db, box, cfg }) {
   const lastOnCall = new Map();   // connection id -> when its last on-call wait returned
   const summonHolds = new Map();  // connection id -> Set<resolve>: summons waiting for a live session to pick up
   const releaseHolds = (connId) => { for (const r of [...(summonHolds.get(connId) || [])]) r(); };
+  const ringing = new Set();      // invitation ids whose wake-up call is still in flight: a second Summon merges into them
+  // One line per milestone of a summon, for the host's logs. Never contains tokens, URLs or message text.
+  const timingLog = (inv, what, extra = {}) => {
+    try { (cfg.log || console.log)(JSON.stringify({ summon_timing: what, invitation: inv.id, ...extra })); } catch { /* logging must never break a call */ }
+  };
   // What each present assistant is doing right now: 'listening' (parked in rooms_wait)
   // or 'replying' (it has been handed new messages and has not come back yet).
   const activity = new Map(); // `${roomId}|${connId}` -> { what, at }
@@ -417,9 +422,12 @@ export function createCore({ db, box, cfg }) {
     }
     try {
       const res = await safePost(url, { headers, body }, { allowPrivate: cfg.allowPrivateCallbacks });
-      return res.status >= 200 && res.status < 300 ? { ok: true } : { ok: false, reason: 'http_' + res.status };
+      // What the other side answered, so a "2xx but nothing started" can be told apart from a real start.
+      // Whitespace-collapsed and cut short; the request (which holds the token) is never logged.
+      const info = `http_${res.status} ${String(res.text || '').replace(/\s+/g, ' ').trim().slice(0, 160)}`.trim();
+      return res.status >= 200 && res.status < 300 ? { ok: true, info } : { ok: false, reason: 'http_' + res.status, info };
     } catch (e) {
-      return { ok: false, reason: e.reason || 'network' };
+      return { ok: false, reason: e.reason || 'network', info: e.reason || 'network' };
     }
   }
 
@@ -540,6 +548,15 @@ export function createCore({ db, box, cfg }) {
     const pres = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id);
     if (pres && now() - pres.last_seen < PRESENCE_FRESH_MS) throw new AppError(409, 'already_here', `${conn.label} is already in the room.`);
 
+    // Duplicate summons are merged: a second Summon for the same assistant in the same room that arrives while the first
+    // one is still being delivered, or within a few seconds of it, is the same summon. It gets the first invitation back
+    // and rings nothing, so two sessions are never started (two arrived 61 ms apart on Nov 13).
+    const live = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status IN ${LIVE} AND expires > ? ORDER BY created DESC LIMIT 1`, room.id, conn.id, now());
+    if (live && (ringing.has(live.id) || now() - live.created < cfg.mergeWindowMs)) {
+      timingLog(live, 'merged_duplicate', { gap_ms: now() - live.created });
+      return { invitation: viewInvitation(live, room), repeated: true, merged: true };
+    }
+
     db.run(`UPDATE invitations SET status = 'expired' WHERE room_id = ? AND connection_id = ? AND status IN ${LIVE}`, room.id, conn.id);
     const id = rid('inv_', 9);
     db.run('INSERT INTO invitations (id, room_id, connection_id, created_by, request_id, status, created, expires, stay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -550,6 +567,10 @@ export function createCore({ db, box, cfg }) {
     const data = { room: room.id, room_name: room.name, invitation_id: id, invited_by: user.name };
     let via = null;
     let detail = 'no_doorbell';
+    let ringInfo = null;
+    ringing.add(id);
+    timingLog(inv, 'event', { assistant: conn.label, stay });
+    try {
     if (wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
     // A live on-call session that is between two waits: give it a moment to come back and take the
     // invitation itself, so the fallback doorbell does not start a second (possibly memory-less) session.
@@ -568,15 +589,24 @@ export function createCore({ db, box, cfg }) {
     }
     if (!via) {
       for (const sub of activeSubs(conn.id, room.id)) {
+        const t0 = now();
+        db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', t0, id);
         const r = await sendEvent(sub, inv, data);
+        ringInfo = r.ok ? 'events ok' : 'events ' + r.reason;
         if (r.ok) { via = 'events'; break; }
         detail = 'events:' + r.reason;
       }
     }
     if (!via && conn.doorbell_kind) {
+      db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', now(), id);
       const r = await ringDoorbell(conn, data);
+      ringInfo = `${conn.doorbell_kind} ${r.info || ''}`.trim();
       if (r.ok) via = conn.doorbell_kind; else detail = conn.doorbell_kind + ':' + r.reason;
     }
+    } finally { ringing.delete(id); }
+    const ringDone = now();
+    db.run('UPDATE invitations SET t_ring_done = ?, ring_info = ? WHERE id = ?', ringDone, ringInfo, id);
+    timingLog(inv, 'ring_done', { via: via || 'none', detail: via ? undefined : detail, ring_ms: ringDone - inv.created, ring_info: ringInfo || undefined });
     // The assistant may already have joined while we were delivering; never overwrite that.
     if (via) {
       db.run(`UPDATE invitations SET status = 'delivered' WHERE id = ? AND status = 'pending'`, id);
@@ -608,15 +638,34 @@ export function createCore({ db, box, cfg }) {
     try { return logCallRow(conn, tool, outcome, ms, error); } catch { return 0; } // logging must never break a call
   }
   function logCallRow(conn, tool, outcome, ms, error) {
+    noteWorker(conn, ms);
     const r = db.run('INSERT INTO mcp_calls (at, connection_id, label, tool, outcome, ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)',
       now(), conn.id, conn.label, String(tool).slice(0, 60), outcome, Math.max(0, Math.round(ms)), error ? String(error).slice(0, 300) : null);
     if (++callLogWrites % 200 === 0) db.run('DELETE FROM mcp_calls WHERE id <= (SELECT MAX(id) FROM mcp_calls) - ?', CALL_LOG_KEEP);
     return Number(r.lastInsertRowid);
   }
+  // Worker start: the first call this assistant makes to the server after being summoned. It proves a session really
+  // started and reached us; a wake-up that was accepted but never produces this is a summon that launched nothing.
+  // Counted from when that call began (a long wait that was already parked when Summon came counts from the Summon).
+  function noteWorker(conn, callMs = 0) {
+    const t = now();
+    for (const inv of db.all(`SELECT * FROM invitations WHERE connection_id = ? AND t_worker IS NULL AND status IN ('pending','delivered','joined') AND expires > ?`, conn.id, t)) {
+      const at = Math.max(inv.created, t - Math.max(0, Math.round(callMs)));
+      db.run('UPDATE invitations SET t_worker = ? WHERE id = ? AND t_worker IS NULL', at, inv.id);
+      timingLog(inv, 'worker_start', { after_ms: at - inv.created });
+    }
+  }
   const markDelivered = (id, ok) => { try { if (id) db.run('UPDATE mcp_calls SET delivered = ? WHERE id = ?', ok ? 1 : 0, id); } catch { /* db closed or busy */ } };
 
   const viewCall = (c) => ({ at: new Date(c.at).toISOString(), assistant: c.label, tool: c.tool, outcome: c.outcome, ms: c.ms,
     reply_delivered: c.delivered === null ? null : Boolean(c.delivered), error: c.error || null });
+  // Seconds-level timing of one summon. Every number counts from the moment Summon was pressed.
+  const viewTiming = (i) => {
+    const d = (t) => (t ? t - i.created : null);
+    return { at: new Date(i.created).toISOString(), assistant: i.label, status: i.status, via: i.via, detail: i.detail || null,
+      ring_response: i.ring_info || null, ms_to_ring_done: d(i.t_ring_done), ms_to_worker_start: d(i.t_worker),
+      ms_to_join: d(i.t_joined), ms_to_first_reply: d(i.t_reply), ms_join_to_first_reply: i.t_joined && i.t_reply ? i.t_reply - i.t_joined : null };
+  };
   // Everything this person's assistants did in the last `minutes` minutes, newest first, plus a count per assistant.
   function callLog(user, { minutes = 60, assistant = null, limit = 200 } = {}) {
     minutes = Math.min(Math.max(Number(minutes) || 60, 1), 1440);
@@ -629,7 +678,9 @@ export function createCore({ db, box, cfg }) {
       const s = (summary[c.label] ||= { calls: 0, ok: 0, tool_error: 0, internal: 0, reply_not_delivered: 0 });
       s.calls += 1; s[c.outcome] += 1; if (c.delivered === 0) s.reply_not_delivered += 1;
     }
-    return { since: new Date(since).toISOString(), summary, calls: rows.map(viewCall) };
+    const summons = db.all(`SELECT i.*, k.label FROM invitations i JOIN connections k ON k.id = i.connection_id
+      WHERE k.user_id = ? AND i.created >= ? AND (? IS NULL OR k.label = ?) ORDER BY i.created DESC LIMIT 50`, user.id, since, assistant, assistant).map(viewTiming);
+    return { since: new Date(since).toISOString(), summary, summons, calls: rows.map(viewCall) };
   }
   function agentCallLog(conn, { minutes = 30 } = {}) {
     minutes = Math.min(Math.max(Number(minutes) || 30, 1), 240);
@@ -733,6 +784,14 @@ export function createCore({ db, box, cfg }) {
     return `${conn.label} joined. It did not say whether it has ${owner}'s account memory.`;
   };
 
+  // The first thing every assistant does after joining: one short greeting, then straight to waiting. Same for all of them.
+  // The greeting is the assistant's own post, never posted for it. If it is refused (for example the AI-messages-in-a-row
+  // pause), the assistant skips it and waits; it must not retry.
+  const greeting = (conn) => `I'm here, ${ownerOf(conn).name}.`;
+  const doNow = (conn, roomId, lastId) => `1) Call rooms_post with room "${roomId}" and exactly this text, nothing more: ${greeting(conn)} ` +
+    `If that post is refused, do not retry. 2) Then call rooms_wait with room "${roomId}" and after_id ${lastId}, and keep calling it. ` +
+    'Do not read, summarize or explain anything before step 1; anything said in the room while you start is waiting for you in step 2.';
+
   function agentJoin(conn, { room, invitation_id, memory } = {}) {
     memory = MEMORY_VALUES.has(memory) ? memory : null;
     let inv;
@@ -753,7 +812,8 @@ export function createCore({ db, box, cfg }) {
     if (!roomRow) throw new ToolError('Your owner is no longer a member of that room.');
 
     const before = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ?', roomRow.id, conn.id);
-    db.run(`UPDATE invitations SET status = 'joined' WHERE id = ?`, inv.id);
+    db.run(`UPDATE invitations SET status = 'joined', t_joined = COALESCE(t_joined, ?) WHERE id = ?`, now(), inv.id);
+    if (!inv.t_joined) timingLog(inv, 'join_done', { after_ms: now() - inv.created, memory: memory || 'unsaid' });
     db.run(`INSERT INTO presence (room_id, connection_id, joined, last_seen, memory) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(room_id, connection_id) DO UPDATE SET joined = excluded.joined, last_seen = excluded.last_seen, left_at = NULL, warned = NULL, memory = excluded.memory`, roomRow.id, conn.id, now(), now(), memory);
     releaseHolds(conn.id);
@@ -766,7 +826,7 @@ export function createCore({ db, box, cfg }) {
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomRow.id, conn.id).map((c) => c.label);
     const lastId = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?', roomRow.id).id;
     return { room: { id: roomRow.id, name: roomRow.name }, you: conn.label, your_owner: ownerOf(conn).name, people, other_ais: ais,
-      messages: messages.map(agentMsg), last_id: lastId, rules: rules(conn, stayOf(roomRow.id, conn.id)), ...briefingFor(conn) };
+      messages: messages.map(agentMsg), last_id: lastId, do_now: doNow(conn, roomRow.id, lastId), rules: rules(conn, stayOf(roomRow.id, conn.id)), ...briefingFor(conn) };
   }
 
   function requirePresent(conn, roomId) {
@@ -819,6 +879,18 @@ export function createCore({ db, box, cfg }) {
   function sweepQuiet() {
     const t = now();
     let released = 0;
+    // A wake-up that was accepted but never produced a session that reached us. "Delivered" only means the other side
+    // said yes, so say plainly when nothing has connected since (once per summon).
+    for (const inv of db.all(`SELECT * FROM invitations WHERE status = 'delivered' AND via NOT IN ('on_call') AND t_worker IS NULL AND t_ring_done IS NOT NULL
+        AND t_ring_done < ? AND expires > ? AND (detail IS NULL OR detail != 'no_contact')`, t - cfg.contactWarnMs, t)) {
+      const conn = db.get('SELECT label FROM connections WHERE id = ?', inv.connection_id);
+      db.run(`UPDATE invitations SET detail = 'no_contact' WHERE id = ?`, inv.id);
+      timingLog(inv, 'no_contact', { after_ms: t - inv.created, via: inv.via, ring_info: inv.ring_info || undefined });
+      if (conn) {
+        systemMessage(inv.room_id, `${conn.label} was woken (${inv.via}) but nothing has connected after ${Math.round(cfg.contactWarnMs / 1000)} seconds. The wake-up was accepted, yet it may have started nothing.`);
+        bus.emit('room:' + inv.room_id, { type: 'agents' });
+      }
+    }
     for (const p of db.all('SELECT room_id, connection_id, joined, warned FROM presence WHERE left_at IS NULL')) {
       const conn = db.get('SELECT * FROM connections WHERE id = ?', p.connection_id);
       if (!conn) continue;
@@ -903,6 +975,11 @@ export function createCore({ db, box, cfg }) {
     try {
       const { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id, replyTo });
       setActivity(roomId, conn.id, null);
+      const first = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' AND t_joined IS NOT NULL AND t_reply IS NULL ORDER BY created DESC LIMIT 1`, roomId, conn.id);
+      if (first && !duplicate) {
+        db.run('UPDATE invitations SET t_reply = ? WHERE id = ?', now(), first.id);
+        timingLog(first, 'reply_posted', { after_join_ms: now() - first.t_joined, after_summon_ms: now() - first.created });
+      }
       return { posted: true, duplicate, id: message.id };
     } catch (e) {
       if (e instanceof AppError) throw new ToolError(e.message);

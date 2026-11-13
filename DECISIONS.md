@@ -92,3 +92,16 @@ build; porting details from it (boot checks, correlation records) is a later ste
 
 Password reset and email verification. OAuth for assistants. "Summon team". Fresh
 assistants from an API key. Usage limits and cost tracking. A durable event outbox.
+
+## Summon hardening (November 13, 2026)
+
+- **Timings.** Every summon logs `event`, `ring_done`, `worker_start` (the assistant's first call after the summon),
+  `join_done` and `reply_posted` as one JSON line each (`summon_timing`), and the same numbers are returned by the
+  signed-in `/api/diagnostics` under `summons`, counted from the moment Summon was pressed.
+- **A wake-up that "succeeded" is not a session.** The site now keeps what the wake-up call answered (status plus a short,
+  token-free snippet) and, if nothing has connected 60 seconds after a wake-up was accepted, says so in the room.
+- **Duplicate summons merge.** A second Summon for the same assistant and room while the first is still being delivered,
+  or within 10 seconds of it, returns the first invitation and rings nothing.
+- **Greeting.** `rooms_join` returns `do_now`: post the one-line greeting, then wait from the `last_id` the join returned.
+  The greeting is the assistant's own post; the site never posts it on its behalf.
+- `/healthz` also reports the deployed commit (Render's `RENDER_GIT_COMMIT`), so a deploy can be confirmed.
