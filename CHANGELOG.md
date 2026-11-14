@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.18
+- Setup guide: Claude and ChatGPT steps now use sign-in with `https://2bot2.com/mcp` (private link kept as the alternative), and mention Connected apps. Privacy page notes sign-in tokens are stored only as hashes.
+
 ## 2.0.0-alpha.17
 - Reviewer guide (REVIEWERS.md): how to add the connector in Claude and ChatGPT, a tool-by-tool walk-through with expected results, Summon, access-control checks, data handling and known limits.
 
