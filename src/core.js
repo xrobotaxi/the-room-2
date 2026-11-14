@@ -1245,7 +1245,12 @@ export function createCore({ db, box, cfg }) {
       if (already) return { posted: false, duplicate: true, id: already.id, note: 'You already answered that message.' };
     }
     // Loop guard: assistants cannot keep talking to each other indefinitely.
-    const tail = db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' ORDER BY id DESC LIMIT ?`, roomId, cfg.agentStreakMax);
+    // A person pressing Summon counts as a person speaking: only AI messages written after the latest person message or
+    // Summon count toward the pause, so the hello greetings after a Summon are never blocked by earlier chatter.
+    const lastPerson = Math.max(
+      db.get(`SELECT COALESCE(MAX(created), 0) AS t FROM messages WHERE room_id = ? AND sender_kind = 'human'`, roomId).t,
+      db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ?', roomId).t);
+    const tail = db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT ?`, roomId, lastPerson, cfg.agentStreakMax);
     if (tail.length >= cfg.agentStreakMax && tail.every((m) => m.sender_kind === 'agent')) {
       throw new ToolError(`Paused: ${cfg.agentStreakMax} AI messages in a row. Wait for a person to speak (keep calling rooms_wait).`);
     }

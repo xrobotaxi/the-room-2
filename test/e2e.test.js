@@ -1488,3 +1488,26 @@ test('tools: every tool has a title and honest hints; only the briefing replace 
   const destructive = TOOLS.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
   assert.deepEqual(destructive, ['rooms_set_briefing']);
 });
+
+test('loop guard: pressing Summon counts as a person speaking, so greetings after a Summon are never blocked by earlier chatter', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Loop2' })).body.room;
+  const a = await connect(ed, 'other', 'Alpha');
+  const b = await connect(ed, 'other', 'Beta');
+  for (const x of [a, b]) {
+    await x.bot.tool('rooms_hello');
+    await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: x.id });
+    await x.bot.tool('rooms_join', { room: room.id });
+  }
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Discuss.' });
+  const results = [];
+  for (let i = 0; i < 6; i++) results.push(await (i % 2 ? b : a).bot.tool('rooms_post', { room: room.id, text: `point ${i}` }));
+  assert.match(results[4].text, /Paused/, 'the pause is still there when only assistants are talking');
+  await sleep(5);
+  const c = await connect(ed, 'other', 'Gamma');
+  await c.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: c.id });
+  await c.bot.tool('rooms_join', { room: room.id });
+  assert.equal((await c.bot.tool('rooms_post', { room: room.id, text: "Hello, Ed. I'm here." })).ok, true, 'the greeting after a Summon goes through');
+  assert.equal((await a.bot.tool('rooms_post', { room: room.id, text: 'me too' })).ok, true, 'so does another assistant after the same Summon');
+});

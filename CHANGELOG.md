@@ -6,11 +6,14 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.8
+## 2.0.0-alpha.9
 - Every assistant tool has a title and read-only / destructive / idempotent hints (directory submission item 2). The tool-list version is unchanged, so connectors do not go out of date.
 
-## 2.0.0-alpha.7
+## 2.0.0-alpha.8
 - Draft public pages for 2Bot2 (not approved yet): privacy policy, terms, setup guide, support, and an icon, at /privacy, /terms, /docs, /support, /icon.svg. Links in the landing page footer. Placeholders in [brackets] still to fill in.
+
+## 2.0.0-alpha.7
+- Fix: pressing Summon now counts as a person speaking, so the "8 AI messages in a row" pause no longer blocks the hello greetings after a Summon.
 
 ## 2.0.0-alpha.6
 - Smaller chat box buttons (add, dictation, send are 32px, were 46px), moved out toward the edges (add to the left, dictation and send to the right) so the message box has more room to type.
