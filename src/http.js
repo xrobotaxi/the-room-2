@@ -144,7 +144,9 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
   async function handleOAuth(req, res, p) {
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
     try {
-      if (req.method === 'GET' && (p === '/.well-known/oauth-protected-resource' || p === '/.well-known/oauth-protected-resource/mcp'))
+      // Served only at the location that belongs to /mcp (RFC 9728 path form). Deliberately NOT at the bare root location:
+      // a client probing on behalf of a private-link address (/mcp/c/...) must find nothing that tells it to start OAuth.
+      if (req.method === 'GET' && p === '/.well-known/oauth-protected-resource/mcp')
         return oauthJson(res, 200, oauth.protectedResourceMetadata(), { 'cache-control': 'public, max-age=60' });
       if (req.method === 'GET' && p === '/.well-known/oauth-authorization-server')
         return oauthJson(res, 200, oauth.authorizationServerMetadata(), { 'cache-control': 'public, max-age=60' });

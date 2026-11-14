@@ -12,7 +12,7 @@ drawn from documented text, not stated by it) or **Guessed** (no source; to be c
 | Piece | Where | Basis |
 |---|---|---|
 | `POST /mcp` with `Authorization: Bearer` answers 401 + `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="rooms"` when there is no valid token | `src/http.js` | **Documented**: MCP authorization spec (2026-07-28) "Authorization Server Discovery"; RFC 9728 s5.1; Claude: "a `401` is required … Claude ignores a `WWW-Authenticate` header on a `200`" |
-| Protected resource metadata at `/.well-known/oauth-protected-resource/mcp` (and the root path) with `resource` = `<site>/mcp` and `authorization_servers` = `[<site>]` | `src/oauth.js` | **Documented**: RFC 9728 (suffix inserted between host and path; `resource` must equal the address used); Claude: `resource` must equal the address as entered, first `authorization_servers` entry is used. The root-path copy is **Inferred** (the MCP spec lists both locations; serving both is harmless) |
+| Protected resource metadata at `/.well-known/oauth-protected-resource/mcp` only (not at the bare root path) with `resource` = `<site>/mcp` and `authorization_servers` = `[<site>]` | `src/oauth.js` | **Documented**: RFC 9728 (suffix inserted between host and path; `resource` must equal the address used); Claude: `resource` must equal the address as entered, first `authorization_servers` entry is used. Leaving out the root-path copy is a choice: the 401 header and the path form are both **Documented** as sufficient, and a root copy could make a client that probes for a private-link address think it should start OAuth (**Inferred**) |
 | Authorization server metadata at `/.well-known/oauth-authorization-server` (issuer without a path) | `src/oauth.js` | **Documented**: RFC 8414 s3; MCP spec discovery order. OpenID discovery is deliberately not served (this is not an OpenID provider) |
 | `code_challenge_methods_supported: ["S256"]`, PKCE required on every request, `plain` refused | `src/oauth.js` | **Documented**: MCP spec "Authorization Code Protection" (clients refuse to proceed without it); Claude and ChatGPT both send S256 |
 | Dynamic client registration `POST /oauth/register` (RFC 7591): JSON in, 201 + `client_id` out, no secret; `invalid_redirect_uri` / `invalid_client_metadata` errors | `src/oauth.js` | **Documented**: RFC 7591 s3. The MCP spec marks DCR "MAY … deprecated, retained for backwards compatibility"; Claude lists `oauth_dcr` as "supported by default"; OpenAI uses DCR "when CIMD is not available" |
@@ -45,6 +45,21 @@ drawn from documented text, not stated by it) or **Guessed** (no source; to be c
 - Redirect URIs: the stable `https://chatgpt.com/connector_platform_oauth_redirect` needs the `iss` parameter (built). The callback-id form `https://chatgpt.com/connector/oauth/{id}` is accepted when an app registers it.
 
 **Not tested against the real clients.** Everything here is tested with a scripted client that behaves as the documents describe, against a real server process and real browser screens. No real Claude or ChatGPT connection has been made: that needs the connector to be added from the person's own account, at the live address.
+
+## Directory rules, checked separately (14 Nov 2026)
+
+| | Anthropic (Claude connectors directory) | OpenAI (ChatGPT apps) |
+|---|---|---|
+| OAuth needed? | **Documented**: "use OAuth 2.0 for authenticated services"; "OAuth 2.0 if your tools act on a user's account" | **Documented** in the auth guide (OAuth 2.1 flow with PKCE); the submission guidelines page itself does not use the word OAuth, it says the flow "must be transparent and explicit" and permissions limited to what is needed |
+| Client registration | DCR and CIMD both "supported by default"; CIMD or Anthropic-held credentials recommended for high traffic | CIMD preferred; DCR when CIMD is not available |
+| Callback address | `https://claude.ai/api/mcp/auth_callback`; Claude Code: loopback on any port | `https://chatgpt.com/connector_platform_oauth_redirect` (needs `iss`), else `https://chatgpt.com/connector/oauth/{callback_id}` |
+| Extra protocol needs | 401 required to start sign-in; 10-second limit on discovery, registration and token calls; `invalid_grant` on dead refresh tokens | per-tool `securitySchemes` and `_meta["mcp/www_authenticate"]` on errors to trigger linking (not built, see gaps) |
+| Reviewer access | Test account credentials entered in the portal, "a fully populated account", plus step-by-step instructions | "a login and password for a fully featured demo account that includes sample data"; no sign-up or 2FA the reviewer cannot pass |
+| Who can submit | Any paid Claude plan | "verified individuals or organizations" (verification in the OpenAI Platform dashboard) |
+| Server address | An `https://` URL. No custom-domain rule was found on the pages read | Not addressed on the guidelines page |
+| Other | Every tool needs `title` and `readOnlyHint` or `destructiveHint` (done earlier); docs URL, privacy policy URL, support contact, icon | `readOnlyHint`, `destructiveHint`, `openWorldHint` as explicit booleans (done earlier); privacy policy; support contact |
+
+Both lists above are what those pages said when read; neither was checked by submitting anything.
 
 ## Things that change later
 - The site name on the sign-in screen comes from `SITE_NAME` (default `2Bot2`).

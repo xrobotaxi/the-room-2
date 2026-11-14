@@ -41,15 +41,16 @@ test('discovery: the MCP address answers 401 with a pointer to its resource meta
 });
 
 test('discovery: protected resource metadata names this server as the resource and the authorization server (RFC 9728)', async () => {
-  for (const p of ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource']) {
-    const r = await j('GET', p);
-    assert.equal(r.status, 200);
-    assert.match(r.headers.get('content-type'), /application\/json/);
-    assert.equal(r.json.resource, `${base}/mcp`, 'resource must equal the address people add as the connector');
-    assert.deepEqual(r.json.authorization_servers, [base]);
-    assert.deepEqual(r.json.scopes_supported, ['rooms']);
-    assert.deepEqual(r.json.bearer_methods_supported, ['header']);
-  }
+  const r = await j('GET', '/.well-known/oauth-protected-resource/mcp');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /application\/json/);
+  assert.equal(r.json.resource, `${base}/mcp`, 'resource must equal the address people add as the connector');
+  assert.deepEqual(r.json.authorization_servers, [base]);
+  assert.deepEqual(r.json.scopes_supported, ['rooms']);
+  assert.deepEqual(r.json.bearer_methods_supported, ['header']);
+  // A private-link address must not look like an OAuth resource to a client that probes for one.
+  assert.equal((await j('GET', '/.well-known/oauth-protected-resource')).status, 404);
+  assert.equal((await j('GET', `/.well-known/oauth-protected-resource/mcp/c/${'a'.repeat(24)}`)).status, 404);
 });
 
 test('discovery: authorization server metadata advertises exactly what is built (RFC 8414, PKCE S256, issuer id RFC 9207)', async () => {
@@ -172,9 +173,10 @@ test('secret links: Dot, Muse and Grok style connections are untouched (hello, t
     const hello = await rpc(c.json.mcp_url, 'tools/call', { name: 'rooms_hello', arguments: {} });
     assert.equal(hello.body.result.isError, false, provider);
   }
-  const unknown = await rpc(`${base}/mcp/c/${'a'.repeat(24)}`, 'ping');
+  const unknown = await fetch(`${base}/mcp/c/${'a'.repeat(24)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(unknown.status, 401);
-  assert.equal(unknown.body.error.code, 'unknown_link');
+  assert.equal((await unknown.json()).error.code, 'unknown_link');
+  assert.equal(unknown.headers.get('www-authenticate'), null, 'a private-link address never sends an OAuth challenge');
 });
 
 // ---------- step 2: the sign-in and approve screen, codes with PKCE, tokens ----------
