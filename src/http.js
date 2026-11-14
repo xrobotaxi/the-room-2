@@ -205,6 +205,9 @@ export function createHttpServer({ core, mcp, cfg }) {
       if (p.startsWith('/api/')) return await api(req, res, url);
       if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
+      // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
+      if (['/privacy', '/terms', '/docs', '/support'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
+      if (p === '/pages.css' || p === '/icon.svg') return serveStatic(res, p.slice(1));
       // Every other page address is handled by the single-page app (/, /room/..., /join/...).
       return serveStatic(res, 'index.html');
     } catch (e) {

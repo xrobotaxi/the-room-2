@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.7
+- Draft public pages for 2Bot2 (not approved yet): privacy policy, terms, setup guide, support, and an icon, at /privacy, /terms, /docs, /support, /icon.svg. Links in the landing page footer. Placeholders in [brackets] still to fill in.
+
 ## 2.0.0-alpha.6
 - Smaller chat box buttons (add, dictation, send are 32px, were 46px), moved out toward the edges (add to the left, dictation and send to the right) so the message box has more room to type.
 
