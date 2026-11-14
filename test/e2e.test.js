@@ -1472,6 +1472,23 @@ test('public pages: privacy, terms, setup guide and support are served without s
   assert.match((await fetch(base + '/icon.svg')).headers.get('content-type'), /image\/svg/);
 });
 
+// ---- tool titles and annotations ----
+test('tools: every tool has a title and honest hints; only the briefing replace is marked destructive', async () => {
+  const { TOOLS } = await import('../src/mcp.js');
+  assert.ok(TOOLS.length >= 12);
+  for (const t of TOOLS) {
+    assert.ok(t.title && t.title.length >= 4, t.name + ' has a title');
+    assert.equal(t.annotations.title, t.title);
+    assert.equal(typeof t.annotations.readOnlyHint, 'boolean', t.name);
+    assert.equal(t.annotations.openWorldHint, false, t.name);
+    assert.ok(t.description.length > 20, t.name + ' has a clear description');
+    if (t.annotations.readOnlyHint) assert.ok(!t.annotations.destructiveHint, t.name);
+    else assert.equal(typeof t.annotations.destructiveHint, 'boolean', t.name);
+  }
+  const destructive = TOOLS.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
+  assert.deepEqual(destructive, ['rooms_set_briefing']);
+});
+
 test('loop guard: pressing Summon counts as a person speaking, so greetings after a Summon are never blocked by earlier chatter', async () => {
   const ed = await newPerson('Ed');
   const room = (await ed.post('/api/rooms', { name: 'Loop2' })).body.room;
