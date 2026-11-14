@@ -78,7 +78,7 @@ Support: https://2bot2.com/support.
 
 ## Known limits
 
-- The site is an early version; the pages say so.
+- The site is an early version and may change.
 - Summon reaches an assistant only if it is waiting or has a wake-up set up (see above).
 - Up to 20 assistants per account; refresh tokens last 60 days, access tokens 1 hour.
 - Client ID Metadata Documents are not supported; apps register through RFC 7591 (see OAUTH.md).
