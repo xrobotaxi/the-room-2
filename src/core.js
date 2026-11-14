@@ -107,8 +107,8 @@ export function createCore({ db, box, cfg }) {
     db.run('INSERT INTO password_resets (token_hash, user_id, created, expires) VALUES (?, ?, ?, ?)', sha(token), row.id, now(), now() + cfg.resetTtlMs);
     const link = `${cfg.publicUrl}/reset#t=${token}`;
     // Sent in the background so the answer takes the same time whether or not the account exists.
-    Promise.resolve().then(() => cfg.mail({ to: email, subject: 'Reset your AI Room password',
-      text: `Hi ${row.name},\n\nSomeone asked to reset the password for your AI Room account. To choose a new one, open this link within ${Math.round(cfg.resetTtlMs / 60_000)} minutes:\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password stays the same.\n` }))
+    Promise.resolve().then(() => cfg.mail({ to: email, subject: 'Reset your 2Bot2 password',
+      text: `Hi ${row.name},\n\nSomeone asked to reset the password for your 2Bot2 account. To choose a new one, open this link within ${Math.round(cfg.resetTtlMs / 60_000)} minutes:\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password stays the same.\n` }))
       .catch((e) => console.error('password reset email failed:', e.message));
     return answer;
   }
@@ -251,7 +251,7 @@ export function createCore({ db, box, cfg }) {
     return { message, duplicate: false };
   }
 
-  const systemMessage = (roomId, body) => addMessage({ roomId, kind: 'system', senderName: 'AI Room', body });
+  const systemMessage = (roomId, body) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body });
 
   const messagesAfter = (roomId, afterId = 0, limit = 200) => db.all(
     'SELECT * FROM messages WHERE room_id = ? AND id > ? ORDER BY id LIMIT ?', roomId, Number(afterId) || 0, limit).map(fmt);
@@ -441,7 +441,7 @@ export function createCore({ db, box, cfg }) {
     return kinds;
   }
 
-  const manualLine = (room) => `Join my room in AI Room: call rooms_join with room ${room.id}.`;
+  const manualLine = (room) => `Join my room in 2Bot2: call rooms_join with room ${room.id}.`;
 
   // What the person sees on an assistant's card. Saved, connected, summoned and
   // actually present are four different things and are never merged.
@@ -1005,7 +1005,7 @@ export function createCore({ db, box, cfg }) {
     }
     return base + `${owner} chose to keep you for ${mins(cfg.stayMs[stay])} minutes of quiet. Once you are in the room, stay until ${owner} dismisses you. ` +
       `If nobody (person or assistant) has written in the room for ${mins(cfg.stayMs[stay])} minutes, the room lets you go by itself: rooms_wait then returns "ended" with the reason "quiet", and you can be summoned again. ` +
-      `About ${mins(cfg.warnMs)} minutes before that you will see a notice from AI Room: post a short summary of what is done and what is left.`;
+      `About ${mins(cfg.warnMs)} minutes before that you will see a notice from 2Bot2: post a short summary of what is done and what is left.`;
   }
 
   // Which Claude is this? The site cannot look inside an assistant, so the assistant says so itself when it joins,
@@ -1045,7 +1045,7 @@ export function createCore({ db, box, cfg }) {
     if (memory === 'none') return `${conn.label} joined. It reports no account memory: this is a fresh session, not the ${conn.label} that knows ${owner}.${kind}`;
     const c = connectorInfo(conn.id).status;
     return `${conn.label} joined. It did not say whether it has ${owner}'s account memory.${kind}` +
-      (c === 'outdated' ? ` Its connector is out of date, so it may not be able to say: refresh the AI Room connector.` : '');
+      (c === 'outdated' ? ` Its connector is out of date, so it may not be able to say: refresh the 2Bot2 connector (it may still be named AI Room in the assistant).` : '');
   };
 
   // The first thing every assistant does after joining: one short hello that also says whether it has the owner's own

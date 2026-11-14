@@ -28,7 +28,7 @@ export function createApp(options = {}) {
   const dataDir = options.dataDir ?? './data';
   const cfg = {
     publicUrl: (options.publicUrl ?? `http://localhost:${port}`).replace(/\/+$/, ''),
-    siteName: options.siteName ?? 'AI Room',   // shown on the sign-in screen; set SITE_NAME to rename
+    siteName: options.siteName ?? '2Bot2',   // shown on the sign-in screen; set SITE_NAME to rename
     allowPrivateCallbacks: options.allowPrivateCallbacks ?? false, // tests only
     agentStreakMax: options.agentStreakMax ?? 8,
     agentMinGapMs: options.agentMinGapMs ?? 1500,

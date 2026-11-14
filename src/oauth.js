@@ -46,7 +46,7 @@ export function createOAuth({ db, cfg, core }) {
     authorization_servers: [cfg.publicUrl],
     scopes_supported: [SCOPE],
     bearer_methods_supported: ['header'],
-    resource_name: `${cfg.siteName} (AI Room)`,
+    resource_name: cfg.siteName,
     resource_documentation: cfg.publicUrl + '/docs',
   });
 

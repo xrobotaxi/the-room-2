@@ -6,8 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.12
+## 2.0.0-alpha.13
 - OAuth sign-in for the MCP server, alongside private links (which are unchanged): discovery pages, automatic app registration, a sign-in and approve screen, one token per app, and Connected apps under the account menu with a Disconnect button for each. See OAUTH.md.
+
+## 2.0.0-alpha.12
+- The site is now called 2Bot2: header, landing page, page title, setup steps, setup guide, room notices and the password reset email. What already-connected assistants read about the tools is unchanged.
 
 ## 2.0.0-alpha.11
 - Header: your picture now opens an account menu (name, email, About me, Sign out). Colors, sound and dark mode stay in the header.
