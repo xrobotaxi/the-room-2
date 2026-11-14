@@ -321,3 +321,6 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 .msg .to { color: var(--muted); font-size: 0.78rem; font-weight: 500; }
 .ver { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.04em; }
 .verrow { margin: 18px 4px 0; }
+.verrow.links { margin-top: 6px; font-size: 0.72rem; line-height: 1.7; }
+.verrow.links a { color: var(--muted); text-decoration: none; }
+.verrow.links a:hover { color: var(--ink); text-decoration: underline; }

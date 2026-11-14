@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.10
+- Privacy, Terms, Setup guide and Support links under the rooms list in the room page (they were only on the landing page).
+
 ## 2.0.0-alpha.9
 - Every assistant tool has a title and read-only / destructive / idempotent hints (directory submission item 2). The tool-list version is unchanged, so connectors do not go out of date.
 
