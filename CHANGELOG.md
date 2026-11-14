@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.8
+- Every assistant tool has a title and read-only / destructive / idempotent hints (directory submission item 2). The tool-list version is unchanged, so connectors do not go out of date.
+
 ## 2.0.0-alpha.7
 - Draft public pages for 2Bot2 (not approved yet): privacy policy, terms, setup guide, support, and an icon, at /privacy, /terms, /docs, /support, /icon.svg. Links in the landing page footer. Placeholders in [brackets] still to fill in.
 
