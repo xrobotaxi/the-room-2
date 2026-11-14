@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.5
+- Tighter side panels: less padding and gaps, narrower rooms list (250px) and right column (270px), so the chat gets about 120px more width.
+
 ## 2.0.0-alpha.4
 - "In this room" panel is more compact: each assistant's status (light and word, like Ready or Here now) sits right after its name, and the right column is narrower so the chat gets more room.
 
