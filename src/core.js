@@ -176,6 +176,102 @@ export function createCore({ db, box, cfg }) {
     return requireMember(user, link.room_id);
   }
 
+  // ---------- leaving and deleting ----------
+  // Everything that belongs to one room goes together.
+  function eraseRoom(roomId) {
+    for (const t of ['attachments', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
+    db.run('DELETE FROM rooms WHERE id = ?', roomId);
+    bus.emit('room:' + roomId, { type: 'agents' });
+  }
+
+  function deleteRoom(user, roomId) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can delete it. You can leave it instead.');
+    const people = db.all('SELECT user_id FROM room_members WHERE room_id = ?', room.id).map((m) => m.user_id);
+    eraseRoom(room.id);
+    for (const id of people) notifyUser(id);
+    return { ok: true };
+  }
+
+  function leaveRoom(user, roomId) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id === user.id) throw new AppError(409, 'owner_cannot_leave', 'You made this room, so you cannot leave it. Delete it instead.');
+    for (const p of db.all('SELECT p.connection_id FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND c.user_id = ? AND p.left_at IS NULL', room.id, user.id)) {
+      db.run('UPDATE presence SET left_at = ? WHERE room_id = ? AND connection_id = ?', now(), room.id, p.connection_id);
+      db.run(`UPDATE invitations SET status = 'cancelled' WHERE connection_id = ? AND room_id = ? AND status IN ('pending','delivered','joined')`, p.connection_id, room.id);
+    }
+    db.run('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', room.id, user.id);
+    systemMessage(room.id, `${user.name} left the room.`);
+    bus.emit('room:' + room.id, { type: 'agents' });
+    return { ok: true };
+  }
+
+  // What deleting the account would do, shown before the person confirms. A room they made that other people are in blocks it:
+  // the person must delete that room (or have the others leave) first, so nobody's conversation disappears by surprise.
+  function deleteCheck(user) {
+    const owned = db.all('SELECT id, name FROM rooms WHERE owner_id = ? ORDER BY created', user.id);
+    const blockers = owned.map((r) => ({ id: r.id, name: r.name, people: db.get('SELECT COUNT(*) AS n FROM room_members WHERE room_id = ? AND user_id != ?', r.id, user.id).n }))
+      .filter((r) => r.people > 0);
+    return { blockers, rooms_deleted: owned.length - blockers.length,
+      rooms_left: db.get('SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role != ?', user.id, 'owner').n,
+      assistants: db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ?', user.id).n };
+  }
+
+  const nameRegex = (name) => new RegExp('(?<![\\p{L}\\p{N}])' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
+
+  async function deleteAccount(user, { password } = {}) {
+    const row = db.get('SELECT email, pass_hash FROM users WHERE id = ?', user.id);
+    if (!row) throw new AppError(404, 'no_user', 'Account not found.');
+    const key = 'delete:' + user.id, fail = loginFailures.get(key);
+    if (fail && fail.count >= 5 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many attempts. Try again in a few minutes.');
+    if (!(await checkPassword(String(password || ''), row.pass_hash))) {
+      const f = fail && fail.until > now() ? fail : { count: 0, until: now() + 15 * 60_000 };
+      f.count += 1; loginFailures.set(key, f);
+      throw new AppError(401, 'bad_password', 'That password is not right.');
+    }
+    loginFailures.delete(key);
+    const check = deleteCheck(user);
+    if (check.blockers.length) {
+      const names = check.blockers.map((b) => `"${b.name}" (${b.people} other ${b.people === 1 ? 'person' : 'people'})`).join(', ');
+      throw new AppError(409, 'rooms_have_people', `You made ${check.blockers.length === 1 ? 'a room' : 'rooms'} that other people are in: ${names}. Delete ${check.blockers.length === 1 ? 'it' : 'each one'} first, or ask them to leave, then delete your account.`);
+    }
+    const conns = db.all('SELECT id, label FROM connections WHERE user_id = ?', user.id);
+    const connIds = conns.map((c) => c.id);
+    const owned = db.all('SELECT id FROM rooms WHERE owner_id = ?', user.id).map((r) => r.id);
+    const joined = db.all('SELECT room_id FROM room_members WHERE user_id = ? AND role != ?', user.id, 'owner').map((r) => r.room_id);
+    const inList = (n) => Array(n).fill('?').join(',') || "''";
+    db.run('BEGIN IMMEDIATE');
+    try {
+      for (const id of owned) eraseRoom(id);
+      // Rooms they only belonged to: their conversations stay for the others, without their name.
+      for (const roomId of joined) {
+        const scrub = [user.name, ...conns.map((c) => c.label)].map(nameRegex);
+        for (const m of db.all(`SELECT id, body FROM messages WHERE room_id = ? AND sender_kind = 'system'`, roomId)) {
+          let body = m.body; scrub[0] && (body = body.replace(scrub[0], 'a deleted user'));
+          for (const re of scrub.slice(1)) body = body.replace(re, 'a deleted assistant');
+          if (body !== m.body) db.run('UPDATE messages SET body = ? WHERE id = ?', body, m.id);
+        }
+      }
+      db.run(`UPDATE messages SET sender_name = 'Deleted user', sender_id = NULL WHERE sender_kind = 'human' AND sender_id = ?`, user.id);
+      if (connIds.length) {
+        db.run(`UPDATE messages SET sender_name = 'Deleted assistant', sender_id = NULL WHERE sender_kind = 'agent' AND sender_id IN (${inList(connIds.length)})`, ...connIds);
+        db.run(`DELETE FROM presence WHERE connection_id IN (${inList(connIds.length)})`, ...connIds);
+        db.run(`DELETE FROM invitations WHERE connection_id IN (${inList(connIds.length)})`, ...connIds);
+        db.run(`DELETE FROM event_subs WHERE connection_id IN (${inList(connIds.length)})`, ...connIds);
+        db.run(`DELETE FROM mcp_calls WHERE connection_id IN (${inList(connIds.length)})`, ...connIds);
+        db.run(`DELETE FROM oauth_grants WHERE connection_id IN (${inList(connIds.length)})`, ...connIds);
+      }
+      db.run(`UPDATE attachments SET uploader_id = 'deleted' WHERE uploader_id = ?`, user.id);
+      for (const t of ['oauth_grants', 'oauth_codes', 'sessions', 'password_resets', 'connections', 'room_members']) db.run(`DELETE FROM ${t} WHERE user_id = ?`, user.id);
+      db.run('DELETE FROM invitations WHERE created_by = ?', user.id);
+      db.run('DELETE FROM room_invite_links WHERE created_by = ?', user.id);
+      db.run('DELETE FROM users WHERE id = ?', user.id);
+      db.run('COMMIT');
+    } catch (e) { try { db.run('ROLLBACK'); } catch { /* already rolled back */ } throw e; }
+    for (const roomId of joined) bus.emit('room:' + roomId, { type: 'agents' });
+    return { ok: true };
+  }
+
   // ---------- messages ----------
   const attachmentsOf = (messageId) => db.all('SELECT id, name, mime, size FROM attachments WHERE message_id = ? ORDER BY rowid', messageId)
     .map((a) => ({ id: a.id, name: a.name, type: a.mime, size: a.size, image: IMAGE_TYPES.has(a.mime), url: '/api/files/' + a.id }));
@@ -1374,7 +1470,7 @@ export function createCore({ db, box, cfg }) {
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
