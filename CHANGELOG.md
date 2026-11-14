@@ -10,7 +10,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 - Every assistant tool has a title and read-only / destructive / idempotent hints (directory submission item 2). The tool-list version is unchanged, so connectors do not go out of date.
 
 ## 2.0.0-alpha.8
-- Draft public pages for 2Bot2 (not approved yet): privacy policy, terms, setup guide, support, and an icon, at /privacy, /terms, /docs, /support, /icon.svg. Links in the landing page footer. Placeholders in [brackets] still to fill in.
+- Public pages for 2Bot2 (early version): privacy policy, terms, setup guide, support, and an icon, at /privacy, /terms, /docs, /support, /icon.svg. Links in the landing page footer.
 
 ## 2.0.0-alpha.7
 - Fix: pressing Summon now counts as a person speaking, so the "8 AI messages in a row" pause no longer blocks the hello greetings after a Summon.
