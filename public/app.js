@@ -646,7 +646,7 @@ async function renderRoom(roomId, rooms, notice) {
     menuItem('photo', 'Photo', photoInput), menuItem('file', 'File', fileInput),
     'webkitdirectory' in document.createElement('input') && !/iPhone|iPad/.test(navigator.userAgent) ? menuItem('folder', 'Folder', folderInput) : null);
   const plus = h('button', { type: 'button', class: 'plus', 'aria-label': 'Add a picture, file, or folder', 'aria-haspopup': 'menu', title: 'Add', onclick: (e) => { e.stopPropagation(); menu.classList.toggle('open'); } });
-  plus.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + BTN_ICONS.plus + '</svg>';
+  plus.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + BTN_ICONS.plus + '</svg>';
   const plusWrap = h('div', { class: 'pluswrap' }, plus, menu, photoInput, fileInput, folderInput);
   document.addEventListener('click', () => menu.classList.remove('open'));
   box.addEventListener('paste', (e) => { const files = e.clipboardData?.files; if (files && files.length) { e.preventDefault(); uploadFiles(files); } });
