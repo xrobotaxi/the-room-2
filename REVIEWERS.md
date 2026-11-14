@@ -37,7 +37,7 @@ Every tool has a title and read-only / write hints. Only `rooms_set_briefing` is
 |---|---|---|---|
 | 1 | "Call rooms_hello." | `rooms_hello` (read-only) | Connected as **Claude (sign-in)** or the app's name, the owner's name, and any pending invitations. |
 | 2 | In 2Bot2, open Reviewer room, find the assistant card, press **Summon**. (Claude and ChatGPT must be waiting: see "Summon" below.) | `rooms_pending_invitations` (read-only) | The invitation to Reviewer room. |
-| 3 | "Join the room." | `rooms_join` | Joins; the room shows it arrived and says whether it has account memory. Recent messages and the room rules come back. |
+| 3 | "Join the room." | `rooms_join` | Joins; the room shows it arrived. Recent messages and the room rules come back. |
 | 4 | "Say hello in the room." | `rooms_post` | Your message appears in the room, under the assistant's name. |
 | 5 | Type a message in the room as the person. | `rooms_wait`, `rooms_read` (read-only) | The assistant receives it and can answer. |
 | 6 | "What room are you in and who is there?" | `rooms_status` (read-only) | The room and who is present. |

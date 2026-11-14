@@ -631,10 +631,10 @@ test('briefing: only the owner\'s own assistants receive it, and an assistant ca
   assert.equal((await other.get('/api/briefing')).body.text, '');
 
   // An assistant can rewrite it, and the site records who did.
-  const set = await claude.bot.tool('rooms_set_briefing', { text: 'Ed, OR support. Building AI Room.' });
+  const set = await claude.bot.tool('rooms_set_briefing', { text: 'Ed, OR support. Building 2Bot2.' });
   assert.equal(set.ok, true);
   const b = (await ed.get('/api/briefing')).body;
-  assert.equal(b.text, 'Ed, OR support. Building AI Room.');
+  assert.equal(b.text, 'Ed, OR support. Building 2Bot2.');
   assert.equal(b.updated_by, 'Claude');
 
   // Too long is refused, and signed-out access is refused.
@@ -706,34 +706,30 @@ test('shared files: members can upload and open them, others and signed-out visi
   assert.equal((await upload(ed, 'big.bin', 'application/octet-stream', Buffer.alloc(10 * 1024 * 1024 + 1))).status, 413);
 });
 
-test('which Claude joined: the assistant says whether it has account memory, and the room shows it', async () => {
+test('joining: a new arrival is announced once, and the join reply no longer asks for any memory claim', async () => {
   const ed = await newPerson('Ed');
   const room = (await ed.post('/api/rooms', { name: 'Which' })).body.room;
   const claude = await connect(ed, 'claude', 'Claude');
   await claude.bot.tool('rooms_hello');
   const lines = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => m.kind === 'system').map((m) => m.text);
 
-  // A session with account memory says so.
   await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
-  await claude.bot.tool('rooms_join', { room: room.id, memory: 'account' });
-  let a = await agentIn(ed, room.id, claude.id);
-  assert.equal(a.memory, 'account');
-  assert.ok((await lines()).some((t) => /Claude joined\. It reports that it has Ed's account memory/.test(t)));
-
-  // A fresh session takes over the same seat: the label flips and the room is told. It is never left as "has memory".
-  await claude.bot.tool('rooms_join', { room: room.id, memory: 'none' });
-  a = await agentIn(ed, room.id, claude.id);
-  assert.equal(a.memory, 'none');
-  assert.ok((await lines()).some((t) => /reports no account memory: this is a fresh session, not the Claude that knows Ed/.test(t)));
-
-  // Saying nothing, or something invalid, is shown as not reported; never as memory.
-  await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
-  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+  const joined = await claude.bot.tool('rooms_join', { room: room.id });
+  assert.ok((await lines()).includes('Claude joined.'));
+  assert.doesNotMatch(joined.data.do_now, /memory/);
+  // Joining again while still in the room does not announce it twice.
   await claude.bot.tool('rooms_join', { room: room.id });
-  assert.equal((await agentIn(ed, room.id, claude.id)).memory, null);
-  assert.ok((await lines()).some((t) => /did not say whether it has Ed's account memory/.test(t)));
+  assert.equal((await lines()).filter((t) => t === 'Claude joined.').length, 1);
+  const a = await agentIn(ed, room.id, claude.id);
+  assert.equal(a.memory, undefined);
+  assert.equal(a.memory_badge, undefined);
+
+  // The tool takes only a room and an invitation; a stale client sending the old fields is simply ignored.
   const list = await claude.bot.rpc('tools/list');
-  assert.deepEqual(list.body.result.tools.find((t) => t.name === 'rooms_join').inputSchema.properties.memory.enum, ['account', 'none']);
+  assert.deepEqual(Object.keys(list.body.result.tools.find((t) => t.name === 'rooms_join').inputSchema.properties).sort(), ['invitation_id', 'room', 'tools_version']);
+  await claude.bot.tool('rooms_leave', { room: room.id });
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+  await claude.bot.tool('rooms_join', { room: room.id, memory: 'account', session_type: 'personal_account' });
 });
 
 test('summon prefers a live on-call session: the fallback doorbell is not rung, even in the gap between two waits', async () => {
@@ -752,7 +748,7 @@ test('summon prefers a live on-call session: the fallback doorbell is not rung, 
     assert.equal(s1.body.invitation.via, 'on_call');
     assert.equal((await parked).data.invitation.room, room.id);
     assert.equal(bell.received.length, 0);
-    await claude.bot.tool('rooms_join', { room: room.id, memory: 'account' });
+    await claude.bot.tool('rooms_join', { room: room.id });
     assert.equal((await agentIn(ed, room.id, claude.id)).reached_via, 'on_call');
     await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
 
@@ -765,7 +761,7 @@ test('summon prefers a live on-call session: the fallback doorbell is not rung, 
     assert.equal(back.data.invitation.room, room.id);
     assert.equal((await pressed).body.invitation.via, 'on_call');
     assert.equal(bell.received.length, 0, 'fallback doorbell not rung while a live session is around');
-    await claude.bot.tool('rooms_join', { room: room.id, memory: 'account' });
+    await claude.bot.tool('rooms_join', { room: room.id });
     await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
 
     // 3. Nobody on call any more: after the short grace, the doorbell is the fallback.
@@ -907,7 +903,7 @@ test('summon timings: event, ring, worker start, join and first reply are record
     const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
     const inv = s.body.invitation.id;
     await sleep(30);
-    const joined = await claude.bot.tool('rooms_join', { room: room.id, invitation_id: inv, memory: 'account' });
+    const joined = await claude.bot.tool('rooms_join', { room: room.id, invitation_id: inv });
     await sleep(30);
     assert.equal((await claude.bot.tool('rooms_post', { room: room.id, text: "I'm here, Ed." })).data.posted, true);
 
@@ -924,7 +920,6 @@ test('summon timings: event, ring, worker start, join and first reply are record
     // Every assistant is told the same thing to do first, and it names the last message it has already seen.
     assert.match(joined.data.do_now, /rooms_post/);
     assert.ok(joined.data.do_now.includes("Hello, Ed. I'm here."));
-    assert.match(joined.data.do_now, /whether you have his own memory/);
     assert.ok(joined.data.do_now.includes(`after_id ${joined.data.last_id}`));
   } finally { bell.close(); }
 });
@@ -1264,7 +1259,7 @@ test('handshake: client name, protocol, capabilities and tool-list version are r
   // A session working from an old cached list says so by the value it sends: outdated, with a hint for both sides.
   const hello = await claude.bot.tool('rooms_hello', { tools_version: 'tv_0ld0ld00' });
   assert.equal(hello.data.server.your_tools.status, 'outdated');
-  assert.match(hello.data.server.your_tools.note, /refresh \(reconnect\) the AI Room connector/);
+  assert.match(hello.data.server.your_tools.note, /refresh \(reconnect\) the 2Bot2 connector/);
   d = await diag();
   assert.equal(d.assistants[0].status, 'outdated');
   assert.equal(d.assistants[0].basis, 'reported');
@@ -1292,83 +1287,6 @@ test('handshake: client name, protocol, capabilities and tool-list version are r
   assert.deepEqual((await sam.get('/api/diagnostics')).body.assistants, []);
 });
 
-// ---- memory badge ----
-test('memory badge: yes / no / unknown, always the assistant\'s own claim, by session type; silence is never shown as no', async () => {
-  const ed = await newPerson('Ed');
-  const room = (await ed.post('/api/rooms', { name: 'Badge' })).body.room;
-  const lines = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => m.kind === 'system').map((m) => m.text);
-  const seat = async (provider, label, joinArgs, before) => {
-    const a = await connect(ed, provider, label);
-    await a.bot.tool('rooms_hello');
-    if (before) await before(a);
-    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
-    await a.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id, ...joinArgs });
-    return { ...a, badge: async () => (await agentIn(ed, room.id, a.id)).memory_badge };
-  };
-  const current = (await ed.get('/api/diagnostics')).body.server.tool_schema;
-
-  // Personal account session with memory: yes, and it is marked as the assistant's claim.
-  const claude = await seat('claude', 'Claude', { memory: 'account', session_type: 'personal_account' });
-  assert.deepEqual(await claude.badge(), { value: 'yes', session_type: 'personal_account', source: 'assistant_claim' });
-  assert.ok((await lines()).some((t) => /Claude joined\. It reports that it has Ed's account memory\. Session type, in its own words: personal account session\./.test(t)));
-
-  // API session without memory: no.
-  const api = await seat('claude', 'Relay Claude', { memory: 'none', session_type: 'api_session' });
-  assert.deepEqual(await api.badge(), { value: 'no', session_type: 'api_session', source: 'assistant_claim' });
-
-  // Static briefing: no. The briefing never counts as memory, even if the session also sent "account".
-  const brief = await seat('other', 'Briefed', { session_type: 'static_briefing' });
-  assert.deepEqual(await brief.badge(), { value: 'no', session_type: 'static_briefing', source: 'assistant_claim' });
-  const confused = await seat('other', 'Confused', { memory: 'account', session_type: 'static_briefing' });
-  assert.equal((await confused.badge()).value, 'no');
-  assert.ok((await lines()).some((t) => /Confused joined\. It reports no account memory: it knows Ed only from the About me briefing/.test(t)));
-
-  // The older two-value claim still works on its own.
-  const old = await seat('other', 'Older', { memory: 'none' });
-  assert.deepEqual(await old.badge(), { value: 'no', session_type: null, source: 'assistant_claim' });
-
-  // Said nothing, and nothing is known about its connector: unknown (never "no"), with the refresh hint for the owner.
-  const silent = await seat('grok_bot', 'Grok bot', {});
-  assert.deepEqual(await silent.badge(), { value: 'unknown', session_type: null, source: null, reason: 'connector_not_verified', hint: 'refresh_connector' });
-
-  // Said nothing from a connector that is known to be out of date: unknown, the reason says so, the room line says so.
-  const stale = await seat('chatgpt_dot', 'Dot', { tools_version: 'tv_0ld0ld00' });
-  assert.deepEqual(await stale.badge(), { value: 'unknown', session_type: null, source: null, reason: 'connector_outdated', hint: 'refresh_connector' });
-  assert.ok((await lines()).some((t) => /Dot joined\. It did not say whether it has Ed's account memory\. Its connector is out of date/.test(t)));
-
-  // Said nothing although its tool list is today's: unknown, plainly "did not say", no refresh hint.
-  const quiet = await seat('meta_muse', 'Muse', { tools_version: current });
-  assert.deepEqual(await quiet.badge(), { value: 'unknown', session_type: null, source: null, reason: 'not_said' });
-
-  // A session type on its own does not decide memory (an API-started session can be a personal one): still unknown.
-  const typed = await seat('other', 'Typed', { session_type: 'api_session', tools_version: current });
-  assert.deepEqual(await typed.badge(), { value: 'unknown', session_type: 'api_session', source: null, reason: 'not_said' });
-
-  // Anything that is not one of the offered words is ignored, not guessed at.
-  const junk = await seat('other', 'Junk', { memory: 'yes please', session_type: 'mainframe', tools_version: current });
-  assert.deepEqual(await junk.badge(), { value: 'unknown', session_type: null, source: null, reason: 'not_said' });
-
-  // A second session takes over a seat with a different claim: the badge follows and the room is told again.
-  await claude.bot.tool('rooms_join', { room: room.id, memory: 'none', session_type: 'api_session' });
-  assert.equal((await claude.badge()).value, 'no');
-  assert.ok((await lines()).some((t) => /Claude joined\. It reports no account memory: this is a fresh session.*API session/.test(t)));
-
-  // Other members see the badge, but never the owner's refresh hint. No badge outside the room.
-  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
-  const sam = await newPerson('Sam');
-  await sam.post('/api/join', { code: link.split('/').pop() });
-  const others = (await sam.get(`/api/rooms/${room.id}`)).body.other_agents;
-  assert.equal(others.find((o) => o.id === api.id).memory_badge.value, 'no');
-  assert.deepEqual(others.find((o) => o.id === silent.id).memory_badge, { value: 'unknown', session_type: null, source: null, reason: 'connector_not_verified' });
-  await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: api.id });
-  assert.equal((await agentIn(ed, room.id, api.id)).memory_badge, undefined);
-
-  // The tool list offers exactly these words.
-  const join = (await claude.bot.rpc('tools/list')).body.result.tools.find((t) => t.name === 'rooms_join').inputSchema.properties;
-  assert.deepEqual(join.session_type.enum, ['personal_account', 'api_session', 'static_briefing']);
-  assert.deepEqual(join.memory.enum, ['account', 'none']);
-});
-
 // ---- @mention routing ----
 test('mention routing: only the addressed assistants are woken; the rest get the message later as context; no mention means everyone', async () => {
   const ed = await newPerson('Ed');
@@ -1377,7 +1295,7 @@ test('mention routing: only the addressed assistants are woken; the rest get the
     const a = await connect(ed, provider, label);
     await a.bot.tool('rooms_hello');
     const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
-    await a.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id, memory: 'account' });
+    await a.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
     return a;
   };
   const dot = await seat('other', 'Dot');

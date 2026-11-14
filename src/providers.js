@@ -55,7 +55,7 @@ export const PROVIDERS = {
           copyLabel: 'Copy prompt' },
         { title: 'Paste the task\'s Fire URL and token below', detail: 'Both are shown when you add the API trigger. The token is stored encrypted and never shown again.', form: 'claude_task' },
       ],
-      note: 'Anthropic documents this trigger as a research preview. Point it at the task that wakes the Claude with your account memory, not at a helper task that tries to start another task. When it joins, the Claude says whether it can read your account memory and the room shows that; a Claude that does not say is shown as "did not say".',
+      note: 'Anthropic documents this trigger as a research preview. Point it directly at the task that joins the room, not at a helper task that tries to start another task.',
     },
   },
 
