@@ -12,6 +12,8 @@ const MAX_BODY = 262_144;
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const COOKIE = 'rooms_session';
 
+const STARTED = new Date().toISOString();
+
 export function createHttpServer({ core, mcp, cfg }) {
   const secure = cfg.publicUrl.startsWith('https://');
   const origin = new URL(cfg.publicUrl).origin;
@@ -190,7 +192,7 @@ export function createHttpServer({ core, mcp, cfg }) {
     try {
       const url = new URL(req.url, 'http://local');
       const p = url.pathname;
-      if (p === '/healthz') return send(res, 200, { ok: true });
+      if (p === '/healthz') return send(res, 200, { ok: true, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || undefined, started: STARTED });
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
       if (p.startsWith('/api/')) return await api(req, res, url);

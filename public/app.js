@@ -683,7 +683,6 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' },
       h('div', { class: 'row spread' }, h('h2', {}, 'Your assistants'),
         h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
-      stayPicker(),
       view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
         : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
       h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Done'))));

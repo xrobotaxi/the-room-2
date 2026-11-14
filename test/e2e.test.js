@@ -12,10 +12,11 @@ import { isPrivateAddress, safePost } from '../src/outbound.js';
 
 let app, base, dataDir;
 const sentMail = [];
+const logLines = []; // the host log lines the server wrote (summon timings), so tests can read them
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-test-'));
-  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, onCallGraceMs: 400, mail: async (m) => { sentMail.push(m); }, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20],
+  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, onCallGraceMs: 400, mail: async (m) => { sentMail.push(m); }, agentMinGapMs: 0, agentStreakMax: 4, retryDelaysMs: [20, 20], log: (l) => logLines.push(l),
     masterKey: crypto.randomBytes(32).toString('base64') });
   const port = await app.listen();
   base = `http://127.0.0.1:${port}`;
@@ -864,4 +865,110 @@ test('call log: every assistant call is recorded with its outcome; owners see on
   assert.equal(own.data.assistant, 'Logbot');
   assert.ok(own.data.calls.some((c) => c.tool === 'rooms_post' && c.outcome === 'ok'));
   assert.ok(!own.data.calls.some((c) => c.assistant === 'Strangerbot'));
+});
+
+// ---- summon hardening: merge duplicates, timings, greeting, silent wake-ups ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const timings = (invId) => logLines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.invitation === invId);
+
+test('duplicate summons: two Summons a moment apart are one invitation and ring the doorbell once', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Dupes' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const bell = await listener(() => ({ status: 200, body: { session: 'x' } }));
+  try {
+    await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' });
+    // Different request ids (so the old same-id guard does not apply), sent at the same moment and 61 ms apart.
+    const [a, b] = await Promise.all([
+      ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id, request_id: 'dupA' }),
+      sleep(61).then(() => ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id, request_id: 'dupB' })),
+    ]);
+    assert.equal(a.status, 200); assert.equal(b.status, 200);
+    assert.equal(a.body.invitation.id, b.body.invitation.id, 'one invitation');
+    assert.equal(bell.received.length, 1, 'rung once');
+    assert.ok(a.body.merged || b.body.merged, 'one of them was reported as merged');
+    // A later, separate Summon (after the first is over) is a new one.
+    await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: claude.id });
+    const c = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id, request_id: 'dupC' });
+    assert.notEqual(c.body.invitation.id, a.body.invitation.id);
+    assert.equal(bell.received.length, 2);
+  } finally { bell.close(); }
+});
+
+test('summon timings: event, ring, worker start, join and first reply are recorded, logged and readable; no token leaks', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Timings' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const bell = await listener(() => ({ status: 200, body: { id: 'run_abc123' } }));
+  try {
+    await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' });
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+    const inv = s.body.invitation.id;
+    await sleep(30);
+    const joined = await claude.bot.tool('rooms_join', { room: room.id, invitation_id: inv, memory: 'account' });
+    await sleep(30);
+    assert.equal((await claude.bot.tool('rooms_post', { room: room.id, text: "I'm here, Ed." })).data.posted, true);
+
+    const names = timings(inv).map((l) => l.summon_timing);
+    assert.deepEqual(names.filter((n) => ['event', 'ring_done', 'worker_start', 'join_done', 'reply_posted'].includes(n)).sort(),
+      ['event', 'join_done', 'reply_posted', 'ring_done', 'worker_start']);
+    const t = (await ed.get('/api/diagnostics?minutes=5')).body.summons.find((x) => x.at && x.status === 'joined' && x.assistant === 'Claude');
+    assert.ok(t, 'summon shows up in diagnostics');
+    for (const k of ['ms_to_ring_done', 'ms_to_worker_start', 'ms_to_join', 'ms_to_first_reply', 'ms_join_to_first_reply']) assert.equal(typeof t[k], 'number', k);
+    assert.ok(t.ms_to_join >= 30 && t.ms_to_first_reply >= t.ms_to_join);
+    assert.ok(t.ring_response.includes('http_200') && t.ring_response.includes('run_abc123'), 'what the wake-up answered is kept');
+    assert.ok(!JSON.stringify([t, logLines]).includes('sk-test-token'), 'the token is never logged or shown');
+
+    // Every assistant is told the same thing to do first, and it names the last message it has already seen.
+    assert.match(joined.data.do_now, /rooms_post/);
+    assert.ok(joined.data.do_now.includes("I'm here, Ed."));
+    assert.ok(joined.data.do_now.includes(`after_id ${joined.data.last_id}`));
+  } finally { bell.close(); }
+});
+
+test('a ping in the gap between joining and listening is caught once and answered once', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Gap' })).body.room;
+  const muse = await connect(ed, 'other', 'Muse');
+  await muse.bot.tool('rooms_hello');
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: muse.id });
+  const j = await muse.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
+  // Ed speaks before Muse has started listening.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'ping in the gap' });
+  const w = await muse.bot.tool('rooms_wait', { room: room.id, after_id: j.data.last_id, timeout_s: 2 });
+  assert.deepEqual(w.data.messages.map((m) => m.text), ['ping in the gap']);
+  const p1 = await muse.bot.tool('rooms_post', { room: room.id, text: 'caught it', in_reply_to: w.data.messages[0].id });
+  const p2 = await muse.bot.tool('rooms_post', { room: room.id, text: 'caught it again', in_reply_to: w.data.messages[0].id });
+  assert.equal(p1.data.posted, true);
+  assert.equal(p2.data.duplicate, true, 'a second answer to the same message is refused');
+});
+
+test('a wake-up that was accepted but started nothing is flagged, not left looking fine', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Silent' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const bell = await listener();
+  const keep = app.cfg.contactWarnMs;
+  app.cfg.contactWarnMs = 100;
+  try {
+    await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' });
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+    assert.equal(s.body.invitation.status, 'delivered');
+    await sleep(150);
+    app.core.sweepQuiet();
+    const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+    assert.ok(view.messages.some((m) => m.kind === 'system' && /nothing has connected/.test(m.text)));
+    assert.equal(view.my_agents.find((a) => a.id === claude.id).invitation.detail, 'no_contact');
+    // A session that does connect is not flagged.
+    const s2room = (await ed.post('/api/rooms', { name: 'Alive' })).body.room;
+    const s2 = await ed.post(`/api/rooms/${s2room.id}/summon`, { connection_id: claude.id });
+    await claude.bot.tool('rooms_pending_invitations');
+    await sleep(150);
+    app.core.sweepQuiet();
+    assert.ok(!(await ed.get(`/api/rooms/${s2room.id}`)).body.messages.some((m) => /nothing has connected/.test(m.text)));
+    assert.equal(s2.status, 200);
+  } finally { app.cfg.contactWarnMs = keep; bell.close(); }
 });
