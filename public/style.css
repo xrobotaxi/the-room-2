@@ -319,3 +319,5 @@ body.appview .mem.yes { color: #4cc38a; border-color: #4cc38a; }
 body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 
 .msg .to { color: var(--muted); font-size: 0.78rem; font-weight: 500; }
+.ver { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.04em; }
+.verrow { margin: 18px 4px 0; }

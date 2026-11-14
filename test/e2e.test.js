@@ -1446,3 +1446,15 @@ test('mention routing: only the addressed assistants are woken; the rest get the
   assert.equal(d.data.timed_out, false); assert.equal(g.data.timed_out, false);
   assert.equal(m.data.timed_out, true);
 });
+
+// ---- versioning ----
+test('versioning: /healthz reports the version from package.json, and the changelog has an entry for it', async () => {
+  const fs = await import('node:fs');
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const log = fs.readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+  assert.match(pkg.version, /^2\.0\.0-alpha\.\d+$/);
+  assert.ok(log.includes('## ' + pkg.version), 'CHANGELOG.md has a heading for the current version');
+  const ed = await newPerson('Ed');
+  const h = await ed.get('/healthz');
+  assert.equal(h.body.version, pkg.version);
+});
