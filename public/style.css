@@ -343,3 +343,6 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 .perm { margin: 0; padding-left: 20px; }
 .perm li { margin: 3px 0; }
 .okline { color: #2f8f5b; font-weight: 600; }
+
+.appcard { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.appcard p { margin: 4px 0 0; }

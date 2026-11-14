@@ -91,19 +91,13 @@ export function createOAuth({ db, cfg, core }) {
     if (!uris.every(validRedirect)) throw new OAuthError(400, 'invalid_redirect_uri', 'Each redirect URI must be https, or http on localhost, with no fragment.');
     const redirectUris = [...new Set(uris)];
 
-    // Only the flows this server supports. A request for something else is refused rather than silently changed.
-    const grants = body.grant_types === undefined ? ['authorization_code'] : body.grant_types;
-    if (!Array.isArray(grants) || !grants.every((g) => ['authorization_code', 'refresh_token'].includes(g))) throw new OAuthError(400, 'invalid_client_metadata', 'grant_types may only be authorization_code and refresh_token.');
-    const responses = body.response_types === undefined ? ['code'] : body.response_types;
-    if (!Array.isArray(responses) || !responses.every((r) => r === 'code')) throw new OAuthError(400, 'invalid_client_metadata', 'response_types may only be code.');
-    // Every client here is a public client (PKCE, no secret). RFC 7591 lets the server substitute a default for an
-    // omitted or rejected token_endpoint_auth_method; the registered value is echoed back.
-    const method = body.token_endpoint_auth_method;
-    if (method !== undefined && method !== 'none') throw new OAuthError(400, 'invalid_client_metadata', 'Only token_endpoint_auth_method "none" (a public client using PKCE) is supported.');
-    if (body.scope !== undefined) {
-      const wanted = String(body.scope).split(/\s+/).filter(Boolean);
-      if (wanted.some((s) => s !== SCOPE && s !== 'offline_access')) throw new OAuthError(400, 'invalid_client_metadata', `Supported scope: ${SCOPE}.`);
-    }
+    // RFC 7591 lets the server substitute a default for a value it does not support, and says the registered values are echoed
+    // back. So an app that asks for more than this server offers (a client secret, other grant types, other scopes) is registered
+    // for what exists here, and told so in the response: a public client using PKCE, the authorization code and refresh flows,
+    // and the one scope. It is never refused for that, and it never gets a secret.
+    const asked = (v, ok, dflt) => { const l = Array.isArray(v) ? v.filter((x) => typeof x === 'string' && ok.includes(x)) : []; return l.length ? [...new Set(l)] : dflt; };
+    const grants = asked(body.grant_types, ['authorization_code', 'refresh_token'], ['authorization_code']);
+    if (Array.isArray(body.response_types) && body.response_types.length && !body.response_types.includes('code')) throw new OAuthError(400, 'invalid_client_metadata', 'response_types must include code; no other response type is supported.');
     const name = clean(body.client_name, 80) || 'An app';
     let clientUri = null;
     try { const u = new URL(String(body.client_uri || '')); if (u.protocol === 'https:' && String(body.client_uri).length <= 500) clientUri = u.href; } catch { /* optional */ }
@@ -172,7 +166,8 @@ export function createOAuth({ db, cfg, core }) {
     if (str('code_challenge_method') !== 'S256') return fail('invalid_request', 'code_challenge_method must be S256.');
     const res = str('resource');
     if (res && !resourceOk(res)) return fail('invalid_target', 'The resource must be this site\'s MCP address: ' + resource());
-    if (str('scope') && str('scope').split(/\s+/).filter(Boolean).some((x) => x !== SCOPE && x !== 'offline_access')) return fail('invalid_scope', `Supported scope: ${SCOPE}.`);
+    // Scope: there is one scope, and it is always what gets granted. Other requested scopes (openid, offline_access, ...) are
+    // ignored rather than refused, which RFC 6749 allows; the token response states the scope that was actually granted.
     const u = new URL(redirectUri);
     const known = RECOGNIZED.find((r) => r.test(u));
     return { ok: true, client, redirectUri, state, challenge,

@@ -8,9 +8,10 @@ import path from 'node:path';
 import { createApp } from '../src/app.js';
 
 let app, base, dataDir;
+const logLines = [];
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-oauth-'));
-  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, mail: null, agentMinGapMs: 0, log: () => {}, siteName: '2Bot2', masterKey: crypto.randomBytes(32).toString('base64') });
+  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, mail: null, agentMinGapMs: 0, log: (l) => logLines.push(String(l)), siteName: '2Bot2', masterKey: crypto.randomBytes(32).toString('base64') });
   base = `http://127.0.0.1:${await app.listen()}`;
   app.cfg.publicUrl = base;
 });
@@ -108,16 +109,25 @@ test('registration: unsafe or unsupported requests are refused with the RFC 7591
   await bad({ redirect_uris: ['myapp://cb'] }, 'invalid_redirect_uri');
   await bad({ redirect_uris: ['https://a.example/cb#frag'] }, 'invalid_redirect_uri');
   await bad({ redirect_uris: ['https://user:pw@a.example/cb'] }, 'invalid_redirect_uri');
-  await bad({ redirect_uris: ['https://a.example/cb'], grant_types: ['client_credentials'] }, 'invalid_client_metadata');
-  await bad({ redirect_uris: ['https://a.example/cb'], grant_types: ['implicit'] }, 'invalid_client_metadata');
   await bad({ redirect_uris: ['https://a.example/cb'], response_types: ['token'] }, 'invalid_client_metadata');
-  await bad({ redirect_uris: ['https://a.example/cb'], token_endpoint_auth_method: 'client_secret_basic' }, 'invalid_client_metadata');
-  await bad({ redirect_uris: ['https://a.example/cb'], scope: 'admin' }, 'invalid_client_metadata');
   await bad([], 'invalid_client_metadata');
   const notJson = await fetch(base + '/oauth/register', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' });
   assert.equal(notJson.status, 400);
   // Loopback http is allowed (Claude Code, desktop apps), for localhost, 127.0.0.1 and [::1].
   for (const u of ['http://localhost:9/cb', 'http://127.0.0.1:9/cb', 'http://[::1]:9/cb']) assert.equal((await j('POST', '/oauth/register', { redirect_uris: [u] })).status, 201, u);
+});
+
+test('registration: asking for more than this server offers is answered with what is offered (RFC 7591 substitution), never a secret', async () => {
+  const r = await j('POST', '/oauth/register', { client_name: 'Greedy', redirect_uris: ['https://a.example/cb'], grant_types: ['authorization_code', 'client_credentials', 'implicit'],
+    response_types: ['code', 'token'], token_endpoint_auth_method: 'client_secret_basic', scope: 'openid email admin' });
+  assert.equal(r.status, 201);
+  assert.deepEqual(r.json.grant_types, ['authorization_code']);
+  assert.equal(r.json.token_endpoint_auth_method, 'none');
+  assert.equal(r.json.client_secret, undefined);
+  assert.equal(r.json.scope, 'rooms');
+  assert.deepEqual(r.json.response_types, ['code']);
+  const only = await j('POST', '/oauth/register', { redirect_uris: ['https://a.example/cb'], grant_types: ['client_credentials'] });
+  assert.deepEqual(only.json.grant_types, ['authorization_code'], 'nothing usable asked for: the default flow');
 });
 
 test('registration: the app name is cleaned (no control characters, bounded) before it is ever shown to a person', async () => {
@@ -274,9 +284,9 @@ test('OAuth: the approve screen only exists for known apps and registered addres
   await e({ code_challenge_method: 'plain' }, 'invalid_request');
   await e({ code_challenge_method: '' }, 'invalid_request');
   await e({ resource: 'https://other.example/mcp' }, 'invalid_target');
-  await e({ scope: 'admin' }, 'invalid_scope');
   assert.equal((await ask({})).ok, true);
   assert.equal((await ask({ resource: base + '/mcp', scope: 'rooms' })).ok, true);
+  assert.equal((await ask({ scope: 'openid email offline_access' })).ok, true, 'other scopes are ignored, not refused');
   // An unrecognized address is shown as such, and loopback is flagged.
   const odd = (await j('POST', '/oauth/register', { client_name: 'Claude', redirect_uris: ['https://not-claude.example/cb'] })).json;
   const r2 = (await api('GET', '/api/oauth/request?' + form({ ...base0, client_id: odd.client_id, redirect_uri: 'https://not-claude.example/cb' }))).json;
@@ -443,4 +453,115 @@ test('secret links still work after step 2 (hello and tool list for every provid
     assert.equal(hello.body.result.isError, false);
     assert.match(hello.body.result.structuredContent.seat, /This private link seats you/);
   }
+});
+
+// ---------- step 3: revoke one app, keep the others; tokens are never stored or logged in the clear ----------
+test('revoking one connected app locks it out and leaves every other assistant working', async () => {
+  const edward = withCookie(await signup('Edward'));
+  const claude = await connectApp(edward, { name: 'Claude', redirect: REDIRECT });
+  const chatgpt = await connectApp(edward, { name: 'ChatGPT', redirect: 'https://chatgpt.com/connector_platform_oauth_redirect' });
+  const tc = (await claude.exchange()).json, tg = (await chatgpt.exchange()).json;
+  const dot = (await edward('POST', '/api/connections', { provider: 'chatgpt_dot' })).json;   // a secret-link assistant beside them
+  const muse = (await edward('POST', '/api/connections', { provider: 'meta_muse' })).json;
+  const grok = (await edward('POST', '/api/connections', { provider: 'grok_bot' })).json;
+  const room = (await edward('POST', '/api/rooms', { name: 'Test' })).json.room;
+  const agents = () => edward('GET', '/api/connections').then((r) => r.json.agents);
+  const claudeAgent = (await agents()).find((a) => a.label === 'Claude');
+  await mcpAs(tc.access_token)('tools/call', { name: 'rooms_hello', arguments: {} });   // its first call: only an assistant that has called in can be summoned
+  assert.equal((await edward('POST', `/api/rooms/${room.id}/summon`, { connection_id: claudeAgent.id, request_id: 'r1' })).status, 200);
+  assert.equal((await mcpAs(tc.access_token)('tools/call', { name: 'rooms_join', arguments: { room: room.id } })).body.result.isError, false);
+
+  // The list names both apps, with when they connected and what they can do.
+  const listed = (await edward('GET', '/api/oauth/apps')).json.apps;
+  assert.deepEqual(listed.map((a) => a.app).sort(), ['ChatGPT', 'Claude']);
+  for (const a of listed) { assert.ok(a.connected); assert.ok(a.access.length > 10); assert.ok(a.id.startsWith('g_')); }
+  assert.equal(listed.find((a) => a.app === 'Claude').return_to, 'claude.ai');
+  assert.ok(!JSON.stringify(listed).includes(tc.access_token) && !JSON.stringify(listed).includes(tc.refresh_token), 'the list never contains a token');
+  assert.equal(listed.find((a) => a.app === 'Claude').last_used !== null, true, 'last used shows once it has called in');
+
+  // Revoke Claude.
+  const gid = listed.find((a) => a.app === 'Claude').id;
+  assert.equal((await edward('POST', `/api/oauth/apps/${gid}/revoke`, {})).status, 200);
+  assert.equal((await mcpAs(tc.access_token)('ping')).status, 401, 'Claude is locked out');
+  assert.equal((await tokenCall({ grant_type: 'refresh_token', refresh_token: tc.refresh_token, client_id: claude.clientId })).json.error, 'invalid_grant', 'and cannot refresh its way back in');
+  assert.ok(!(await agents()).some((a) => a.label === 'Claude'), 'it is gone from the assistant list');
+  const view = (await edward('GET', `/api/rooms/${room.id}`)).json;
+  assert.ok(!(view.agents || []).some((a) => a.label === 'Claude' && a.state === 'in_room'), 'and out of the room');
+
+  // Everyone else is untouched.
+  assert.equal((await mcpAs(tg.access_token)('ping')).status, 200, 'ChatGPT still works');
+  assert.equal((await mcpAs(tg.access_token)('tools/call', { name: 'rooms_hello', arguments: {} })).body.result.isError, false);
+  for (const url of [dot.mcp_url, muse.mcp_url, grok.mcp_url]) assert.equal((await rpc(url, 'tools/call', { name: 'rooms_hello', arguments: {} })).body.result.isError, false, 'secret-link assistants still work');
+  assert.deepEqual((await edward('GET', '/api/oauth/apps')).json.apps.map((a) => a.app), ['ChatGPT']);
+  // Revoking twice is a clean "not found".
+  assert.equal((await edward('POST', `/api/oauth/apps/${gid}/revoke`, {})).status, 404);
+
+  // Claude can be connected again later, from scratch, and works.
+  const again = await connectApp(edward, { name: 'Claude' }); const t2 = (await again.exchange()).json;
+  assert.equal((await mcpAs(t2.access_token)('ping')).status, 200);
+  assert.equal((await mcpAs(tc.access_token)('ping')).status, 401, 'the revoked token stays dead');
+});
+
+test('revoking: only the owner can revoke their app; removing the assistant on the room page also locks the app out', async () => {
+  const edward = withCookie(await signup('Edward')); const eve = withCookie(await signup('Eve'));
+  const a = await connectApp(edward); const t = (await a.exchange()).json;
+  const gid = (await edward('GET', '/api/oauth/apps')).json.apps[0].id;
+  assert.equal((await eve('POST', `/api/oauth/apps/${gid}/revoke`, {})).status, 404, 'another person cannot revoke it');
+  assert.deepEqual((await eve('GET', '/api/oauth/apps')).json.apps, [], 'and cannot see it');
+  assert.equal((await mcpAs(t.access_token)('ping')).status, 200);
+  const anon = await j('POST', `/api/oauth/apps/${gid}/revoke`, {}); assert.equal(anon.status, 401);
+  // The existing "Remove this AI" button works on an OAuth assistant too.
+  const agent = (await edward('GET', '/api/connections')).json.agents[0];
+  assert.equal((await edward('POST', `/api/connections/${agent.id}/remove`, {})).status, 200);
+  assert.equal((await mcpAs(t.access_token)('ping')).status, 401);
+  assert.deepEqual((await edward('GET', '/api/oauth/apps')).json.apps, []);
+});
+
+test('revocation endpoint (RFC 7009): the app can disconnect itself with either token; unknown tokens still get 200', async () => {
+  const edward = withCookie(await signup('Edward'));
+  const a = await connectApp(edward); const t = (await a.exchange()).json;
+  const revoke = (o) => fetch(base + '/oauth/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form(o) });
+  assert.equal((await revoke({ token: 'or_whatever', client_id: a.clientId })).status, 200);
+  assert.equal((await mcpAs(t.access_token)('ping')).status, 200, 'an unknown token revokes nothing');
+  const other = (await j('POST', '/oauth/register', { redirect_uris: [REDIRECT] })).json.client_id;
+  await revoke({ token: t.access_token, client_id: other });
+  assert.equal((await mcpAs(t.access_token)('ping')).status, 200, 'another app cannot revoke it');
+  assert.equal((await revoke({ token: t.refresh_token, client_id: a.clientId })).status, 200);
+  assert.equal((await mcpAs(t.access_token)('ping')).status, 401);
+  assert.deepEqual((await edward('GET', '/api/oauth/apps')).json.apps, []);
+});
+
+test('tokens are stored only as hashes and never logged: no database column or log line holds an access token, refresh token or code', async () => {
+  const edward = withCookie(await signup('Edward'));
+  const a = await connectApp(edward); const t = (await a.exchange()).json;
+  await mcpAs(t.access_token)('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'x', version: '1' } });
+  await mcpAs(t.access_token)('tools/call', { name: 'rooms_hello', arguments: {} });
+  await tokenCall({ grant_type: 'authorization_code', code: a.code, redirect_uri: REDIRECT, client_id: a.clientId, code_verifier: a.verifier }); // a replay, so the error paths run too
+  const db = rawDb();
+  const secrets = [t.access_token, t.refresh_token, a.code, a.verifier];
+  for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
+    for (const row of db.prepare(`SELECT * FROM ${name}`).all()) for (const [col, v] of Object.entries(row)) {
+      if (typeof v === 'string') for (const s of secrets) assert.ok(!v.includes(s), `${name}.${col} holds a secret in the clear`);
+    }
+  }
+  const g = db.prepare('SELECT access_hash, refresh_hash FROM oauth_grants').all().at(-1);
+  assert.equal(g.access_hash, crypto.createHash('sha256').update(t.access_token).digest('hex'));
+  db.close();
+  for (const line of logLines) for (const s of secrets) assert.ok(!line.includes(s), 'a log line holds a secret');
+  // The assistant's own call log has no tokens either.
+  const log = JSON.stringify((await edward('GET', '/api/diagnostics')).json);
+  for (const s of secrets) assert.ok(!log.includes(s));
+});
+
+test('secret links after step 3: still exactly as before, and revoking an OAuth app never touches them', async () => {
+  const api = withCookie(await signup('Edward'));
+  const urls = [];
+  for (const provider of ['chatgpt_dot', 'meta_muse', 'grok_bot']) urls.push((await api('POST', '/api/connections', { provider })).json.mcp_url);
+  const a = await connectApp(api); await a.exchange();
+  await api('POST', `/api/oauth/apps/${(await api('GET', '/api/oauth/apps')).json.apps[0].id}/revoke`, {});
+  for (const url of urls) {
+    assert.equal((await rpc(url, 'tools/call', { name: 'rooms_hello', arguments: {} })).body.result.isError, false);
+    assert.ok((await rpc(url, 'tools/list')).body.result.tools.length >= 11);
+  }
+  assert.equal((await rpc(`${base}/mcp/c/${'z'.repeat(24)}`, 'ping')).status, 401);
 });
