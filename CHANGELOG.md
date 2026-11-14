@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.17
+- Reviewer guide (REVIEWERS.md): how to add the connector in Claude and ChatGPT, a tool-by-tool walk-through with expected results, Summon, access-control checks, data handling and known limits.
+
 ## 2.0.0-alpha.16
 - Delete your account yourself (account menu, Delete account, confirm with your password). It erases your rooms, assistants, sign-ins and private links, briefing and picture. It is refused while other people are in a room you made; delete that room first or ask them to leave. Your messages in other people's rooms stay for them as "Deleted user".
 - New buttons at the bottom of a room's side panel: Delete this room (owner) and Leave this room (everyone else).
