@@ -20,6 +20,12 @@ const STARTED = new Date().toISOString();
 export function createHttpServer({ core, mcp, oauth, cfg }) {
   const secure = cfg.publicUrl.startsWith('https://');
   const origin = new URL(cfg.publicUrl).origin;
+  // Addresses that are this same site: the public address, its www twin, Render's own address, and any extras listed in ALLOWED_ORIGINS.
+  const sameSite = new Set([origin]);
+  { const u = new URL(cfg.publicUrl); if (u.hostname.includes('.') && !/^[\d.]+$/.test(u.hostname)) sameSite.add(`${u.protocol}//${u.hostname.startsWith('www.') ? u.hostname.slice(4) : 'www.' + u.hostname}${u.port ? ':' + u.port : ''}`); }
+  for (const x of [process.env.RENDER_EXTERNAL_URL, ...String(process.env.ALLOWED_ORIGINS || '').split(',')]) {
+    try { if (x && x.trim()) sameSite.add(new URL(x.trim()).origin); } catch { /* ignore a bad entry */ }
+  }
   const mcpHits = new Map(); // connection id -> { count, windowStart }
 
   const send = (res, status, body, headers = {}) => {
@@ -192,7 +198,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
 
     if (method !== 'GET') {
       // Same-site requests only: blocks cross-site form posts using the session cookie.
-      if (req.headers.origin && req.headers.origin !== origin) throw new AppError(403, 'bad_origin', 'Request came from another site.');
+      if (req.headers.origin && !sameSite.has(req.headers.origin)) throw new AppError(403, 'bad_origin', 'Request came from another site.');
       const isUpload = method === 'POST' && parts[0] === 'rooms' && parts[2] === 'files';
       if (!isUpload && !(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError(415, 'bad_type', 'Send JSON.');
     }

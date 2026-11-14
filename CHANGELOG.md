@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.15
+- Fix: saving settings (such as One-click summon) from `www.2bot2.com` or the old onrender address no longer fails with "Request came from another site". Those addresses now count as this site; any other site is still refused. Extra addresses can be listed in `ALLOWED_ORIGINS`.
+
 ## 2.0.0-alpha.14
 - Phone fix: the Done button in the assistants window (and the other pop-ups) now stays pinned at the bottom with extra space under it, so the iPhone browser bar no longer covers it. Also the 2Bot2 tab icon (favicon) added earlier is noted here.
 
