@@ -183,7 +183,7 @@ body.appview .topbar { background: var(--paper); padding: 10px 24px; }
 body.appview .brand { font-size: 1.35rem; }
 .tab { margin-left: 22px; padding: 6px 2px; border-bottom: 2px solid var(--ink); font-weight: 600; }
 .motto { font-size: 0.62rem; letter-spacing: 0.22em; line-height: 1.5; color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; margin-left: 6px; }
-.shell { display: grid; grid-template-columns: 270px minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
+.shell { display: grid; grid-template-columns: 270px minmax(0, 1fr) 330px; gap: 16px; padding: 16px; align-items: start; }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
 /* Only the chat messages (and a long rooms list) scroll on their own; the right panel flows with the page. */
 .rooms { overflow-y: auto; position: sticky; top: 16px; max-height: calc(100vh - 98px); }
@@ -211,8 +211,8 @@ body.appview .composer { background: transparent; border-top: 1px solid var(--li
 body.appview .composer textarea { background: transparent; border: 0; }
 button.send { width: 46px; height: 46px; border-radius: 50%; padding: 0; background: #f1f1f3; color: #111; border: 0; flex: none; font-size: 1.1rem; }
 body.appview .side { background: transparent; padding: 0; display: flex; flex-direction: column; gap: 16px; overflow: visible; }
-.whorow { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-.whorow .st { color: var(--muted); font-size: 0.86rem; white-space: nowrap; }
+.whorow { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.whorow .st { color: var(--muted); font-size: 0.8rem; white-space: nowrap; font-weight: 400; }
 button.summon { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 button.summon:hover { filter: brightness(1.08); }
 .center-text { text-align: center; }

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.4
+- "In this room" panel is more compact: each assistant's status (light and word, like Ready or Here now) sits right after its name, and the right column is narrower so the chat gets more room.
+
 ## 2.0.0-alpha.3
 - @mention routing (#5): `@Dot`, or a message that starts with names ("Muse and Dot, ..."), wakes only those assistants; the
   others get it later as context (`for_you: false`). `@all` or no mention means everyone. Shown as "to Dot" in the room.
