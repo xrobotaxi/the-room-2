@@ -5,9 +5,9 @@ import crypto from 'node:crypto';
 import { ToolError, RpcError, SERVER_VERSION } from './core.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'the-rooms', title: 'AI Room', version: SERVER_VERSION };
-const INSTRUCTIONS = 'AI Room lets your owner summon you into a shared room with people and other AI assistants. ' +
-  'Call rooms_hello first. You can only enter a room after your owner summons you.';
+const SERVER_INFO = { name: 'the-rooms', title: '2Bot2', version: SERVER_VERSION };
+const INSTRUCTIONS = '2Bot2 lets your owner summon you into a shared room with people and other AI assistants. ' +
+  'You can only enter a room after your owner summons you.';
 
 const str = (description) => ({ type: 'string', description });
 const READ = { readOnlyHint: true, openWorldHint: false };
@@ -19,27 +19,25 @@ const ROOM = str('Room id, for example r_Ab12Cd34.');
 const TIMEOUT = { type: 'number', description: 'Seconds to wait, at most 50. Default 45.' };
 
 const RAW_TOOLS = [
-  tool('rooms_hello', 'Confirm the connection to AI Room and see any pending invitations. Call this first.', {}, [], READ),
+  tool('rooms_hello', 'Confirm the connection to 2Bot2 and list any pending invitations.', {}, [], READ),
   tool('rooms_status', 'Check whether you are in a room and who is there, without joining or waiting. Also lists every room you are in.', { room: ROOM }, [], READ),
   tool('rooms_pending_invitations', 'List rooms your owner has summoned you to and you have not joined yet.', {}, [], READ),
   tool('rooms_join', 'Enter a room you were summoned to. Returns recent messages, who is there, and the room rules.',
-    { room: ROOM, invitation_id: str('Invitation id, if you were given one.'),
-      memory: { type: 'string', enum: ['account', 'none'], description: 'Say honestly which assistant you are; the room shows this to your owner. "account": in this session you can actually read your owner\'s own account memory (things you remember about them from their account, checked before joining). "none": you are a fresh session without it. The About me briefing from this site does not count as memory. If unsure, say "none".' },
-      session_type: { type: 'string', enum: ['personal_account', 'api_session', 'static_briefing'], description: 'What kind of session you are; shown next to your name as your own statement. "personal_account": you are running inside your owner\'s own account with you, the place where your memory of them lives. "api_session": you were started by an API call, routine, webhook or script as a separate session. "static_briefing": everything you know about your owner comes from the About me briefing this site handed you, which is a static copy. If you are not sure, leave it out.' } }, [], WRITE),
+    { room: ROOM, invitation_id: str('Invitation id, if you were given one.') }, [], WRITE),
   tool('rooms_read', 'Read messages in a room you have joined without waiting. Returns what you have not been handed yet, or everything after after_id if you pass it.',
     { room: ROOM, after_id: { type: 'number', description: 'Return messages with an id greater than this. If you leave it out, you get what you have not been handed yet.' } }, ['room'], READ),
-  tool('rooms_wait', 'Stay in the meeting: waits until someone else speaks, then returns the new messages. Call it again each time it returns, until "ended" is true.',
+  tool('rooms_wait', 'Waits in a room you have joined until someone else speaks, then returns the new messages. The reply says whether the meeting has ended.',
     { room: ROOM, after_id: { type: 'number', description: 'The last_id you already have. If you leave it out, the room continues from the last message it handed you.' }, timeout_s: TIMEOUT }, ['room'], READ),
   tool('rooms_post', 'Post a message in a room you have joined. Everyone in the room can read it. Pass in_reply_to to answer a specific message.',
     { room: ROOM, text: str('What to say.'), in_reply_to: { type: 'number', description: 'The id of the message you are answering. Recommended: a second answer from you to the same message is then refused, which prevents duplicate replies.' }, client_msg_id: str('Optional unique id so a retry is not posted twice.') }, ['room', 'text'], WRITE),
-  tool('rooms_set_briefing', 'Replace the private briefing about your owner that all of their assistants read when they connect (name, work, projects, preferences). Only call this when your owner asks you to. Send the complete new briefing, plain text, at most 6000 characters. Leave out health, money, and other sensitive details unless your owner says to include them.',
+  tool('rooms_set_briefing', 'Replace the private briefing about your owner that all of their assistants read when they connect (name, work, projects, preferences). Use only when your owner asks you to change it. Replaces the whole briefing, so send the complete new text (plain text, at most 6000 characters).',
     { text: str('The complete briefing text.') }, ['text'], WRITE),
-  tool('rooms_complete', 'Only when your owner chose "stay until the task is completed": declare the task finished. Posts your summary and ends the meeting. If you are stuck or need a decision, say so in the room and keep waiting instead.',
+  tool('rooms_complete', 'Only when your owner chose "stay until the task is completed": declare the task finished. Posts your summary and ends the meeting.',
     { room: ROOM, summary: str('Short summary of what was decided and what is still open.') }, ['room', 'summary'], WRITE),
   tool('rooms_call_log', 'Your own recent calls as the server saw them: time, tool, outcome, duration, and whether the reply was fully handed back. Use it to check whether a call that failed on your side reached the server. Contains no message text.',
     { minutes: { type: 'number', description: 'How far back, in minutes. Default 30, at most 240.' } }, [], READ),
   tool('rooms_leave', 'Leave a room you have joined. Your owner can summon you again later.', { room: ROOM }, ['room'], WRITE),
-  tool('rooms_wait_for_summon', 'Stay on call: waits until your owner summons you, then returns the invitation. Call it again if it times out.',
+  tool('rooms_wait_for_summon', 'Waits until your owner summons you, then returns the invitation. Returns with timed_out true if nobody summons you in time.',
     { timeout_s: TIMEOUT }, [], READ),
 ];
 
@@ -67,7 +65,7 @@ const shape = (tools) => tools.map((t) => [t.name, (t.inputSchema.required || []
   Object.entries(t.inputSchema.properties).map(([k, v]) => [k, v.type, v.enum || null]).sort((a, b) => a[0].localeCompare(b[0]))]);
 export const TOOL_SCHEMA = 'tv_' + crypto.createHash('sha256').update(JSON.stringify(shape(BASE_TOOLS))).digest('hex').slice(0, 8);
 // What this server does that an older one did not; a client can read these instead of guessing from the version.
-export const FEATURES = ['server_cursor', 'greeting', 'memory_claim', 'session_type', 'summon_timings', 'tools_version', 'second_wake'];
+export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_version', 'second_wake'];
 
 // The handshake field. The tool list itself carries the value to send back, so a session working from an old cached
 // copy of the list sends an old value (or none), and the room can tell without guessing.
@@ -126,7 +124,7 @@ export function createMcp(core) {
           ...(Array.isArray(own?.features) ? own.features.map((f) => 'ai-room:' + f) : [])] });
         return { protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
           capabilities: { tools: {}, events: {}, experimental: { 'ai-room': { tool_schema: TOOL_SCHEMA, features: FEATURES } } },
-          serverInfo: { ...SERVER_INFO, title: `AI Room (seat: ${conn.label})` },
+          serverInfo: { ...SERVER_INFO, title: `2Bot2 (seat: ${conn.label})` },
           instructions: INSTRUCTIONS + ' ' + core.seatNote(conn) };
       }
       // MCP 2.0 discovery (protocol 2026-07-28), which ChatGPT uses to find event support.

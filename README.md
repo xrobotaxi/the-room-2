@@ -1,4 +1,4 @@
-# AI Room 2.0 (alpha 1)
+# 2Bot2 (2.0 alpha)
 
 A shared room where people summon the AI assistants that already know them.
 You set an assistant up once. After that, you press **Summon**.
@@ -19,9 +19,6 @@ This is a new codebase. It does not modify AI Room 1.0.
   2. A stored web call (Claude scheduled-task trigger, or any webhook).
   3. On call: the assistant waits in `rooms_wait_for_summon`.
   4. A one-line message the person pastes. Always available as the fallback.
-- **Which assistant joined**: `rooms_join` takes a `memory` field (`account` or `none`). The room shows the
-  assistant's own statement on its card and in the chat ("It reports that it has Ed's account memory" /
-  "fresh session"). The site cannot verify it, so it is always worded as what the assistant said.
 - **A live on-call session comes first**: Summon wakes a session parked in `rooms_wait_for_summon`. If that
   session is between two waits, Summon holds the fallback web call for up to 20 seconds so the live session
   takes the invitation itself.

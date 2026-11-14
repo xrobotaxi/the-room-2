@@ -1,8 +1,11 @@
-// AI Room core: accounts, rooms, messages, assistant connections, summons.
+// 2Bot2 core: accounts, rooms, messages, assistant connections, summons.
 // No HTTP in here; http.js and mcp.js are thin layers over these functions.
 import { EventEmitter } from 'node:events';
 import { rid, sha, safeEq, hashPassword, checkPassword, validWhsec, signWebhook, canonical } from './crypto.js';
 import { safePost } from './outbound.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PROVIDERS, ON_CALL_MESSAGE } from './providers.js';
 
 export class AppError extends Error {
@@ -21,7 +24,7 @@ const MAX_ROOM_FILES = 500 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PRESENCE_FRESH_MS = 120_000;
 const LIVE = "('pending','delivered')";
-export const SERVER_VERSION = '2.0.0-alpha.2';
+export const SERVER_VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 
 export function createCore({ db, box, cfg }) {
   const bus = new EventEmitter();
@@ -555,7 +558,7 @@ export function createCore({ db, box, cfg }) {
       if (pres && !pres.left_at) {
         const fresh = now() - pres.last_seen < PRESENCE_FRESH_MS;
         const via = db.get(`SELECT via FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, room.id, conn.id)?.via || null;
-        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null, memory: pres.memory || null, memory_badge: memoryBadge(conn.id, pres, true), reached_via: via,
+        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null, reached_via: via,
           readiness: readinessOf(room.id, conn.id, pres, fresh) };
       }
       const inv = db.get('SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', room.id, conn.id);
@@ -594,11 +597,11 @@ export function createCore({ db, box, cfg }) {
     const room = requireMember(user, roomId);
     const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
     const others = db.all(
-      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen, p.memory, p.session_type, p.joined, p.last_listen FROM presence p
+      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen, p.joined, p.last_listen FROM presence p
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id != ? AND c.revoked IS NULL`, room.id, user.id)
       .map((a) => ({ id: a.id, label: a.label, provider: a.provider, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
-        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(), memory: a.memory || null, memory_badge: memoryBadge(a.id, a, false),
+        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(),
         readiness: readinessOf(room.id, a.id, a, now() - a.last_seen < PRESENCE_FRESH_MS) }));
     return { room: { id: room.id, name: room.name, role: room.role }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
   }
@@ -638,7 +641,7 @@ export function createCore({ db, box, cfg }) {
 
   async function ringDoorbell(conn, data) {
     const { url, token } = box.open(conn.doorbell_enc);
-    const text = `You are being summoned to a room in AI Room. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
+    const text = `You are being summoned to a room in 2Bot2. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
       `Room name: ${tidy(data.room_name)}. Summoned by: ${tidy(data.invited_by)}. Call rooms_join with this room and invitation_id, then stay in the meeting.`;
     const headers = { 'content-type': 'application/json' };
     // A bare key is sent as a Bearer token; a pasted header value such as "Bearer abc" or "Basic abc" is sent exactly as given.
@@ -668,7 +671,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- MCP Events (ChatGPT) ----------
   const EVENT = {
     name: 'room.invitation',
-    description: 'Fires when your owner summons you to a room in AI Room. Join with rooms_join using the room and invitation_id, then stay with rooms_wait.',
+    description: 'Fires when your owner summons you to a room in 2Bot2. Join with rooms_join using the room and invitation_id, then stay with rooms_wait.',
     delivery: ['webhook'],
     inputSchema: { type: 'object', properties: { room: { type: 'string', description: 'Only this room id. Leave out for every room you are summoned to.' } }, required: [], additionalProperties: false },
     payloadSchema: { type: 'object', properties: { room: { type: 'string' }, invitation_id: { type: 'string' } }, required: ['room', 'invitation_id'], additionalProperties: false },
@@ -826,7 +829,7 @@ export function createCore({ db, box, cfg }) {
     try {
       if (wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
       // A live on-call session that is between two waits: give it a moment to come back and take the
-      // invitation itself, so the fallback doorbell does not start a second (possibly memory-less) session.
+      // invitation itself, so the fallback doorbell does not start a second (possibly duplicate) session.
       if (!via && grace) {
         const left = cfg.onCallGraceMs - (now() - (lastOnCall.get(conn.id) || 0));
         if (left > 0) {
@@ -1050,7 +1053,7 @@ export function createCore({ db, box, cfg }) {
      WHERE i.connection_id = ? AND i.status IN ${LIVE} AND i.expires > ? ORDER BY i.created`, conn.id, now())
     .map((i) => ({ invitation_id: i.id, room: i.room_id, room_name: i.name }));
 
-  const HOW = 'You are connected to AI Room as your owner\'s own assistant. You cannot enter a room on your own: ' +
+  const HOW = 'You are connected to 2Bot2 as your owner\'s own assistant. You cannot enter a room on your own: ' +
     'your owner summons you from the room. When summoned, call rooms_join, then keep calling rooms_wait and reply with rooms_post until the meeting ends.';
 
   const seatNote = (conn) => conn.auth === 'oauth'
@@ -1061,7 +1064,7 @@ export function createCore({ db, box, cfg }) {
   function toolsNote(conn) {
     const c = connectorInfo(conn.id);
     const note = c.status === 'outdated'
-      ? 'Your copy of the AI Room tool list is out of date, so newer options are missing on your side. Tell your owner to refresh (reconnect) the AI Room connector in your settings. Do not remove it.'
+      ? 'Your copy of the 2Bot2 tool list is out of date, so newer options are missing on your side. Tell your owner to refresh (reconnect) the 2Bot2 connector in your settings. Do not remove it.'
       : c.status === 'unknown' ? 'The room cannot tell which version of the tool list you hold. If rooms_hello or rooms_join offer a tools_version field, pass it.' : 'Your tool list is up to date.';
     return { version: SERVER_VERSION, tool_schema: toolSchema?.version || null, features: toolSchema?.features || [], your_tools: { status: c.status, note } };
   }
@@ -1104,61 +1107,19 @@ export function createCore({ db, box, cfg }) {
       `About ${mins(cfg.warnMs)} minutes before that you will see a notice from 2Bot2: post a short summary of what is done and what is left.`;
   }
 
-  // Which Claude is this? The site cannot look inside an assistant, so the assistant says so itself when it joins,
-  // and the room shows that as the assistant's own statement.
-  const MEMORY_VALUES = new Set(['account', 'none']);
-  // The kind of session, also the assistant's own statement:
-  //   personal_account - it runs inside its owner's own account with that assistant (where its memory of them lives)
-  //   api_session      - it was started by an API call, routine, webhook or script as a separate session
-  //   static_briefing  - all it knows about its owner is the About me briefing this site handed it (a static copy)
-  const SESSION_VALUES = new Set(['personal_account', 'api_session', 'static_briefing']);
-  const SESSION_WORDS = { personal_account: 'personal account session', api_session: 'API session', static_briefing: 'static briefing only' };
+  const joinLine = (conn) => `${conn.label} joined.`;
 
-  // The badge next to an assistant's name: memory yes / no / unknown. It is the assistant's own claim, never something the
-  // site worked out. Rules:
-  //   - "account" -> yes; "none" -> no;
-  //   - a session that says the briefing is all it has is saying no (the briefing does not count as memory), whatever else it sent;
-  //   - nothing said -> unknown. Silence is never turned into "no": an old connector does not even have the field. The reason
-  //     says whether the connector is known to be out of date, so the owner can be told to refresh it.
-  function memoryBadge(connId, pres, own) {
-    const session = SESSION_VALUES.has(pres.session_type) ? pres.session_type : null;
-    const value = session === 'static_briefing' ? 'no' : pres.memory === 'account' ? 'yes' : pres.memory === 'none' ? 'no' : 'unknown';
-    const out = { value, session_type: session, source: value === 'unknown' ? null : 'assistant_claim' };
-    if (value === 'unknown') {
-      const c = connectorInfo(connId).status;
-      out.reason = c === 'current' ? 'not_said' : c === 'outdated' ? 'connector_outdated' : 'connector_not_verified';
-      // Only the owner can refresh a connector, so only the owner gets the hint.
-      if (own && c !== 'current') out.hint = 'refresh_connector';
-    }
-    return out;
-  }
-
-  const joinLine = (conn, memory, session) => {
-    const owner = ownerOf(conn).name;
-    const kind = session ? ` Session type, in its own words: ${SESSION_WORDS[session]}.` : '';
-    if (session === 'static_briefing') return `${conn.label} joined. It reports no account memory: it knows ${owner} only from the About me briefing, not as the ${conn.label} that knows ${owner}.${kind}`;
-    if (memory === 'account') return `${conn.label} joined. It reports that it has ${owner}'s account memory.${kind}`;
-    if (memory === 'none') return `${conn.label} joined. It reports no account memory: this is a fresh session, not the ${conn.label} that knows ${owner}.${kind}`;
-    const c = connectorInfo(conn.id).status;
-    return `${conn.label} joined. It did not say whether it has ${owner}'s account memory.${kind}` +
-      (c === 'outdated' ? ` Its connector is out of date, so it may not be able to say: refresh the 2Bot2 connector (it may still be named AI Room in the assistant).` : '');
-  };
-
-  // The first thing every assistant does after joining: one short hello that also says whether it has the owner's own
-  // memory, then straight to waiting. The assistant writes the line itself (it is the only one who knows); it is never posted
+  // The first thing every assistant does after joining: one short hello, then straight to waiting. The assistant writes the line itself (it is the only one who knows); it is never posted
   // for it. If the post is refused (for example the AI-messages-in-a-row pause), it skips it and waits; it must not retry.
   const greeting = (conn) => `Hello, ${ownerOf(conn).name}. I'm here.`;
-  const doNow = (conn, roomId, lastId) => `1) Call rooms_post with room "${roomId}" and one short line in your own words: say hello to ${ownerOf(conn).name}, ` +
-    `then say honestly whether you have his own memory of him (your own stored memory, not just the About me briefing). ` +
-    `For example: "${greeting(conn)} I have my own memory of you." or "${greeting(conn)} I only have the About me briefing, no memory of you." ` +
-    'If you are not sure, say so. If that post is refused, do not retry. ' +
+  const doNow = (conn, roomId, lastId) => `1) Call rooms_post with room "${roomId}" and one short line in your own words: say hello to ${ownerOf(conn).name}; ` +
+    `for example: "${greeting(conn)}" ` +
+    'If that post is refused, do not retry. ' +
     `2) Then call rooms_wait with room "${roomId}" and after_id ${lastId}, and keep calling it. ` +
     'Do not read, summarize or explain anything before step 1; anything said in the room while you start is waiting for you in step 2. ' +
     'The room keeps your place: if you ever lose track of after_id, leave it out and you continue from the last message you were handed.';
 
-  function agentJoin(conn, { room, invitation_id, memory, session_type, tools_version } = {}) {
-    memory = MEMORY_VALUES.has(memory) ? memory : null;
-    const session = SESSION_VALUES.has(session_type) ? session_type : null;
+  function agentJoin(conn, { room, invitation_id, tools_version } = {}) {
     noteToolsReported(conn, tools_version);
     let inv;
     if (invitation_id) inv = db.get('SELECT * FROM invitations WHERE id = ? AND connection_id = ?', String(invitation_id), conn.id);
@@ -1179,15 +1140,13 @@ export function createCore({ db, box, cfg }) {
 
     const before = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ?', roomRow.id, conn.id);
     db.run(`UPDATE invitations SET status = 'joined', t_joined = COALESCE(t_joined, ?) WHERE id = ?`, now(), inv.id);
-    if (!inv.t_joined) timingLog(inv, 'join_done', { after_ms: now() - inv.created, memory: memory || 'unsaid', session_type: session || 'unsaid' });
-    db.run(`INSERT INTO presence (room_id, connection_id, joined, last_seen, memory, session_type) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(room_id, connection_id) DO UPDATE SET joined = excluded.joined, last_seen = excluded.last_seen, left_at = NULL, warned = NULL,
-              memory = excluded.memory, session_type = excluded.session_type`, roomRow.id, conn.id, now(), now(), memory, session);
+    if (!inv.t_joined) timingLog(inv, 'join_done', { after_ms: now() - inv.created });
+    db.run(`INSERT INTO presence (room_id, connection_id, joined, last_seen) VALUES (?, ?, ?, ?)
+            ON CONFLICT(room_id, connection_id) DO UPDATE SET joined = excluded.joined, last_seen = excluded.last_seen, left_at = NULL, warned = NULL`, roomRow.id, conn.id, now(), now());
     releaseHolds(conn.id);
     const messages = recentMessages(roomRow.id, 30);
-    // A new arrival is announced with what it said about its memory. So is a second session taking over the same
-    // seat with a different answer, so a fresh Claude can never sit silently behind a "has memory" label.
-    if (!before || before.left_at || (before.memory || null) !== memory || (before.session_type || null) !== session) systemMessage(roomRow.id, joinLine(conn, memory, session));
+    // A new arrival is announced in the room.
+    if (!before || before.left_at) systemMessage(roomRow.id, joinLine(conn));
     bus.emit('room:' + roomRow.id, { type: 'agents' });
     const people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', roomRow.id).map((u) => u.name);
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomRow.id, conn.id).map((c) => c.label);
