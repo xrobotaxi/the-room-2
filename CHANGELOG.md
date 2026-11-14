@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.20
+- Removed the "Early version" banner from the public pages (privacy and terms wording approved by Edward). Privacy page now lists how long reset links, sign-ins, invitation links, tokens and the call log last.
+
 ## 2.0.0-alpha.19
 - Removed the memory claim and badge (`memory`, `session_type` on `rooms_join`). Tool descriptions now say what each tool does, not how to behave; "AI Room" renamed to 2Bot2 in tool text. Connectors will show "outdated" until refreshed because `rooms_join` lost two fields. Server version now follows `package.json`.
 
