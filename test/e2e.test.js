@@ -793,7 +793,7 @@ test('password reset: emailed one-time link, same answer for unknown emails, exp
   const asked = await other.post('/api/password/forgot', { email: email.toUpperCase() });
   assert.deepEqual(asked.body, { ok: true });
   const [mail] = await waitMail(email);
-  assert.match(mail.subject, /Reset your AI Room password/);
+  assert.match(mail.subject, /Reset your 2Bot2 password/);
   const token = /\/reset#t=([\w-]+)/.exec(mail.text)[1];
 
   // Bad tokens and weak passwords are refused and do not burn the real token.

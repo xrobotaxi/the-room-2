@@ -167,7 +167,7 @@ function preview() {
   const msg = (who, time, text, a, cls) => h('div', { class: 'pv-msg' }, av(a, cls), h('div', {}, h('div', {}, h('span', { class: 'pv-t' }, who), h('span', { class: 'pv-s' }, ' ' + time)), h('div', { class: 'pv-x' }, text)));
   const who = (name, status, a, cls) => h('div', { class: 'pv-who' }, av(a, cls), h('span', { class: 'pv-t grow' }, name), h('span', { class: 'pv-s' }, '● ' + status));
   return h('div', { class: 'pv', 'aria-hidden': 'true' },
-    h('div', { class: 'pv-top' }, h('span', { class: 'row' }, logo(), h('strong', {}, 'AI ROOM')), h('span', { class: 'row' }, av('E'), h('span', { class: 'pv-s' }, 'Ed'))),
+    h('div', { class: 'pv-top' }, h('span', { class: 'row' }, logo(), h('strong', {}, '2Bot2')), h('span', { class: 'row' }, av('E'), h('span', { class: 'pv-s' }, 'Ed'))),
     h('div', { class: 'pv-body' },
       h('div', { class: 'pv-side' },
         h('div', { class: 'pv-new' }, '+  New room'), h('div', { class: 'pv-label' }, 'YOUR ROOMS'),
@@ -194,7 +194,7 @@ function renderLanding() {
   const faq = (q, a) => h('details', { class: 'card' }, h('summary', {}, q), h('p', { class: 'muted' }, a));
   app.replaceChildren(h('div', { class: 'landing' },
     h('header', { class: 'lnav' },
-      h('a', { class: 'lbrand', href: '/' }, logo(), 'AI ROOM'),
+      h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'),
       h('nav', { class: 'row' },
         h('a', { href: '#how', onclick: jump('how') }, 'How it works'),
         h('a', { href: '#faq', onclick: jump('faq') }, 'FAQ'),
@@ -218,7 +218,7 @@ function renderLanding() {
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini Spark, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, 'AI Room ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'))));
+    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'))));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
@@ -570,7 +570,7 @@ async function renderRoom(roomId, rooms, notice) {
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'), h('span', { class: 'tab' }, 'Rooms')),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2'), h('span', { class: 'tab' }, 'Rooms')),
     h('div', { class: 'row' }, colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
@@ -796,7 +796,7 @@ async function renderRoom(roomId, rooms, notice) {
 }
 
 // ---------- connect an AI ----------
-const ONE_CLICK_LABEL = { proven: 'Worked in AI Room 1.0', documented: 'Documented, not yet verified here', experimental: 'Experimental', none: 'Not available yet' };
+const ONE_CLICK_LABEL = { proven: 'Worked in the earlier version', documented: 'Documented, not yet verified here', experimental: 'Experimental', none: 'Not available yet' };
 
 function stepsList(steps, forms = {}) {
   return h('ol', { class: 'steps' }, steps.map((s) => h('li', {},
@@ -939,7 +939,7 @@ function connectorLine(a) {
   const c = a.connector || {};
   const who = c.client ? `Connected through: ${c.client}. ` : '';
   if (c.status === 'current') return who + 'Its tool list is up to date.';
-  if (c.status === 'outdated') return who + `Its tool list is out of date, so newer options are missing on its side. Refresh (reconnect) the AI Room connector in ${a.provider_name}; do not remove it.`;
+  if (c.status === 'outdated') return who + `Its tool list is out of date, so newer options are missing on its side. Refresh (reconnect) the 2Bot2 connector in ${a.provider_name} (it may still be named AI Room there); do not remove it.`;
   return who + 'The room cannot tell yet whether its tool list is up to date. It shows here after the assistant next connects.';
 }
 
