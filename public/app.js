@@ -130,7 +130,7 @@ function openForgot(prefill = '') {
       dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Check your email'),
         h('p', {}, 'If that address has an account, we sent a link to choose a new password. It works for one hour.'),
         h('p', { class: 'muted small' }, 'Nothing there? Check spam, or try again in a few minutes.'),
-        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
+        h('div', { class: 'row donebar' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
     } catch (ex) { err.textContent = ex.message; }
   } },
     h('p', { class: 'muted' }, 'Enter your email and we will send you a link to choose a new password.'),
@@ -796,7 +796,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
       view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
         : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
-      h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Done'))));
+      h('div', { class: 'row donebar' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
     if (!dialog.open) { dialog.addEventListener('close', () => { chooserOpen = false; }, { once: true }); dialog.showModal(); }
   }
 
@@ -967,7 +967,7 @@ function openOneClick(a, refresh) {
     h('h3', {}, 'Works with any assistant: keep it on call'),
     h('p', { class: 'small muted' }, `Send ${a.label} this message before a meeting. While it is on call, Summon reaches it instantly.`),
     copyBox(state.onCall, 'Copy message'),
-    h('div', { class: 'row' },
+    h('div', { class: 'row donebar' },
       h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'),
       a.armed.some((k) => k !== 'events') ? h('button', { onclick: async () => { await post(`/api/connections/${a.id}/doorbell-off`); dialog.close(); refresh(); } }, 'Turn one-click off') : null)));
   if (!dialog.open) dialog.showModal();

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.14
+- Phone fix: the Done button in the assistants window (and the other pop-ups) now stays pinned at the bottom with extra space under it, so the iPhone browser bar no longer covers it. Also the 2Bot2 tab icon (favicon) added earlier is noted here.
+
 ## 2.0.0-alpha.13
 - OAuth sign-in for the MCP server, alongside private links (which are unchanged): discovery pages, automatic app registration, a sign-in and approve screen, one token per app, and Connected apps under the account menu with a Disconnect button for each. See OAUTH.md.
 
