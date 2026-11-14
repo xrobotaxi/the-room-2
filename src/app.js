@@ -7,6 +7,7 @@ import { openDb } from './db.js';
 import { makeBox } from './crypto.js';
 import { createCore } from './core.js';
 import { createMcp } from './mcp.js';
+import { createOAuth } from './oauth.js';
 import { createHttpServer } from './http.js';
 
 function masterKey(dataDir, fromEnv) {
@@ -27,6 +28,7 @@ export function createApp(options = {}) {
   const dataDir = options.dataDir ?? './data';
   const cfg = {
     publicUrl: (options.publicUrl ?? `http://localhost:${port}`).replace(/\/+$/, ''),
+    siteName: options.siteName ?? '2Bot2',   // shown on the sign-in screen; set SITE_NAME to rename
     allowPrivateCallbacks: options.allowPrivateCallbacks ?? false, // tests only
     agentStreakMax: options.agentStreakMax ?? 8,
     agentMinGapMs: options.agentMinGapMs ?? 1500,
@@ -55,7 +57,8 @@ export function createApp(options = {}) {
   const box = makeBox(masterKey(dataDir, options.masterKey));
   const core = createCore({ db, box, cfg });
   const mcp = createMcp(core);
-  const server = createHttpServer({ core, mcp, cfg });
+  const oauth = createOAuth({ db, cfg, core });
+  const server = createHttpServer({ core, mcp, oauth, cfg });
   let sweeper = null;
   return {
     server, core, cfg,

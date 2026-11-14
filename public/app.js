@@ -56,6 +56,7 @@ async function route() {
   if (dialog.open) dialog.close();
   const path = location.pathname;
   if (path === '/reset') return renderReset();
+  if (path === '/oauth/authorize') return renderAuthorize();
   if (!state.user) {
     state.user = (await api('GET', '/api/me')).user;
     if (!state.user) return renderLanding();
@@ -72,6 +73,47 @@ async function route() {
   const room = path.match(/^\/room\/([\w-]+)$/);
   if (room) return renderRoom(room[1]);
   return renderRooms();
+}
+
+// ---------- OAuth: an app asks to connect to your account ----------
+async function renderAuthorize() {
+  document.body.classList.remove('appview');
+  const q = Object.fromEntries(new URLSearchParams(location.search));
+  const shell = (...kids) => fill(app, h('main', { class: 'center' }, h('div', { class: 'card stack authcard' }, ...kids)));
+  let info;
+  try { info = await api('GET', '/api/oauth/request?' + new URLSearchParams(q)); } catch (e) { return shell(h('h1', {}, 'Sign-in problem'), h('p', { class: 'error', role: 'alert' }, e.message)); }
+  if (info.redirect) { location.replace(info.redirect); return shell(h('p', { class: 'muted' }, 'Taking you back to the app...')); }
+  if (info.fatal) return shell(h('h1', {}, 'This sign-in cannot continue'), h('p', {}, info.fatal), h('p', { class: 'muted small' }, 'Go back to the app and start the connection again. Nothing was shared.'));
+  if (!state.user) state.user = (await api('GET', '/api/me')).user;
+  const appName = () => h('strong', {}, info.app_name);
+  const origin = info.recognized
+    ? h('p', { class: 'small' }, h('span', { class: 'okline' }, 'Recognized: '), info.recognized)
+    : h('p', { class: 'small warnline' }, info.loopback ? 'This app runs on the computer you are using right now. Only continue if you just started this connection yourself.'
+      : 'The name above is chosen by the app and is not checked. Only continue if you just started this connection yourself.');
+  const sendsTo = h('p', { class: 'small muted' }, 'After you answer, you are sent back to ', h('strong', {}, info.return_to), '.');
+  if (!state.user) {
+    return shell(h('div', { class: 'brandline' }, logo(), info.site_name), h('h1', {}, 'Sign in to continue'),
+      h('p', {}, appName(), ' wants to connect to your ', info.site_name, ' account. Sign in with your ', info.site_name, ' login first; you will see exactly what it can do before anything is shared.'),
+      origin, sendsTo,
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => openAuth('login') }, 'Sign in'), h('button', { onclick: () => openAuth('signup') }, 'Create an account')));
+  }
+  const err = h('p', { class: 'error', role: 'alert' });
+  const answer = async (approve) => {
+    err.textContent = '';
+    for (const b of app.querySelectorAll('button')) b.disabled = true;
+    try { const r = await post('/api/oauth/consent', { request: q, approve }); location.replace(r.redirect); }
+    catch (e) { err.textContent = e.message; for (const b of app.querySelectorAll('button')) b.disabled = false; }
+  };
+  shell(h('div', { class: 'brandline' }, logo(), info.site_name),
+    h('h1', {}, 'Connect ', appName(), '?'),
+    h('p', {}, appName(), ' is asking to use your ', info.site_name, ' account as ', h('strong', {}, state.user.name), '.'),
+    origin,
+    h('div', {}, h('h3', {}, 'It will be able to'), h('ul', { class: 'perm' }, info.can.map((t) => h('li', {}, t)))),
+    h('div', {}, h('h3', {}, 'It will not be able to'), h('ul', { class: 'perm' }, info.cannot.map((t) => h('li', {}, t)))),
+    h('p', { class: 'small muted' }, 'You can disconnect it at any time from your account menu, under Connected apps. Disconnecting one app does not affect your other assistants.'),
+    sendsTo, err,
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => answer(true) }, 'Approve'), h('button', { onclick: () => answer(false) }, 'Deny')),
+    h('p', { class: 'small muted' }, 'Not you? ', h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; renderAuthorize(); } }, 'Sign out')));
 }
 
 // ---------- landing and sign in ----------
@@ -481,6 +523,30 @@ function iconButton(label) {
 }
 
 const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
+// Apps that signed in with OAuth (Claude, ChatGPT, ...): when each connected, what it can do, and a button to disconnect it.
+async function connectedAppsDialog() {
+  const body = h('div', { class: 'stack' });
+  const err = h('p', { class: 'error', role: 'alert' });
+  const when = (iso) => (iso ? new Date(iso).toLocaleString() : 'never');
+  async function load() {
+    let apps;
+    try { apps = (await api('GET', '/api/oauth/apps')).apps; } catch (e) { fill(body, h('p', { class: 'error' }, e.message)); return; }
+    fill(body, apps.length
+      ? apps.map((a) => h('div', { class: 'appcard' },
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', {}, a.app), a.label !== a.app ? h('span', { class: 'muted small' }, '  shown in rooms as ' + a.label) : null),
+          h('button', { onclick: () => askConfirm(`Disconnect ${a.app}?`, `${a.app} loses access right away and leaves every room. Your other assistants are not affected. You can connect it again later.`, 'Disconnect',
+            async () => { try { await post(`/api/oauth/apps/${a.id}/revoke`); } catch (e) { err.textContent = e.message; } connectedAppsDialog(); }, connectedAppsDialog) }, 'Disconnect')),
+        h('p', { class: 'small muted' }, 'Connected ' + when(a.connected) + '. Last heard from ' + when(a.last_used) + (a.return_to ? '. Signs in through ' + a.return_to : '') + '.'),
+        h('p', { class: 'small' }, 'Can: ' + a.access)))
+      : h('p', { class: 'muted' }, 'No apps have signed in yet. When you add the connector in Claude, ChatGPT or another app and approve it, it shows up here.'));
+  }
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Connected apps'),
+    h('p', { class: 'small muted' }, 'Apps you approved with sign-in. Each has its own access, so disconnecting one never affects another. Assistants set up with a private link are managed from the room page.'),
+    body, err, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+  await load();
+}
+
 function accountMenu() {
   const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
   const btn = h('button', { type: 'button', class: 'acctbtn', title: 'Account', 'aria-label': 'Account menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -489,6 +555,7 @@ function accountMenu() {
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: async () => { close(); await post('/api/logout'); state.user = null; go('/'); } }, h('span', {}, 'Sign out')));
   document.addEventListener('click', close);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
