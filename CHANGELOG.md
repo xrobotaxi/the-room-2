@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.12
+- The site is now called 2Bot2: header, landing page, page title, setup steps, setup guide, room notices and the password reset email. What already-connected assistants read about the tools is unchanged.
+
 ## 2.0.0-alpha.11
 - Header: your picture now opens an account menu (name, email, About me, Sign out). Colors, sound and dark mode stay in the header.
 
