@@ -923,7 +923,8 @@ test('summon timings: event, ring, worker start, join and first reply are record
 
     // Every assistant is told the same thing to do first, and it names the last message it has already seen.
     assert.match(joined.data.do_now, /rooms_post/);
-    assert.ok(joined.data.do_now.includes("I'm here, Ed."));
+    assert.ok(joined.data.do_now.includes("Hello, Ed. I'm here."));
+    assert.match(joined.data.do_now, /whether you have his own memory/);
     assert.ok(joined.data.do_now.includes(`after_id ${joined.data.last_id}`));
   } finally { bell.close(); }
 });

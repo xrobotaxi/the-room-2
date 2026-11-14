@@ -291,10 +291,10 @@ const memoryLabel = (a) => (a.state === 'in_room' || a.state === 'away') ? memor
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
-  if (a.state === 'in_room') return [memoryLabel(a), a.activity === 'replying' ? 'Writing a reply' : ''].filter(Boolean).join(' · ');
+  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : '';
   if (a.state === 'summoned') return 'Waiting for it to join';
   if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call') : '';
-  if (a.state === 'away') return [memoryLabel(a), join('Not responding')].join(' · ');
+  if (a.state === 'away') return join('Not responding');
   if (a.state === 'awaiting_first_contact') return 'Not set up yet';
   return '';
 }
@@ -714,8 +714,8 @@ async function renderRoom(roomId, rooms, notice) {
     if (a.state === 'in_room' || a.state === 'away') buttons.push(h('button', { onclick: act(() => dismissOne(a)) }, 'Dismiss'));
     buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
-      h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label, memoryBadge(a)), h('span', { class: 'badge' }, a.provider_name)),
-      h('p', { class: 'status' }, [LABEL[a.state], memoryLabel(a)].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '), a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
+      h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
+      h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
       h('div', { class: 'row' }, ...buttons));
   }
 
@@ -733,7 +733,7 @@ async function renderRoom(roomId, rooms, notice) {
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
     const agent = (a) => h('div', { class: 'who' },
-      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), memoryBadge(a)), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])),
+      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label)), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])),
       readinessStrip(a));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
