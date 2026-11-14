@@ -183,7 +183,7 @@ body.appview .topbar { background: var(--paper); padding: 10px 24px; }
 body.appview .brand { font-size: 1.35rem; }
 .tab { margin-left: 22px; padding: 6px 2px; border-bottom: 2px solid var(--ink); font-weight: 600; }
 .motto { font-size: 0.62rem; letter-spacing: 0.22em; line-height: 1.5; color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; margin-left: 6px; }
-.shell { display: grid; grid-template-columns: 270px minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; min-height: calc(100vh - 62px); }
+.shell { display: grid; grid-template-columns: 270px minmax(0, 1fr) 380px; gap: 16px; padding: 16px; align-items: start; }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
 /* Only the chat messages (and a long rooms list) scroll on their own; the right panel flows with the page. */
 .rooms { overflow-y: auto; position: sticky; top: 16px; max-height: calc(100vh - 98px); }
@@ -317,3 +317,5 @@ button.plus { width: 46px; height: 46px; min-width: 46px; box-sizing: border-box
 .mem.unknown { border-style: dashed; border-color: var(--muted); }
 body.appview .mem.yes { color: #4cc38a; border-color: #4cc38a; }
 body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
+
+.msg .to { color: var(--muted); font-size: 0.78rem; font-weight: 500; }
