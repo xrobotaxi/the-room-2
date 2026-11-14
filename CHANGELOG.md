@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.11
+- Header: your picture now opens an account menu (name, email, About me, Sign out). Colors, sound and dark mode stay in the header.
+
 ## 2.0.0-alpha.10
 - Privacy, Terms, Setup guide and Support links under the rooms list in the room page (they were only on the landing page).
 

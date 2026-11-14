@@ -324,3 +324,14 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 .verrow.links { margin-top: 6px; font-size: 0.72rem; line-height: 1.7; }
 .verrow.links a { color: var(--muted); text-decoration: none; }
 .verrow.links a:hover { color: var(--ink); text-decoration: underline; }
+
+.acctwrap { position: relative; display: inline-flex; }
+.acctbtn { border: 0; background: transparent; padding: 2px; border-radius: 50%; cursor: pointer; display: inline-flex; }
+.acctbtn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.acctmenu { display: none; position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; min-width: 220px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.acctmenu.open { display: block; }
+.acctwho { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.acctname { font-weight: 600; }
+.acctmail { opacity: .7; overflow-wrap: anywhere; }
+.acctmenu .menuitem { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; text-align: left; padding: 10px 12px; border-radius: 8px; }
+.acctmenu .menuitem:hover { background: rgba(127,127,127,.15); }
