@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.7
+- Fix: pressing Summon now counts as a person speaking, so the "8 AI messages in a row" pause no longer blocks the hello greetings after a Summon.
+
 ## 2.0.0-alpha.6
 - Smaller chat box buttons (add, dictation, send are 32px, were 46px), moved out toward the edges (add to the left, dictation and send to the right) so the message box has more room to type.
 
