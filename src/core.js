@@ -21,6 +21,7 @@ const MAX_ROOM_FILES = 500 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PRESENCE_FRESH_MS = 120_000;
 const LIVE = "('pending','delivered')";
+export const SERVER_VERSION = '2.0.0-alpha.2';
 
 export function createCore({ db, box, cfg }) {
   const bus = new EventEmitter();
@@ -302,12 +303,57 @@ export function createCore({ db, box, cfg }) {
 
   const notifyUser = (userId) => bus.emit('user:' + userId, { type: 'agents' });
 
+  const lastContact = new Map(); // connection id -> when it last sent anything at all (kept in memory; last_seen is the stored copy)
+  const contactAt = (conn) => Math.max(lastContact.get(conn.id) || 0, db.get('SELECT last_seen FROM connections WHERE id = ?', conn.id)?.last_seen || 0);
+
   function touchConnection(conn, clientInfo) {
     const t = now();
+    lastContact.set(conn.id, t);
     if (conn.first_seen && conn.last_seen && t - conn.last_seen < 10_000 && !clientInfo) return;
     db.run('UPDATE connections SET last_seen = ?, first_seen = COALESCE(first_seen, ?), client_info = COALESCE(?, client_info) WHERE id = ?',
       t, t, clientInfo ? String(clientInfo).slice(0, 200) : null, conn.id);
     if (!conn.first_seen) notifyUser(conn.user_id);
+  }
+
+  // ---------- handshake: which client is this, and which version of the tool list does it hold? ----------
+  // The site cannot see inside an assistant. It records what the client says when it connects (name, version, protocol,
+  // declared capabilities), which tool-list version the connector was last served, and which version a session says it holds
+  // (the tool list itself carries the value to echo, so a stale cached list echoes a stale value or none).
+  let toolSchema = null; // set by mcp.js: { version, features }
+  const setToolSchema = (v) => { toolSchema = v; };
+  const handshakeLog = (conn, what, extra) => { try { (cfg.log || console.log)(JSON.stringify({ handshake: what, assistant: conn.label, ...extra, tool_schema_current: toolSchema?.version })); } catch { /* never break a call */ } };
+  function noteInitialize(conn, { client, protocol, capabilities } = {}) {
+    const caps = Array.isArray(capabilities) ? capabilities.map((c) => String(c).slice(0, 40)).slice(0, 20) : [];
+    db.run('UPDATE connections SET protocol = ?, client_caps = ? WHERE id = ?', protocol ? String(protocol).slice(0, 40) : null, JSON.stringify(caps), conn.id);
+    handshakeLog(conn, 'initialize', { client: client || null, protocol: protocol || null, capabilities: caps });
+  }
+  function noteToolsListed(conn) {
+    if (!toolSchema) return;
+    db.run('UPDATE connections SET tools_listed = ?, tools_listed_at = ? WHERE id = ?', toolSchema.version, now(), conn.id);
+    handshakeLog(conn, 'tools_list', { tool_schema_served: toolSchema.version });
+    notifyUser(conn.user_id);
+  }
+  function noteToolsReported(conn, version) {
+    if (typeof version !== 'string' || !version.trim()) return;
+    const v = version.trim().slice(0, 40);
+    db.run('UPDATE connections SET tools_reported = ?, tools_reported_at = ? WHERE id = ?', v, now(), conn.id);
+    handshakeLog(conn, 'tools_version', { tool_schema_reported: v });
+  }
+  // current: the newest evidence says this connector holds today's tool list. outdated: it holds an older one.
+  // unknown: nothing to go on (it never said, and has not fetched the list since the site started keeping track).
+  function connectorInfo(connId) {
+    const c = db.get('SELECT provider, client_info, protocol, client_caps, tools_listed, tools_listed_at, tools_reported, tools_reported_at FROM connections WHERE id = ?', connId);
+    const current = toolSchema?.version || null;
+    const reported = c?.tools_reported || null;
+    const listed = c?.tools_listed || null;
+    // Whichever is newer wins: a fresh fetch of the list after an old report means the connector was refreshed, and the other way round.
+    const useReported = reported && (c.tools_reported_at || 0) >= (c.tools_listed_at || 0);
+    const held = useReported ? reported : listed;
+    const status = !current || !held ? 'unknown' : held === current ? 'current' : 'outdated';
+    let caps = []; try { caps = JSON.parse(c?.client_caps || '[]'); } catch { /* keep empty */ }
+    return { status, basis: !held ? null : useReported ? 'reported' : 'listed', client: c?.client_info || null, protocol: c?.protocol || null, capabilities: caps,
+      tool_schema: { current, listed, listed_at: c?.tools_listed_at ? new Date(c.tools_listed_at).toISOString() : null,
+        reported, reported_at: c?.tools_reported_at ? new Date(c.tools_reported_at).toISOString() : null } };
   }
 
   function activeSubs(connId, roomId) {
@@ -332,6 +378,7 @@ export function createCore({ db, box, cfg }) {
       id: conn.id, provider: conn.provider, provider_name: p.name, label: conn.label,
       connected: Boolean(conn.first_seen), last_seen: conn.last_seen ? new Date(conn.last_seen).toISOString() : null,
       armed: armedKinds(conn), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
+      connector: (({ status, basis, client }) => ({ status, basis, client }))(connectorInfo(conn.id)),
     };
     if (!conn.first_seen) return { ...base, state: 'awaiting_first_contact' };
     if (room) {
@@ -339,7 +386,8 @@ export function createCore({ db, box, cfg }) {
       if (pres && !pres.left_at) {
         const fresh = now() - pres.last_seen < PRESENCE_FRESH_MS;
         const via = db.get(`SELECT via FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, room.id, conn.id)?.via || null;
-        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null, memory: pres.memory || null, reached_via: via };
+        return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null, memory: pres.memory || null, reached_via: via,
+          readiness: readinessOf(room.id, conn.id, pres, fresh) };
       }
       const inv = db.get('SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', room.id, conn.id);
       if (inv && (inv.status === 'pending' || inv.status === 'delivered') && inv.expires > now()) {
@@ -349,10 +397,26 @@ export function createCore({ db, box, cfg }) {
     return { ...base, state: 'available' };
   }
 
+  const iso = (t) => (t ? new Date(t).toISOString() : null);
   const viewInvitation = (inv, room) => ({
     id: inv.id, status: inv.status, via: inv.via, detail: inv.detail,
     expires: new Date(inv.expires).toISOString(), manual_line: manualLine(room),
+    summoned_at: iso(inv.created),
+    // Since the summon: has any session of this assistant called in, and was the one automatic second wake-up used?
+    called_in: Boolean(inv.t_worker), retried: Boolean(inv.t_retry) && !String(inv.retry_info || '').startsWith('skipped'),
   });
+
+  // The four things a person wants to know before speaking to an assistant in the room.
+  //   joined      - rooms_join succeeded (and when)
+  //   listening   - a rooms_wait from it is open on the server right now
+  //   last_listen - when it was last listening (now, if it is)
+  //   first_reply - it has posted at least once since it joined (and when)
+  function readinessOf(roomId, connId, pres, fresh = true) {
+    const inv = db.get(`SELECT t_joined, t_reply FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, roomId, connId);
+    const listening = fresh && getActivity(roomId, connId) === 'listening';
+    return { joined: true, joined_at: iso(pres.joined), listening, last_listen_at: iso(listening ? now() : pres.last_listen),
+      first_reply: Boolean(inv?.t_reply), first_reply_at: iso(inv?.t_reply) };
+  }
 
   const listAgents = (user, room = null) => db.all(
     'SELECT * FROM connections WHERE user_id = ? AND revoked IS NULL ORDER BY created', user.id).map((c) => agentState(c, room));
@@ -361,11 +425,12 @@ export function createCore({ db, box, cfg }) {
     const room = requireMember(user, roomId);
     const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
     const others = db.all(
-      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen, p.memory FROM presence p
+      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen, p.memory, p.joined, p.last_listen FROM presence p
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id != ? AND c.revoked IS NULL`, room.id, user.id)
       .map((a) => ({ id: a.id, label: a.label, provider: a.provider, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
-        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(), memory: a.memory || null }));
+        state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(), memory: a.memory || null,
+        readiness: readinessOf(room.id, a.id, a, now() - a.last_seen < PRESENCE_FRESH_MS) }));
     return { room: { id: room.id, name: room.name, role: room.role }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
   }
 
@@ -565,48 +630,11 @@ export function createCore({ db, box, cfg }) {
     systemMessage(room.id, `${user.name} summoned ${conn.label} (${stayLabel(stay)}).`);
 
     const data = { room: room.id, room_name: room.name, invitation_id: id, invited_by: user.name };
-    let via = null;
-    let detail = 'no_doorbell';
-    let ringInfo = null;
-    ringing.add(id);
     timingLog(inv, 'event', { assistant: conn.label, stay });
-    try {
-    if (wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
-    // A live on-call session that is between two waits: give it a moment to come back and take the
-    // invitation itself, so the fallback doorbell does not start a second (possibly memory-less) session.
-    if (!via) {
-      const left = cfg.onCallGraceMs - (now() - (lastOnCall.get(conn.id) || 0));
-      if (left > 0) {
-        await new Promise((resolve) => {
-          const set = summonHolds.get(conn.id) || new Set();
-          summonHolds.set(conn.id, set);
-          const done = () => { clearTimeout(timer); set.delete(done); resolve(); };
-          const timer = setTimeout(done, left);
-          set.add(done);
-        });
-        if (db.get('SELECT status FROM invitations WHERE id = ?', id).status !== 'pending') via = 'on_call';
-      }
-    }
-    if (!via) {
-      for (const sub of activeSubs(conn.id, room.id)) {
-        const t0 = now();
-        db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', t0, id);
-        const r = await sendEvent(sub, inv, data);
-        ringInfo = r.ok ? 'events ok' : 'events ' + r.reason;
-        if (r.ok) { via = 'events'; break; }
-        detail = 'events:' + r.reason;
-      }
-    }
-    if (!via && conn.doorbell_kind) {
-      db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', now(), id);
-      const r = await ringDoorbell(conn, data);
-      ringInfo = `${conn.doorbell_kind} ${r.info || ''}`.trim();
-      if (r.ok) via = conn.doorbell_kind; else detail = conn.doorbell_kind + ':' + r.reason;
-    }
-    } finally { ringing.delete(id); }
+    const { via, detail, info } = await wakeUp(conn, inv, data, { grace: true });
     const ringDone = now();
-    db.run('UPDATE invitations SET t_ring_done = ?, ring_info = ? WHERE id = ?', ringDone, ringInfo, id);
-    timingLog(inv, 'ring_done', { via: via || 'none', detail: via ? undefined : detail, ring_ms: ringDone - inv.created, ring_info: ringInfo || undefined });
+    db.run('UPDATE invitations SET t_ring_done = ?, ring_info = ? WHERE id = ?', ringDone, info, id);
+    timingLog(inv, 'ring_done', { via: via || 'none', detail: via ? undefined : detail, ring_ms: ringDone - inv.created, ring_info: info || undefined });
     // The assistant may already have joined while we were delivering; never overwrite that.
     if (via) {
       db.run(`UPDATE invitations SET status = 'delivered' WHERE id = ? AND status = 'pending'`, id);
@@ -614,7 +642,119 @@ export function createCore({ db, box, cfg }) {
     }
     else db.run(`UPDATE invitations SET detail = ? WHERE id = ? AND status = 'pending'`, detail, id);
     bus.emit('room:' + room.id, { type: 'agents' });
+    checkLater();
     return { invitation: viewInvitation(db.get('SELECT * FROM invitations WHERE id = ?', id), room), repeated: false };
+  }
+
+  // Every way the site can reach an assistant, in order: a session already on call, MCP Events, the stored web call.
+  // Used by Summon and by the one automatic second try, always with the same invitation.
+  async function wakeUp(conn, inv, data, { grace }) {
+    const id = inv.id;
+    let via = null;
+    let detail = 'no_doorbell';
+    let info = null;
+    ringing.add(id);
+    try {
+      if (wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
+      // A live on-call session that is between two waits: give it a moment to come back and take the
+      // invitation itself, so the fallback doorbell does not start a second (possibly memory-less) session.
+      if (!via && grace) {
+        const left = cfg.onCallGraceMs - (now() - (lastOnCall.get(conn.id) || 0));
+        if (left > 0) {
+          await new Promise((resolve) => {
+            const set = summonHolds.get(conn.id) || new Set();
+            summonHolds.set(conn.id, set);
+            const done = () => { clearTimeout(timer); set.delete(done); resolve(); };
+            const timer = setTimeout(done, left);
+            set.add(done);
+          });
+          if (db.get('SELECT status FROM invitations WHERE id = ?', id).status !== 'pending') via = 'on_call';
+        }
+      }
+      if (!via) {
+        for (const sub of activeSubs(conn.id, inv.room_id)) {
+          db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', now(), id);
+          const r = await sendEvent(sub, inv, data);
+          info = r.ok ? 'events ok' : 'events ' + r.reason;
+          if (r.ok) { via = 'events'; break; }
+          detail = 'events:' + r.reason;
+        }
+      }
+      if (!via && conn.doorbell_kind) {
+        db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', now(), id);
+        const r = await ringDoorbell(conn, data);
+        info = `${conn.doorbell_kind} ${r.info || ''}`.trim();
+        if (r.ok) via = conn.doorbell_kind; else detail = conn.doorbell_kind + ':' + r.reason;
+      }
+    } finally { ringing.delete(id); }
+    return { via, detail, info };
+  }
+
+  // ---------- a summon that stays silent ----------
+  // 60 seconds after a wake-up, one decision per summon:
+  //   - the assistant has called in or joined: nothing to do;
+  //   - some session has been in touch since the summon but has not called in: do NOT wake again (that would start a
+  //     second session next to a live one); say so in the room;
+  //   - nothing has been in touch at all: wake it ONCE more, with the same invitation (never a new one).
+  // 60 seconds after that second wake-up, if there is still nothing, say so plainly. There is no third try.
+  const canWake = (conn, roomId) => Boolean(summonWaiters.get(conn.id)?.size) || activeSubs(conn.id, roomId).length > 0 || Boolean(conn.doorbell_kind);
+  async function checkSilentOnce() {
+    const t = now();
+    const due = db.all(`SELECT * FROM invitations WHERE status IN ${LIVE} AND t_worker IS NULL AND t_retry IS NULL
+      AND t_ring_done IS NOT NULL AND t_ring_done <= ? AND expires > ?`, t - cfg.contactWarnMs, t);
+    for (const inv of due) {
+      const conn = db.get('SELECT * FROM connections WHERE id = ? AND revoked IS NULL', inv.connection_id);
+      const room = db.get('SELECT id, name FROM rooms WHERE id = ?', inv.room_id);
+      // Claim it first: whatever happens below, this summon gets at most one second try.
+      const claim = db.run(`UPDATE invitations SET t_retry = ? WHERE id = ? AND t_retry IS NULL AND t_worker IS NULL AND status IN ${LIVE}`, now(), inv.id);
+      if (!claim.changes) continue;
+      const skip = (why) => { db.run('UPDATE invitations SET retry_info = ? WHERE id = ?', 'skipped: ' + why, inv.id); timingLog(inv, 'retry_skipped', { reason: why, after_ms: now() - inv.created }); };
+      if (!conn || !room) { skip('assistant or room is gone'); continue; }
+      const secs = Math.round(cfg.contactWarnMs / 1000);
+      // Is a session already there? Then a second wake-up would only start a duplicate.
+      if (db.get('SELECT 1 FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id)) { skip('already in the room'); continue; }
+      if (contactAt(conn) > inv.created) {
+        skip('a session has been in touch since the summon');
+        systemMessage(room.id, `A session for ${conn.label} connected after the summon but has not called in or joined after ${secs} seconds. It was not woken a second time, so a duplicate session is not started.`);
+        bus.emit('room:' + room.id, { type: 'agents' });
+        continue;
+      }
+      if (!canWake(conn, room.id)) { skip('no way to wake it'); continue; }
+      const owner = publicUser(inv.created_by)?.name || '';
+      systemMessage(room.id, `${conn.label} has not connected after ${secs} seconds. Trying once more with the same invitation.`);
+      const r = await wakeUp(conn, inv, { room: room.id, room_name: room.name, invitation_id: inv.id, invited_by: owner }, { grace: false });
+      db.run('UPDATE invitations SET t_retry = ?, retry_info = ? WHERE id = ?', now(), String(r.info || r.via || 'failed: ' + r.detail).slice(0, 200), inv.id);
+      if (r.via) {
+        db.run(`UPDATE invitations SET status = 'delivered' WHERE id = ? AND status = 'pending'`, inv.id);
+        db.run('UPDATE invitations SET via = ? WHERE id = ? AND via IS NULL', r.via, inv.id);
+      }
+      timingLog(inv, 'retry', { via: r.via || 'none', detail: r.via ? undefined : r.detail, after_ms: now() - inv.created, ring_info: r.info || undefined });
+      bus.emit('room:' + room.id, { type: 'agents' });
+      checkLater();
+    }
+    // The second wake-up went out and still nothing has called in.
+    const t2 = now();
+    for (const inv of db.all(`SELECT * FROM invitations WHERE status IN ${LIVE} AND t_worker IS NULL AND t_retry IS NOT NULL AND t_retry <= ?
+        AND retry_info IS NOT NULL AND retry_info NOT LIKE 'skipped%' AND expires > ? AND (detail IS NULL OR detail != 'no_contact')`, t2 - cfg.contactWarnMs, t2)) {
+      const conn = db.get('SELECT label FROM connections WHERE id = ?', inv.connection_id);
+      db.run(`UPDATE invitations SET detail = 'no_contact' WHERE id = ?`, inv.id);
+      timingLog(inv, 'no_contact', { after_ms: t2 - inv.created, via: inv.via, ring_info: inv.ring_info || undefined, retry_info: inv.retry_info });
+      if (conn) {
+        systemMessage(inv.room_id, inv.via
+          ? `${conn.label} was woken twice (${inv.via}) but nothing has connected. The wake-up was accepted, yet it may have started nothing. It will not be tried again; press Summon to start over.`
+          : `${conn.label} could not be woken (tried twice). It will not be tried again; press Summon to start over, or paste the line shown beside the room.`);
+        bus.emit('room:' + inv.room_id, { type: 'agents' });
+      }
+    }
+  }
+  // Runs are queued one after another, so two checks can never retry the same summon twice, and a caller that awaits
+  // the result also waits for a check that was already under way.
+  let silentChain = Promise.resolve();
+  const checkSilentSummons = () => (silentChain = silentChain.then(checkSilentOnce).catch((e) => { console.error('silent-summon check failed:', e.message); }));
+  // The sweep runs every 30 seconds; this makes the check land right at the mark instead of up to 30 seconds late.
+  function checkLater() {
+    const timer = setTimeout(() => { checkSilentSummons(); }, cfg.contactWarnMs + 25);
+    timer.unref?.();
   }
 
   function dismiss(user, roomId, connId) {
@@ -634,11 +774,12 @@ export function createCore({ db, box, cfg }) {
   // delivered is filled in once the reply has been fully written to the connection (1) or the connection closed first (0).
   const CALL_LOG_KEEP = 3000;
   let callLogWrites = 0;
-  function logCall(conn, tool, outcome, ms, error) {
-    try { return logCallRow(conn, tool, outcome, ms, error); } catch { return 0; } // logging must never break a call
+  function logCall(conn, tool, outcome, ms, error, { gone = false } = {}) {
+    try { return logCallRow(conn, tool, outcome, ms, error, gone); } catch { return 0; } // logging must never break a call
   }
-  function logCallRow(conn, tool, outcome, ms, error) {
-    noteWorker(conn, ms);
+  function logCallRow(conn, tool, outcome, ms, error, gone) {
+    // A call whose connection had already dropped is not proof that a session is alive.
+    if (!gone) noteWorker(conn, ms);
     const r = db.run('INSERT INTO mcp_calls (at, connection_id, label, tool, outcome, ms, error) VALUES (?, ?, ?, ?, ?, ?, ?)',
       now(), conn.id, conn.label, String(tool).slice(0, 60), outcome, Math.max(0, Math.round(ms)), error ? String(error).slice(0, 300) : null);
     if (++callLogWrites % 200 === 0) db.run('DELETE FROM mcp_calls WHERE id <= (SELECT MAX(id) FROM mcp_calls) - ?', CALL_LOG_KEEP);
@@ -664,7 +805,8 @@ export function createCore({ db, box, cfg }) {
     const d = (t) => (t ? t - i.created : null);
     return { at: new Date(i.created).toISOString(), assistant: i.label, status: i.status, via: i.via, detail: i.detail || null,
       ring_response: i.ring_info || null, ms_to_ring_done: d(i.t_ring_done), ms_to_worker_start: d(i.t_worker),
-      ms_to_join: d(i.t_joined), ms_to_first_reply: d(i.t_reply), ms_join_to_first_reply: i.t_joined && i.t_reply ? i.t_reply - i.t_joined : null };
+      ms_to_join: d(i.t_joined), ms_to_first_reply: d(i.t_reply), ms_join_to_first_reply: i.t_joined && i.t_reply ? i.t_reply - i.t_joined : null,
+      ms_to_second_wake: d(i.t_retry), second_wake: i.retry_info || null };
   };
   // Everything this person's assistants did in the last `minutes` minutes, newest first, plus a count per assistant.
   function callLog(user, { minutes = 60, assistant = null, limit = 200 } = {}) {
@@ -680,7 +822,10 @@ export function createCore({ db, box, cfg }) {
     }
     const summons = db.all(`SELECT i.*, k.label FROM invitations i JOIN connections k ON k.id = i.connection_id
       WHERE k.user_id = ? AND i.created >= ? AND (? IS NULL OR k.label = ?) ORDER BY i.created DESC LIMIT 50`, user.id, since, assistant, assistant).map(viewTiming);
-    return { since: new Date(since).toISOString(), summary, summons, calls: rows.map(viewCall) };
+    const assistants = db.all('SELECT id, label, provider, last_seen FROM connections WHERE user_id = ? AND revoked IS NULL AND (? IS NULL OR label = ?) ORDER BY created', user.id, assistant, assistant)
+      .map((k) => ({ assistant: k.label, provider: k.provider, last_seen: iso(k.last_seen), on_call: Boolean(summonWaiters.get(k.id)?.size), ...connectorInfo(k.id) }));
+    return { since: new Date(since).toISOString(), server: { version: SERVER_VERSION, commit: cfg.commit || null, tool_schema: toolSchema?.version || null, features: toolSchema?.features || [] },
+      assistants, summary, summons, calls: rows.map(viewCall) };
   }
   function agentCallLog(conn, { minutes = 30 } = {}) {
     minutes = Math.min(Math.max(Number(minutes) || 30, 1), 240);
@@ -741,8 +886,20 @@ export function createCore({ db, box, cfg }) {
 
   const seatNote = (conn) => `This private link seats you as "${conn.label}", ${ownerOf(conn).name}'s ${PROVIDERS[conn.provider].name}. Everything you post through it appears under that name. If that is not who you are, do not join or post; tell your owner the wrong link is installed.`;
 
-  function agentHello(conn) {
-    return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), how_this_works: HOW, stay_on_call: ON_CALL_MESSAGE, ...briefingFor(conn) };
+  // What an assistant is told about its own copy of the tool list.
+  function toolsNote(conn) {
+    const c = connectorInfo(conn.id);
+    const note = c.status === 'outdated'
+      ? 'Your copy of the AI Room tool list is out of date, so newer options are missing on your side. Tell your owner to refresh (reconnect) the AI Room connector in your settings. Do not remove it.'
+      : c.status === 'unknown' ? 'The room cannot tell which version of the tool list you hold. If rooms_hello or rooms_join offer a tools_version field, pass it.' : 'Your tool list is up to date.';
+    return { version: SERVER_VERSION, tool_schema: toolSchema?.version || null, features: toolSchema?.features || [], your_tools: { status: c.status, note } };
+  }
+
+  function agentHello(conn, { tools_version, client } = {}) {
+    noteToolsReported(conn, tools_version);
+    if (typeof client === 'string' && client.trim()) db.run('UPDATE connections SET client_info = ? WHERE id = ?', client.trim().slice(0, 200), conn.id);
+    return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), how_this_works: HOW, stay_on_call: ON_CALL_MESSAGE,
+      server: toolsNote(conn), ...briefingFor(conn) };
   }
 
   const agentMsg = (m) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at });
@@ -791,10 +948,12 @@ export function createCore({ db, box, cfg }) {
   const greeting = (conn) => `I'm here, ${ownerOf(conn).name}.`;
   const doNow = (conn, roomId, lastId) => `1) Call rooms_post with room "${roomId}" and exactly this text, nothing more: ${greeting(conn)} ` +
     `If that post is refused, do not retry. 2) Then call rooms_wait with room "${roomId}" and after_id ${lastId}, and keep calling it. ` +
-    'Do not read, summarize or explain anything before step 1; anything said in the room while you start is waiting for you in step 2.';
+    'Do not read, summarize or explain anything before step 1; anything said in the room while you start is waiting for you in step 2. ' +
+    'The room keeps your place: if you ever lose track of after_id, leave it out and you continue from the last message you were handed.';
 
-  function agentJoin(conn, { room, invitation_id, memory } = {}) {
+  function agentJoin(conn, { room, invitation_id, memory, tools_version } = {}) {
     memory = MEMORY_VALUES.has(memory) ? memory : null;
+    noteToolsReported(conn, tools_version);
     let inv;
     if (invitation_id) inv = db.get('SELECT * FROM invitations WHERE id = ? AND connection_id = ?', String(invitation_id), conn.id);
     else if (room) inv = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status IN ('pending','delivered','joined') ORDER BY created DESC LIMIT 1`, String(room), conn.id);
@@ -826,6 +985,9 @@ export function createCore({ db, box, cfg }) {
     const people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', roomRow.id).map((u) => u.name);
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomRow.id, conn.id).map((c) => c.label);
     const lastId = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?', roomRow.id).id;
+    // The join cursor: everything up to here was handed over in this reply. Whatever is said from now on, including
+    // before the assistant starts listening, is after the cursor and is delivered by its first rooms_wait.
+    db.run('UPDATE presence SET cursor = ? WHERE room_id = ? AND connection_id = ?', lastId, roomRow.id, conn.id);
     return { room: { id: roomRow.id, name: roomRow.name }, you: conn.label, your_owner: ownerOf(conn).name, people, other_ais: ais,
       messages: messages.map(agentMsg), last_id: lastId, do_now: doNow(conn, roomRow.id, lastId), rules: rules(conn, stayOf(roomRow.id, conn.id)), ...briefingFor(conn) };
   }
@@ -839,11 +1001,34 @@ export function createCore({ db, box, cfg }) {
 
   const stillPresent = (conn, roomId) => Boolean(db.get('SELECT 1 FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', roomId, conn.id));
 
+  // What this assistant has not been handed yet. The room keeps a cursor per assistant (set at join, moved on every
+  // hand-over), so the starting point does not depend on the assistant keeping perfect count:
+  //   - no after_id, or 0: continue from the cursor;
+  //   - an after_id AHEAD of the cursor (for example taken from rooms_status or from its own post): start from the cursor
+  //     anyway, so nothing said in between is skipped;
+  //   - an after_id BEHIND the cursor: honoured (the assistant is saying it did not get those), and each message that was
+  //     already handed over once is marked, with whether the assistant already answered it, so it is not answered twice.
   function unseen(conn, roomId, afterId) {
-    const all = messagesAfter(roomId, afterId);
-    const lastId = all.length ? all[all.length - 1].id : Number(afterId) || 0;
-    return { messages: all.filter((m) => m.sender_id !== conn.id).map(agentMsg), last_id: lastId };
+    const cursor = db.get('SELECT cursor FROM presence WHERE room_id = ? AND connection_id = ?', roomId, conn.id)?.cursor ?? null;
+    const asked = Number(afterId);
+    let from = Number.isFinite(asked) && asked > 0 ? Math.floor(asked) : (cursor ?? 0);
+    if (cursor !== null && from > cursor) from = cursor;
+    const all = messagesAfter(roomId, from);
+    const lastId = all.length ? all[all.length - 1].id : from;
+    const messages = all.filter((m) => m.sender_id !== conn.id).map((m) => {
+      const out = agentMsg(m);
+      if (cursor !== null && m.id <= cursor) {
+        out.redelivered = true;
+        out.you_already_answered = Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND sender_id = ? AND reply_to = ?', roomId, conn.id, m.id));
+      }
+      return out;
+    });
+    const res = { messages, last_id: lastId };
+    if (messages.some((m) => m.redelivered)) res.note = `Some of these were already handed to you once (marked redelivered). Do not answer one again if you_already_answered is true. Next time pass after_id ${lastId}.`;
+    return res;
   }
+  // Called only when a reply is actually on its way back to the assistant.
+  const handed = (conn, roomId, lastId) => db.run('UPDATE presence SET cursor = MAX(COALESCE(cursor, 0), ?) WHERE room_id = ? AND connection_id = ? AND cursor IS NOT NULL', lastId, roomId, conn.id);
 
   // A dismissed or departed assistant gets a clean "ended" answer, not an error.
   function endedFor(conn, room, afterId) {
@@ -880,18 +1065,7 @@ export function createCore({ db, box, cfg }) {
   function sweepQuiet() {
     const t = now();
     let released = 0;
-    // A wake-up that was accepted but never produced a session that reached us. "Delivered" only means the other side
-    // said yes, so say plainly when nothing has connected since (once per summon).
-    for (const inv of db.all(`SELECT * FROM invitations WHERE status = 'delivered' AND via NOT IN ('on_call') AND t_worker IS NULL AND t_ring_done IS NOT NULL
-        AND t_ring_done < ? AND expires > ? AND (detail IS NULL OR detail != 'no_contact')`, t - cfg.contactWarnMs, t)) {
-      const conn = db.get('SELECT label FROM connections WHERE id = ?', inv.connection_id);
-      db.run(`UPDATE invitations SET detail = 'no_contact' WHERE id = ?`, inv.id);
-      timingLog(inv, 'no_contact', { after_ms: t - inv.created, via: inv.via, ring_info: inv.ring_info || undefined });
-      if (conn) {
-        systemMessage(inv.room_id, `${conn.label} was woken (${inv.via}) but nothing has connected after ${Math.round(cfg.contactWarnMs / 1000)} seconds. The wake-up was accepted, yet it may have started nothing.`);
-        bus.emit('room:' + inv.room_id, { type: 'agents' });
-      }
-    }
+    checkSilentSummons(); // silent summons: one second wake-up, then a plain notice (runs on its own; see above)
     for (const p of db.all('SELECT room_id, connection_id, joined, warned FROM presence WHERE left_at IS NULL')) {
       const conn = db.get('SELECT * FROM connections WHERE id = ?', p.connection_id);
       if (!conn) continue;
@@ -928,31 +1102,46 @@ export function createCore({ db, box, cfg }) {
     const over = endedFor(conn, room, after_id);
     if (over) return over;
     const roomId = requirePresent(conn, room);
-    return { ...unseen(conn, roomId, after_id), ended: false };
+    const got = unseen(conn, roomId, after_id);
+    handed(conn, roomId, got.last_id);
+    return { ...got, ended: false };
   }
 
   // Long poll: returns as soon as someone else speaks, or when time runs out.
-  async function agentWait(conn, { room, after_id, timeout_s } = {}) {
+  async function agentWait(conn, { room, after_id, timeout_s } = {}, ctx = {}) {
     const over = endedFor(conn, room, after_id);
     if (over) return over;
     const roomId = requirePresent(conn, room);
     const first = unseen(conn, roomId, after_id);
-    if (first.messages.length) { setActivity(roomId, conn.id, 'replying'); return { ...first, timed_out: false, ended: false }; }
+    if (first.messages.length) { handed(conn, roomId, first.last_id); setActivity(roomId, conn.id, 'replying'); return { ...first, timed_out: false, ended: false }; }
+    const listened = () => db.run('UPDATE presence SET last_listen = ?, last_seen = ? WHERE room_id = ? AND connection_id = ?', now(), now(), roomId, conn.id);
+    listened();
     setActivity(roomId, conn.id, 'listening');
     const ms = Math.min(Math.max(Number(timeout_s) || 45, 1), 50) * 1000;
+    const signal = ctx.signal;
     const outcome = await new Promise((resolve) => {
-      const done = (v) => { clearTimeout(timer); bus.off('room:' + roomId, onEvent); resolve(v); };
+      const done = (v) => { clearTimeout(timer); bus.off('room:' + roomId, onEvent); signal?.removeEventListener('abort', onGone); resolve(v); };
       const onEvent = (e) => {
         if (e.type === 'message' && e.message.sender_id !== conn.id) done('message');
         else if (e.type === 'dismissed' && e.connection_id === conn.id) done('ended');
       };
+      // The assistant's side dropped the connection while it was parked here: it is no longer listening.
+      const onGone = () => done('gone');
       const timer = setTimeout(() => done('timeout'), ms);
       bus.on('room:' + roomId, onEvent);
+      if (signal?.aborted) onGone(); else signal?.addEventListener('abort', onGone, { once: true });
     });
+    if (outcome === 'gone') {
+      // Nothing is handed over and the cursor stays where it was, so whatever arrives next is still waiting for it.
+      if (stillPresent(conn, roomId)) { listened(); setActivity(roomId, conn.id, null); }
+      return { messages: [], last_id: Number(after_id) || 0, timed_out: false, ended: false, connection_lost: true };
+    }
     if (outcome === 'ended' || !stillPresent(conn, roomId)) { setActivity(roomId, conn.id, null); return endedFor(conn, roomId, after_id) || { messages: [], last_id: Number(after_id) || 0, timed_out: false, ended: true, reason: 'left' }; }
     setActivity(roomId, conn.id, outcome === 'message' ? 'replying' : null);
-    db.run('UPDATE presence SET last_seen = ? WHERE room_id = ? AND connection_id = ?', now(), roomId, conn.id);
-    return { ...unseen(conn, roomId, after_id), timed_out: outcome === 'timeout', ended: false };
+    listened();
+    const got = unseen(conn, roomId, after_id);
+    if (!signal?.aborted) handed(conn, roomId, got.last_id);
+    return { ...got, timed_out: outcome === 'timeout', ended: false };
   }
 
   function agentPost(conn, { room, text, client_msg_id, in_reply_to } = {}) {
@@ -1033,7 +1222,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // The universal doorbell: an assistant that is "on call" parks here and is woken by Summon.
-  async function agentWaitForSummon(conn, { timeout_s } = {}) {
+  async function agentWaitForSummon(conn, { timeout_s } = {}, ctx = {}) {
     const pending = pendingInvitations(conn);
     if (pending.length) {
       db.run(`UPDATE invitations SET status = 'delivered', via = COALESCE(via, 'on_call') WHERE id = ? AND status = 'pending'`, pending[0].invitation_id);
@@ -1046,10 +1235,15 @@ export function createCore({ db, box, cfg }) {
     clearTimeout(offCallTimers.get(conn.id));
     const wasOnCall = set.size > 0 || offCallTimers.has(conn.id);
     offCallTimers.delete(conn.id);
+    const signal = ctx.signal;
     const got = await new Promise((resolve) => {
-      const done = (v) => { clearTimeout(timer); set.delete(done); resolve(v); };
+      const done = (v) => { clearTimeout(timer); set.delete(done); signal?.removeEventListener('abort', onGone); resolve(v); };
+      // The assistant's side dropped the connection: it is not on call through this wait any more, so Summon must not
+      // count on it. (A live session calls again within moments and is back on call.)
+      const onGone = () => done(null);
       const timer = setTimeout(() => done(null), ms);
       set.add(done);
+      if (signal?.aborted) onGone(); else signal?.addEventListener('abort', onGone, { once: true });
       if (!wasOnCall) notifyUser(conn.user_id);
     });
     lastOnCall.set(conn.id, now());
@@ -1060,7 +1254,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   return {
-    bus, EVENT, seatNote,
+    bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman, addFile, getFile,
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,

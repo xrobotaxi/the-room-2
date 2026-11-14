@@ -49,6 +49,7 @@ export function createApp(options = {}) {
     // A woken assistant that has not made a single call after this long gets a plain "nothing connected" notice.
     contactWarnMs: options.contactWarnMs ?? 60_000,
     log: options.log ?? console.log,
+    commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
   };
   const db = openDb(dataDir);
   const box = makeBox(masterKey(dataDir, options.masterKey));

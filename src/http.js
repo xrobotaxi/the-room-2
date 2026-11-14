@@ -96,15 +96,20 @@ export function createHttpServer({ core, mcp, cfg }) {
     try { payload = await readJson(req); } catch (e) {
       return send(res, 200, { jsonrpc: '2.0', id: null, error: { code: -32700, message: e.message } });
     }
+    // If the assistant's side drops the connection while a long wait is parked, tell the wait, so the room stops showing
+    // it as listening (or on call) and does not hand messages to a connection that is gone.
+    const gone = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) gone.abort(); });
+    const ctx = { signal: gone.signal };
     // After the reply, record whether it was fully written (finish) or the connection closed first.
     const track = (ids) => { ids = ids.filter(Boolean); if (ids.length) res.on('close', () => { for (const id of ids) core.markDelivered(id, res.writableFinished); }); };
     const strip = (m) => { const { logId, ...rest } = m; return rest; };
     if (Array.isArray(payload)) {
-      const out = (await Promise.all(payload.slice(0, 20).map((m) => mcp.handle(conn, m)))).filter(Boolean);
+      const out = (await Promise.all(payload.slice(0, 20).map((m) => mcp.handle(conn, m, ctx)))).filter(Boolean);
       track(out.map((m) => m.logId));
       return out.length ? send(res, 200, out.map(strip)) : send(res, 202);
     }
-    const out = await mcp.handle(conn, payload);
+    const out = await mcp.handle(conn, payload, ctx);
     if (out) track([out.logId]);
     return out ? send(res, 200, strip(out)) : send(res, 202);
   }

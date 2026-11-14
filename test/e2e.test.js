@@ -147,7 +147,7 @@ test('setup once: a saved assistant is not "connected" until it actually calls i
 
   const init = await grok.bot.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'grok-bot', version: '1' } });
   assert.equal(init.body.result.protocolVersion, '2025-06-18');
-  assert.deepEqual(init.body.result.capabilities, { tools: {}, events: {} });
+  assert.deepEqual({ tools: init.body.result.capabilities.tools, events: init.body.result.capabilities.events }, { tools: {}, events: {} });
   const tools = (await grok.bot.rpc('tools/list')).body.result.tools.map((t) => t.name);
   assert.ok(tools.includes('rooms_join') && tools.includes('rooms_wait') && tools.includes('rooms_post'));
   const hello = await grok.bot.tool('rooms_hello');
@@ -945,7 +945,7 @@ test('a ping in the gap between joining and listening is caught once and answere
   assert.equal(p2.data.duplicate, true, 'a second answer to the same message is refused');
 });
 
-test('a wake-up that was accepted but started nothing is flagged, not left looking fine', async () => {
+test('a silent summon gets exactly one second wake-up with the same invitation, then a plain notice; never a third', async () => {
   const ed = await newPerson('Ed');
   const room = (await ed.post('/api/rooms', { name: 'Silent' })).body.room;
   const claude = await connect(ed, 'claude', 'Claude');
@@ -956,19 +956,337 @@ test('a wake-up that was accepted but started nothing is flagged, not left looki
   try {
     await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' });
     const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+    const inv = s.body.invitation.id;
     assert.equal(s.body.invitation.status, 'delivered');
-    await sleep(150);
+    assert.equal(bell.received.length, 1);
+
+    // Before the mark: nothing happens.
+    await app.core.checkSilentSummons();
+    assert.equal(bell.received.length, 1);
+
+    await sleep(160);
+    await app.core.checkSilentSummons();
+    assert.equal(bell.received.length, 2, 'woken a second time');
+    assert.ok(bell.received.every((r) => r.json.text.includes(inv)), 'both wake-ups carry the same invitation');
+    let view = (await ed.get(`/api/rooms/${room.id}`)).body;
+    assert.equal(view.messages.filter((m) => m.kind === 'system' && /summoned Claude/.test(m.text)).length, 1, 'no second summon is created');
+    assert.ok(view.messages.some((m) => m.kind === 'system' && /Trying once more with the same invitation/.test(m.text)));
+    const card = view.my_agents.find((a) => a.id === claude.id);
+    assert.equal(card.invitation.id, inv);
+    assert.equal(card.invitation.retried, true);
+    assert.equal(card.invitation.called_in, false);
+
+    // Still nothing: a plain notice, and no third wake-up however often the check runs.
+    await sleep(160);
+    await app.core.checkSilentSummons();
+    await sleep(160);
+    await app.core.checkSilentSummons();
     app.core.sweepQuiet();
-    const view = (await ed.get(`/api/rooms/${room.id}`)).body;
-    assert.ok(view.messages.some((m) => m.kind === 'system' && /nothing has connected/.test(m.text)));
+    await app.core.checkSilentSummons();
+    assert.equal(bell.received.length, 2, 'never a third wake-up');
+    view = (await ed.get(`/api/rooms/${room.id}`)).body;
+    assert.equal(view.messages.filter((m) => m.kind === 'system' && /woken twice/.test(m.text)).length, 1);
     assert.equal(view.my_agents.find((a) => a.id === claude.id).invitation.detail, 'no_contact');
-    // A session that does connect is not flagged.
-    const s2room = (await ed.post('/api/rooms', { name: 'Alive' })).body.room;
-    const s2 = await ed.post(`/api/rooms/${s2room.id}/summon`, { connection_id: claude.id });
-    await claude.bot.tool('rooms_pending_invitations');
-    await sleep(150);
-    app.core.sweepQuiet();
-    assert.ok(!(await ed.get(`/api/rooms/${s2room.id}`)).body.messages.some((m) => /nothing has connected/.test(m.text)));
-    assert.equal(s2.status, 200);
+    const t = (await ed.get('/api/diagnostics?minutes=5')).body.summons.find((x) => x.status === 'delivered' && x.detail === 'no_contact');
+    assert.equal(typeof t.ms_to_second_wake, 'number');
+    assert.match(t.second_wake, /^claude_task http_200/);
+    assert.ok(timings(inv).some((l) => l.summon_timing === 'retry'));
+
+    // The same invitation still works when the assistant finally arrives.
+    assert.equal((await claude.bot.tool('rooms_join', { room: room.id, invitation_id: inv })).ok, true);
   } finally { app.cfg.contactWarnMs = keep; bell.close(); }
+});
+
+test('second wake-up: skipped when a session is already there, so a duplicate session is never started', async () => {
+  const ed = await newPerson('Ed');
+  const claude = await connect(ed, 'claude', 'Claude');
+  await claude.bot.tool('rooms_hello');
+  const bell = await listener();
+  const keep = app.cfg.contactWarnMs;
+  app.cfg.contactWarnMs = 100;
+  try {
+    await ed.post(`/api/connections/${claude.id}/doorbell`, { kind: 'claude_task', url: bell.url, token: 'sk-test-token' });
+
+    // 1) The assistant called in after the summon (it is alive, just not joined yet): no second wake-up, no notice.
+    const r1 = (await ed.post('/api/rooms', { name: 'Called in' })).body.room;
+    const s1 = await ed.post(`/api/rooms/${r1.id}/summon`, { connection_id: claude.id });
+    await claude.bot.tool('rooms_pending_invitations');
+    await sleep(160);
+    await app.core.checkSilentSummons();
+    assert.equal(bell.received.length, 1);
+    assert.equal((await agentIn(ed, r1.id, claude.id)).invitation.called_in, true);
+    assert.ok(!(await ed.get(`/api/rooms/${r1.id}`)).body.messages.some((m) => /Trying once more|has not called in/.test(m.text)));
+    await claude.bot.tool('rooms_join', { room: r1.id, invitation_id: s1.body.invitation.id });
+
+    // 2) A session connected after the summon (the protocol hello only) but never called a tool: it exists, so it is
+    //    not woken again; the room says so instead.
+    const r2 = (await ed.post('/api/rooms', { name: 'Connected only' })).body.room;
+    await ed.post(`/api/rooms/${r2.id}/summon`, { connection_id: claude.id });
+    assert.equal(bell.received.length, 2);
+    await sleep(15);
+    await claude.bot.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-ai', version: '0.1' } });
+    await sleep(160);
+    await app.core.checkSilentSummons();
+    assert.equal(bell.received.length, 2, 'not woken again');
+    const v2 = (await ed.get(`/api/rooms/${r2.id}`)).body;
+    assert.ok(v2.messages.some((m) => m.kind === 'system' && /connected after the summon but has not called in or joined/.test(m.text)));
+    assert.equal(v2.my_agents.find((a) => a.id === claude.id).invitation.retried, false);
+    await sleep(160);
+    await app.core.checkSilentSummons();
+    assert.equal(bell.received.length, 2);
+
+    // 3) A first wake-up that failed is tried once more too, and can succeed the second time.
+    let fail = true;
+    const flaky = await listener(() => (fail ? { status: 503 } : { status: 200, body: {} }));
+    try {
+      const other = await connect(ed, 'other', 'Helper');
+      await other.bot.tool('rooms_hello');
+      await ed.post(`/api/connections/${other.id}/doorbell`, { kind: 'webhook', url: flaky.url });
+      const r3 = (await ed.post('/api/rooms', { name: 'Flaky' })).body.room;
+      const s3 = await ed.post(`/api/rooms/${r3.id}/summon`, { connection_id: other.id });
+      assert.equal(s3.body.invitation.status, 'pending');
+      fail = false;
+      await sleep(160);
+      await app.core.checkSilentSummons();
+      assert.equal(flaky.received.length, 2);
+      assert.equal(flaky.received[1].json.invitation_id, s3.body.invitation.id);
+      const inv3 = (await agentIn(ed, r3.id, other.id)).invitation;
+      assert.equal(inv3.status, 'delivered');
+      assert.equal(inv3.via, 'webhook');
+    } finally { flaky.close(); }
+  } finally { app.cfg.contactWarnMs = keep; bell.close(); }
+});
+
+// ---- readiness, the join cursor, dropped connections, the handshake ----
+// One raw tool call that can be cut off from the assistant's side, the way a client timeout or a lost network does.
+function droppable(url, name, args) {
+  const ac = new AbortController();
+  const done = fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ac.signal,
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }).then((r) => r.json()).catch(() => null);
+  return { drop: () => ac.abort(), done };
+}
+const until = async (fn, ms = 3000) => { for (let i = 0; i < ms / 25; i++) { if (await fn()) return true; await sleep(25); } return false; };
+
+test('readiness: joined, listening, first reply, last-listen time and the on-call light, per assistant', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Readiness' })).body.room;
+  const dot = await connect(ed, 'chatgpt_dot', 'Dot');
+  await dot.bot.tool('rooms_hello');
+  assert.equal((await agentIn(ed, room.id, dot.id)).on_call, false);
+
+  // On-call light: on while a wait for Summon is open.
+  const parked = dot.bot.tool('rooms_wait_for_summon', { timeout_s: 5 });
+  assert.ok(await until(async () => (await agentIn(ed, room.id, dot.id)).on_call));
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: dot.id });
+  assert.equal(s.body.invitation.via, 'on_call');
+  const inv = (await parked).data.invitation;
+
+  // Summoned, not joined: the card says whether anything has called in yet.
+  let a = await agentIn(ed, room.id, dot.id);
+  assert.equal(a.state, 'summoned');
+  assert.equal(a.invitation.called_in, true);
+  assert.ok(a.invitation.summoned_at);
+
+  const j = await dot.bot.tool('rooms_join', { room: inv.room, invitation_id: inv.invitation_id });
+  a = await agentIn(ed, room.id, dot.id);
+  assert.deepEqual({ joined: a.readiness.joined, listening: a.readiness.listening, first_reply: a.readiness.first_reply, last: a.readiness.last_listen_at },
+    { joined: true, listening: false, first_reply: false, last: null });
+  assert.ok(a.readiness.joined_at);
+
+  // Listening: true only while a wait is open, and the last-listen time is kept afterwards.
+  const waiting = dot.bot.tool('rooms_wait', { room: room.id, after_id: j.data.last_id, timeout_s: 5 });
+  assert.ok(await until(async () => (await agentIn(ed, room.id, dot.id)).readiness.listening));
+  a = await agentIn(ed, room.id, dot.id);
+  assert.ok(a.readiness.last_listen_at, 'listening now counts as the last-listen time');
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Dot, are you there?' });
+  const got = await waiting;
+  a = await agentIn(ed, room.id, dot.id);
+  assert.equal(a.readiness.listening, false);
+  assert.ok(Date.now() - new Date(a.readiness.last_listen_at).getTime() < 3000);
+  assert.equal(a.readiness.first_reply, false);
+
+  // First reply.
+  await dot.bot.tool('rooms_post', { room: room.id, text: "I'm here, Ed.", in_reply_to: got.data.messages[0].id });
+  a = await agentIn(ed, room.id, dot.id);
+  assert.equal(a.readiness.first_reply, true);
+  assert.ok(a.readiness.first_reply_at);
+
+  // Another member sees the same readiness for Dot, but not Ed's on-call state.
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  const sam = await newPerson('Sam');
+  await sam.post('/api/join', { code: link.split('/').pop() });
+  const seen = (await sam.get(`/api/rooms/${room.id}`)).body.other_agents.find((o) => o.id === dot.id);
+  assert.equal(seen.readiness.joined, true);
+  assert.equal(seen.readiness.first_reply, true);
+  assert.ok(!('on_call' in seen));
+});
+
+test('a dropped connection is not shown as listening or on call, and nothing said meanwhile is lost', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Dropped' })).body.room;
+  const muse = await connect(ed, 'other', 'Muse');
+  await muse.bot.tool('rooms_hello');
+
+  // On call, then the connection drops: the light goes off, and Summon does not count on that session.
+  const call = droppable(muse.url, 'rooms_wait_for_summon', { timeout_s: 50 });
+  assert.ok(await until(async () => (await agentIn(ed, room.id, muse.id)).on_call));
+  call.drop(); await call.done;
+  assert.ok(await until(async () => !(await agentIn(ed, room.id, muse.id)).on_call), 'on-call light goes off without waiting for the 50 second timeout');
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: muse.id });
+  assert.notEqual(s.body.invitation.via, 'on_call');
+  assert.equal(s.body.invitation.called_in, false, 'a call that was cut off is not proof of a live session');
+
+  const j = await muse.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
+  const w = droppable(muse.url, 'rooms_wait', { room: room.id, after_id: j.data.last_id, timeout_s: 50 });
+  assert.ok(await until(async () => (await agentIn(ed, room.id, muse.id)).readiness.listening));
+  w.drop(); await w.done;
+  assert.ok(await until(async () => !(await agentIn(ed, room.id, muse.id)).readiness.listening), 'no longer shown as listening');
+
+  // Said while nobody was listening: it is still waiting, and it is handed over once.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'said into the gap' });
+  const first = await muse.bot.tool('rooms_wait', { room: room.id, timeout_s: 1 });
+  assert.deepEqual(first.data.messages.map((m) => m.text), ['said into the gap']);
+  assert.ok(!first.data.messages[0].redelivered);
+  const again = await muse.bot.tool('rooms_wait', { room: room.id, timeout_s: 1 });
+  assert.deepEqual(again.data.messages, []);
+});
+
+test('join cursor: the room keeps each assistant\'s place, so a message in the gap is delivered once and answered once', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Cursor' })).body.room;
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'old history, before the summon' });
+  const bot = await connect(ed, 'other', 'Grok bot');
+  await bot.bot.tool('rooms_hello');
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
+  const j = await bot.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
+  assert.match(j.data.do_now, /leave it out/);
+
+  // 1) No after_id at all: only what was said after the join, not the history again.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'gap one' });
+  const w1 = await bot.bot.tool('rooms_wait', { room: room.id, timeout_s: 1 });
+  assert.deepEqual(w1.data.messages.map((m) => m.text), ['gap one']);
+
+  // 2) An after_id that is AHEAD of what was handed over (taken from rooms_status, as an older client did): nothing is skipped.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'gap two' });
+  const ahead = (await bot.bot.tool('rooms_status', { room: room.id })).data.room.last_id;
+  const w2 = await bot.bot.tool('rooms_wait', { room: room.id, after_id: ahead, timeout_s: 1 });
+  assert.deepEqual(w2.data.messages.map((m) => m.text), ['gap two']);
+  const gapTwo = w2.data.messages[0].id;
+
+  // 3) Its own post id used as after_id: a message that arrived just before that post is not skipped either.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'arrived while it was thinking' });
+  const post = await bot.bot.tool('rooms_post', { room: room.id, text: 'answer to gap two', in_reply_to: gapTwo });
+  const w3 = await bot.bot.tool('rooms_wait', { room: room.id, after_id: post.data.id, timeout_s: 1 });
+  assert.deepEqual(w3.data.messages.map((m) => m.text), ['arrived while it was thinking']);
+
+  // 4) Delivered once: nothing comes back a second time on its own.
+  const w4 = await bot.bot.tool('rooms_wait', { room: room.id, timeout_s: 1 });
+  assert.deepEqual(w4.data.messages, []);
+  assert.equal(w4.data.timed_out, true);
+
+  // 5) Asking again for something already handed over is allowed (the assistant may not have received it), but it is
+  //    marked, with whether it was already answered, and a second answer to it is refused.
+  const w5 = await bot.bot.tool('rooms_wait', { room: room.id, after_id: gapTwo - 1, timeout_s: 1 });
+  const again = w5.data.messages.find((m) => m.id === gapTwo);
+  assert.equal(again.redelivered, true);
+  assert.equal(again.you_already_answered, true);
+  assert.match(w5.data.note, /already handed to you once/);
+  const dup = await bot.bot.tool('rooms_post', { room: room.id, text: 'answer to gap two, again', in_reply_to: gapTwo });
+  assert.equal(dup.data.duplicate, true);
+  assert.equal(dup.data.posted, false);
+  const answers = (await ed.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => m.kind === 'agent' && /gap two/.test(m.text));
+  assert.equal(answers.length, 1, 'answered exactly once');
+
+  // rooms_read follows the same cursor.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'for read' });
+  assert.deepEqual((await bot.bot.tool('rooms_read', { room: room.id })).data.messages.map((m) => m.text), ['for read']);
+  assert.deepEqual((await bot.bot.tool('rooms_read', { room: room.id })).data.messages, []);
+});
+
+test('the ready-made Python client keeps the join cursor: a message sent before it starts listening is printed', async () => {
+  const { spawn } = await import('node:child_process');
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Client gap' })).body.room;
+  const muse = await connect(ed, 'meta_muse', 'Muse');
+  await muse.bot.tool('rooms_hello');
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: muse.id });
+  await muse.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'ping before the listener started' });
+  const file = path.join(dataDir, 'airoom_client_gap.py');
+  fs.writeFileSync(file, await (await fetch(base + '/airoom_client.py')).text());
+  const attend = spawn('python3', [file, muse.url, 'attend', room.id]);
+  let seen = '';
+  attend.stdout.on('data', (d) => { seen += d; });
+  try {
+    assert.ok(await until(() => seen.includes('ping before'), 6000), 'the gap message is printed');
+    assert.equal(JSON.parse(seen.trim().split('\n')[0]).text, 'ping before the listener started');
+    // The client introduced itself.
+    const d = (await ed.get('/api/diagnostics?minutes=5&assistant=Muse')).body.assistants[0];
+    assert.match(d.client, /^airoom-client 1\.1/);
+    assert.ok(d.capabilities.includes('ai-room:server_cursor'));
+  } finally { attend.kill(); }
+});
+
+test('handshake: client name, protocol, capabilities and tool-list version are recorded, logged and shown; never a guess', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Handshake' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  const diag = async () => (await ed.get('/api/diagnostics?minutes=5&assistant=Claude')).body;
+
+  // Nothing known yet: unknown, not "outdated" and not "current".
+  await claude.bot.tool('rooms_hello');
+  let d = await diag();
+  assert.match(d.server.tool_schema, /^tv_[0-9a-f]{8}$/);
+  assert.ok(d.server.features.includes('server_cursor'));
+  assert.equal(d.assistants[0].status, 'unknown');
+  assert.equal((await agentIn(ed, room.id, claude.id)).connector.status, 'unknown');
+
+  // The protocol hello: who the client is and what it declares; the server answers with its own version and features.
+  const init = await claude.bot.rpc('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-ai', version: '0.1.0' },
+    capabilities: { roots: {}, experimental: { 'ai-room': { features: ['server_cursor'] } } } });
+  assert.equal(init.body.result.capabilities.experimental['ai-room'].tool_schema, d.server.tool_schema);
+  assert.equal(init.body.result.serverInfo.version, d.server.version);
+  d = await diag();
+  assert.equal(d.assistants[0].client, 'claude-ai 0.1.0');
+  assert.equal(d.assistants[0].protocol, '2025-06-18');
+  assert.deepEqual(d.assistants[0].capabilities, ['roots', 'ai-room:server_cursor']);
+
+  // Fetching the tool list records which version the connector was served.
+  const tools = (await claude.bot.rpc('tools/list')).body.result.tools;
+  const field = tools.find((t) => t.name === 'rooms_join').inputSchema.properties.tools_version;
+  assert.deepEqual(field.enum, [d.server.tool_schema], 'the tool list itself carries the value to send back');
+  d = await diag();
+  assert.equal(d.assistants[0].status, 'current');
+  assert.equal(d.assistants[0].basis, 'listed');
+  assert.equal(d.assistants[0].tool_schema.listed, d.server.tool_schema);
+
+  // A session working from an old cached list says so by the value it sends: outdated, with a hint for both sides.
+  const hello = await claude.bot.tool('rooms_hello', { tools_version: 'tv_0ld0ld00' });
+  assert.equal(hello.data.server.your_tools.status, 'outdated');
+  assert.match(hello.data.server.your_tools.note, /refresh \(reconnect\) the AI Room connector/);
+  d = await diag();
+  assert.equal(d.assistants[0].status, 'outdated');
+  assert.equal(d.assistants[0].basis, 'reported');
+  assert.equal(d.assistants[0].tool_schema.reported, 'tv_0ld0ld00');
+  assert.equal((await agentIn(ed, room.id, claude.id)).connector.status, 'outdated');
+
+  // After a refresh the connector fetches the list again and reports today's value.
+  await claude.bot.rpc('tools/list');
+  assert.equal((await diag()).assistants[0].status, 'current');
+  const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
+  await claude.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id, tools_version: d.server.tool_schema });
+  d = await diag();
+  assert.equal(d.assistants[0].status, 'current');
+  assert.equal(d.assistants[0].basis, 'reported');
+
+  // All of it is in the host log, with the tool-list version on every line.
+  const shakes = logLines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.handshake && l.assistant === 'Claude');
+  assert.ok(shakes.some((l) => l.handshake === 'initialize' && l.client === 'claude-ai 0.1.0'));
+  assert.ok(shakes.some((l) => l.handshake === 'tools_list' && l.tool_schema_served === d.server.tool_schema));
+  assert.ok(shakes.some((l) => l.handshake === 'tools_version' && l.tool_schema_reported === 'tv_0ld0ld00'));
+  assert.ok(shakes.every((l) => l.tool_schema_current === d.server.tool_schema));
+
+  // Another person's diagnostics never include Ed's assistants.
+  const sam = await newPerson('Sam');
+  assert.deepEqual((await sam.get('/api/diagnostics')).body.assistants, []);
 });
