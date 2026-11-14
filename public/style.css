@@ -207,9 +207,9 @@ body.appview .chat { display: flex; flex-direction: column; padding: 0; border-r
 body.appview .messages { padding: 4px 22px; }
 body.appview .msg { display: flex; gap: 14px; max-width: none; margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
 body.appview .msg.system { display: block; border-bottom: 0; padding: 8px 0; }
-body.appview .composer { background: transparent; border-top: 1px solid var(--line); align-items: center; }
+body.appview .composer { background: transparent; border-top: 1px solid var(--line); align-items: center; padding: 12px 10px; }
 body.appview .composer textarea { background: transparent; border: 0; }
-button.send { width: 46px; height: 46px; border-radius: 50%; padding: 0; background: #f1f1f3; color: #111; border: 0; flex: none; font-size: 1.1rem; }
+button.send { width: 32px; height: 32px; border-radius: 50%; padding: 0; background: #f1f1f3; color: #111; border: 0; flex: none; font-size: 1.1rem; }
 body.appview .side { background: transparent; padding: 0; display: flex; flex-direction: column; gap: 12px; overflow: visible; }
 .whorow { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
 .whorow .st { color: var(--muted); font-size: 0.8rem; white-space: nowrap; font-weight: 400; }
@@ -226,9 +226,9 @@ body.appview input, body.appview textarea { background: var(--paper); }
   .motto { display: none; }
 }
 
-button.mic { width: 46px; height: 46px; border-radius: 50%; padding: 0; flex: none; background: transparent; display: flex; align-items: center; justify-content: center; transition: background .3s, box-shadow .3s, border-color .3s; }
-button.mic .micsvg { display: block; flex: none; width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9; overflow: visible; }
-button.mic[aria-pressed="true"] { background: rgba(255, 52, 60, 0.12); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255, 52, 60, 0.2); }
+button.mic { width: 32px; height: 32px; border-radius: 50%; padding: 0; flex: none; background: transparent; display: flex; align-items: center; justify-content: center; transition: background .3s, box-shadow .3s, border-color .3s; }
+button.mic .micsvg { display: block; flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9; overflow: visible; }
+button.mic[aria-pressed="true"] { background: rgba(255, 52, 60, 0.12); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 52, 60, 0.2); }
 
 /* a color for each person; you are the accent red */
 body.appview { --c0: #4da3ff; --c1: #3ddc84; --c2: #ffb347; --c3: #c792ea; --c4: #2dd4bf; --c5: #ff7eb6; }
@@ -275,17 +275,17 @@ button.wide { display: flex; align-items: center; justify-content: center; gap: 
 .av.photo { background: #000; overflow: hidden; }
 .av.photo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 
-button.send, button.mic { width: 46px; height: 46px; min-width: 46px; box-sizing: border-box; }
+button.send, button.mic { width: 32px; height: 32px; min-width: 32px; box-sizing: border-box; }
 button.send { display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-.sendicon { display: inline-block; transform: rotate(-90deg); line-height: 1; font-size: 24px; }
+.sendicon { display: inline-block; transform: rotate(-90deg); line-height: 1; font-size: 16px; }
 
 button.iconbtn { width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
 button.iconbtn.off { opacity: .55; }
 
 .hidden { display: none; }
 .pluswrap { position: relative; flex: none; }
-button.plus { width: 46px; height: 46px; min-width: 46px; box-sizing: border-box; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; }
-.attachmenu { display: none; position: absolute; bottom: 54px; left: 0; z-index: 20; min-width: 170px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+button.plus { width: 32px; height: 32px; min-width: 32px; box-sizing: border-box; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; }
+.attachmenu { display: none; position: absolute; bottom: 40px; left: 0; z-index: 20; min-width: 170px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .attachmenu.open { display: block; }
 .attachmenu .menuitem { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; text-align: left; padding: 10px 12px; border-radius: 8px; }
 .attachmenu .menuitem:hover { background: rgba(127,127,127,.15); }

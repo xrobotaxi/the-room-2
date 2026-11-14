@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.6
+- Smaller chat box buttons (add, dictation, send are 32px, were 46px), moved out toward the edges (add to the left, dictation and send to the right) so the message box has more room to type.
+
 ## 2.0.0-alpha.5
 - Tighter side panels: less padding and gaps, narrower rooms list (250px) and right column (270px), so the chat gets about 120px more width.
 
