@@ -1290,3 +1290,80 @@ test('handshake: client name, protocol, capabilities and tool-list version are r
   const sam = await newPerson('Sam');
   assert.deepEqual((await sam.get('/api/diagnostics')).body.assistants, []);
 });
+
+// ---- memory badge ----
+test('memory badge: yes / no / unknown, always the assistant\'s own claim, by session type; silence is never shown as no', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Badge' })).body.room;
+  const lines = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => m.kind === 'system').map((m) => m.text);
+  const seat = async (provider, label, joinArgs, before) => {
+    const a = await connect(ed, provider, label);
+    await a.bot.tool('rooms_hello');
+    if (before) await before(a);
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
+    await a.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id, ...joinArgs });
+    return { ...a, badge: async () => (await agentIn(ed, room.id, a.id)).memory_badge };
+  };
+  const current = (await ed.get('/api/diagnostics')).body.server.tool_schema;
+
+  // Personal account session with memory: yes, and it is marked as the assistant's claim.
+  const claude = await seat('claude', 'Claude', { memory: 'account', session_type: 'personal_account' });
+  assert.deepEqual(await claude.badge(), { value: 'yes', session_type: 'personal_account', source: 'assistant_claim' });
+  assert.ok((await lines()).some((t) => /Claude joined\. It reports that it has Ed's account memory\. Session type, in its own words: personal account session\./.test(t)));
+
+  // API session without memory: no.
+  const api = await seat('claude', 'Relay Claude', { memory: 'none', session_type: 'api_session' });
+  assert.deepEqual(await api.badge(), { value: 'no', session_type: 'api_session', source: 'assistant_claim' });
+
+  // Static briefing: no. The briefing never counts as memory, even if the session also sent "account".
+  const brief = await seat('other', 'Briefed', { session_type: 'static_briefing' });
+  assert.deepEqual(await brief.badge(), { value: 'no', session_type: 'static_briefing', source: 'assistant_claim' });
+  const confused = await seat('other', 'Confused', { memory: 'account', session_type: 'static_briefing' });
+  assert.equal((await confused.badge()).value, 'no');
+  assert.ok((await lines()).some((t) => /Confused joined\. It reports no account memory: it knows Ed only from the About me briefing/.test(t)));
+
+  // The older two-value claim still works on its own.
+  const old = await seat('other', 'Older', { memory: 'none' });
+  assert.deepEqual(await old.badge(), { value: 'no', session_type: null, source: 'assistant_claim' });
+
+  // Said nothing, and nothing is known about its connector: unknown (never "no"), with the refresh hint for the owner.
+  const silent = await seat('grok_bot', 'Grok bot', {});
+  assert.deepEqual(await silent.badge(), { value: 'unknown', session_type: null, source: null, reason: 'connector_not_verified', hint: 'refresh_connector' });
+
+  // Said nothing from a connector that is known to be out of date: unknown, the reason says so, the room line says so.
+  const stale = await seat('chatgpt_dot', 'Dot', { tools_version: 'tv_0ld0ld00' });
+  assert.deepEqual(await stale.badge(), { value: 'unknown', session_type: null, source: null, reason: 'connector_outdated', hint: 'refresh_connector' });
+  assert.ok((await lines()).some((t) => /Dot joined\. It did not say whether it has Ed's account memory\. Its connector is out of date/.test(t)));
+
+  // Said nothing although its tool list is today's: unknown, plainly "did not say", no refresh hint.
+  const quiet = await seat('meta_muse', 'Muse', { tools_version: current });
+  assert.deepEqual(await quiet.badge(), { value: 'unknown', session_type: null, source: null, reason: 'not_said' });
+
+  // A session type on its own does not decide memory (an API-started session can be a personal one): still unknown.
+  const typed = await seat('other', 'Typed', { session_type: 'api_session', tools_version: current });
+  assert.deepEqual(await typed.badge(), { value: 'unknown', session_type: 'api_session', source: null, reason: 'not_said' });
+
+  // Anything that is not one of the offered words is ignored, not guessed at.
+  const junk = await seat('other', 'Junk', { memory: 'yes please', session_type: 'mainframe', tools_version: current });
+  assert.deepEqual(await junk.badge(), { value: 'unknown', session_type: null, source: null, reason: 'not_said' });
+
+  // A second session takes over a seat with a different claim: the badge follows and the room is told again.
+  await claude.bot.tool('rooms_join', { room: room.id, memory: 'none', session_type: 'api_session' });
+  assert.equal((await claude.badge()).value, 'no');
+  assert.ok((await lines()).some((t) => /Claude joined\. It reports no account memory: this is a fresh session.*API session/.test(t)));
+
+  // Other members see the badge, but never the owner's refresh hint. No badge outside the room.
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  const sam = await newPerson('Sam');
+  await sam.post('/api/join', { code: link.split('/').pop() });
+  const others = (await sam.get(`/api/rooms/${room.id}`)).body.other_agents;
+  assert.equal(others.find((o) => o.id === api.id).memory_badge.value, 'no');
+  assert.deepEqual(others.find((o) => o.id === silent.id).memory_badge, { value: 'unknown', session_type: null, source: null, reason: 'connector_not_verified' });
+  await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: api.id });
+  assert.equal((await agentIn(ed, room.id, api.id)).memory_badge, undefined);
+
+  // The tool list offers exactly these words.
+  const join = (await claude.bot.rpc('tools/list')).body.result.tools.find((t) => t.name === 'rooms_join').inputSchema.properties;
+  assert.deepEqual(join.session_type.enum, ['personal_account', 'api_session', 'static_briefing']);
+  assert.deepEqual(join.memory.enum, ['account', 'none']);
+});
