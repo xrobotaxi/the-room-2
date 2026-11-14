@@ -183,7 +183,7 @@ body.appview .topbar { background: var(--paper); padding: 10px 24px; }
 body.appview .brand { font-size: 1.35rem; }
 .tab { margin-left: 22px; padding: 6px 2px; border-bottom: 2px solid var(--ink); font-weight: 600; }
 .motto { font-size: 0.62rem; letter-spacing: 0.22em; line-height: 1.5; color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; margin-left: 6px; }
-.shell { display: grid; grid-template-columns: 250px minmax(0, 1fr) 300px; gap: 12px; padding: 12px; align-items: start; }
+.shell { display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 12px; padding: 12px; align-items: start; }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
 /* Only the chat messages (and a long rooms list) scroll on their own; the right panel flows with the page. */
 .rooms { overflow-y: auto; position: sticky; top: 12px; max-height: calc(100vh - 90px); }
