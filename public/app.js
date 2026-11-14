@@ -218,7 +218,7 @@ function renderLanding() {
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini Spark, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, 'AI Room ', verEl())));
+    h('footer', { class: 'lfoot muted small' }, 'AI Room ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'))));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------

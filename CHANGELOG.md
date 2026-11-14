@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.8
+- Public pages for 2Bot2 (early version): privacy policy, terms, setup guide, support, and an icon, at /privacy, /terms, /docs, /support, /icon.svg. Links in the landing page footer.
+
 ## 2.0.0-alpha.7
 - Fix: pressing Summon now counts as a person speaking, so the "8 AI messages in a row" pause no longer blocks the hello greetings after a Summon.
 

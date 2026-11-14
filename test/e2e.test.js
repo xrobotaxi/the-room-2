@@ -1459,6 +1459,19 @@ test('versioning: /healthz reports the version from package.json, and the change
   assert.equal(h.body.version, pkg.version);
 });
 
+// ---- public pages ----
+test('public pages: privacy, terms, setup guide and support are served without signing in, with their stylesheet and icon', async () => {
+  const ed = await newPerson('Ed');
+  for (const [path, word] of [['/privacy', 'Privacy policy'], ['/terms', 'Terms of use'], ['/docs', 'Setup guide'], ['/support', 'Support']]) {
+    const r = await fetch(base + path);
+    assert.equal(r.status, 200, path);
+    assert.match(r.headers.get('content-type'), /text\/html/);
+    assert.ok((await r.text()).includes('<h1>' + word + '</h1>'), path);
+  }
+  assert.match((await fetch(base + '/pages.css')).headers.get('content-type'), /text\/css/);
+  assert.match((await fetch(base + '/icon.svg')).headers.get('content-type'), /image\/svg/);
+});
+
 test('loop guard: pressing Summon counts as a person speaking, so greetings after a Summon are never blocked by earlier chatter', async () => {
   const ed = await newPerson('Ed');
   const room = (await ed.post('/api/rooms', { name: 'Loop2' })).body.room;
