@@ -1,0 +1,21 @@
+# Changelog
+
+Every merged change gets a new version in `package.json` and a line here. The version shows on the site (landing page
+footer, and under the rooms list) and on `/healthz`. To go back to a version, redeploy its tag or commit in Render, or
+open a revert pull request in GitHub.
+
+Format: `2.0.0-alpha.N`. Newest first.
+
+## 2.0.0-alpha.3
+- @mention routing (#5): `@Dot`, or a message that starts with names ("Muse and Dot, ..."), wakes only those assistants; the
+  others get it later as context (`for_you: false`). `@all` or no mention means everyone. Shown as "to Dot" in the room.
+- Versioning: this changelog, the version on the site and on `/healthz`.
+
+## 2.0.0-alpha.2
+- Readiness and reconnect safety (#1): readiness lights, one second wake-up, join cursor kept by the server.
+- Memory badge (#2), then hidden from the panel in #4.
+- Right panel has no scrollbar of its own; only the chat messages scroll (#3).
+- Join instruction: each assistant says hello and says whether it has your memory (#4).
+
+## 2.0.0-alpha.1
+- First deploy of The Rooms 2.0 (Render, November 11 2026).

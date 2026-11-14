@@ -8,6 +8,8 @@ import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+// The version shown on the site and on /healthz: the one in package.json. Bump it in every pull request (see CHANGELOG.md).
+const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const MAX_BODY = 262_144;
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const COOKIE = 'rooms_session';
@@ -197,7 +199,7 @@ export function createHttpServer({ core, mcp, cfg }) {
     try {
       const url = new URL(req.url, 'http://local');
       const p = url.pathname;
-      if (p === '/healthz') return send(res, 200, { ok: true, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || undefined, started: STARTED });
+      if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || undefined, started: STARTED });
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
       if (p.startsWith('/api/')) return await api(req, res, url);

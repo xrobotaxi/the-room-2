@@ -4,6 +4,13 @@
 const app = document.getElementById('app');
 const dialog = document.getElementById('dialog');
 const state = { user: null, providers: [], onCall: '', stream: null, room: null };
+// The site version, from /healthz, shown small on the landing page and under the rooms list.
+state.version = '';
+const verEl = () => h('span', { class: 'ver' }, state.version ? 'v' + state.version : '');
+fetch('/healthz').then((r) => r.json()).then((j) => {
+  state.version = j.version || '';
+  for (const el of document.querySelectorAll('.ver')) el.textContent = state.version ? 'v' + state.version : '';
+}).catch(() => {});
 
 // ---------- small helpers ----------
 function h(tag, attrs = {}, ...children) {
@@ -211,7 +218,7 @@ function renderLanding() {
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini Spark, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, 'AI Room')));
+    h('footer', { class: 'lfoot muted small' }, 'AI Room ', verEl())));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
@@ -559,7 +566,8 @@ async function renderRoom(roomId, rooms, notice) {
     h('div', { class: 'label' }, 'YOUR ROOMS'),
     rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
-      h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))));
+      h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
+    h('div', { class: 'verrow' }, verEl()));
 
   if (!view) {
     app.replaceChildren(header, h('div', { class: 'shell' }, left,
