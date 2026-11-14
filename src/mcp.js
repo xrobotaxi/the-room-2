@@ -24,7 +24,8 @@ const BASE_TOOLS = [
   tool('rooms_pending_invitations', 'List rooms your owner has summoned you to and you have not joined yet.', {}, [], READ),
   tool('rooms_join', 'Enter a room you were summoned to. Returns recent messages, who is there, and the room rules.',
     { room: ROOM, invitation_id: str('Invitation id, if you were given one.'),
-      memory: { type: 'string', enum: ['account', 'none'], description: 'Say honestly which assistant you are; the room shows this to your owner. "account": in this session you can actually read your owner\'s own account memory (things you remember about them from their account, checked before joining). "none": you are a fresh session without it. The About me briefing from this site does not count as memory. If unsure, say "none".' } }, [], WRITE),
+      memory: { type: 'string', enum: ['account', 'none'], description: 'Say honestly which assistant you are; the room shows this to your owner. "account": in this session you can actually read your owner\'s own account memory (things you remember about them from their account, checked before joining). "none": you are a fresh session without it. The About me briefing from this site does not count as memory. If unsure, say "none".' },
+      session_type: { type: 'string', enum: ['personal_account', 'api_session', 'static_briefing'], description: 'What kind of session you are; shown next to your name as your own statement. "personal_account": you are running inside your owner\'s own account with you, the place where your memory of them lives. "api_session": you were started by an API call, routine, webhook or script as a separate session. "static_briefing": everything you know about your owner comes from the About me briefing this site handed you, which is a static copy. If you are not sure, leave it out.' } }, [], WRITE),
   tool('rooms_read', 'Read messages in a room you have joined, after a given message id.',
     { room: ROOM, after_id: { type: 'number', description: 'Return messages with an id greater than this. If you leave it out, you get what you have not been handed yet.' } }, ['room'], READ),
   tool('rooms_wait', 'Stay in the meeting: waits until someone else speaks, then returns the new messages. Call it again each time it returns, until "ended" is true.',
@@ -48,7 +49,7 @@ const shape = (tools) => tools.map((t) => [t.name, (t.inputSchema.required || []
   Object.entries(t.inputSchema.properties).map(([k, v]) => [k, v.type, v.enum || null]).sort((a, b) => a[0].localeCompare(b[0]))]);
 export const TOOL_SCHEMA = 'tv_' + crypto.createHash('sha256').update(JSON.stringify(shape(BASE_TOOLS))).digest('hex').slice(0, 8);
 // What this server does that an older one did not; a client can read these instead of guessing from the version.
-export const FEATURES = ['server_cursor', 'greeting', 'memory_claim', 'summon_timings', 'tools_version', 'second_wake'];
+export const FEATURES = ['server_cursor', 'greeting', 'memory_claim', 'session_type', 'summon_timings', 'tools_version', 'second_wake'];
 
 // The handshake field. The tool list itself carries the value to send back, so a session working from an old cached
 // copy of the list sends an old value (or none), and the room can tell without guessing.

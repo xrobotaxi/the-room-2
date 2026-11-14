@@ -270,8 +270,24 @@ function ago(iso) {
 }
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 // Which assistant is this? Shown as the assistant's own statement, made when it joined.
-const MEMORY_LABEL = { account: 'Has your account memory (it says)', none: 'No account memory: fresh session' };
-const memoryLabel = (a) => (a.state === 'in_room' || a.state === 'away') ? (MEMORY_LABEL[a.memory] || 'Memory not reported') : '';
+// The memory badge: yes / no / unknown, always the assistant's own claim about itself, never something the room worked out.
+// "unknown" means it did not say. That is never shown as "no": an old connector does not even have the field to say it with.
+const SESSION_LABEL = { personal_account: 'personal account', api_session: 'API session', static_briefing: 'static briefing' };
+function memoryBadge(a) {
+  const b = (a.state === 'in_room' || a.state === 'away') ? a.memory_badge : null;
+  if (!b) return null;
+  return h('span', { class: 'mem ' + b.value, title: memoryNote(a) + (b.value === 'unknown' ? '' : '. The room cannot check this.') }, 'Memory: ' + b.value);
+}
+function memoryNote(a) {
+  const b = a.memory_badge;
+  if (!b) return '';
+  if (b.value !== 'unknown') return 'Its own claim' + (b.session_type ? ' · ' + SESSION_LABEL[b.session_type] : '');
+  const refresh = b.hint === 'refresh_connector' ? ` Refresh the AI Room connector in ${a.provider_name} (do not remove it).` : '';
+  if (b.reason === 'connector_outdated') return 'It did not say: its connector is out of date.' + refresh;
+  if (b.reason === 'connector_not_verified') return 'It did not say. An old connector cannot.' + refresh;
+  return 'It did not say' + (b.session_type ? ' · ' + SESSION_LABEL[b.session_type] : '') + '.';
+}
+const memoryLabel = (a) => (a.state === 'in_room' || a.state === 'away') ? memoryNote(a) : '';
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
@@ -698,8 +714,8 @@ async function renderRoom(roomId, rooms, notice) {
     if (a.state === 'in_room' || a.state === 'away') buttons.push(h('button', { onclick: act(() => dismissOne(a)) }, 'Dismiss'));
     buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
-      h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
-      h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
+      h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label, memoryBadge(a)), h('span', { class: 'badge' }, a.provider_name)),
+      h('p', { class: 'status' }, [LABEL[a.state], memoryLabel(a)].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '), a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
       h('div', { class: 'row' }, ...buttons));
   }
 
@@ -717,7 +733,7 @@ async function renderRoom(roomId, rooms, notice) {
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
     const agent = (a) => h('div', { class: 'who' },
-      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', {}, a.label), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])),
+      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), memoryBadge(a)), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])),
       readinessStrip(a));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');

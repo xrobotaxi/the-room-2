@@ -113,6 +113,8 @@ export function openDb(dataDir) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
   };
   addCol('presence', 'cursor', 'INTEGER'); addCol('presence', 'last_listen', 'INTEGER');
+  // Added later (memory badge): the kind of session the assistant said it is when it joined (personal_account | api_session | static_briefing).
+  addCol('presence', 'session_type', 'TEXT');
   addCol('invitations', 't_retry', 'INTEGER'); addCol('invitations', 'retry_info', 'TEXT');
   addCol('connections', 'protocol', 'TEXT'); addCol('connections', 'client_caps', 'TEXT');
   addCol('connections', 'tools_listed', 'TEXT'); addCol('connections', 'tools_listed_at', 'INTEGER');

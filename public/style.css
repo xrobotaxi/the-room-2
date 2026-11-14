@@ -306,3 +306,12 @@ button.plus { width: 46px; height: 46px; min-width: 46px; box-sizing: border-box
 .rd.on .led { opacity: 1; background: var(--good); border-color: var(--good); }
 .rd.call.on .led { background: #2f86e6; border-color: #2f86e6; box-shadow: 0 0 6px rgba(47,134,230,.7); }
 .warnline { color: var(--warn); }
+
+/* Memory badge next to an assistant's name: its own claim. The word carries the state; colour only supports it. */
+.namerow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.mem { font-size: 0.7rem; line-height: 1.5; border-radius: 999px; padding: 0 8px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; font-weight: 500; }
+.mem.yes { color: var(--good); border-color: var(--good); }
+.mem.no { color: var(--ink); border-color: var(--muted); }
+.mem.unknown { border-style: dashed; border-color: var(--muted); }
+body.appview .mem.yes { color: #4cc38a; border-color: #4cc38a; }
+body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
