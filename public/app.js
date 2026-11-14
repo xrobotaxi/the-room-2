@@ -720,9 +720,9 @@ async function renderRoom(roomId, rooms, notice) {
   }
 
   function drawSide() {
-    const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
+    const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
     const agent = (a) => h('div', { class: 'who' },
-      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label)), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])),
+      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
