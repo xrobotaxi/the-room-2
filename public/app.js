@@ -481,6 +481,20 @@ function iconButton(label) {
 }
 
 const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
+function accountMenu() {
+  const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
+  const btn = h('button', { type: 'button', class: 'acctbtn', title: 'Account', 'aria-label': 'Account menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: (e) => { e.stopPropagation(); const o = menu.classList.toggle('open'); btn.setAttribute('aria-expanded', String(o)); } },
+    avatar(state.user.name, '', '', state.user.id));
+  const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
+    h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: async () => { close(); await post('/api/logout'); state.user = null; go('/'); } }, h('span', {}, 'Sign out')));
+  document.addEventListener('click', close);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  return h('div', { class: 'acctwrap' }, btn, menu);
+}
+
 function colorsToggle() {
   const btn = iconButton('Color each person\'s messages');
   const draw = () => { btn.setIcon('palette', !colorsOn()); btn.title = colorsOn() ? 'Colors on' : 'Colors off'; };
@@ -557,8 +571,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), 'AI ROOM'), h('span', { class: 'tab' }, 'Rooms')),
-    h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: briefingDialog }, 'About me'), colorsToggle(), soundToggle(), themeToggle(), avatar(state.user.name, '', '', state.user.id), h('span', { class: 'small' }, state.user.name),
-      h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; go('/'); } }, 'Sign out'),
+    h('div', { class: 'row' }, colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
