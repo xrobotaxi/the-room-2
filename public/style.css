@@ -80,9 +80,14 @@ label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom:
 .copybox button { padding: 5px 10px; font-size: 0.85rem; white-space: nowrap; }
 
 dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px); color: var(--ink); background: var(--card); }
+  max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain;
+  color: var(--ink); background: var(--card); }
 dialog::backdrop { background: rgba(28, 27, 25, 0.45); }
 .dlg { padding: 24px; }
+/* The Done row stays in view at the bottom of a long dialog, with room under it so a phone's browser bar never covers it. */
+.donebar { position: sticky; bottom: 0; z-index: 1; background: var(--card); padding: 12px 0 calc(20px + env(safe-area-inset-bottom));
+  margin: 0 -24px; padding-left: 24px; padding-right: 24px; border-top: 1px solid var(--line); }
+@media (max-width: 860px) { .dlg { padding-bottom: 8px; } .donebar { padding-bottom: calc(44px + env(safe-area-inset-bottom)); } }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choices button { text-align: left; padding: 12px 14px; }
 .choices button .v { display: block; color: var(--muted); font-size: 0.8rem; }
