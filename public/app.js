@@ -547,6 +547,39 @@ async function connectedAppsDialog() {
   await load();
 }
 
+async function deleteAccountDialog() {
+  const body = h('div', { class: 'stack' });
+  const err = h('p', { class: 'error', role: 'alert' });
+  const pw = h('input', { type: 'password', id: 'delpw', autocomplete: 'current-password', 'aria-label': 'Your password' });
+  const go2 = h('button', { class: 'primary', disabled: true, onclick: async () => {
+    err.textContent = ''; go2.disabled = true;
+    try { await post('/api/account/delete', { password: pw.value }); dialog.close(); state.user = null; state.providers = []; go('/'); }
+    catch (e) { err.textContent = e.message; go2.disabled = false; }
+  } }, 'Delete my account');
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Delete your account'), body, err,
+    h('div', { class: 'row' }, go2, h('button', { onclick: () => dialog.close() }, 'Cancel'))));
+  if (!dialog.open) dialog.showModal();
+  let c;
+  try { c = await api('GET', '/api/account/delete-check'); } catch (e) { fill(body, h('p', { class: 'error' }, e.message)); return; }
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  if (c.blockers.length) {
+    fill(body, h('p', {}, 'You made rooms that other people are in. Delete each one (or ask the others to leave) first, so nobody\'s conversation disappears by surprise:'),
+      h('ul', {}, c.blockers.map((b) => h('li', {}, `"${b.name}" has ${n(b.people, 'other person', 'other people')}`))));
+    return;
+  }
+  fill(body,
+    h('p', {}, 'This erases your account and everything in it, and it cannot be undone:'),
+    h('ul', {}, [
+      h('li', {}, `${n(c.rooms_deleted, 'room you made', 'rooms you made')}, with all messages and files, deleted`),
+      c.assistants ? h('li', {}, `${n(c.assistants, 'assistant', 'assistants')} removed and every sign-in and private link stopped`) : null,
+      h('li', {}, 'Your About me briefing and picture deleted'),
+      c.rooms_left ? h('li', {}, `You leave ${n(c.rooms_left, 'room', 'rooms')} you joined. Your messages there stay for the others as "Deleted user".`) : null,
+    ]),
+    h('label', { for: 'delpw' }, 'Type your password to confirm'), pw);
+  pw.addEventListener('input', () => { go2.disabled = !pw.value; });
+  pw.focus();
+}
+
 function accountMenu() {
   const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
   const btn = h('button', { type: 'button', class: 'acctbtn', title: 'Account', 'aria-label': 'Account menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -556,6 +589,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); deleteAccountDialog(); } }, h('span', {}, 'Delete account')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: async () => { close(); await post('/api/logout'); state.user = null; go('/'); } }, h('span', {}, 'Sign out')));
   document.addEventListener('click', close);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -831,6 +865,15 @@ async function renderRoom(roomId, rooms, notice) {
           setTimeout(() => { lab.textContent = 'Copy room link'; }, 2500);
         } }, btnIcon('link'), h('span', { class: 'blabel' }, 'Copy room link')),
         h('p', { class: 'muted small center-text' }, view.my_agents.length ? counts.join('  •  ') : 'No assistants connected yet'),
+        h('button', { class: 'quiet wide', onclick: () => {
+          const owner = view.room.role === 'owner';
+          askConfirm(owner ? `Delete "${view.room.name}"?` : `Leave "${view.room.name}"?`,
+            owner ? 'The room, every message and file in it are erased for everyone, and your assistants leave. This cannot be undone.'
+              : 'You stop seeing this room. Your past messages stay for the others. You can join again with a new invite link.',
+            owner ? 'Delete room' : 'Leave room',
+            async () => { try { await post(`/api/rooms/${roomId}/${owner ? 'delete' : 'leave'}`); dialog.close(); go('/'); } catch (ex) { dialog.close(); err.textContent = ex.message; } },
+            () => dialog.close());
+        } }, view.room.role === 'owner' ? 'Delete this room' : 'Leave this room'),
         waiting.filter((a) => a.invitation.status !== 'delivered').map((a) => h('div', { class: 'stack' },
           h('p', { class: 'small' }, a.invitation.detail === 'no_doorbell' ? `Paste this line to ${a.label}:` : `${a.label}'s doorbell did not answer (${a.invitation.detail}). Paste this line instead:`),
           copyBox(a.invitation.manual_line))),

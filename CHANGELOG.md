@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.16
+- Delete your account yourself (account menu, Delete account, confirm with your password). It erases your rooms, assistants, sign-ins and private links, briefing and picture. It is refused while other people are in a room you made; delete that room first or ask them to leave. Your messages in other people's rooms stay for them as "Deleted user".
+- New buttons at the bottom of a room's side panel: Delete this room (owner) and Leave this room (everyone else).
+- Privacy and support pages describe this.
+
 ## 2.0.0-alpha.15
 - Fix: saving settings (such as One-click summon) from `www.2bot2.com` or the old onrender address no longer fails with "Request came from another site". Those addresses now count as this site; any other site is still refused. Extra addresses can be listed in `ALLOWED_ORIGINS`.
 

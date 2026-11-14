@@ -236,6 +236,13 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog(), on_call_message: ON_CALL_MESSAGE });
     if (is('GET', 'rooms')) return send(res, 200, { rooms: core.listRooms(user) });
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
+    if (is('GET', 'account', 'delete-check')) return send(res, 200, core.deleteCheck(user));
+    if (is('POST', 'account', 'delete')) {
+      await core.deleteAccount(user, await readJson(req));
+      return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
+    }
+    if (is('POST', 'rooms', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteRoom(user, parts[1])); }
+    if (is('POST', 'rooms', '*', 'leave')) { await readJson(req); return send(res, 200, core.leaveRoom(user, parts[1])); }
     if (is('POST', 'join')) return send(res, 200, { room: core.joinByCode(user, (await readJson(req)).code) });
     if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
