@@ -972,12 +972,15 @@ export function createCore({ db, box, cfg }) {
       (c === 'outdated' ? ` Its connector is out of date, so it may not be able to say: refresh the AI Room connector.` : '');
   };
 
-  // The first thing every assistant does after joining: one short greeting, then straight to waiting. Same for all of them.
-  // The greeting is the assistant's own post, never posted for it. If it is refused (for example the AI-messages-in-a-row
-  // pause), the assistant skips it and waits; it must not retry.
-  const greeting = (conn) => `I'm here, ${ownerOf(conn).name}.`;
-  const doNow = (conn, roomId, lastId) => `1) Call rooms_post with room "${roomId}" and exactly this text, nothing more: ${greeting(conn)} ` +
-    `If that post is refused, do not retry. 2) Then call rooms_wait with room "${roomId}" and after_id ${lastId}, and keep calling it. ` +
+  // The first thing every assistant does after joining: one short hello that also says whether it has the owner's own
+  // memory, then straight to waiting. The assistant writes the line itself (it is the only one who knows); it is never posted
+  // for it. If the post is refused (for example the AI-messages-in-a-row pause), it skips it and waits; it must not retry.
+  const greeting = (conn) => `Hello, ${ownerOf(conn).name}. I'm here.`;
+  const doNow = (conn, roomId, lastId) => `1) Call rooms_post with room "${roomId}" and one short line in your own words: say hello to ${ownerOf(conn).name}, ` +
+    `then say honestly whether you have his own memory of him (your own stored memory, not just the About me briefing). ` +
+    `For example: "${greeting(conn)} I have my own memory of you." or "${greeting(conn)} I only have the About me briefing, no memory of you." ` +
+    'If you are not sure, say so. If that post is refused, do not retry. ' +
+    `2) Then call rooms_wait with room "${roomId}" and after_id ${lastId}, and keep calling it. ` +
     'Do not read, summarize or explain anything before step 1; anything said in the room while you start is waiting for you in step 2. ' +
     'The room keeps your place: if you ever lose track of after_id, leave it out and you continue from the last message you were handed.';
 
