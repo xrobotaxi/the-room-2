@@ -293,3 +293,16 @@ button.plus { width: 46px; height: 46px; min-width: 46px; box-sizing: border-box
 .att-file .bicon { display: inline-flex; }
 .att-name { overflow-wrap: anywhere; }
 .att-size { color: var(--muted); font-size: .8rem; }
+
+/* Readiness: four lights per assistant under its name (joined, listening, replied, on call). */
+.who { padding: 8px 0; }
+.who .whorow { padding: 0; }
+.ready { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 0 0; }
+.ready .lights { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ready .sub { color: var(--muted); font-size: 0.78rem; line-height: 1.25; }
+.rd { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; color: var(--muted); white-space: nowrap; }
+.rd .led { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.55; flex: none; }
+.rd.on { color: var(--ink); }
+.rd.on .led { opacity: 1; background: var(--good); border-color: var(--good); }
+.rd.call.on .led { background: #2f86e6; border-color: #2f86e6; box-shadow: 0 0 6px rgba(47,134,230,.7); }
+.warnline { color: var(--warn); }

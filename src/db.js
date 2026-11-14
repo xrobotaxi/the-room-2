@@ -102,6 +102,21 @@ export function openDb(dataDir) {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('invitations') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE invitations ADD COLUMN ${col} INTEGER`);
   }
   if (!db.prepare("SELECT 1 FROM pragma_table_info('invitations') WHERE name = 'ring_info'").get()) db.exec('ALTER TABLE invitations ADD COLUMN ring_info TEXT');
+  // Added later (readiness and reconnect safety):
+  //   presence.cursor      = the highest message id this assistant has been handed in this room (set at join, moved by wait/read)
+  //   presence.last_listen = when it was last parked in rooms_wait
+  //   invitations.t_retry / retry_info = the one automatic second wake-up, and what it answered
+  //   connections.protocol / client_caps = what the assistant's client said about itself when it connected
+  //   connections.tools_listed(_at)     = the tool-list version this connector was last served (tools/list)
+  //   connections.tools_reported(_at)   = the tool-list version a session last said it holds (rooms_hello / rooms_join)
+  const addCol = (table, col, type) => {
+    if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  };
+  addCol('presence', 'cursor', 'INTEGER'); addCol('presence', 'last_listen', 'INTEGER');
+  addCol('invitations', 't_retry', 'INTEGER'); addCol('invitations', 'retry_info', 'TEXT');
+  addCol('connections', 'protocol', 'TEXT'); addCol('connections', 'client_caps', 'TEXT');
+  addCol('connections', 'tools_listed', 'TEXT'); addCol('connections', 'tools_listed_at', 'INTEGER');
+  addCol('connections', 'tools_reported', 'TEXT'); addCol('connections', 'tools_reported_at', 'INTEGER');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);

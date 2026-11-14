@@ -275,12 +275,37 @@ const memoryLabel = (a) => (a.state === 'in_room' || a.state === 'away') ? (MEMO
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
-  if (a.state === 'in_room') return [memoryLabel(a), a.activity === 'replying' ? 'Writing a reply' : a.activity === 'listening' ? 'Listening now' : join('In the room, not listening')].join(' · ');
-  if (a.state === 'summoned') return 'Waiting for the invitation';
+  if (a.state === 'in_room') return [memoryLabel(a), a.activity === 'replying' ? 'Writing a reply' : ''].filter(Boolean).join(' · ');
+  if (a.state === 'summoned') return 'Waiting for it to join';
   if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call') : '';
   if (a.state === 'away') return [memoryLabel(a), join('Not responding')].join(' · ');
   if (a.state === 'awaiting_first_contact') return 'Not set up yet';
   return '';
+}
+
+// Readiness at a glance: four lights per assistant, always in the same order, each with its word so the state never
+// depends on colour alone. Joined, Listening and Replied are about this room; On call is about the Summon button.
+function readinessStrip(a) {
+  if (a.state === 'awaiting_first_contact') return null;
+  const r = a.readiness || {};
+  const here = a.state === 'in_room' || a.state === 'away';
+  const at = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '');
+  const light = (on, word, kind, detail) => h('span', { class: `rd ${kind}${on ? ' on' : ''}`, title: detail, 'aria-label': `${word}: ${on ? 'yes' : 'no'}. ${detail}` },
+    h('span', { class: 'led', 'aria-hidden': 'true' }), word);
+  const inv = a.invitation;
+  let line = '';
+  if (here) line = r.listening ? 'Listening now' : r.last_listen_at ? 'Last listened ' + ago(r.last_listen_at) : 'Has not listened yet';
+  else if (a.state === 'summoned' && inv) {
+    line = ['Summoned ' + ago(inv.summoned_at), inv.called_in ? 'called in, not joined yet' : 'nothing has connected yet', inv.retried ? 'woken a second time' : ''].filter(Boolean).join(' · ');
+  }
+  return h('div', { class: 'ready' },
+    h('div', { class: 'lights' },
+      light(here, 'Joined', 'ok', here ? 'Joined at ' + at(r.joined_at) : 'Not in this room'),
+      light(Boolean(here && r.listening), 'Listening', 'ok', here && r.listening ? 'A wait from it is open right now' : here ? 'No wait from it is open right now' : 'Not in this room'),
+      light(Boolean(here && r.first_reply), 'Replied', 'ok', here && r.first_reply ? 'First reply at ' + at(r.first_reply_at) : 'No reply since it joined'),
+      // Only your own assistants have an on-call state you can see.
+      'on_call' in a ? light(Boolean(a.on_call), 'On call', 'call', a.on_call ? 'Waiting for Summon: it will join right away' : 'Not waiting for Summon right now') : null),
+    line ? h('span', { class: 'sub' }, line) : null);
 }
 
 const prettySize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
@@ -691,7 +716,9 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'));
-    const agent = (a) => h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', {}, a.label), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state]));
+    const agent = (a) => h('div', { class: 'who' },
+      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', {}, a.label), h('span', { class: 'sub' }, agentDetail(a))), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])),
+      readinessStrip(a));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');
@@ -745,6 +772,8 @@ async function renderRoom(roomId, rooms, notice) {
   };
   // Presence ages without any event, so re-check now and then.
   const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) refreshSide(); else clearInterval(timer); }, 30_000);
+  // "Last listened 20 seconds ago" is redrawn from what is already loaded, so it keeps counting between updates.
+  const tick = setInterval(() => { if (state.room?.id === roomId && state.stream) drawSide(); else clearInterval(tick); }, 10_000);
 }
 
 // ---------- connect an AI ----------
@@ -868,6 +897,7 @@ function openManage(a, refresh) {
       try { await post(`/api/connections/${a.id}/rename`, { label: nameBox.value }); dialog.close(); refresh(); } catch (ex) { err.textContent = ex.message; }
     } }, h('div', { class: 'grow' }, h('label', { for: 'rename' }, 'Name shown in rooms'), nameBox), h('button', { type: 'submit' }, 'Rename')),
     h('p', { class: 'muted small' }, `${a.provider_name}. ${a.connected ? 'Last heard from ' + new Date(a.last_seen).toLocaleString() + '.' : 'Has not called in yet.'}`),
+    a.connected ? h('p', { class: 'small ' + (a.connector?.status === 'outdated' ? 'warnline' : 'muted') }, connectorLine(a)) : null,
     h('div', { class: 'row' },
       h('button', { onclick: () => openOneClick(a, refresh) }, 'One-click summon'),
       h('button', { onclick: () => {
@@ -883,6 +913,15 @@ function openManage(a, refresh) {
       h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close')),
     err));
   if (!dialog.open) dialog.showModal();
+}
+
+// Which client is on the other end, and whether its copy of the tool list is today's.
+function connectorLine(a) {
+  const c = a.connector || {};
+  const who = c.client ? `Connected through: ${c.client}. ` : '';
+  if (c.status === 'current') return who + 'Its tool list is up to date.';
+  if (c.status === 'outdated') return who + `Its tool list is out of date, so newer options are missing on its side. Refresh (reconnect) the AI Room connector in ${a.provider_name}; do not remove it.`;
+  return who + 'The room cannot tell yet whether its tool list is up to date. It shows here after the assistant next connects.';
 }
 
 // Confirmation shown inside the page (browser pop-up prompts are blocked in some browsers).
