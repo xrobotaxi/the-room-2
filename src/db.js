@@ -112,6 +112,8 @@ export function openDb(dataDir) {
   const addCol = (table, col, type) => {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
   };
+  // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.
+  addCol('messages', 'to_ids', 'TEXT');
   addCol('presence', 'cursor', 'INTEGER'); addCol('presence', 'last_listen', 'INTEGER');
   // Added later (memory badge): the kind of session the assistant said it is when it joined (personal_account | api_session | static_briefing).
   addCol('presence', 'session_type', 'TEXT');

@@ -269,25 +269,6 @@ function ago(iso) {
   const d = Math.round(hr / 24); return d + (d === 1 ? ' day ago' : ' days ago');
 }
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
-// Which assistant is this? Shown as the assistant's own statement, made when it joined.
-// The memory badge: yes / no / unknown, always the assistant's own claim about itself, never something the room worked out.
-// "unknown" means it did not say. That is never shown as "no": an old connector does not even have the field to say it with.
-const SESSION_LABEL = { personal_account: 'personal account', api_session: 'API session', static_briefing: 'static briefing' };
-function memoryBadge(a) {
-  const b = (a.state === 'in_room' || a.state === 'away') ? a.memory_badge : null;
-  if (!b) return null;
-  return h('span', { class: 'mem ' + b.value, title: memoryNote(a) + (b.value === 'unknown' ? '' : '. The room cannot check this.') }, 'Memory: ' + b.value);
-}
-function memoryNote(a) {
-  const b = a.memory_badge;
-  if (!b) return '';
-  if (b.value !== 'unknown') return 'Its own claim' + (b.session_type ? ' · ' + SESSION_LABEL[b.session_type] : '');
-  const refresh = b.hint === 'refresh_connector' ? ` Refresh the AI Room connector in ${a.provider_name} (do not remove it).` : '';
-  if (b.reason === 'connector_outdated') return 'It did not say: its connector is out of date.' + refresh;
-  if (b.reason === 'connector_not_verified') return 'It did not say. An old connector cannot.' + refresh;
-  return 'It did not say' + (b.session_type ? ' · ' + SESSION_LABEL[b.session_type] : '') + '.';
-}
-const memoryLabel = (a) => (a.state === 'in_room' || a.state === 'away') ? memoryNote(a) : '';
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
@@ -360,7 +341,7 @@ function messageEl(m) {
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : '', m.provider, m.kind === 'human' ? m.sender_id : ''),
     h('div', { class: 'grow' },
-      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time)),
+      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time), (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null),
       h('div', { class: 'text' }, m.text),
       (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
@@ -601,7 +582,7 @@ async function renderRoom(roomId, rooms, notice) {
   };
   const side = h('aside', { class: 'side' });
   const err = h('p', { class: 'error', role: 'alert' });
-  const box = h('textarea', { placeholder: 'Message this room...', 'aria-label': 'Message', maxlength: 8000 });
+  const box = h('textarea', { placeholder: 'Message this room... (@name for one assistant)', 'aria-label': 'Message', maxlength: 8000 });
   let stopDictation = () => {};
   const sendMessage = async () => {
     const text = box.value.trim();

@@ -1368,3 +1368,81 @@ test('memory badge: yes / no / unknown, always the assistant\'s own claim, by se
   assert.deepEqual(join.session_type.enum, ['personal_account', 'api_session', 'static_briefing']);
   assert.deepEqual(join.memory.enum, ['account', 'none']);
 });
+
+// ---- @mention routing ----
+test('mention routing: only the addressed assistants are woken; the rest get the message later as context; no mention means everyone', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Mentions' })).body.room;
+  const seat = async (provider, label) => {
+    const a = await connect(ed, provider, label);
+    await a.bot.tool('rooms_hello');
+    const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
+    await a.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id, memory: 'account' });
+    return a;
+  };
+  const dot = await seat('other', 'Dot');
+  const muse = await seat('other', 'Muse');
+  const grok = await seat('other', 'Grok bot');
+  const all = [dot, muse, grok];
+  const say = (text) => ed.post(`/api/rooms/${room.id}/messages`, { text });
+  // Wait from the server-kept place (no after_id), so each phase starts after everything handed over so far.
+  const wait = (a, s) => a.bot.tool('rooms_wait', { room: room.id, timeout_s: s });
+  const catchUp = () => Promise.all(all.map((a) => a.bot.tool('rooms_read', { room: room.id })));
+  const last = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.at(-1);
+  await catchUp();
+
+  // "@Dot": only Dot is woken. The others keep waiting; the message is marked for Dot.
+  let w = [wait(dot, 5), wait(muse, 1), wait(grok, 1)];
+  await say('@Dot what car do I drive?');
+  let [d, m, g] = await Promise.all(w);
+  assert.equal(d.data.timed_out, false);
+  assert.deepEqual(d.data.messages.at(-1).to, ['Dot']);
+  assert.equal(d.data.messages.at(-1).for_you, true);
+  assert.equal(m.data.timed_out, true, 'Muse is not woken');
+  assert.equal(g.data.timed_out, true, 'Grok bot is not woken');
+  assert.ok(g.data.messages.some((x) => /what car/i.test(x.text) && x.for_you === false), 'when its wait ends it still gets the message, marked as not for it');
+  assert.match(g.data.note || '', /for_you: false/);
+  assert.deepEqual((await last()).to, ['Dot'], 'the room shows who it was for');
+
+  // Natural leading names, no @ needed: "Muse and dot ..." goes to both, not to Grok bot.
+  await catchUp();
+  w = [wait(dot, 5), wait(muse, 5), wait(grok, 1)];
+  await say("Muse and dot What is my wife's name?");
+  [d, m, g] = await Promise.all(w);
+  assert.equal(d.data.timed_out, false); assert.equal(m.data.timed_out, false);
+  assert.equal(g.data.timed_out, true);
+  assert.deepEqual(d.data.messages.at(-1).to.slice().sort(), ['Dot', 'Muse']);
+
+  // When something is for everyone, Grok bot is woken as before, and the message has no "to".
+  w = wait(grok, 5);
+  await say('Hello everyone');
+  const g3 = await w;
+  const hello = g3.data.messages.at(-1);
+  assert.equal(g3.data.timed_out, false);
+  assert.equal(hello.text, 'Hello everyone');
+  assert.equal(hello.to, undefined, 'no mention: no "to", everyone');
+
+  // @all means everyone even when a name is also used; an unknown @name means everyone.
+  await catchUp();
+  w = all.map((a) => wait(a, 5));
+  await say('@all Dot, are you ready?');
+  for (const r of await Promise.all(w)) assert.equal(r.data.timed_out, false);
+  await catchUp();
+  w = all.map((a) => wait(a, 5));
+  await say('@Nobody are you there?');
+  for (const r of await Promise.all(w)) assert.equal(r.data.timed_out, false);
+
+  // A name that is not at the start of the message and has no @ does not route.
+  await catchUp();
+  w = all.map((a) => wait(a, 5));
+  await say('Tell me what Dot said');
+  for (const r of await Promise.all(w)) assert.equal(r.data.timed_out, false);
+
+  // An explicit @ anywhere in the text routes, to more than one.
+  await catchUp();
+  w = [wait(dot, 5), wait(muse, 1), wait(grok, 5)];
+  await say('Can @Grok bot and @dot answer this?');
+  [d, m, g] = await Promise.all(w);
+  assert.equal(d.data.timed_out, false); assert.equal(g.data.timed_out, false);
+  assert.equal(m.data.timed_out, true);
+});
