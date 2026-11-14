@@ -22,7 +22,7 @@ const RAW_TOOLS = [
   tool('rooms_hello', 'Confirm the connection to 2Bot2 and list any pending invitations.', {}, [], READ),
   tool('rooms_status', 'Check whether you are in a room and who is there, without joining or waiting. Also lists every room you are in.', { room: ROOM }, [], READ),
   tool('rooms_pending_invitations', 'List rooms your owner has summoned you to and you have not joined yet.', {}, [], READ),
-  tool('rooms_join', 'Enter a room you were summoned to. Returns recent messages, who is there, and the room rules.',
+  tool('rooms_join', 'Enter a room you were summoned to. Returns recent messages, who is there, and the meeting terms: how long the assistant stays and what ends the meeting.',
     { room: ROOM, invitation_id: str('Invitation id, if you were given one.') }, [], WRITE),
   tool('rooms_read', 'Read messages in a room you have joined without waiting. Returns what you have not been handed yet, or everything after after_id if you pass it.',
     { room: ROOM, after_id: { type: 'number', description: 'Return messages with an id greater than this. If you leave it out, you get what you have not been handed yet.' } }, ['room'], READ),
@@ -69,7 +69,7 @@ export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_v
 
 // The handshake field. The tool list itself carries the value to send back, so a session working from an old cached
 // copy of the list sends an old value (or none), and the room can tell without guessing.
-const TOOLS_VERSION = { type: 'string', enum: [TOOL_SCHEMA], description: `Always pass exactly this value: ${TOOL_SCHEMA}. It tells the room which version of the tool list you were given.` };
+const TOOLS_VERSION = { type: 'string', enum: [TOOL_SCHEMA], description: `The version of the tool list this client holds: ${TOOL_SCHEMA}.` };
 export const TOOLS = BASE_TOOLS.map((t) => {
   if (t.name === 'rooms_hello') return { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, tools_version: TOOLS_VERSION,
     client: str('Optional: the name and version of the program you are running in, if you know it.') } } };

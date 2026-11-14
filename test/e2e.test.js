@@ -196,7 +196,7 @@ test('summon with no doorbell: honest status, manual line, then a full conversat
   const joined = await muse.bot.tool('rooms_join', {});
   assert.equal(joined.ok, true);
   assert.equal(joined.data.your_owner, 'Ed');
-  assert.match(joined.data.rules, /only when Ed asks/);
+  assert.match(joined.data.meeting.personal_details, /only when Ed asks/);
   assert.equal((await agentIn(ed, room.id, muse.id)).state, 'in_room');
 
   // The assistant waits; the person speaks; the wait returns that message.
@@ -374,7 +374,7 @@ test('dismiss: the assistant is told the meeting ended and can no longer post', 
   assert.equal((await ed.post(`/api/connections/${grok.id}/rename`, { label: 'Grokky' })).status, 200);
   const hello = await grok.bot.tool('rooms_hello');
   assert.equal(hello.data.connected_as, 'Grokky');
-  assert.match(hello.data.seat, /seats you as "Grokky", Ed's Grok bot/);
+  assert.match(hello.data.seat, /seats the assistant as "Grokky", Ed's Grok bot/);
   assert.equal((await grok.bot.tool('rooms_join', { room: room.id })).ok, false, 'cannot walk back in without a new summon');
   assert.equal((await agentIn(ed, room.id, grok.id)).state, 'available');
 });
@@ -475,7 +475,7 @@ test('on-call status, rooms_status, and the ready-made Python client', async () 
     assert.equal(inv.room, room.id);
     const joined = await run('rooms_join', JSON.stringify({ room: inv.room, invitation_id: inv.invitation_id }));
     assert.equal(joined.room.id, room.id);
-    assert.ok(joined.rules.length > 0, 'join returns the room state');
+    assert.ok(joined.meeting.stay, 'join returns the meeting terms');
     const status = await run('rooms_status', JSON.stringify({ room: room.id }));
     assert.equal(status.room.you_are_in, true);
     assert.deepEqual(status.room.ais_here, ['Lil J']);
@@ -503,8 +503,8 @@ test('quiet rule: default stay is 30 minutes of quiet, a person speaking resets 
   await bot.bot.tool('rooms_hello');
   await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
   const joined = await bot.bot.tool('rooms_join', { room: room.id });
-  assert.match(joined.data.rules, /stay until Ed dismisses you/);
-  assert.match(joined.data.rules, /30 minutes/);
+  assert.match(joined.data.meeting.ends_when, /Ed dismisses the assistant/);
+  assert.match(joined.data.meeting.stay, /30 minutes/);
 
   const realNow = Date.now;
   try {
@@ -549,8 +549,8 @@ test('stay choices: 10 minutes, 1 hour; assistant posts count as activity but a 
   await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: long.id, stay: '60' });
   const js = await short.bot.tool('rooms_join', { room: room.id });
   const jl = await long.bot.tool('rooms_join', { room: room.id });
-  assert.match(js.data.rules, /10 minutes/);
-  assert.match(jl.data.rules, /60 minutes/);
+  assert.match(js.data.meeting.stay, /10 minutes/);
+  assert.match(jl.data.meeting.stay, /60 minutes/);
 
   const realNow = Date.now;
   try {
@@ -585,7 +585,7 @@ test('until the task is completed: no idle limit, rooms_complete ends the meetin
   const ja = await a.bot.tool('rooms_join', { room: room.id });
   await b.bot.tool('rooms_join', { room: room.id });
   await c.bot.tool('rooms_join', { room: room.id });
-  assert.match(ja.data.rules, /rooms_complete/);
+  assert.match(ja.data.meeting.ends_when, /rooms_complete/);
 
   const realNow = Date.now;
   try {
@@ -621,7 +621,7 @@ test('briefing: only the owner\'s own assistants receive it, and an assistant ca
 
   const hello = await claude.bot.tool('rooms_hello');
   assert.match(hello.data.owner_briefing, /OR support/);
-  assert.match(hello.data.owner_briefing_note, /Do not recite it/);
+  assert.match(hello.data.owner_briefing_note, /Private background/);
   await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
   const joined = await claude.bot.tool('rooms_join', { room: room.id });
   assert.match(joined.data.owner_briefing, /short answers/);
@@ -716,7 +716,7 @@ test('joining: a new arrival is announced once, and the join reply no longer ask
   await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: claude.id });
   const joined = await claude.bot.tool('rooms_join', { room: room.id });
   assert.ok((await lines()).includes('Claude joined.'));
-  assert.doesNotMatch(joined.data.do_now, /memory/);
+  assert.equal(joined.data.do_now, undefined);
   // Joining again while still in the room does not announce it twice.
   await claude.bot.tool('rooms_join', { room: room.id });
   assert.equal((await lines()).filter((t) => t === 'Claude joined.').length, 1);
@@ -917,10 +917,10 @@ test('summon timings: event, ring, worker start, join and first reply are record
     assert.ok(t.ring_response.includes('http_200') && t.ring_response.includes('run_abc123'), 'what the wake-up answered is kept');
     assert.ok(!JSON.stringify([t, logLines]).includes('sk-test-token'), 'the token is never logged or shown');
 
-    // Every assistant is told the same thing to do first, and it names the last message it has already seen.
-    assert.match(joined.data.do_now, /rooms_post/);
-    assert.ok(joined.data.do_now.includes("Hello, Ed. I'm here."));
-    assert.ok(joined.data.do_now.includes(`after_id ${joined.data.last_id}`));
+    // The join reply is data and status only: no instructions to the model.
+    assert.equal(joined.data.do_now, undefined);
+    assert.equal(joined.data.rules, undefined);
+    assert.ok(joined.data.meeting && joined.data.last_id >= 0);
   } finally { bell.close(); }
 });
 
@@ -1155,7 +1155,7 @@ test('join cursor: the room keeps each assistant\'s place, so a message in the g
   await bot.bot.tool('rooms_hello');
   const s = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
   const j = await bot.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
-  assert.match(j.data.do_now, /leave it out/);
+  assert.equal(j.data.do_now, undefined);
 
   // 1) No after_id at all: only what was said after the join, not the history again.
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'gap one' });
@@ -1186,7 +1186,7 @@ test('join cursor: the room keeps each assistant\'s place, so a message in the g
   const again = w5.data.messages.find((m) => m.id === gapTwo);
   assert.equal(again.redelivered, true);
   assert.equal(again.you_already_answered, true);
-  assert.match(w5.data.note, /already handed to you once/);
+  assert.match(w5.data.note, /already handed over once/);
   const dup = await bot.bot.tool('rooms_post', { room: room.id, text: 'answer to gap two, again', in_reply_to: gapTwo });
   assert.equal(dup.data.duplicate, true);
   assert.equal(dup.data.posted, false);
@@ -1259,7 +1259,7 @@ test('handshake: client name, protocol, capabilities and tool-list version are r
   // A session working from an old cached list says so by the value it sends: outdated, with a hint for both sides.
   const hello = await claude.bot.tool('rooms_hello', { tools_version: 'tv_0ld0ld00' });
   assert.equal(hello.data.server.your_tools.status, 'outdated');
-  assert.match(hello.data.server.your_tools.note, /refresh \(reconnect\) the 2Bot2 connector/);
+  assert.match(hello.data.server.your_tools.note, /Reconnecting the 2Bot2 connector/);
   d = await diag();
   assert.equal(d.assistants[0].status, 'outdated');
   assert.equal(d.assistants[0].basis, 'reported');
@@ -1319,7 +1319,6 @@ test('mention routing: only the addressed assistants are woken; the rest get the
   assert.equal(m.data.timed_out, true, 'Muse is not woken');
   assert.equal(g.data.timed_out, true, 'Grok bot is not woken');
   assert.ok(g.data.messages.some((x) => /what car/i.test(x.text) && x.for_you === false), 'when its wait ends it still gets the message, marked as not for it');
-  assert.match(g.data.note || '', /for_you: false/);
   assert.deepEqual((await last()).to, ['Dot'], 'the room shows who it was for');
 
   // Natural leading names, no @ needed: "Muse and dot ..." goes to both, not to Grok bot.

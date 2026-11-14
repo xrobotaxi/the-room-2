@@ -231,7 +231,7 @@ test('OAuth end to end: register, sign in, approve, get a token, use a tool, and
   const call = mcpAs(t.json.access_token);
   const init = await call('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-ai', version: '1' } });
   assert.equal(init.status, 200);
-  assert.match(init.body.result.instructions, /This sign-in seats you as "Claude"/);
+  assert.match(init.body.result.instructions, /This sign-in seats the assistant as "Claude"/);
   const hello = await call('tools/call', { name: 'rooms_hello', arguments: {} });
   assert.equal(hello.body.result.isError, false);
   assert.equal(hello.body.result.structuredContent.connected_as, 'Claude');
@@ -453,7 +453,7 @@ test('secret links still work after step 2 (hello and tool list for every provid
   for (const url of links) {
     const hello = await rpc(url, 'tools/call', { name: 'rooms_hello', arguments: {} });
     assert.equal(hello.body.result.isError, false);
-    assert.match(hello.body.result.structuredContent.seat, /This private link seats you/);
+    assert.match(hello.body.result.structuredContent.seat, /This private link seats the assistant/);
   }
 });
 

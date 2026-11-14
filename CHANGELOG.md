@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.21
+- Tool responses are data and status only: `rooms_join` returns `meeting` facts instead of `do_now` and `rules`, `rooms_hello` drops `how_this_works` and `stay_on_call`, notes and the quiet notice no longer give orders, and the `tools_version` field wording is plain. Directory reviews flag instruction-style text.
+
 ## 2.0.0-alpha.20
 - Removed the "Early version" banner from the public pages (privacy and terms wording approved by Edward). Privacy page now lists how long reset links, sign-ins, invitation links, tokens and the call log last.
 
