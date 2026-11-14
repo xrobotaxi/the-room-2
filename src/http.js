@@ -68,7 +68,15 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
       'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
-    fs.createReadStream(full).pipe(res);
+    if (path.extname(full) === '.html') {
+      // Use the square 2Bot2 symbol in tabs without changing page branding.
+      const html = fs.readFileSync(full, 'utf8')
+        .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
+        .replace('</head>', '<link rel="icon" href="/favicon.svg?v=2bot2-1" type="image/svg+xml">\n</head>');
+      res.end(html);
+    } else {
+      fs.createReadStream(full).pipe(res);
+    }
     return true;
   }
 
@@ -274,7 +282,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       if (p === '/app.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
       if (['/privacy', '/terms', '/docs', '/support'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
-      if (p === '/pages.css' || p === '/icon.svg') return serveStatic(res, p.slice(1));
+      if (p === '/pages.css' || p === '/icon.svg' || p === '/favicon.svg') return serveStatic(res, p.slice(1));
       // Every other page address is handled by the single-page app (/, /room/..., /join/...).
       return serveStatic(res, 'index.html');
     } catch (e) {
