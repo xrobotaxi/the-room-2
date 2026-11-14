@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError } from './core.js';
+import { OAuthError } from './oauth.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -16,7 +17,7 @@ const COOKIE = 'rooms_session';
 
 const STARTED = new Date().toISOString();
 
-export function createHttpServer({ core, mcp, cfg }) {
+export function createHttpServer({ core, mcp, oauth, cfg }) {
   const secure = cfg.publicUrl.startsWith('https://');
   const origin = new URL(cfg.publicUrl).origin;
   const mcpHits = new Map(); // connection id -> { count, windowStart }
@@ -88,6 +89,11 @@ export function createHttpServer({ core, mcp, cfg }) {
   async function handleMcp(req, res, token) {
     const conn = core.connectionFromToken(token);
     if (!conn) return send(res, 401, { error: { code: 'unknown_link', message: 'This private link is not valid. Ask your owner for a new one.' } });
+    return serveMcp(req, res, conn);
+  }
+
+  // Shared by the private-link route and the OAuth route: everything after the caller is known.
+  async function serveMcp(req, res, conn) {
     if (req.method !== 'POST') return send(res, 405, { error: { code: 'method_not_allowed', message: 'POST JSON-RPC messages to this address.' } }, { allow: 'POST' });
     const hit = mcpHits.get(conn.id);
     const t = Date.now();
@@ -116,6 +122,59 @@ export function createHttpServer({ core, mcp, cfg }) {
     return out ? send(res, 200, strip(out)) : send(res, 202);
   }
 
+  // ---- OAuth: discovery, registration and the MCP address that takes a bearer token (see src/oauth.js) ----
+  const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id', 'access-control-max-age': '86400',
+    'access-control-expose-headers': 'www-authenticate' };
+  // Token and revoke requests are application/x-www-form-urlencoded (RFC 6749); JSON is accepted too. A repeated field is an error.
+  async function readForm(req) {
+    const type = String(req.headers['content-type'] || '');
+    const chunks = []; let size = 0;
+    for await (const c of req) { size += c.length; if (size > 16_384) throw new OAuthError(413, 'invalid_request', 'Request is too large.'); chunks.push(c); }
+    const text = Buffer.concat(chunks).toString('utf8');
+    if (type.startsWith('application/json')) { try { const o = JSON.parse(text || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { throw new OAuthError(400, 'invalid_request', 'Request was not valid JSON.'); } }
+    if (!type.startsWith('application/x-www-form-urlencoded')) throw new OAuthError(400, 'invalid_request', 'Send application/x-www-form-urlencoded.');
+    const out = {}; const sp = new URLSearchParams(text);
+    for (const k of new Set(sp.keys())) { const all = sp.getAll(k); if (all.length > 1) throw new OAuthError(400, 'invalid_request', `Parameter ${k} was repeated.`); out[k] = all[0]; }
+    return out;
+  }
+  const oauthJson = (res, status, body, headers = {}) => send(res, status, body, { ...CORS, ...headers });
+  const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+
+  async function handleOAuth(req, res, p) {
+    if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
+    try {
+      if (req.method === 'GET' && (p === '/.well-known/oauth-protected-resource' || p === '/.well-known/oauth-protected-resource/mcp'))
+        return oauthJson(res, 200, oauth.protectedResourceMetadata(), { 'cache-control': 'public, max-age=60' });
+      if (req.method === 'GET' && p === '/.well-known/oauth-authorization-server')
+        return oauthJson(res, 200, oauth.authorizationServerMetadata(), { 'cache-control': 'public, max-age=60' });
+      if (req.method === 'POST' && p === '/oauth/register') {
+        if (!(req.headers['content-type'] || '').startsWith('application/json')) throw new OAuthError(400, 'invalid_client_metadata', 'Send JSON.');
+        return oauthJson(res, 201, oauth.register(await readJson(req), clientIp(req)));
+      }
+      if (req.method === 'GET' && p === '/oauth/authorize') return serveStatic(res, 'index.html');   // the approve screen is part of the site
+      if (req.method === 'POST' && (p === '/oauth/token' || p === '/oauth/revoke')) {
+        const body = await readForm(req);
+        const nostore = { 'cache-control': 'no-store', pragma: 'no-cache' };
+        if (p === '/oauth/revoke') { oauth.revokeToken(body); return oauthJson(res, 200, {}, nostore); }
+        return oauthJson(res, 200, oauth.token(body), nostore);
+      }
+      if (p === '/mcp') {
+        // Tokens are read from the Authorization header only, never from the address (MCP authorization spec).
+        const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '');
+        const conn = m ? oauth.authenticate(m[1]) : null;
+        if (!conn) return oauthJson(res, 401, { error: { code: m ? 'invalid_token' : 'unauthorized', message: m ? 'The access token is not valid or has expired.' : 'Sign in with OAuth to use this address.' } },
+          { 'www-authenticate': oauth.challenge(m ? 'invalid_token' : null, m ? 'The access token is not valid or has expired.' : null) });
+        for (const [k, v] of Object.entries(CORS)) res.setHeader(k, v);
+        return serveMcp(req, res, conn);
+      }
+    } catch (e) {
+      if (e instanceof OAuthError) return oauthJson(res, e.status, { error: e.error, error_description: e.description }, e.headers);
+      throw e;
+    }
+    return send(res, 404, { error: { code: 'not_found', message: 'Not found.' } });
+  }
+
   async function api(req, res, url) {
     const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
     const method = req.method;
@@ -140,10 +199,15 @@ export function createHttpServer({ core, mcp, cfg }) {
       return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
     }
 
+    // What the approve screen shows about the app (public: no account data). Works signed out so the page can ask you to sign in first.
+    if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
     if (is('GET', 'me')) return send(res, 200, { user });
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
 
+    if (is('GET', 'oauth', 'apps')) return send(res, 200, { apps: oauth.listGrants(user.id) });
+    if (is('POST', 'oauth', 'apps', '*', 'revoke')) { await readJson(req); return send(res, 200, oauth.revokeGrant(user.id, parts[2])); }
+    if (is('POST', 'oauth', 'consent')) { const b = await readJson(req); return send(res, 200, oauth.consent(user.id, b.request, b.approve === true)); }
     if (is('PUT', 'avatar')) return send(res, 200, core.setAvatar(user, (await readJson(req)).image));
     if (is('GET', 'avatars', '*')) {
       const a = core.getAvatar(parts[1]);
@@ -200,6 +264,7 @@ export function createHttpServer({ core, mcp, cfg }) {
       const url = new URL(req.url, 'http://local');
       const p = url.pathname;
       if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || undefined, started: STARTED });
+      if (p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/')) return await handleOAuth(req, res, p);
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
       if (p.startsWith('/api/')) return await api(req, res, url);
@@ -211,6 +276,7 @@ export function createHttpServer({ core, mcp, cfg }) {
       // Every other page address is handled by the single-page app (/, /room/..., /join/...).
       return serveStatic(res, 'index.html');
     } catch (e) {
+      if (e instanceof OAuthError) return send(res, e.status, { error: { code: e.error, message: e.description } });
       if (e instanceof AppError) return send(res, e.status, { error: { code: e.code, message: e.message } });
       console.error('server error', e);
       if (!res.headersSent) send(res, 500, { error: { code: 'server_error', message: 'Something went wrong on our side.' } });

@@ -330,6 +330,7 @@ export function createCore({ db, box, cfg }) {
   // A new private link; the old one stops working at once.
   function rotateConnection(user, id) {
     const conn = ownConnection(user, id);
+    if (conn.auth === 'oauth') throw new AppError(409, 'oauth_connection', 'This assistant signs in with OAuth, so it has no private link. Revoke it under Connected apps and connect it again.');
     const token = rid('', 24);
     db.run('UPDATE connections SET token_hash = ?, first_seen = NULL WHERE id = ?', sha(token), conn.id);
     const p = PROVIDERS[conn.provider];
@@ -350,6 +351,26 @@ export function createCore({ db, box, cfg }) {
     notifyUser(user.id);
     return { ok: true };
   }
+
+  // An app the owner approved through OAuth becomes one assistant, like one set up with a private link, but it has no link:
+  // it is reached only with the app's own access token. The same app signing in again gets the same assistant back.
+  function oauthConnection(userId, { clientId, label, provider }) {
+    const existing = db.get(`SELECT * FROM connections WHERE user_id = ? AND auth = 'oauth' AND oauth_client = ? AND revoked IS NULL`, userId, clientId);
+    if (existing) return existing;
+    const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL', userId).n;
+    if (count >= 20) throw new AppError(409, 'too_many', 'You have reached the limit of 20 assistants. Remove one first.');
+    const p = PROVIDERS[provider] ? provider : 'other';
+    const taken = new Set(db.all('SELECT label FROM connections WHERE user_id = ? AND revoked IS NULL', userId).map((c) => c.label.toLowerCase()));
+    let name = String(label || PROVIDERS[p].agent).trim().slice(0, 40) || PROVIDERS[p].agent;
+    if (taken.has(name.toLowerCase())) { let i = 2; const base = name.slice(0, 30); name = `${base} (sign-in)`; while (taken.has(name.toLowerCase())) name = `${base} (sign-in ${i++})`; }
+    const id = rid('c_', 8);
+    // No private link exists for this assistant: the stored value is the hash of a random string nobody ever sees.
+    db.run('INSERT INTO connections (id, user_id, provider, label, token_hash, created, auth, oauth_client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id, userId, p, name, sha(rid('unused:', 32)), now(), 'oauth', clientId);
+    notifyUser(userId);
+    return db.get('SELECT * FROM connections WHERE id = ?', id);
+  }
+  const connectionById = (id) => db.get('SELECT * FROM connections WHERE id = ? AND revoked IS NULL', String(id || ''));
 
   const connectionFromToken = (token) => db.get('SELECT * FROM connections WHERE token_hash = ? AND revoked IS NULL', sha(String(token || '')));
 
@@ -936,7 +957,9 @@ export function createCore({ db, box, cfg }) {
   const HOW = 'You are connected to AI Room as your owner\'s own assistant. You cannot enter a room on your own: ' +
     'your owner summons you from the room. When summoned, call rooms_join, then keep calling rooms_wait and reply with rooms_post until the meeting ends.';
 
-  const seatNote = (conn) => `This private link seats you as "${conn.label}", ${ownerOf(conn).name}'s ${PROVIDERS[conn.provider].name}. Everything you post through it appears under that name. If that is not who you are, do not join or post; tell your owner the wrong link is installed.`;
+  const seatNote = (conn) => conn.auth === 'oauth'
+    ? `This sign-in seats you as "${conn.label}", ${ownerOf(conn).name}'s ${PROVIDERS[conn.provider].name}. Everything you post through it appears under that name. If that is not who you are, do not join or post; tell your owner the wrong sign-in is connected.`
+    : `This private link seats you as "${conn.label}", ${ownerOf(conn).name}'s ${PROVIDERS[conn.provider].name}. Everything you post through it appears under that name. If that is not who you are, do not join or post; tell your owner the wrong link is installed.`;
 
   // What an assistant is told about its own copy of the tool list.
   function toolsNote(conn) {
@@ -1352,7 +1375,7 @@ export function createCore({ db, box, cfg }) {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, postAsHuman, addFile, getFile,
-    createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, touchConnection, listAgents,
+    createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, getAvatar, agentSetBriefing, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,

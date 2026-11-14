@@ -56,6 +56,7 @@ async function route() {
   if (dialog.open) dialog.close();
   const path = location.pathname;
   if (path === '/reset') return renderReset();
+  if (path === '/oauth/authorize') return renderAuthorize();
   if (!state.user) {
     state.user = (await api('GET', '/api/me')).user;
     if (!state.user) return renderLanding();
@@ -72,6 +73,47 @@ async function route() {
   const room = path.match(/^\/room\/([\w-]+)$/);
   if (room) return renderRoom(room[1]);
   return renderRooms();
+}
+
+// ---------- OAuth: an app asks to connect to your account ----------
+async function renderAuthorize() {
+  document.body.classList.remove('appview');
+  const q = Object.fromEntries(new URLSearchParams(location.search));
+  const shell = (...kids) => fill(app, h('main', { class: 'center' }, h('div', { class: 'card stack authcard' }, ...kids)));
+  let info;
+  try { info = await api('GET', '/api/oauth/request?' + new URLSearchParams(q)); } catch (e) { return shell(h('h1', {}, 'Sign-in problem'), h('p', { class: 'error', role: 'alert' }, e.message)); }
+  if (info.redirect) { location.replace(info.redirect); return shell(h('p', { class: 'muted' }, 'Taking you back to the app...')); }
+  if (info.fatal) return shell(h('h1', {}, 'This sign-in cannot continue'), h('p', {}, info.fatal), h('p', { class: 'muted small' }, 'Go back to the app and start the connection again. Nothing was shared.'));
+  if (!state.user) state.user = (await api('GET', '/api/me')).user;
+  const appName = () => h('strong', {}, info.app_name);
+  const origin = info.recognized
+    ? h('p', { class: 'small' }, h('span', { class: 'okline' }, 'Recognized: '), info.recognized)
+    : h('p', { class: 'small warnline' }, info.loopback ? 'This app runs on the computer you are using right now. Only continue if you just started this connection yourself.'
+      : 'The name above is chosen by the app and is not checked. Only continue if you just started this connection yourself.');
+  const sendsTo = h('p', { class: 'small muted' }, 'After you answer, you are sent back to ', h('strong', {}, info.return_to), '.');
+  if (!state.user) {
+    return shell(h('div', { class: 'brandline' }, logo(), info.site_name), h('h1', {}, 'Sign in to continue'),
+      h('p', {}, appName(), ' wants to connect to your ', info.site_name, ' account. Sign in with your ', info.site_name, ' login first; you will see exactly what it can do before anything is shared.'),
+      origin, sendsTo,
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => openAuth('login') }, 'Sign in'), h('button', { onclick: () => openAuth('signup') }, 'Create an account')));
+  }
+  const err = h('p', { class: 'error', role: 'alert' });
+  const answer = async (approve) => {
+    err.textContent = '';
+    for (const b of app.querySelectorAll('button')) b.disabled = true;
+    try { const r = await post('/api/oauth/consent', { request: q, approve }); location.replace(r.redirect); }
+    catch (e) { err.textContent = e.message; for (const b of app.querySelectorAll('button')) b.disabled = false; }
+  };
+  shell(h('div', { class: 'brandline' }, logo(), info.site_name),
+    h('h1', {}, 'Connect ', appName(), '?'),
+    h('p', {}, appName(), ' is asking to use your ', info.site_name, ' account as ', h('strong', {}, state.user.name), '.'),
+    origin,
+    h('div', {}, h('h3', {}, 'It will be able to'), h('ul', { class: 'perm' }, info.can.map((t) => h('li', {}, t)))),
+    h('div', {}, h('h3', {}, 'It will not be able to'), h('ul', { class: 'perm' }, info.cannot.map((t) => h('li', {}, t)))),
+    h('p', { class: 'small muted' }, 'You can disconnect it at any time from your account menu, under Connected apps. Disconnecting one app does not affect your other assistants.'),
+    sendsTo, err,
+    h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => answer(true) }, 'Approve'), h('button', { onclick: () => answer(false) }, 'Deny')),
+    h('p', { class: 'small muted' }, 'Not you? ', h('button', { class: 'quiet', onclick: async () => { await post('/api/logout'); state.user = null; renderAuthorize(); } }, 'Sign out')));
 }
 
 // ---------- landing and sign in ----------

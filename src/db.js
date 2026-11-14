@@ -70,6 +70,21 @@ CREATE TABLE IF NOT EXISTS event_subs (
   url TEXT NOT NULL, secret_enc TEXT NOT NULL, expires INTEGER NOT NULL,
   active INTEGER NOT NULL, created INTEGER NOT NULL, refreshed INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS event_subs_conn ON event_subs (connection_id, active);
+
+-- OAuth sign-in for the MCP endpoint (apps that register themselves, RFC 7591). Public clients only: PKCE, no secret.
+CREATE TABLE IF NOT EXISTS oauth_clients (
+  client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL, redirect_uris TEXT NOT NULL, client_uri TEXT, created INTEGER NOT NULL);
+-- A one-time authorization code (valid for 60 seconds). Only its hash is stored.
+CREATE TABLE IF NOT EXISTS oauth_codes (
+  code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL, redirect_uri TEXT NOT NULL,
+  code_challenge TEXT NOT NULL, resource TEXT NOT NULL, scope TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, grant_id TEXT);
+-- One approved app = one grant = one assistant connection. Only hashes of the access and refresh tokens are stored.
+CREATE TABLE IF NOT EXISTS oauth_grants (
+  id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, client_id TEXT NOT NULL, user_id TEXT NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL,
+  access_hash TEXT NOT NULL UNIQUE, access_expires INTEGER NOT NULL, refresh_hash TEXT NOT NULL UNIQUE, refresh_expires INTEGER NOT NULL,
+  prev_refresh_hash TEXT, prev_until INTEGER, created INTEGER NOT NULL, revoked INTEGER);
+CREATE INDEX IF NOT EXISTS oauth_grants_user ON oauth_grants (user_id, revoked);
+CREATE INDEX IF NOT EXISTS oauth_grants_conn ON oauth_grants (connection_id);
 `;
 
 export function openDb(dataDir) {
@@ -121,6 +136,8 @@ export function openDb(dataDir) {
   addCol('connections', 'protocol', 'TEXT'); addCol('connections', 'client_caps', 'TEXT');
   addCol('connections', 'tools_listed', 'TEXT'); addCol('connections', 'tools_listed_at', 'INTEGER');
   addCol('connections', 'tools_reported', 'TEXT'); addCol('connections', 'tools_reported_at', 'INTEGER');
+  // Added later (OAuth): how a connection signs in ('oauth'; null = a private link) and which registered app it belongs to.
+  addCol('connections', 'auth', 'TEXT'); addCol('connections', 'oauth_client', 'TEXT');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);
