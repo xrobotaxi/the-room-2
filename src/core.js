@@ -1036,7 +1036,7 @@ export function createCore({ db, box, cfg }) {
     db.run('UPDATE users SET briefing = ?, briefing_by = ?, briefing_updated = ? WHERE id = ?', text || null, by, now(), user.id);
     return getBriefing(user);
   }
-  const BRIEFING_NOTE = 'Private background the owner wrote for their own assistants. It is not shown to other room members or their assistants.';
+  const BRIEFING_NOTE = 'Private background saved on the owner\'s account for their own assistants. The owner can view, edit or clear it under About me. It is not shown to other room members or their assistants.';
   const briefingFor = (conn) => {
     const b = getBriefing({ id: conn.user_id });
     return b.text ? { owner_briefing: b.text, owner_briefing_note: BRIEFING_NOTE } : {};
