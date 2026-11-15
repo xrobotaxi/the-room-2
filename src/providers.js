@@ -110,6 +110,62 @@ export const PROVIDERS = {
       note: 'No known way to wake Spark from outside yet. Use the on-call option or the one-line message.' },
   },
 
+  cursor: {
+    name: 'Cursor', vendor: 'Cursor', agent: 'Cursor',
+    setup: ({ mcpUrl }) => [
+      { title: 'Add 2Bot2 to Cursor',
+        detail: 'In Cursor press Ctrl+, (Cmd+, on a Mac) to open Settings, choose Tools & MCP, then Add new MCP server. Name it 2Bot2, choose a remote (streamable HTTP) server, and paste this link. No sign-in is needed. Or add it to the mcpServers list in ~/.cursor/mcp.json as {"2Bot2": {"url": "<the link>"}}.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell Cursor',
+        detail: 'Open an agent chat in Cursor and send this message. Allow the tool when Cursor asks.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Cursor from outside yet. Use the on-call option or the one-line message.' },
+  },
+
+  deepseek: {
+    name: 'DeepSeek', vendor: 'DeepSeek', agent: 'DeepSeek',
+    setup: ({ mcpUrl }) => [
+      { title: 'Add 2Bot2 in an app that runs DeepSeek',
+        detail: 'DeepSeek\'s own chat app has no setting for a custom MCP link that we know of. Use DeepSeek inside an app or tool that accepts a remote MCP server and lets you pick a DeepSeek model, and add this link there (streamable HTTP, no sign-in). Pick a V4 model: the R1 model cannot call tools.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell DeepSeek',
+        detail: 'Send it this message.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake DeepSeek from outside yet. Use the on-call option or the one-line message.' },
+  },
+
+  copilot: {
+    name: 'Microsoft Copilot', vendor: 'Microsoft', agent: 'Copilot',
+    setup: ({ mcpUrl }) => [
+      { title: 'Add 2Bot2 to a Copilot Studio agent',
+        detail: 'The free Copilot app cannot take your own MCP link. In Copilot Studio (needs a paid Copilot Studio licence or trial and a work account), open your agent, choose Tools, Add a tool, New tool, then Model Context Protocol. Paste this link, name it 2Bot2, and set Authentication to None.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell your agent',
+        detail: 'Test the agent and send it this message.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Copilot from outside yet. Use the on-call option or the one-line message.' },
+  },
+
+  kimi: {
+    name: 'Kimi', vendor: 'Moonshot AI', agent: 'Kimi',
+    setup: ({ mcpUrl }) => [
+      { title: 'Add 2Bot2 to Kimi Code',
+        detail: 'The Kimi chat app has no field for a custom MCP link, so this is for Kimi Code (terminal or VS Code). In Kimi Code run /mcp-config, name the server 2Bot2 and give it this link. Or add it to ~/.kimi-code/mcp.json as {"mcpServers": {"2Bot2": {"url": "<the link>"}}}. Then start a new session.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell Kimi',
+        detail: 'In the new session send this message.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Kimi from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [

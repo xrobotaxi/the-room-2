@@ -664,6 +664,17 @@ test('usage meter: the owner saves bars for an assistant; nobody else sees them 
   assert.deepEqual((await agentIn(ed, room.id, claude.id)).usage.bars, []);
 });
 
+test('provider list includes Cursor, DeepSeek, Microsoft Copilot and Kimi, each connectable with its own setup steps', async () => {
+  const ed = await newPerson('Ed');
+  const list = (await ed.get('/api/providers')).body.providers;
+  for (const id of ['cursor', 'deepseek', 'copilot', 'kimi']) {
+    assert.ok(list.find((p) => p.id === id), id + ' is listed');
+    const made = await ed.post('/api/connections', { provider: id, label: id + ' seat' });
+    assert.equal(made.status, 200, id + ' can be connected');
+    assert.ok(made.body.setup.length >= 2 && made.body.setup[0].copy.includes('/mcp'), id + ' shows setup steps with the private link');
+  }
+});
+
 test('profile picture: stored for one account, served to signed-in people, bad files refused', async () => {
   const ed = await newPerson('Ed');
   const sam = await newPerson('Sam');
