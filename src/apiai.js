@@ -1,13 +1,50 @@
 // API-key assistants: an AI that 2Bot2 itself calls, with the owner's own API key and no account memory.
 // This file holds the pure parts (what to send, what to read back). The seat loop lives in core.js.
+//
+// Most vendors speak the OpenAI "chat completions" shape; Anthropic has its own. Each vendor entry says which.
+
+const bearer = (key) => ({ authorization: 'Bearer ' + key });
 
 export const API_VENDORS = {
   openai: {
-    name: 'OpenAI',
-    checkUrl: 'https://api.openai.com/v1/models',
-    chatUrl: 'https://api.openai.com/v1/chat/completions',
-    keyUrl: 'https://platform.openai.com/api-keys',
-    defaultModel: 'gpt-4o-mini',
+    name: 'OpenAI', style: 'openai', maxParam: 'max_completion_tokens',
+    checkUrl: 'https://api.openai.com/v1/models', chatUrl: 'https://api.openai.com/v1/chat/completions',
+    headers: bearer, defaultModel: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys',
+  },
+  anthropic: {
+    name: 'Anthropic', style: 'anthropic', maxParam: 'max_tokens',
+    checkUrl: 'https://api.anthropic.com/v1/models', chatUrl: 'https://api.anthropic.com/v1/messages',
+    headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }),
+    defaultModel: 'claude-haiku-5-5', keyUrl: 'https://platform.claude.com/',
+  },
+  google: {
+    name: 'Google', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/models',
+    chatUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    headers: bearer, defaultModel: 'gemini-3.8-flash', keyUrl: 'https://aistudio.google.com/apikey',
+  },
+  xai: {
+    name: 'xAI', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://api.x.ai/v1/models', chatUrl: 'https://api.x.ai/v1/chat/completions',
+    headers: bearer, defaultModel: 'grok-4.5', keyUrl: 'https://console.x.ai/',
+  },
+  deepseek: {
+    name: 'DeepSeek', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://api.deepseek.com/models', chatUrl: 'https://api.deepseek.com/chat/completions',
+    headers: bearer, defaultModel: 'deepseek-v4-flash', keyUrl: 'https://platform.deepseek.com/api_keys',
+  },
+  moonshot: {
+    name: 'Moonshot AI', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://api.moonshot.ai/v1/models', chatUrl: 'https://api.moonshot.ai/v1/chat/completions',
+    headers: bearer, defaultModel: 'kimi-k3', keyUrl: 'https://platform.kimi.ai/console/api-keys',
+    note: 'Use a key from the international platform (platform.kimi.ai).',
+  },
+  alibaba: {
+    name: 'Alibaba Cloud', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models',
+    chatUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+    headers: bearer, defaultModel: 'qwen3.6-plus', keyUrl: 'https://modelstudio.console.alibabacloud.com/',
+    note: 'Use a Model Studio key for the international (Singapore) region.',
   },
 };
 
@@ -15,7 +52,8 @@ export const MODEL_RE = /^[A-Za-z0-9._:-]{1,60}$/;
 export const KEY_RE = /^[\x21-\x7e]{20,300}$/; // visible characters only, no spaces
 
 // Error text from a vendor can echo part of a key. Never pass that on.
-export const redact = (s) => String(s || '').replace(/sk-[A-Za-z0-9_\-*.]{4,}/g, 'sk-…').replace(/\s+/g, ' ').trim().slice(0, 160);
+export const redact = (s) => String(s || '')
+  .replace(/\b(?:sk|xai|AIza)[A-Za-z0-9_\-*.]{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 160);
 
 const HISTORY_CHARS = 12_000;
 
@@ -45,17 +83,39 @@ export function buildMessages(history, label, system) {
   return [{ role: 'system', content: system }, ...keep];
 }
 
-export function parseChat(text) {
+// The request for one vendor: where to send it, the headers, and the body.
+export function chatRequest(vendor, key, model, messages) {
+  const max = 600;
+  if (vendor.style === 'anthropic') {
+    // Anthropic takes the system text separately, wants the first turn from the user, and turns that alternate.
+    const system = messages[0].role === 'system' ? messages[0].content : '';
+    const turns = [];
+    for (const m of messages.filter((x) => x.role !== 'system')) {
+      const last = turns[turns.length - 1];
+      if (last && last.role === m.role) last.content += '\n' + m.content;
+      else turns.push({ role: m.role, content: m.content });
+    }
+    while (turns.length && turns[0].role !== 'user') turns.shift();
+    return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
+      body: JSON.stringify({ model, max_tokens: max, system, messages: turns }) };
+  }
+  return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
+    body: JSON.stringify({ model, messages, [vendor.maxParam]: max }) };
+}
+
+export function parseChat(vendor, text) {
   let data;
   try { data = JSON.parse(text); } catch { return null; }
-  const out = data?.choices?.[0]?.message?.content;
+  const out = vendor.style === 'anthropic'
+    ? (Array.isArray(data?.content) ? data.content.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : null)
+    : data?.choices?.[0]?.message?.content;
   return typeof out === 'string' && out.trim() ? out.trim().slice(0, 4000) : null;
 }
 
-export function errorNote(status, text) {
+export function errorNote(vendor, status, text) {
   let msg = '';
-  try { msg = JSON.parse(text)?.error?.message || ''; } catch { /* not JSON */ }
-  if (status === 401 || status === 403) return 'OpenAI did not accept the key. The owner can add it again under Manage.';
-  if (status === 429) return 'OpenAI says the key is out of credit or rate limited. ' + redact(msg);
-  return `OpenAI returned an error (${status}). ${redact(msg)}`.trim();
+  try { const e = JSON.parse(text)?.error; msg = typeof e === 'string' ? e : (e?.message || ''); } catch { /* not JSON */ }
+  if (status === 401 || status === 403) return `${vendor.name} did not accept the key. The owner can add it again under Manage.`;
+  if (status === 429) return `${vendor.name} says the key is out of credit or rate limited. ` + redact(msg);
+  return `${vendor.name} returned an error (${status}). ${redact(msg)}`.trim();
 }

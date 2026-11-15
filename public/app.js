@@ -1017,7 +1017,7 @@ async function openSetup({ agent = null, refresh }) {
   function apiKeyForm(created, next) {
     const a = created.agent;
     const key = h('input', { 'aria-label': 'API key', placeholder: 'API key', name: 'api-key-value', class: 'secret', autocomplete: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
-    const model = h('input', { 'aria-label': 'Model', value: 'gpt-4o-mini', name: 'api-model', autocomplete: 'off', spellcheck: 'false' });
+    const model = h('input', { 'aria-label': 'Model', value: chosen?.api?.default_model || '', name: 'api-model', autocomplete: 'off', spellcheck: 'false' });
     const perHour = h('input', { 'aria-label': 'Replies per hour', type: 'number', min: 1, max: 200, value: 20, name: 'api-per-hour' });
     const perMonth = h('input', { 'aria-label': 'Replies per month', type: 'number', min: 1, max: 5000, value: 300, name: 'api-per-month' });
     const msg = h('p', { class: 'error', role: 'alert' });
@@ -1030,7 +1030,7 @@ async function openSetup({ agent = null, refresh }) {
         fill(next, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'), signupLink());
       } catch (ex) { msg.textContent = ex.message; }
     } },
-      h('p', { class: 'small muted' }, 'Your key is stored encrypted and never shown again. Each reply is one call on your account, so the vendor bills you. This AI only answers when you name it, or when it is the only AI in the room.'),
+      h('p', { class: 'small muted' }, 'Your key is stored encrypted and never shown again. Each reply is one call on your account, so the vendor bills you. This AI only answers when you name it, or when it is the only AI in the room.' + (chosen?.api?.note ? ' ' + chosen.api.note : '')),
       key,
       h('div', {}, h('label', { for: 'api-model' }, 'Model'), model),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', {}, 'Replies per hour (limit)'), perHour), h('div', { class: 'grow' }, h('label', {}, 'Replies per month (limit)'), perMonth)),

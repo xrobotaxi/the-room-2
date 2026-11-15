@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './providers.js';
-import { API_VENDORS, MODEL_RE, KEY_RE, redact, systemPrompt, buildMessages, parseChat, errorNote } from './apiai.js';
+import { API_VENDORS, MODEL_RE, KEY_RE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote } from './apiai.js';
 
 export class AppError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
@@ -654,7 +654,7 @@ export function createCore({ db, box, cfg }) {
     per_month = clamp(per_month, 1, 5000, 300);
     // Listing models costs nothing; it only proves the key is real.
     let res;
-    try { res = await (cfg.apiFetch || safeGet)(vendor.checkUrl, { headers: { authorization: 'Bearer ' + key } }, { allowPrivate: false }); }
+    try { res = await (cfg.apiFetch || safeGet)(vendor.checkUrl, { headers: vendor.headers(key) }, { allowPrivate: false }); }
     catch { throw new AppError(502, 'unreachable', `Could not reach ${vendor.name} to check the key. Try again in a moment.`); }
     if (res.status === 401 || res.status === 403) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`);
     if (res.status < 200 || res.status >= 300) throw new AppError(502, 'unreachable', `${vendor.name} answered with an error (${res.status}). Try again in a moment.`);
@@ -695,12 +695,11 @@ export function createCore({ db, box, cfg }) {
     db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', conn.id, now());
     let res;
     try {
-      res = await apiPost(vendor.chatUrl, {
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + box.open(row.key_enc).key },
-        body: JSON.stringify({ model: row.model, messages, max_completion_tokens: 600 }), timeoutMs: 60_000 });
+      const rq = chatRequest(vendor, box.open(row.key_enc).key, row.model, messages);
+      res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
     } catch { return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
-    const reply = res.status >= 200 && res.status < 300 ? parseChat(res.text) : null;
-    if (!reply) return apiNote(conn, roomId, 'err' + res.status, errorNote(res.status, res.text), 600_000);
+    const reply = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
+    if (!reply) return apiNote(conn, roomId, 'err' + res.status, errorNote(vendor, res.status, res.text), 600_000);
     for (let tries = 0; tries < 2; tries++) {
       try { agentPost(conn, { room: roomId, text: reply, in_reply_to: m.id }); history.push({ from: conn.label, kind: 'agent', text: reply }); return; }
       catch (e) {

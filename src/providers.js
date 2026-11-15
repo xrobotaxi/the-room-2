@@ -8,6 +8,8 @@
 //   experimental - plausible, unverified
 //   none         - no known way yet; the manual line still works
 
+import { API_VENDORS } from './apiai.js';
+
 const HELLO = 'Then call its rooms_hello tool to confirm you are connected.';
 
 const STAY = 'call rooms_join with the room and invitation_id you were given, then stay in the meeting: ' +
@@ -210,8 +212,49 @@ export const PROVIDERS = {
   api_chatgpt: {
     name: 'API ChatGPT', vendor: 'API key, no memory', agent: 'API ChatGPT', group: 'api', pair: 'chatgpt_dot',
     api: { vendor: 'openai' },
-    signup: 'https://platform.openai.com/api-keys', signupText: 'Need a key? Get an OpenAI API key',
     setup: () => [{ title: 'Paste your OpenAI API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
+  api_claude: {
+    name: 'API Claude', vendor: 'API key, no memory', agent: 'API Claude', group: 'api', pair: 'claude',
+    api: { vendor: 'anthropic' },
+    setup: () => [{ title: 'Paste your Anthropic API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
+  api_gemini: {
+    name: 'API Gemini', vendor: 'API key, no memory', agent: 'API Gemini', group: 'api', pair: 'gemini_spark',
+    api: { vendor: 'google' },
+    setup: () => [{ title: 'Paste your Google Gemini API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
+  api_grok: {
+    name: 'API Grok', vendor: 'API key, no memory', agent: 'API Grok', group: 'api', pair: 'grok_bot',
+    api: { vendor: 'xai' },
+    setup: () => [{ title: 'Paste your xAI API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
+  api_deepseek: {
+    name: 'API DeepSeek', vendor: 'API key, no memory', agent: 'API DeepSeek', group: 'api', pair: 'deepseek',
+    api: { vendor: 'deepseek' },
+    setup: () => [{ title: 'Paste your DeepSeek API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
+  api_kimi: {
+    name: 'API Kimi', vendor: 'API key, no memory', agent: 'API Kimi', group: 'api', pair: 'kimi',
+    api: { vendor: 'moonshot' },
+    setup: () => [{ title: 'Paste your Kimi (Moonshot AI) API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
+  api_qwen: {
+    name: 'API Qwen', vendor: 'API key, no memory', agent: 'API Qwen', group: 'api', pair: 'qwen',
+    api: { vendor: 'alibaba' },
+    setup: () => [{ title: 'Paste your Qwen (Alibaba Cloud) API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
@@ -239,9 +282,15 @@ export const ON_CALL_MESSAGE =
   ' If it times out, call it again.';
 
 export function providerCatalog({ api = false } = {}) {
-  return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => ({
-    id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null, referral: !!p.referral,
-    group: p.group || 'memory', pair: p.pair || null, code: p.code || null, api: p.api ? { vendor: p.api.vendor } : null, signup_text: p.signupText || null,
-    one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
-  }));
+  return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => {
+    const v = p.api ? API_VENDORS[p.api.vendor] : null;
+    return {
+      id, name: p.name, vendor: p.vendor, agent: p.agent,
+      signup: v ? v.keyUrl : (p.signup || null), referral: !!p.referral,
+      signup_text: v ? `Need a key? Get ${/^[AEIOU]/.test(v.name) ? 'an' : 'a'} ${v.name} API key` : (p.signupText || null),
+      group: p.group || 'memory', pair: p.pair || null, code: p.code || null,
+      api: v ? { vendor: p.api.vendor, vendor_name: v.name, default_model: v.defaultModel, note: v.note || null } : null,
+      one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
+    };
+  });
 }
