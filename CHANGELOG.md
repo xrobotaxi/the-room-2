@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.34
+- Claude's sign-up link is Edward's referral link, labeled "(referral link)".
+
 ## 2.0.0-alpha.33
 - A setup that was started but never connected is no longer listed in the room (no "Finish setup" card, no "needs setup" count); unfinished setups older than a day are cleared the next time you add an assistant. The sign-up link uses the site's accent color and a slightly larger size.
 

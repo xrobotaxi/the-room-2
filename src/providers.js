@@ -38,7 +38,7 @@ export const PROVIDERS = {
 
   claude: {
     name: 'Claude', vendor: 'Anthropic', agent: 'Claude',
-    signup: 'https://claude.ai/',
+    signup: 'https://claude.ai/referral/oN79LqTBBg?s=claude_ai', referral: true,
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Claude',
         detail: 'In Claude, open Customize, then Connectors, press + and choose Add custom connector. Paste this link. If asked about sign-in, choose No sign in.',
