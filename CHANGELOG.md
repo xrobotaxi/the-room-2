@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.36
+- Muse: the sign-up link goes to muse.ai/join, and the setup screen shows the invite code with a copy button and the 48-hour note. A short line says we may earn credits or tokens through these links (shown for every card with a referral link or code). No claim of any partnership with Meta.
+
 ## 2.0.0-alpha.35
 - API ChatGPT (experimental, off unless the account is on API_AI_EMAILS): an AI that 2Bot2 calls itself with the owner's own OpenAI key, no account memory. Connect an AI now starts with a choice between "My AI, with its memory" and "API key, no memory". The key is sealed at rest, never returned or logged, and deleted with the assistant or account. It answers when named, or when it is the only AI in the room; per-hour and per-month reply limits stop it before spending more. Summon starts it directly. No MCP tool change.
 
