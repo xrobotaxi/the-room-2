@@ -407,6 +407,8 @@ export function createCore({ db, box, cfg }) {
   function createConnection(user, { provider, label } = {}) {
     const p = PROVIDERS[provider];
     if (!p) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.');
+    // Setups that were started and never connected, and are over a day old, are cleared so they do not pile up unseen.
+    db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 86400000);
     const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL', user.id).n;
     if (count >= 20) throw new AppError(409, 'too_many', 'You have reached the limit of 20 assistants.');
     label = String(label || p.agent).trim().slice(0, 40) || p.agent;

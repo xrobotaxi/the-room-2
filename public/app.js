@@ -878,12 +878,15 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'row' }, ...buttons));
   }
 
+  // A setup that was started but never connected is not shown anywhere; picking the assistant again starts it over.
+  const listed = () => view.my_agents.filter((a) => !(a.state === 'awaiting_first_contact' && !a.last_seen));
+
   function drawChooser() {
     chooserOpen = true;
     dialog.replaceChildren(h('div', { class: 'dlg stack' },
       h('div', { class: 'row spread' }, h('h2', {}, 'Your assistants'),
         h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
-      view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
+      listed().length ? h('div', {}, listed().map(agentCard))
         : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
       h('div', { class: 'row donebar' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
     if (!dialog.open) { dialog.addEventListener('close', () => { chooserOpen = false; }, { once: true }); dialog.showModal(); }
@@ -894,14 +897,15 @@ async function renderRoom(roomId, rooms, notice) {
     const agent = (a) => h('div', { class: 'who' },
       h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a), usageBars(a));
-    const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
-    const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
-    const waiting = view.my_agents.filter((a) => a.state === 'summoned');
-    const here = view.my_agents.filter((a) => a.state === 'in_room');
+    const mine = listed();
+    const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
+    const needs = mine.filter((a) => a.state === 'awaiting_first_contact');
+    const waiting = mine.filter((a) => a.state === 'summoned');
+    const here = mine.filter((a) => a.state === 'in_room');
     const counts = [here.length && `${here.length} here`, ready.length && `${ready.length} ready`, waiting.length && `${waiting.length} summoned`, needs.length && `${needs.length} needs setup`].filter(Boolean);
     fill(side,
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
-        view.members.map(person), view.my_agents.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
+        view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
@@ -919,7 +923,7 @@ async function renderRoom(roomId, rooms, notice) {
           } catch (ex) { err.textContent = ex.message; }
           setTimeout(() => { lab.textContent = 'Copy room link'; }, 2500);
         } }, btnIcon('link'), h('span', { class: 'blabel' }, 'Copy room link')),
-        h('p', { class: 'muted small center-text' }, view.my_agents.length ? counts.join('  •  ') : 'No assistants connected yet'),
+        h('p', { class: 'muted small center-text' }, mine.length ? counts.join('  •  ') : 'No assistants connected yet'),
         h('button', { class: 'quiet wide', onclick: () => {
           const owner = view.room.role === 'owner';
           askConfirm(owner ? `Delete "${view.room.name}"?` : `Leave "${view.room.name}"?`,

@@ -361,4 +361,5 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 .ufill.low { background: #d64545; }
 .usub { color: var(--muted); font-size: 0.75rem; }
 
-.signup-link { margin-left: auto; font-size: 0.85rem; }
+.signup-link { margin-left: auto; font-size: 0.95rem; font-weight: 500; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.signup-link:hover { color: var(--ink); }
