@@ -1543,3 +1543,42 @@ test('API assistants: off unless allowed; key sealed and never returned; answers
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM api_keys WHERE connection_id = ?', id).n, 0, 'key deleted with the assistant');
   app.cfg.apiFetch = null; app.cfg.apiAiEmails = [];
 });
+
+test('API assistants: every vendor card pairs with an existing assistant card; Claude seat sends the Anthropic request and posts the reply', async () => {
+  const ed = await newPerson('Ed');
+  const email = (await ed.get('/api/me')).body.user.email;
+  app.cfg.apiAiEmails = [email];
+  const list = (await ed.get('/api/providers')).body.providers;
+  const apis = list.filter((p) => p.group === 'api');
+  assert.equal(apis.length, 7);
+  for (const p of apis) {
+    assert.ok(list.find((x) => x.id === p.pair && x.group !== 'api'), p.id + ' pairs with a normal card');
+    assert.ok(p.api.default_model && /^https:\/\//.test(p.signup) && /API key/.test(p.signup_text), p.id + ' has a default model and a key link');
+  }
+  const KEY = 'sk-ant-api-' + 'Q'.repeat(40);
+  const seen = [];
+  app.cfg.apiFetch = async (url, o) => {
+    seen.push({ url, headers: o.headers, body: o.body ? JSON.parse(o.body) : null });
+    if (o.headers['x-api-key'] !== KEY) return { status: 401, text: '{}' };
+    if (url.endsWith('/v1/models')) return { status: 200, text: '{"data":[]}' };
+    return { status: 200, text: JSON.stringify({ content: [{ type: 'text', text: 'Hi from Claude API.' }] }) };
+  };
+  const made = await ed.post('/api/connections', { provider: 'api_claude', label: 'API Claude' });
+  assert.equal(made.status, 200);
+  const id = made.body.agent.id;
+  assert.equal((await ed.put(`/api/connections/${id}/api-key`, { key: KEY, model: 'claude-haiku-5-5' })).status, 200);
+  const room = (await ed.post('/api/rooms', { name: 'Claude API room' })).body.room;
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 'c1', stay: '10' });
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  const texts = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.map((m) => `${m.from}: ${m.text}`);
+  assert.ok(await waitFor(async () => (await texts()).some((t) => t.includes('API Claude joined'))));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Hello there' });
+  assert.ok(await waitFor(async () => (await texts()).includes('API Claude: Hi from Claude API.')), 'reply posted');
+  const call = seen.find((c) => c.url.endsWith('/v1/messages'));
+  assert.ok(call, 'used the Messages endpoint');
+  assert.equal(call.body.messages[0].role, 'user');
+  assert.ok(call.body.system.includes('no memory'));
+  assert.ok(!JSON.stringify((await ed.get('/api/connections')).body).includes(KEY), 'key never returned');
+  await ed.post(`/api/connections/${id}/remove`, {});
+  app.cfg.apiFetch = null; app.cfg.apiAiEmails = [];
+});
