@@ -372,6 +372,7 @@ async function usageDialog() {
 
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
+  if (a.api?.has_key) return `API key, no memory. ${a.api.used_hour}/${a.api.per_hour} replies this hour`;
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
   if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : '';
@@ -983,9 +984,21 @@ async function openSetup({ agent = null, refresh }) {
   const stop = () => { clearInterval(poll); poll = null; };
   dialog.addEventListener('close', () => { stop(); refresh(); }, { once: true });
 
-  function choose() {
+  function choose(group = null) {
     let busy = false;
-    const grid = h('div', { class: 'choices' }, state.providers.map((p) => h('button', {
+    const hasApi = state.providers.some((p) => p.group === 'api');
+    // With API assistants on, the first screen is a two-way choice.
+    if (hasApi && !group) {
+      body.replaceChildren(
+        h('h2', {}, 'Connect an AI'),
+        h('div', { class: 'choices' },
+          h('button', { type: 'button', onclick: () => choose('memory') }, h('span', { class: 'pn' }, 'My AI, with its memory', h('span', { class: 'v' }, 'ChatGPT, Claude, Grok bot and others you already use'))),
+          h('button', { type: 'button', onclick: () => choose('api') }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key and bills your account')))),
+        h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
+      return;
+    }
+    const list = state.providers.filter((p) => (hasApi ? p.group === group : p.group !== 'api'));
+    const grid = h('div', { class: 'choices' }, list.map((p) => h('button', {
       type: 'button', onclick: async () => {
         if (busy) return;
         busy = true; chosen = p; err.textContent = '';
@@ -994,19 +1007,48 @@ async function openSetup({ agent = null, refresh }) {
       } }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
     body.replaceChildren(
       h('h2', {}, 'Connect an AI'),
-      h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
+      h('p', { class: 'muted' }, group === 'api'
+        ? 'These start with no memory of you. 2Bot2 talks to the AI with your own API key, and the vendor bills your account.'
+        : 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
       grid, err,
-      h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
+      h('div', { class: 'row' }, hasApi ? h('button', { onclick: () => choose() }, 'Back') : null, h('button', { onclick: () => dialog.close() }, 'Cancel')));
+  }
+
+  function apiKeyForm(created, next) {
+    const a = created.agent;
+    const key = h('input', { 'aria-label': 'API key', placeholder: 'API key', name: 'api-key-value', class: 'secret', autocomplete: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
+    const model = h('input', { 'aria-label': 'Model', value: 'gpt-4o-mini', name: 'api-model', autocomplete: 'off', spellcheck: 'false' });
+    const perHour = h('input', { 'aria-label': 'Replies per hour', type: 'number', min: 1, max: 200, value: 20, name: 'api-per-hour' });
+    const perMonth = h('input', { 'aria-label': 'Replies per month', type: 'number', min: 1, max: 5000, value: 300, name: 'api-per-month' });
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const live = h('div', { class: 'live', role: 'status' });
+    return h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try {
+        await api('PUT', `/api/connections/${a.id}/api-key`, { key: key.value.trim(), model: model.value.trim(), per_hour: Number(perHour.value), per_month: Number(perMonth.value) });
+        key.value = ''; live.className = 'live ok'; live.textContent = `${a.label} is ready. Press Summon in a room.`;
+        fill(next, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'), signupLink());
+      } catch (ex) { msg.textContent = ex.message; }
+    } },
+      h('p', { class: 'small muted' }, 'Your key is stored encrypted and never shown again. Each reply is one call on your account, so the vendor bills you. This AI only answers when you name it, or when it is the only AI in the room.'),
+      key,
+      h('div', {}, h('label', { for: 'api-model' }, 'Model'), model),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('label', {}, 'Replies per hour (limit)'), perHour), h('div', { class: 'grow' }, h('label', {}, 'Replies per month (limit)'), perMonth)),
+      msg, live, h('button', { class: 'primary', type: 'submit' }, 'Save key'));
   }
 
   const signupLink = () => chosen?.signup
-    ? h('a', { class: 'signup-link', href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, `No ${chosen.name} account yet? Create one${chosen.referral ? ' (referral link)' : ''}`)
+    ? h('a', { class: 'signup-link', href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, chosen.signup_text || `No ${chosen.name} account yet? Create one${chosen.referral ? ' (referral link)' : ''}`)
     : null;
 
   function steps(created) {
     const a = created.agent;
-    const live = h('div', { class: 'live', role: 'status' }, `Waiting for ${a.label} to call in. This updates by itself.`);
     const next = h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Finish later'), signupLink());
+    if (chosen?.api) {
+      body.replaceChildren(h('h2', {}, `Set up ${a.label}`), apiKeyForm(created, next), next);
+      return;
+    }
+    const live = h('div', { class: 'live', role: 'status' }, `Waiting for ${a.label} to call in. This updates by itself.`);
     body.replaceChildren(
       h('h2', {}, `Set up ${a.label}`),
       h('p', { class: 'muted small' }, 'You do this once. The link below is private to you: anyone who has it can act as this assistant in your rooms, so share it only with the assistant.'),

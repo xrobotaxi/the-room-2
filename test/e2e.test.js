@@ -1480,3 +1480,62 @@ test('loop guard: pressing Summon counts as a person speaking, so greetings afte
   assert.equal((await c.bot.tool('rooms_post', { room: room.id, text: "Hello, Ed. I'm here." })).ok, true, 'the greeting after a Summon goes through');
   assert.equal((await a.bot.tool('rooms_post', { room: room.id, text: 'me too' })).ok, true, 'so does another assistant after the same Summon');
 });
+
+test('API assistants: off unless allowed; key sealed and never returned; answers only when named; reply limit holds; no key in any reply', async () => {
+  const ed = await newPerson('Ed');
+  const email = (await ed.get('/api/me')).body.user.email;
+  assert.ok(!(await ed.get('/api/providers')).body.providers.some((p) => p.id === 'api_chatgpt'), 'hidden until allowed');
+  assert.equal((await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'API ChatGPT' })).status, 403, 'cannot be added until allowed');
+
+  app.cfg.apiAiEmails = [email];
+  const listed = (await ed.get('/api/providers')).body.providers.find((p) => p.id === 'api_chatgpt');
+  assert.ok(listed && listed.group === 'api', 'listed once allowed');
+  const KEY = 'sk-test-' + 'K'.repeat(40);
+  const calls = [];
+  app.cfg.apiFetch = async (url, o) => {
+    calls.push({ url, auth: o.headers.authorization, body: o.body ? JSON.parse(o.body) : null });
+    if (o.headers.authorization !== 'Bearer ' + KEY) return { status: 401, text: '{"error":{"message":"Incorrect API key provided: sk-bad"}}' };
+    if (url.endsWith('/models')) return { status: 200, text: '{"data":[]}' };
+    return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'Hello from the fresh AI.' } }] }) };
+  };
+
+  const made = await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'API ChatGPT' });
+  assert.equal(made.status, 200);
+  const id = made.body.agent.id;
+  assert.equal(made.body.setup[0].form, 'api_key');
+  assert.equal((await ed.put(`/api/connections/${id}/api-key`, { key: 'sk-test-' + 'X'.repeat(40) })).status, 400, 'a wrong key is refused');
+  const saved = await ed.put(`/api/connections/${id}/api-key`, { key: KEY, model: 'gpt-4o-mini', per_hour: 2, per_month: 50 });
+  assert.equal(saved.status, 200);
+  assert.ok(!JSON.stringify(saved.body).includes(KEY), 'the key is not in the save reply');
+  const row = app.db.get('SELECT key_enc FROM api_keys WHERE connection_id = ?', id);
+  assert.ok(!row.key_enc.includes(KEY), 'sealed at rest');
+  assert.ok(!JSON.stringify((await ed.get('/api/connections')).body).includes(KEY), 'never returned');
+
+  const room = (await ed.post('/api/rooms', { name: 'Second' })).body.room;
+  const sum = await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 'r1', stay: '10' });
+  assert.equal(sum.status, 200);
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  const texts = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.map((m) => `${m.from}: ${m.text}`);
+  assert.ok(await waitFor(async () => (await texts()).some((t) => t.includes('API ChatGPT joined'))), 'joined by itself');
+
+  // Not named, but it is the only AI here, so it answers.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Anyone there?' });
+  assert.ok(await waitFor(async () => (await texts()).some((t) => t === 'API ChatGPT: Hello from the fresh AI.')), 'answers when alone');
+  const chat = calls.filter((c) => c.url.includes('chat/completions'));
+  assert.equal(chat.length, 1);
+  assert.ok(chat[0].body.messages[0].content.includes('no memory'), 'told it has no memory');
+  assert.ok(!JSON.stringify(chat[0].body).includes(KEY), 'the key is never sent as content');
+
+  // The limit is 2 an hour: a second reply goes through, the third is refused with one notice.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'API ChatGPT, one more' });
+  assert.ok(await waitFor(() => calls.filter((c) => c.url.includes('chat/completions')).length === 2), 'second reply');
+  await new Promise((r) => setTimeout(r, 300));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'API ChatGPT, and another' });
+  assert.ok(await waitFor(async () => (await texts()).some((t) => t.includes('used my 2 replies for this hour'))), 'limit notice');
+  assert.equal(calls.filter((c) => c.url.includes('chat/completions')).length, 2, 'no call past the limit');
+  assert.ok(!JSON.stringify((await ed.get(`/api/rooms/${room.id}`)).body).includes(KEY), 'no key anywhere in the room view');
+
+  await ed.post(`/api/connections/${id}/remove`, {});
+  assert.equal(app.db.get('SELECT COUNT(*) AS n FROM api_keys WHERE connection_id = ?', id).n, 0, 'key deleted with the assistant');
+  app.cfg.apiFetch = null; app.cfg.apiAiEmails = [];
+});

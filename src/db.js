@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS usage_links (
   user_id TEXT NOT NULL, provider TEXT NOT NULL, token_enc TEXT NOT NULL, bars TEXT, fetched INTEGER, tried INTEGER,
   status TEXT, created INTEGER NOT NULL, PRIMARY KEY (user_id, provider));
+-- API-key assistants (experimental): the owner's own vendor key, sealed, plus spending caps. Each model call is logged for the caps.
+CREATE TABLE IF NOT EXISTS api_keys (
+  connection_id TEXT PRIMARY KEY, vendor TEXT NOT NULL, key_enc TEXT NOT NULL, model TEXT NOT NULL,
+  per_hour INTEGER NOT NULL, per_month INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS api_calls (connection_id TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS api_calls_idx ON api_calls (connection_id, at);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rooms (

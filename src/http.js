@@ -236,7 +236,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     }
     if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
     if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));
-    if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog(), on_call_message: ON_CALL_MESSAGE });
+    if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog({ api: core.apiEnabled(user) }), on_call_message: ON_CALL_MESSAGE });
     if (is('GET', 'rooms')) return send(res, 200, { rooms: core.listRooms(user) });
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
     if (is('GET', 'account', 'delete-check')) return send(res, 200, core.deleteCheck(user));
@@ -276,6 +276,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     if (is('GET', 'diagnostics')) return send(res, 200, core.callLog(user, Object.fromEntries(url.searchParams)));
     if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user) });
     if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
+    if (is('PUT', 'connections', '*', 'api-key')) return send(res, 200, await core.setApiKey(user, parts[1], await readJson(req)));
     if (is('POST', 'connections', '*', 'rename')) return send(res, 200, core.renameConnection(user, parts[1], (await readJson(req)).label));
     if (is('POST', 'connections', '*', 'new-link')) { await readJson(req); return send(res, 200, core.rotateConnection(user, parts[1])); }
     if (is('POST', 'connections', '*', 'remove')) { await readJson(req); return send(res, 200, core.revokeConnection(user, parts[1])); }

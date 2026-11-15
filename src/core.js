@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './providers.js';
+import { API_VENDORS, MODEL_RE, KEY_RE, redact, systemPrompt, buildMessages, parseChat, errorNote } from './apiai.js';
 
 export class AppError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
@@ -247,6 +248,7 @@ export function createCore({ db, box, cfg }) {
     db.run('BEGIN IMMEDIATE');
     try {
       db.run('DELETE FROM usage_links WHERE user_id = ?', user.id);
+      for (const c of conns) { db.run('DELETE FROM api_keys WHERE connection_id = ?', c.id); db.run('DELETE FROM api_calls WHERE connection_id = ?', c.id); }
       for (const id of owned) eraseRoom(id);
       // Rooms they only belonged to: their conversations stay for the others, without their name.
       for (const roomId of joined) {
@@ -407,6 +409,7 @@ export function createCore({ db, box, cfg }) {
   function createConnection(user, { provider, label } = {}) {
     const p = PROVIDERS[provider];
     if (!p) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.');
+    if (p.api && !apiEnabled(user)) throw new AppError(403, 'api_off', 'API-key assistants are not turned on for this account yet.');
     // Setups that were started and never connected, and are over a day old, are cleared so they do not pile up unseen.
     db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 86400000);
     const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL', user.id).n;
@@ -445,6 +448,7 @@ export function createCore({ db, box, cfg }) {
     const conn = ownConnection(user, id);
     db.run('UPDATE connections SET revoked = ?, doorbell_kind = NULL, doorbell_enc = NULL WHERE id = ?', now(), conn.id);
     db.run('UPDATE event_subs SET active = 0 WHERE connection_id = ?', conn.id);
+    db.run('DELETE FROM api_keys WHERE connection_id = ?', conn.id);
     db.run(`UPDATE invitations SET status = 'cancelled' WHERE connection_id = ? AND status IN ('pending','delivered','joined')`, conn.id);
     for (const p of db.all('SELECT room_id FROM presence WHERE connection_id = ? AND left_at IS NULL', conn.id)) {
       db.run('UPDATE presence SET left_at = ? WHERE room_id = ? AND connection_id = ?', now(), p.room_id, conn.id);
@@ -614,6 +618,123 @@ export function createCore({ db, box, cfg }) {
     return usageStatus(user);
   }
 
+
+  // ---------- API-key assistants (experimental) ----------
+  // 2Bot2 calls the AI itself with the owner's own key. The seat joins through the same functions an MCP assistant uses
+  // (agentJoin / agentWait / agentPost), so presence, stay time, addressing and the loop guard behave the same.
+  const apiEnabled = (user) => Boolean(user?.email) && (cfg.apiAiEmails || []).includes(String(user.email).toLowerCase());
+  const isApiSeat = (conn) => Boolean(PROVIDERS[conn.provider]?.api) && Boolean(db.get('SELECT 1 FROM api_keys WHERE connection_id = ?', conn.id));
+  const apiPost = (url, opts) => (cfg.apiFetch || safePost)(url, opts, { allowPrivate: false });
+  const apiRunning = new Set();
+  const apiNoticed = new Map(); // connection id + kind -> last time a notice was posted
+
+  const apiCounts = (connId) => ({
+    hour: db.get('SELECT COUNT(*) AS n FROM api_calls WHERE connection_id = ? AND at > ?', connId, now() - 3_600_000).n,
+    month: db.get('SELECT COUNT(*) AS n FROM api_calls WHERE connection_id = ? AND at > ?', connId, now() - 30 * 86_400_000).n,
+  });
+  function apiFor(conn) {
+    const row = db.get('SELECT vendor, model, per_hour, per_month FROM api_keys WHERE connection_id = ?', conn.id);
+    if (!row) return { has_key: false };
+    const c = apiCounts(conn.id);
+    return { has_key: true, vendor: row.vendor, model: row.model, per_hour: row.per_hour, per_month: row.per_month, used_hour: c.hour, used_month: c.month };
+  }
+
+  async function setApiKey(user, id, { key, model, per_hour, per_month } = {}) {
+    const conn = ownConnection(user, id);
+    const p = PROVIDERS[conn.provider];
+    if (!p?.api) throw new AppError(400, 'not_api', 'This assistant does not use an API key.');
+    if (!apiEnabled(user)) throw new AppError(403, 'api_off', 'API-key assistants are not turned on for this account yet.');
+    const vendor = API_VENDORS[p.api.vendor];
+    key = String(key || '').trim();
+    if (!KEY_RE.test(key)) throw new AppError(400, 'bad_key', 'That does not look like an API key. Paste just the key, with no spaces.');
+    model = String(model || vendor.defaultModel).trim();
+    if (!MODEL_RE.test(model)) throw new AppError(400, 'bad_model', 'Enter a model name, for example ' + vendor.defaultModel + '.');
+    const clamp = (v, lo, hi, d) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d; };
+    per_hour = clamp(per_hour, 1, 200, 20);
+    per_month = clamp(per_month, 1, 5000, 300);
+    // Listing models costs nothing; it only proves the key is real.
+    let res;
+    try { res = await (cfg.apiFetch || safeGet)(vendor.checkUrl, { headers: { authorization: 'Bearer ' + key } }, { allowPrivate: false }); }
+    catch { throw new AppError(502, 'unreachable', `Could not reach ${vendor.name} to check the key. Try again in a moment.`); }
+    if (res.status === 401 || res.status === 403) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`);
+    if (res.status < 200 || res.status >= 300) throw new AppError(502, 'unreachable', `${vendor.name} answered with an error (${res.status}). Try again in a moment.`);
+    db.run(`INSERT INTO api_keys (connection_id, vendor, key_enc, model, per_hour, per_month, created) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(connection_id) DO UPDATE SET key_enc = excluded.key_enc, model = excluded.model, per_hour = excluded.per_hour, per_month = excluded.per_month`,
+      conn.id, p.api.vendor, box.seal({ key }), model, per_hour, per_month, now());
+    db.run('UPDATE connections SET first_seen = COALESCE(first_seen, ?), last_seen = ? WHERE id = ?', now(), now(), conn.id);
+    notifyUser(user.id);
+    return { agent: agentState(db.get('SELECT * FROM connections WHERE id = ?', conn.id)) };
+  }
+
+  const apiNote = (conn, roomId, kind, text, everyMs) => {
+    const k = conn.id + ':' + kind;
+    if (now() - (apiNoticed.get(k) || 0) < everyMs) return;
+    apiNoticed.set(k, now());
+    try { agentPost(conn, { room: roomId, text }); } catch { /* paused or too fast: skip the notice */ }
+  };
+
+  const apiShouldReply = (m, conn, roomId) => {
+    if (m.kind === 'system' || m.from === conn.label || m.for_you === false) return false;
+    if (Array.isArray(m.to) && m.to.includes(conn.label)) return true;
+    if (m.to || m.kind !== 'human') return false; // addressed to someone else, or an AI talking
+    // Not addressed to anyone: answer only when this is the only AI in the room.
+    return db.get('SELECT COUNT(*) AS n FROM presence WHERE room_id = ? AND left_at IS NULL AND connection_id != ?', roomId, conn.id).n === 0;
+  };
+
+  async function apiAnswer(conn, roomId, history, m) {
+    const row = db.get('SELECT * FROM api_keys WHERE connection_id = ?', conn.id);
+    if (!row) return;
+    const c = apiCounts(conn.id);
+    if (c.hour >= row.per_hour) return apiNote(conn, roomId, 'hour', `I have used my ${row.per_hour} replies for this hour, so I am staying quiet until it passes. My owner can raise the limit.`, 3_600_000);
+    if (c.month >= row.per_month) return apiNote(conn, roomId, 'month', `I have used my ${row.per_month} replies for the month, so I am staying quiet. My owner can raise the limit.`, 86_400_000);
+    const vendor = API_VENDORS[row.vendor];
+    const people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', roomId).map((u) => u.name);
+    const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomId, conn.id).map((x) => x.label);
+    const roomName = db.get('SELECT name FROM rooms WHERE id = ?', roomId)?.name || 'room';
+    const messages = buildMessages(history, conn.label, systemPrompt({ label: conn.label, room: roomName, people, ais }));
+    db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', conn.id, now());
+    let res;
+    try {
+      res = await apiPost(vendor.chatUrl, {
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + box.open(row.key_enc).key },
+        body: JSON.stringify({ model: row.model, messages, max_completion_tokens: 600 }), timeoutMs: 60_000 });
+    } catch { return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
+    const reply = res.status >= 200 && res.status < 300 ? parseChat(res.text) : null;
+    if (!reply) return apiNote(conn, roomId, 'err' + res.status, errorNote(res.status, res.text), 600_000);
+    for (let tries = 0; tries < 2; tries++) {
+      try { agentPost(conn, { room: roomId, text: reply, in_reply_to: m.id }); history.push({ from: conn.label, kind: 'agent', text: reply }); return; }
+      catch (e) {
+        if (e instanceof ToolError && /Too fast/.test(e.message)) { await new Promise((r) => setTimeout(r, cfg.agentMinGapMs + 100)); continue; }
+        return; // paused by the loop guard, or no longer in the room
+      }
+    }
+  }
+
+  async function runApiSeat(conn, data) {
+    const joined = agentJoin(conn, { room: data.room, invitation_id: data.invitation_id });
+    const roomId = joined.room.id;
+    const history = [...joined.messages];
+    let after = joined.last_id;
+    for (;;) {
+      if (!db.get('SELECT 1 FROM api_keys WHERE connection_id = ?', conn.id)) break;
+      const got = await agentWait(conn, { room: roomId, after_id: after, timeout_s: 45 });
+      if (got.ended) break;
+      after = got.last_id;
+      for (const m of got.messages) {
+        history.push(m);
+        if (apiShouldReply(m, conn, roomId)) await apiAnswer(conn, roomId, history, m);
+      }
+    }
+  }
+
+  function startApiSeat(conn, data) {
+    const k = conn.id + ':' + data.room;
+    if (apiRunning.has(k)) return;
+    apiRunning.add(k);
+    runApiSeat(conn, data).catch((e) => { try { (cfg.log || console.log)(JSON.stringify({ api_seat_error: conn.label, error: redact(e.message) })); } catch { /* ignore */ } })
+      .finally(() => apiRunning.delete(k));
+  }
+
   function agentState(conn, room) {
     const p = PROVIDERS[conn.provider];
     const base = {
@@ -622,6 +743,7 @@ export function createCore({ db, box, cfg }) {
       armed: armedKinds(conn), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
       connector: (({ status, basis, client }) => ({ status, basis, client }))(connectorInfo(conn.id)),
       usage: usageFor(conn),
+      ...(p.api ? { api: apiFor(conn) } : {}),
     };
     if (!conn.first_seen) return { ...base, state: 'awaiting_first_contact' };
     if (room) {
@@ -914,6 +1036,7 @@ export function createCore({ db, box, cfg }) {
           if (db.get('SELECT status FROM invitations WHERE id = ?', id).status !== 'pending') via = 'on_call';
         }
       }
+      if (!via && isApiSeat(conn)) { startApiSeat(conn, data); via = 'api'; info = 'api seat started'; }
       if (!via) {
         for (const sub of activeSubs(conn.id, inv.room_id)) {
           db.run('UPDATE invitations SET t_ring_start = COALESCE(t_ring_start, ?) WHERE id = ?', now(), id);
@@ -940,7 +1063,7 @@ export function createCore({ db, box, cfg }) {
   //     second session next to a live one); say so in the room;
   //   - nothing has been in touch at all: wake it ONCE more, with the same invitation (never a new one).
   // 60 seconds after that second wake-up, if there is still nothing, say so plainly. There is no third try.
-  const canWake = (conn, roomId) => Boolean(summonWaiters.get(conn.id)?.size) || activeSubs(conn.id, roomId).length > 0 || Boolean(conn.doorbell_kind);
+  const canWake = (conn, roomId) => Boolean(summonWaiters.get(conn.id)?.size) || activeSubs(conn.id, roomId).length > 0 || Boolean(conn.doorbell_kind) || isApiSeat(conn);
   async function checkSilentOnce() {
     const t = now();
     const due = db.all(`SELECT * FROM invitations WHERE status IN ${LIVE} AND t_worker IS NULL AND t_retry IS NULL
@@ -1474,7 +1597,7 @@ export function createCore({ db, box, cfg }) {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
-    createConnection, renameConnection, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
+    createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,

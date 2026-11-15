@@ -53,6 +53,9 @@ export function createApp(options = {}) {
     // Live usage bars are experimental: only these accounts see them (comma-separated emails in USAGE_METER_EMAILS).
     usageMeterEmails: String(options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     usageFetch: options.usageFetch ?? null, // tests only: replaces the outside call
+    // API-key assistants are experimental: only these accounts can add them (comma-separated emails in API_AI_EMAILS).
+    apiAiEmails: String(options.apiAiEmails ?? process.env.API_AI_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    apiFetch: options.apiFetch ?? null, // tests only: replaces the outside call to the AI vendor
     log: options.log ?? console.log,
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
   };
