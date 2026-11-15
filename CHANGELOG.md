@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.22
+- Reviewer guide: the "early version" line is replaced by a note that releases restart the site for a few minutes, so reviewers know a single retry may be needed.
+
 ## 2.0.0-alpha.21
 - Tool responses are data and status only: `rooms_join` returns `meeting` facts instead of `do_now` and `rules`, `rooms_hello` drops `how_this_works` and `stay_on_call`, notes and the quiet notice no longer give orders, and the `tools_version` field wording is plain. Directory reviews flag instruction-style text.
 
