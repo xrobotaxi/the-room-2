@@ -981,17 +981,20 @@ async function openSetup({ agent = null, refresh }) {
 
   function choose() {
     const label = h('input', { id: 'label', maxlength: 40, placeholder: 'For example: Dot' });
+    const signup = h('p', { class: 'muted small signup' });
+    const showSignup = () => fill(signup, chosen?.signup ? [`Don't have ${chosen.name} yet? `, h('a', { href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, 'Create an account (opens in a new tab)')] : []);
     const grid = h('div', { class: 'choices' }, state.providers.map((p) => h('button', {
       type: 'button', 'aria-pressed': 'false', onclick: (e) => {
         chosen = p;
         grid.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
         e.currentTarget.setAttribute('aria-pressed', 'true');
         if (!label.value || state.providers.some((x) => x.agent === label.value)) label.value = p.agent;
+        showSignup();
       } }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
     body.replaceChildren(
       h('h2', {}, 'Connect an AI'),
       h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
-      grid,
+      grid, signup,
       h('div', {}, h('label', { for: 'label' }, 'What do you call it?'), label),
       err,
       h('div', { class: 'row' },
