@@ -174,7 +174,7 @@ export function createOAuth({ db, cfg, core }) {
       view: { site_name: cfg.siteName, app_name: client.client_name, app_site: client.client_uri || null,
         return_to: u.host, recognized: known ? known.name : null, loopback: LOOPBACK.has(u.hostname),
         can: ['Join a room only when you press Summon, and read and post messages in that room.',
-          'Read your About me note, and replace it if it decides to.',
+          'Read your About me note. It cannot change it.',
           'See its own recent connection log (no message text).'],
         cannot: ['Enter a room you have not summoned it to.', 'See your password or email, or change your account.', 'See your other assistants, or their links.'] } };
   }

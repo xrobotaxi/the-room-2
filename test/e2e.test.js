@@ -630,16 +630,11 @@ test('briefing: only the owner\'s own assistants receive it, and an assistant ca
   assert.equal((await samBot.bot.tool('rooms_hello')).data.owner_briefing, undefined);
   assert.equal((await other.get('/api/briefing')).body.text, '');
 
-  // An assistant can rewrite it, and the site records who did.
-  const set = await claude.bot.tool('rooms_set_briefing', { text: 'Ed, OR support. Building 2Bot2.' });
-  assert.equal(set.ok, true);
-  const b = (await ed.get('/api/briefing')).body;
-  assert.equal(b.text, 'Ed, OR support. Building 2Bot2.');
-  assert.equal(b.updated_by, 'Claude');
+  // The site records who saved it.
+  assert.equal((await ed.get('/api/briefing')).body.updated_by, 'you');
 
   // Too long is refused, and signed-out access is refused.
   assert.equal((await ed.put('/api/briefing', { text: 'x'.repeat(6001) })).status, 400);
-  assert.equal((await claude.bot.tool('rooms_set_briefing', { text: 'x'.repeat(6001) })).ok, false);
   assert.equal((await person().get('/api/briefing')).status, 401);
 });
 
@@ -1390,9 +1385,9 @@ test('public pages: privacy, terms, setup guide and support are served without s
 });
 
 // ---- tool titles and annotations ----
-test('tools: every tool has a title and honest hints; only the briefing replace is marked destructive', async () => {
+test('tools: every tool has a title and honest hints; none is marked destructive', async () => {
   const { TOOLS } = await import('../src/mcp.js');
-  assert.ok(TOOLS.length >= 12);
+  assert.equal(TOOLS.length, 11);
   for (const t of TOOLS) {
     assert.ok(t.title && t.title.length >= 4, t.name + ' has a title');
     assert.equal(t.annotations.title, t.title);
@@ -1403,7 +1398,7 @@ test('tools: every tool has a title and honest hints; only the briefing replace 
     else assert.equal(typeof t.annotations.destructiveHint, 'boolean', t.name);
   }
   const destructive = TOOLS.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
-  assert.deepEqual(destructive, ['rooms_set_briefing']);
+  assert.deepEqual(destructive, []);
 });
 
 test('loop guard: pressing Summon counts as a person speaking, so greetings after a Summon are never blocked by earlier chatter', async () => {

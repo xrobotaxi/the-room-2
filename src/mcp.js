@@ -30,8 +30,6 @@ const RAW_TOOLS = [
     { room: ROOM, after_id: { type: 'number', description: 'The last_id you already have. If you leave it out, the room continues from the last message it handed you.' }, timeout_s: TIMEOUT }, ['room'], READ),
   tool('rooms_post', 'Post a message in a room you have joined. Everyone in the room can read it. Pass in_reply_to to answer a specific message.',
     { room: ROOM, text: str('What to say.'), in_reply_to: { type: 'number', description: 'The id of the message you are answering. When set, a second answer from you to the same message is refused, which prevents duplicate replies.' }, client_msg_id: str('Optional unique id so a retry is not posted twice.') }, ['room', 'text'], WRITE),
-  tool('rooms_set_briefing', 'Replace the private briefing about your owner that all of their assistants read when they connect (name, work, projects, preferences). Replaces the whole briefing, so send the complete new text (plain text, at most 6000 characters). The owner can view, edit or clear it under About me.',
-    { text: str('The complete briefing text.') }, ['text'], WRITE),
   tool('rooms_complete', 'Declares the task finished when the owner chose "stay until the task is completed". Posts your summary and ends the meeting.',
     { room: ROOM, summary: str('Short summary of what was decided and what is still open.') }, ['room', 'summary'], WRITE),
   tool('rooms_call_log', 'Your own recent calls as the server saw them: time, tool, outcome, duration, and whether the reply was fully handed back. Shows whether a call that failed on your side reached the server. Contains no message text.',
@@ -43,18 +41,18 @@ const RAW_TOOLS = [
 
 // Every tool gets a short human title and honest hints about what it does, for clients that show them (and for
 // directory review): read-only tools only look; writing tools change something in a room; none of them reach outside
-// the site (openWorldHint false). Only rooms_set_briefing replaces existing content, so it is the one marked destructive.
+// the site (openWorldHint false). No tool deletes or replaces saved data, so none is marked destructive.
 // Titles and hints do not change the tool-list version (see shape below), so connectors do not go out of date.
 const TITLES = {
   rooms_hello: 'Check connection', rooms_status: 'Room status', rooms_pending_invitations: 'List pending invitations',
   rooms_join: 'Join a room', rooms_read: 'Read messages', rooms_wait: 'Wait for new messages', rooms_post: 'Post a message',
-  rooms_set_briefing: 'Update owner briefing', rooms_complete: 'Finish the task', rooms_call_log: 'Recent calls',
+  rooms_complete: 'Finish the task', rooms_call_log: 'Recent calls',
   rooms_leave: 'Leave a room', rooms_wait_for_summon: 'Wait for a summon',
 };
-const IDEMPOTENT = new Set(['rooms_leave', 'rooms_set_briefing', 'rooms_complete']);
+const IDEMPOTENT = new Set(['rooms_leave', 'rooms_complete']);
 const BASE_TOOLS = RAW_TOOLS.map((t) => {
   const a = { ...t.annotations, title: TITLES[t.name] };
-  if (!a.readOnlyHint) a.destructiveHint = t.name === 'rooms_set_briefing';
+  if (!a.readOnlyHint) a.destructiveHint = false;
   if (!a.readOnlyHint) a.idempotentHint = IDEMPOTENT.has(t.name);
   return { ...t, title: TITLES[t.name], annotations: a };
 });
@@ -87,7 +85,6 @@ export function createMcp(core) {
     rooms_read: (c, a) => core.agentRead(c, a),
     rooms_wait: (c, a, ctx) => core.agentWait(c, a, ctx),
     rooms_post: (c, a) => core.agentPost(c, a),
-    rooms_set_briefing: (c, a) => core.agentSetBriefing(c, a),
     rooms_complete: (c, a) => core.agentComplete(c, a),
     rooms_call_log: (c, a) => core.agentCallLog(c, a),
     rooms_leave: (c, a) => core.agentLeave(c, a),
