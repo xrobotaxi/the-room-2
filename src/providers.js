@@ -16,6 +16,7 @@ const STAY = 'call rooms_join with the room and invitation_id you were given, th
 export const PROVIDERS = {
   chatgpt_dot: {
     name: 'ChatGPT dot', vendor: 'OpenAI', agent: 'Dot',
+    signup: 'https://chatgpt.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to ChatGPT',
         detail: 'In ChatGPT, open Plugins, choose Add, then Add custom MCP server (Developer mode must be on). Paste this link, choose no authentication, and create it as a plugin.',
@@ -37,6 +38,7 @@ export const PROVIDERS = {
 
   claude: {
     name: 'Claude', vendor: 'Anthropic', agent: 'Claude',
+    signup: 'https://claude.ai/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Claude',
         detail: 'In Claude, open Customize, then Connectors, press + and choose Add custom connector. Paste this link. If asked about sign-in, choose No sign in.',
@@ -61,6 +63,7 @@ export const PROVIDERS = {
 
   grok_bot: {
     name: 'Grok bot', vendor: 'xAI', agent: 'Grok bot',
+    signup: 'https://grok.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Send your Grok bot this message',
         detail: 'It adds 2Bot2 as a plugin. You can also add it yourself under Plugins, Add custom MCP server.',
@@ -83,6 +86,7 @@ export const PROVIDERS = {
 
   meta_muse: {
     name: 'Meta Muse', vendor: 'Meta', agent: 'Muse',
+    signup: 'https://www.meta.ai/',
     setup: ({ mcpUrl }) => [
       { title: 'Send Muse this message',
         detail: 'Muse builds the connection itself, using a ready-made client the site provides.',
@@ -98,6 +102,7 @@ export const PROVIDERS = {
 
   gemini_spark: {
     name: 'Gemini Spark', vendor: 'Google', agent: 'Spark',
+    signup: 'https://gemini.google.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Gemini',
         detail: 'On gemini.google.com open Settings, Connected Apps, Custom apps for Spark, Add a custom app, and paste this link.',
@@ -112,6 +117,7 @@ export const PROVIDERS = {
 
   cursor: {
     name: 'Cursor', vendor: 'Cursor', agent: 'Cursor',
+    signup: 'https://cursor.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Cursor',
         detail: 'In Cursor press Ctrl+, (Cmd+, on a Mac) to open Settings, choose Tools & MCP, then Add new MCP server. Name it 2Bot2, choose a remote (streamable HTTP) server, and paste this link. No sign-in is needed. Or add it to the mcpServers list in ~/.cursor/mcp.json as {"2Bot2": {"url": "<the link>"}}.',
@@ -126,6 +132,7 @@ export const PROVIDERS = {
 
   deepseek: {
     name: 'DeepSeek', vendor: 'DeepSeek', agent: 'DeepSeek',
+    signup: 'https://chat.deepseek.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 in an app that runs DeepSeek',
         detail: 'DeepSeek\'s own chat app has no setting for a custom MCP link that we know of. Use DeepSeek inside an app or tool that accepts a remote MCP server and lets you pick a DeepSeek model, and add this link there (streamable HTTP, no sign-in). Pick a V4 model: the R1 model cannot call tools.',
@@ -140,6 +147,7 @@ export const PROVIDERS = {
 
   copilot: {
     name: 'Microsoft Copilot', vendor: 'Microsoft', agent: 'Copilot',
+    signup: 'https://copilot.microsoft.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to a Copilot Studio agent',
         detail: 'The free Copilot app cannot take your own MCP link. In Copilot Studio (needs a paid Copilot Studio licence or trial and a work account), open your agent, choose Tools, Add a tool, New tool, then Model Context Protocol. Paste this link, name it 2Bot2, and set Authentication to None.',
@@ -154,6 +162,7 @@ export const PROVIDERS = {
 
   kimi: {
     name: 'Kimi', vendor: 'Moonshot AI', agent: 'Kimi',
+    signup: 'https://www.kimi.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Kimi Code',
         detail: 'The Kimi chat app has no field for a custom MCP link, so this is for Kimi Code (terminal or VS Code). In Kimi Code run /mcp-config, name the server 2Bot2 and give it this link. Or add it to ~/.kimi-code/mcp.json as {"mcpServers": {"2Bot2": {"url": "<the link>"}}}. Then start a new session.',
@@ -191,7 +200,7 @@ export const ON_CALL_MESSAGE =
 
 export function providerCatalog() {
   return Object.entries(PROVIDERS).map(([id, p]) => ({
-    id, name: p.name, vendor: p.vendor, agent: p.agent,
+    id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null,
     one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
   }));
 }

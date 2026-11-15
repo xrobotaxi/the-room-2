@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.29
+- Connect an AI: choosing an assistant shows "Don't have it yet? Create an account", a plain link to the vendor's own site in a new tab. No tracking, no referral codes. No MCP tool change.
+
 ## 2.0.0-alpha.28
 - Live usage bars for Claude and ChatGPT (experimental, off unless the account is on USAGE_METER_EMAILS). Account menu, Usage bars: paste Claude Code's or Codex's sign-in file once; only the access token is kept, sealed at rest, never returned or logged. The server reads usage on page open and at most every 30 minutes; the bar shows under each matching AI. Removed with the account. No MCP tool change.
 
