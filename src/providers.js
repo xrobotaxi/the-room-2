@@ -208,7 +208,7 @@ export const PROVIDERS = {
 
   // API-key assistant: 2Bot2 calls the AI itself with the owner's own key. No account memory. Experimental, allow-listed.
   api_chatgpt: {
-    name: 'API ChatGPT', vendor: 'API key, no memory', agent: 'API ChatGPT', group: 'api',
+    name: 'API ChatGPT', vendor: 'API key, no memory', agent: 'API ChatGPT', group: 'api', pair: 'chatgpt_dot',
     api: { vendor: 'openai' },
     signup: 'https://platform.openai.com/api-keys', signupText: 'Need a key? Get an OpenAI API key',
     setup: () => [{ title: 'Paste your OpenAI API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
@@ -241,7 +241,7 @@ export const ON_CALL_MESSAGE =
 export function providerCatalog({ api = false } = {}) {
   return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => ({
     id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null, referral: !!p.referral,
-    group: p.group || 'memory', code: p.code || null, api: p.api ? { vendor: p.api.vendor } : null, signup_text: p.signupText || null,
+    group: p.group || 'memory', pair: p.pair || null, code: p.code || null, api: p.api ? { vendor: p.api.vendor } : null, signup_text: p.signupText || null,
     one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
   }));
 }

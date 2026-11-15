@@ -1493,7 +1493,7 @@ test('API assistants: off unless allowed; key sealed and never returned; answers
 
   app.cfg.apiAiEmails = [email];
   const listed = (await ed.get('/api/providers')).body.providers.find((p) => p.id === 'api_chatgpt');
-  assert.ok(listed && listed.group === 'api', 'listed once allowed');
+  assert.ok(listed && listed.group === 'api' && listed.pair === 'chatgpt_dot', 'listed once allowed, paired with the ChatGPT card');
   const KEY = 'sk-test-' + 'K'.repeat(40);
   const calls = [];
   app.cfg.apiFetch = async (url, o) => {
