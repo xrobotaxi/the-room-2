@@ -86,7 +86,8 @@ export const PROVIDERS = {
 
   meta_muse: {
     name: 'Meta Muse', vendor: 'Meta', agent: 'Muse',
-    signup: 'https://www.meta.ai/',
+    signup: 'https://muse.ai/join', referral: true, signupText: 'No Muse account yet? Create one',
+    code: { value: 'TYC6PA', note: 'For 1 billion Muse tokens each, enter code TYC6PA in Settings within 48 hours of joining.' },
     setup: ({ mcpUrl }) => [
       { title: 'Send Muse this message',
         detail: 'Muse builds the connection itself, using a ready-made client the site provides.',
@@ -240,7 +241,7 @@ export const ON_CALL_MESSAGE =
 export function providerCatalog({ api = false } = {}) {
   return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => ({
     id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null, referral: !!p.referral,
-    group: p.group || 'memory', api: p.api ? { vendor: p.api.vendor } : null, signup_text: p.signupText || null,
+    group: p.group || 'memory', code: p.code || null, api: p.api ? { vendor: p.api.vendor } : null, signup_text: p.signupText || null,
     one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
   }));
 }

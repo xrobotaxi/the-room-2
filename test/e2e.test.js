@@ -647,6 +647,10 @@ test('provider list includes Cursor, DeepSeek, Microsoft Copilot and Kimi, each 
     assert.equal(made.status, 200, id + ' can be connected');
     assert.ok(made.body.setup.length >= 2 && made.body.setup[0].copy.includes('/mcp'), id + ' shows setup steps with the private link');
   }
+  const muse = list.find((p) => p.id === 'meta_muse');
+  assert.equal(muse.signup, 'https://muse.ai/join');
+  assert.equal(muse.code.value, 'TYC6PA');
+  assert.ok(/48 hours/.test(muse.code.note));
   for (const p of list) assert.ok(p.id === 'other' ? p.signup === null : /^https:\/\//.test(p.signup), p.id + ' has an https sign-up link (or none for "other")');
 });
 

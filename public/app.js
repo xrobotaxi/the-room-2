@@ -1037,6 +1037,11 @@ async function openSetup({ agent = null, refresh }) {
       msg, live, h('button', { class: 'primary', type: 'submit' }, 'Save key'));
   }
 
+  // The invite code (when the vendor has one) and the plain-words disclosure, shown above the buttons.
+  const signupExtras = () => (chosen?.code || chosen?.referral) ? h('div', { class: 'stack signup-extras' },
+    chosen.code ? h('div', { class: 'stack' }, h('p', { class: 'small' }, chosen.code.note), copyBox(chosen.code.value, 'Copy code')) : null,
+    h('p', { class: 'small muted' }, 'We may earn usage credits or tokens if you sign up through these links.')) : null;
+
   const signupLink = () => chosen?.signup
     ? h('a', { class: 'signup-link', href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, chosen.signup_text || `No ${chosen.name} account yet? Create one${chosen.referral ? ' (referral link)' : ''}`)
     : null;
@@ -1052,7 +1057,7 @@ async function openSetup({ agent = null, refresh }) {
     body.replaceChildren(
       h('h2', {}, `Set up ${a.label}`),
       h('p', { class: 'muted small' }, 'You do this once. The link below is private to you: anyone who has it can act as this assistant in your rooms, so share it only with the assistant.'),
-      stepsList(created.setup), live, next);
+      stepsList(created.setup), live, signupExtras(), next);
     poll = setInterval(async () => {
       const { agents } = await api('GET', '/api/connections').catch(() => ({ agents: [] }));
       const now = agents.find((x) => x.id === a.id);
