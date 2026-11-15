@@ -63,7 +63,7 @@ export const PROVIDERS = {
 
   grok_bot: {
     name: 'Grok bot', vendor: 'xAI', agent: 'Grok bot',
-    signup: 'https://grok.com/',
+    signup: 'https://grok.com/refer/bot?code=FJAF8N8RWWJ8', referral: true,
     setup: ({ mcpUrl }) => [
       { title: 'Send your Grok bot this message',
         detail: 'It adds 2Bot2 as a plugin. You can also add it yourself under Plugins, Add custom MCP server.',
@@ -230,7 +230,7 @@ export const ON_CALL_MESSAGE =
 
 export function providerCatalog() {
   return Object.entries(PROVIDERS).map(([id, p]) => ({
-    id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null,
+    id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null, referral: !!p.referral,
     one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
   }));
 }
