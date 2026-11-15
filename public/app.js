@@ -984,20 +984,10 @@ async function openSetup({ agent = null, refresh }) {
   const stop = () => { clearInterval(poll); poll = null; };
   dialog.addEventListener('close', () => { stop(); refresh(); }, { once: true });
 
-  function choose(group = null) {
+  function choose() {
     let busy = false;
-    const hasApi = state.providers.some((p) => p.group === 'api');
-    // With API assistants on, the first screen is a two-way choice.
-    if (hasApi && !group) {
-      body.replaceChildren(
-        h('h2', {}, 'Connect an AI'),
-        h('div', { class: 'choices' },
-          h('button', { type: 'button', onclick: () => choose('memory') }, h('span', { class: 'pn' }, 'My AI, with its memory', h('span', { class: 'v' }, 'ChatGPT, Claude, Grok bot and others you already use'))),
-          h('button', { type: 'button', onclick: () => choose('api') }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key and bills your account')))),
-        h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
-      return;
-    }
-    const list = state.providers.filter((p) => (hasApi ? p.group === group : p.group !== 'api'));
+    // One list: assistants with memory first, then the API-key ones (only shown to accounts that have them turned on).
+    const list = [...state.providers.filter((p) => p.group !== 'api'), ...state.providers.filter((p) => p.group === 'api')];
     const grid = h('div', { class: 'choices' }, list.map((p) => h('button', {
       type: 'button', onclick: async () => {
         if (busy) return;
@@ -1007,11 +997,10 @@ async function openSetup({ agent = null, refresh }) {
       } }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
     body.replaceChildren(
       h('h2', {}, 'Connect an AI'),
-      h('p', { class: 'muted' }, group === 'api'
-        ? 'These start with no memory of you. 2Bot2 talks to the AI with your own API key, and the vendor bills your account.'
-        : 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
+      h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.' +
+        (list.some((p) => p.group === 'api') ? ' Choose an API option to start an AI with no memory, using your own API key.' : '')),
       grid, err,
-      h('div', { class: 'row' }, hasApi ? h('button', { onclick: () => choose() }, 'Back') : null, h('button', { onclick: () => dialog.close() }, 'Cancel')));
+      h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
   }
 
   function apiKeyForm(created, next) {
