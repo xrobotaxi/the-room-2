@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.31
+- Connect an AI: clicking an assistant goes straight to its setup screen (no Continue step; rename it later). The "Create an account" link moved to the bottom of the setup screen, right of Finish later. Removed the name box from the picker.
+
 ## 2.0.0-alpha.30
 - Connect an AI: added Perplexity and Qwen, each with setup steps, a sign-up link and a docs section. No MCP tool change.
 

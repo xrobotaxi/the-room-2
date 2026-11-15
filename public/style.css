@@ -360,3 +360,5 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 .ufill.mid { background: #d99a1c; }
 .ufill.low { background: #d64545; }
 .usub { color: var(--muted); font-size: 0.75rem; }
+
+.signup-link { margin-left: auto; font-size: 0.85rem; }
