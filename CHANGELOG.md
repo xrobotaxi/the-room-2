@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.25
+- Usage meter: a bar under each of your own assistants (room side panel and the assistants list) showing how much of its plan is left, with the reset time. The apps do not share this, so you copy the numbers from the app's usage screen (Usage button; up to 4 bars, used or left). Only the owner sees it. No MCP tool change.
+
 ## 2.0.0-alpha.24
 - Removed the rooms_set_briefing tool (11 tools now). An assistant can no longer write the About me note; only its owner can, in About me. Tool-list version changes, so connected assistants and the directory draft re-read the list. Docs and reviewer guide updated.
 
