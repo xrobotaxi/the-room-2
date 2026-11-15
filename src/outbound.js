@@ -24,7 +24,7 @@ export function isPrivateAddress(ip) {
   return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith('ff');
 }
 
-export async function safePost(urlString, { headers = {}, body = '', timeoutMs = 10_000 } = {}, { allowPrivate = false } = {}) {
+export async function safePost(urlString, { headers = {}, body = '', timeoutMs = 10_000, method = 'POST' } = {}, { allowPrivate = false } = {}) {
   let url;
   try { url = new URL(urlString); } catch { throw new OutboundError('bad_url'); }
   if (url.username || url.password) throw new OutboundError('bad_url');
@@ -47,8 +47,8 @@ export async function safePost(urlString, { headers = {}, body = '', timeoutMs =
       hostname: host,
       port: url.port || undefined,
       path: url.pathname + url.search,
-      method: 'POST',
-      headers: { ...headers, 'content-length': Buffer.byteLength(body) },
+      method,
+      headers: method === 'GET' ? { ...headers } : { ...headers, 'content-length': Buffer.byteLength(body) },
       servername: net.isIP(host) ? undefined : host,
       lookup: (_h, opts, cb) => (opts && opts.all
         ? cb(null, [{ address: pinned.address, family: pinned.family }])
@@ -63,6 +63,9 @@ export async function safePost(urlString, { headers = {}, body = '', timeoutMs =
     });
     req.on('timeout', () => req.destroy(new OutboundError('timeout')));
     req.on('error', (e) => reject(e instanceof OutboundError ? e : new OutboundError('network')));
-    req.end(body);
+    req.end(method === 'GET' ? undefined : body);
   });
 }
+
+// Same rules as safePost, for a GET (used to read a usage number from a provider).
+export const safeGet = (urlString, opts = {}, flags = {}) => safePost(urlString, { ...opts, method: 'GET' }, flags);

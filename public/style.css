@@ -351,3 +351,12 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 
 .appcard { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .appcard p { margin: 4px 0 0; }
+
+/* Usage bars */
+.usage { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 0; }
+.ubar .utext { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 2px; }
+.utrack { display: block; height: 8px; border-radius: 4px; background: var(--line, rgba(128,128,128,.25)); overflow: hidden; }
+.ufill { display: block; height: 100%; width: var(--w, 0%); border-radius: 4px; background: #2e9e5b; }
+.ufill.mid { background: #d99a1c; }
+.ufill.low { background: #d64545; }
+.usub { color: var(--muted); font-size: 0.75rem; }

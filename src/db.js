@@ -7,6 +7,10 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
   pass_hash TEXT NOT NULL, created INTEGER NOT NULL);
+-- Live usage bars (experimental): one sealed sign-in token per account and provider, plus the last reading.
+CREATE TABLE IF NOT EXISTS usage_links (
+  user_id TEXT NOT NULL, provider TEXT NOT NULL, token_enc TEXT NOT NULL, bars TEXT, fetched INTEGER, tried INTEGER,
+  status TEXT, created INTEGER NOT NULL, PRIMARY KEY (user_id, provider));
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rooms (

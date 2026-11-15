@@ -649,6 +649,51 @@ test('provider list includes Cursor, DeepSeek, Microsoft Copilot and Kimi, each 
   }
 });
 
+test('usage bars: off unless the account is allowed; token stored sealed and never returned; expired token refused', async () => {
+  const ed = await newPerson('Ed');
+  const email = (await ed.get('/api/me')).body.user.email;
+  assert.equal((await ed.get('/api/me')).body.user.usage_meter, false);
+  const secret = 'sk-ant-oat01-' + 'S'.repeat(40);
+  const creds = JSON.stringify({ claudeAiOauth: { accessToken: secret, refreshToken: 'sk-ant-ort01-' + 'R'.repeat(40) } });
+  assert.equal((await ed.put('/api/usage/claude', { text: creds })).status, 403, 'not allowed yet');
+  assert.equal((await person().get('/api/usage')).status, 401, 'signed-out visitors are refused');
+
+  const room = (await ed.post('/api/rooms', { name: 'Meter' })).body.room;
+  const claude = await connect(ed, 'claude', 'Claude');
+  const calls = [];
+  app.cfg.usageMeterEmails = [email];
+  app.cfg.usageFetch = async (url, o) => { calls.push({ url, auth: o.headers.authorization });
+    return o.headers.authorization.includes('EXPIRED') ? { status: 401, text: '{}' }
+      : { status: 200, text: JSON.stringify({ five_hour: { utilization: 6, resets_at: '2026-11-15T20:20:00Z' }, seven_day: { utilization: 49, resets_at: '2026-11-21T09:00:00Z' } }) }; };
+  try {
+    assert.equal((await ed.get('/api/me')).body.user.usage_meter, true);
+    assert.equal((await agentIn(ed, room.id, claude.id)).usage, null, 'no bar until connected');
+    assert.equal((await ed.put('/api/usage/claude', { text: 'sk-ant-oat01-' + 'EXPIRED'.repeat(6) })).status, 400, 'refused token is not saved');
+    assert.equal((await ed.get('/api/usage')).body.links.claude.connected, false);
+    assert.equal((await ed.put('/api/usage/claude', { text: 'not a token' })).status, 400);
+    assert.equal((await ed.put('/api/usage/grok_bot', { text: creds })).status, 400, 'only Claude and ChatGPT');
+
+    const saved = await ed.put('/api/usage/claude', { text: creds });
+    assert.equal(saved.status, 200);
+    assert.equal(calls.at(-1).url, 'https://api.anthropic.com/api/oauth/usage');
+    assert.equal(calls.at(-1).auth, 'Bearer ' + secret);
+    const bars = (await agentIn(ed, room.id, claude.id)).usage;
+    assert.deepEqual(bars.bars.map((b) => b.used_pct), [6, 49]);
+    // Neither token ever comes back to the browser.
+    const everything = JSON.stringify([saved.body, (await ed.get('/api/usage')).body, (await ed.get(`/api/rooms/${room.id}`)).body, (await ed.get('/api/connections')).body]);
+    assert.ok(!everything.includes(secret) && !everything.includes('sk-ant-ort01'), 'no token in any reply');
+    // At rest it is sealed.
+    const row = app.db.get('SELECT token_enc FROM usage_links WHERE provider = ?', 'claude');
+    assert.ok(row && !row.token_enc.includes(secret), 'stored sealed');
+    // Another account sees nothing of it.
+    const sam = await newPerson('Sam');
+    assert.equal((await sam.get('/api/usage')).body.enabled, false);
+
+    assert.equal((await ed.post('/api/usage/claude/remove', {})).status, 200);
+    assert.equal((await agentIn(ed, room.id, claude.id)).usage, null);
+  } finally { app.cfg.usageMeterEmails = []; app.cfg.usageFetch = null; }
+});
+
 test('profile picture: stored for one account, served to signed-in people, bad files refused', async () => {
   const ed = await newPerson('Ed');
   const sam = await newPerson('Sam');

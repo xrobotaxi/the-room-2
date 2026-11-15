@@ -181,7 +181,8 @@ function openAuth(mode = 'login') {
     e.preventDefault(); err.textContent = '';
     try {
       const body = { email: email.value, password: password.value, ...(signup ? { name: name.value } : {}) };
-      state.user = (await post(signup ? '/api/signup' : '/api/login', body)).user;
+      await post(signup ? '/api/signup' : '/api/login', body);
+      state.user = (await api('GET', '/api/me')).user;
       dialog.close();
       route();
     } catch (ex) { err.textContent = ex.message; }
@@ -317,6 +318,58 @@ function ago(iso) {
   const hr = Math.round(m / 60); if (hr < 24) return hr + (hr === 1 ? ' hour ago' : ' hours ago');
   const d = Math.round(hr / 24); return d + (d === 1 ? ' day ago' : ' days ago');
 }
+// Usage bars (experimental): read from the provider with your own sign-in token, kept encrypted on the server.
+// Green while there is plenty left, amber under 25% left, red under 10%. The words come with the colour.
+function usageBars(a) {
+  const u = a.usage;
+  if (!u) return null;
+  const rows = (u.bars || []).map((b) => {
+    const left = 100 - b.used_pct;
+    const kind = left < 10 ? 'low' : left < 25 ? 'mid' : 'ok';
+    const fill = h('span', { class: 'ufill ' + kind });
+    fill.style.setProperty('--w', b.used_pct + '%'); // through the style object: the page's security policy blocks style attributes
+    const resets = b.resets ? new Date(b.resets).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    return h('div', { class: 'ubar', role: 'img', 'aria-label': `${b.label}: ${b.used_pct}% used, ${left}% left${resets ? ', resets ' + resets : ''}` },
+      h('div', { class: 'utext' }, h('span', {}, b.label), h('span', { class: 'muted' }, `${left}% left`)),
+      h('span', { class: 'utrack' }, fill),
+      resets ? h('div', { class: 'usub' }, 'Resets ' + resets) : null);
+  });
+  const note = u.status === 'reconnect' ? 'Sign-in expired. Account menu, Usage bars, paste a new one.'
+    : u.status === 'error' ? 'Could not refresh just now' + (u.fetched ? '. Showing the last reading.' : '.')
+    : u.fetched ? 'Updated ' + ago(u.fetched) : '';
+  return h('div', { class: 'usage' }, ...rows, note ? h('div', { class: 'usub' }, note) : null);
+}
+
+// Account menu, Usage bars: paste the sign-in file once per AI. Only the access token is kept.
+async function usageDialog() {
+  const err = h('p', { class: 'error', role: 'alert' });
+  const body = h('div', { class: 'stack' });
+  const HOW = {
+    claude: ['Claude', 'On your computer, open Claude Code\'s sign-in file: C:\\Users\\YOU\\.claude\\.credentials.json (Mac and Linux: ~/.claude/.credentials.json). Copy everything in it and paste it here.'],
+    chatgpt_dot: ['ChatGPT', 'On your computer, open Codex\'s sign-in file: C:\\Users\\YOU\\.codex\\auth.json (Mac and Linux: ~/.codex/auth.json). Copy everything in it and paste it here.'],
+  };
+  const draw = (st) => {
+    body.replaceChildren(...Object.entries(HOW).map(([id, [name, how]]) => {
+      const link = st.links[id] || {};
+      const box = h('textarea', { rows: 3, 'aria-label': name + ' sign-in file', placeholder: 'Paste it here', autocomplete: 'off', spellcheck: 'false' });
+      const say = h('span', { class: 'muted small' }, link.connected ? (link.status === 'ok' ? 'Connected. ' : link.status === 'reconnect' ? 'Expired: paste a new one. ' : 'Connected, last refresh failed. ') + (link.fetched ? 'Updated ' + ago(link.fetched) + '.' : '') : 'Not connected.');
+      return h('div', { class: 'stack' }, h('h3', {}, name), h('p', { class: 'muted small' }, how), box, say,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'primary', onclick: async () => {
+            err.textContent = '';
+            try { const r = await api('PUT', '/api/usage/' + id, { text: box.value }); box.value = ''; draw(r); err.textContent = ''; }
+            catch (ex) { err.textContent = ex.message; }
+          } }, link.connected ? 'Replace' : 'Connect'),
+          link.connected ? h('button', { type: 'button', onclick: async () => { try { draw(await post('/api/usage/' + id + '/remove', {})); } catch (ex) { err.textContent = ex.message; } } }, 'Remove') : null));
+    }));
+  };
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Usage bars (experimental)'),
+    h('p', { class: 'muted small' }, 'Shows how much of your plan is left under each AI. These files hold a key to your account, so paste them only here. 2Bot2 keeps just the access token, encrypted, never shows it again and never sends it anywhere except to Claude or ChatGPT to read your usage. Reading usage does not use up your AI usage. Remove it any time.'),
+    body, err, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  dialog.showModal();
+  try { draw(await api('GET', '/api/usage')); } catch (ex) { err.textContent = ex.message; }
+}
+
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
@@ -589,6 +642,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
+    state.user.usage_meter ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); usageDialog(); } }, h('span', {}, 'Usage bars')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); deleteAccountDialog(); } }, h('span', {}, 'Delete account')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: async () => { close(); await post('/api/logout'); state.user = null; go('/'); } }, h('span', {}, 'Sign out')));
   document.addEventListener('click', close);
@@ -820,6 +874,7 @@ async function renderRoom(roomId, rooms, notice) {
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
       h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
+      usageBars(a),
       h('div', { class: 'row' }, ...buttons));
   }
 
@@ -838,7 +893,7 @@ async function renderRoom(roomId, rooms, notice) {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
     const agent = (a) => h('div', { class: 'who' },
       h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
-      readinessStrip(a));
+      readinessStrip(a), usageBars(a));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');
