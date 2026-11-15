@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.37
+- Connect an AI shows one list again (no first two-way screen). API ChatGPT is an entry at the end of the list, labeled "API key, no memory".
+
 ## 2.0.0-alpha.36
 - Muse: the sign-up link goes to muse.ai/join, and the setup screen shows the invite code with a copy button and the 48-hour note. A short line says we may earn credits or tokens through these links (shown for every card with a referral link or code). No claim of any partnership with Meta.
 

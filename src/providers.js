@@ -208,7 +208,7 @@ export const PROVIDERS = {
 
   // API-key assistant: 2Bot2 calls the AI itself with the owner's own key. No account memory. Experimental, allow-listed.
   api_chatgpt: {
-    name: 'API ChatGPT', vendor: 'OpenAI, your API key', agent: 'API ChatGPT', group: 'api',
+    name: 'API ChatGPT', vendor: 'API key, no memory', agent: 'API ChatGPT', group: 'api',
     api: { vendor: 'openai' },
     signup: 'https://platform.openai.com/api-keys', signupText: 'Need a key? Get an OpenAI API key',
     setup: () => [{ title: 'Paste your OpenAI API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
