@@ -641,7 +641,7 @@ test('briefing: only the owner\'s own assistants receive it, and an assistant ca
 test('provider list includes Cursor, DeepSeek, Microsoft Copilot and Kimi, each connectable with its own setup steps', async () => {
   const ed = await newPerson('Ed');
   const list = (await ed.get('/api/providers')).body.providers;
-  for (const id of ['cursor', 'deepseek', 'copilot', 'kimi']) {
+  for (const id of ['cursor', 'deepseek', 'copilot', 'kimi', 'perplexity', 'qwen']) {
     assert.ok(list.find((p) => p.id === id), id + ' is listed');
     const made = await ed.post('/api/connections', { provider: id, label: id + ' seat' });
     assert.equal(made.status, 200, id + ' can be connected');
