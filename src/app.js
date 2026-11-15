@@ -50,6 +50,9 @@ export function createApp(options = {}) {
     mergeWindowMs: options.mergeWindowMs ?? 10_000,
     // A woken assistant that has not made a single call after this long gets a plain "nothing connected" notice.
     contactWarnMs: options.contactWarnMs ?? 60_000,
+    // Live usage bars are experimental: only these accounts see them (comma-separated emails in USAGE_METER_EMAILS).
+    usageMeterEmails: String(options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    usageFetch: options.usageFetch ?? null, // tests only: replaces the outside call
     log: options.log ?? console.log,
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
   };
@@ -61,7 +64,7 @@ export function createApp(options = {}) {
   const server = createHttpServer({ core, mcp, oauth, cfg });
   let sweeper = null;
   return {
-    server, core, cfg,
+    server, core, cfg, db,
     listen: () => new Promise((resolve) => {
       server.listen(port, () => {
         sweeper = setInterval(() => { try { core.sweepQuiet(); } catch (e) { console.error('quiet sweep failed:', e.message); } }, options.sweepEveryMs ?? 30_000);

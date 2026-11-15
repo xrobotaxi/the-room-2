@@ -218,8 +218,11 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     // What the approve screen shows about the app (public: no account data). Works signed out so the page can ask you to sign in first.
     if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
-    if (is('GET', 'me')) return send(res, 200, { user });
+    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user) } : null });
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
+    if (is('GET', 'usage')) return send(res, 200, core.usageStatus(user));
+    if (is('PUT', 'usage', '*')) return send(res, 200, await core.setUsageLink(user, parts[1], (await readJson(req)).text));
+    if (is('POST', 'usage', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeUsageLink(user, parts[1])); }
 
     if (is('GET', 'oauth', 'apps')) return send(res, 200, { apps: oauth.listGrants(user.id) });
     if (is('POST', 'oauth', 'apps', '*', 'revoke')) { await readJson(req); return send(res, 200, oauth.revokeGrant(user.id, parts[2])); }

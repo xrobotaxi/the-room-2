@@ -2,7 +2,8 @@
 // No HTTP in here; http.js and mcp.js are thin layers over these functions.
 import { EventEmitter } from 'node:events';
 import { rid, sha, safeEq, hashPassword, checkPassword, validWhsec, signWebhook, canonical } from './crypto.js';
-import { safePost } from './outbound.js';
+import { safePost, safeGet } from './outbound.js';
+import { USAGE_PROVIDERS, parseCredentials, fetchUsage, UsageError } from './usage.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -245,6 +246,7 @@ export function createCore({ db, box, cfg }) {
     const inList = (n) => Array(n).fill('?').join(',') || "''";
     db.run('BEGIN IMMEDIATE');
     try {
+      db.run('DELETE FROM usage_links WHERE user_id = ?', user.id);
       for (const id of owned) eraseRoom(id);
       // Rooms they only belonged to: their conversations stay for the others, without their name.
       for (const roomId of joined) {
@@ -544,6 +546,72 @@ export function createCore({ db, box, cfg }) {
 
   // What the person sees on an assistant's card. Saved, connected, summoned and
   // actually present are four different things and are never merged.
+  // Live usage bars (experimental, allow-listed accounts only). A status lookup, not a chat message, so it does not
+  // use up the plan's AI usage. The sign-in token is sealed at rest and never returned to the browser or logged.
+  const USAGE_TTL_MS = 30 * 60_000, USAGE_RETRY_MS = 10 * 60_000;
+  const usageGet = (u, o) => (cfg.usageFetch || safeGet)(u, o);
+  const usageEnabled = (user) => Boolean(user?.email) && (cfg.usageMeterEmails || []).includes(String(user.email).toLowerCase());
+  const usageInFlight = new Set();
+  async function refreshUsage(userId, provider) {
+    const key = userId + ':' + provider;
+    const row = db.get('SELECT * FROM usage_links WHERE user_id = ? AND provider = ?', userId, provider);
+    if (!row || usageInFlight.has(key)) return;
+    usageInFlight.add(key);
+    db.run('UPDATE usage_links SET tried = ? WHERE user_id = ? AND provider = ?', now(), userId, provider);
+    try {
+      const bars = await fetchUsage(provider, box.open(row.token_enc), usageGet);
+      db.run('UPDATE usage_links SET bars = ?, fetched = ?, status = ? WHERE user_id = ? AND provider = ?', JSON.stringify(bars), now(), 'ok', userId, provider);
+    } catch (e) {
+      db.run('UPDATE usage_links SET status = ? WHERE user_id = ? AND provider = ?', e instanceof UsageError && e.code === 'expired' ? 'reconnect' : 'error', userId, provider);
+    } finally { usageInFlight.delete(key); notifyUser(userId); }
+  }
+  const usageFor = (conn) => {
+    if (!USAGE_PROVIDERS.includes(conn.provider)) return null;
+    const row = db.get('SELECT * FROM usage_links WHERE user_id = ? AND provider = ?', conn.user_id, conn.provider);
+    if (!row) return null;
+    const owner = db.get('SELECT email FROM users WHERE id = ?', conn.user_id);
+    if (!usageEnabled(owner)) return null;
+    if ((!row.fetched || now() - row.fetched > USAGE_TTL_MS) && !(row.tried && now() - row.tried < USAGE_RETRY_MS)) refreshUsage(conn.user_id, conn.provider).catch(() => {});
+    let bars = []; try { bars = JSON.parse(row.bars || '[]'); } catch { /* none yet */ }
+    return { bars, fetched: iso(row.fetched), status: row.status || 'error' };
+  };
+  const requireUsage = (user, provider) => {
+    if (!usageEnabled(user)) throw new AppError(403, 'not_enabled', 'Usage bars are not turned on for this account.');
+    if (!USAGE_PROVIDERS.includes(provider)) throw new AppError(400, 'bad_provider', 'Usage bars work for Claude and ChatGPT only.');
+  };
+  function usageStatus(user) {
+    if (!usageEnabled(user)) return { enabled: false, links: {} };
+    const links = {};
+    for (const p of USAGE_PROVIDERS) {
+      const r = db.get('SELECT fetched, status FROM usage_links WHERE user_id = ? AND provider = ?', user.id, p);
+      links[p] = r ? { connected: true, status: r.status || 'error', fetched: iso(r.fetched) } : { connected: false };
+    }
+    return { enabled: true, links };
+  }
+  async function setUsageLink(user, provider, text) {
+    requireUsage(user, provider);
+    const creds = parseCredentials(provider, text);
+    if (!creds) throw new AppError(400, 'bad_token', provider === 'claude'
+      ? 'I could not find a Claude token in that. Paste the whole contents of the .credentials.json file from Claude Code.'
+      : 'I could not find a ChatGPT token in that. Paste the whole contents of the auth.json file from Codex.');
+    let bars;
+    try { bars = await fetchUsage(provider, creds, usageGet); }
+    catch (e) { throw new AppError(400, e.code === 'expired' ? 'token_refused' : 'lookup_failed', e.code === 'expired'
+      ? 'That token was refused. It may have expired: sign in again in Claude Code or Codex and paste the new file.'
+      : 'Could not read usage with that token right now. Try again in a minute.'); }
+    db.run(`INSERT INTO usage_links (user_id, provider, token_enc, bars, fetched, tried, status, created) VALUES (?, ?, ?, ?, ?, ?, 'ok', ?)
+            ON CONFLICT (user_id, provider) DO UPDATE SET token_enc = excluded.token_enc, bars = excluded.bars, fetched = excluded.fetched, tried = excluded.tried, status = 'ok'`,
+      user.id, provider, box.seal(creds), JSON.stringify(bars), now(), now(), now());
+    notifyUser(user.id);
+    return usageStatus(user);
+  }
+  function removeUsageLink(user, provider) {
+    requireUsage(user, provider);
+    db.run('DELETE FROM usage_links WHERE user_id = ? AND provider = ?', user.id, provider);
+    notifyUser(user.id);
+    return usageStatus(user);
+  }
+
   function agentState(conn, room) {
     const p = PROVIDERS[conn.provider];
     const base = {
@@ -551,6 +619,7 @@ export function createCore({ db, box, cfg }) {
       connected: Boolean(conn.first_seen), last_seen: conn.last_seen ? new Date(conn.last_seen).toISOString() : null,
       armed: armedKinds(conn), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
       connector: (({ status, basis, client }) => ({ status, basis, client }))(connectorInfo(conn.id)),
+      usage: usageFor(conn),
     };
     if (!conn.first_seen) return { ...base, state: 'awaiting_first_contact' };
     if (room) {
@@ -1403,7 +1472,7 @@ export function createCore({ db, box, cfg }) {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
-    createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
+    createConnection, renameConnection, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
