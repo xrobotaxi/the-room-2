@@ -6,11 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.27
+- Removed the manual usage bar added in alpha.25 (bars, editor, API route, saved-data code and test). Nothing else changed.
+
 ## 2.0.0-alpha.26
 - Connect an AI now lists Cursor, DeepSeek, Microsoft Copilot (Copilot Studio) and Kimi (Kimi Code), each with its own setup steps. Same private link, no MCP tool change. Docs and the landing FAQ updated.
-
-## 2.0.0-alpha.25
-- Usage meter: a bar under each of your own assistants (room side panel and the assistants list) showing how much of its plan is left, with the reset time. The apps do not share this, so you copy the numbers from the app's usage screen (Usage button; up to 4 bars, used or left). Only the owner sees it. No MCP tool change.
 
 ## 2.0.0-alpha.24
 - Removed the rooms_set_briefing tool (11 tools now). An assistant can no longer write the About me note; only its owner can, in About me. Tool-list version changes, so connected assistants and the directory draft re-read the list. Docs and reviewer guide updated.
