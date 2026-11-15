@@ -317,54 +317,6 @@ function ago(iso) {
   const hr = Math.round(m / 60); if (hr < 24) return hr + (hr === 1 ? ' hour ago' : ' hours ago');
   const d = Math.round(hr / 24); return d + (d === 1 ? ' day ago' : ' days ago');
 }
-// Usage meter: a bar under each of your own assistants, filled from the numbers you copy from that app's usage screen.
-// Green while there is plenty left, amber under 25% left, red under 10%. The words come with the colour.
-function usageBars(a, onEdit) {
-  const bars = a.usage?.bars || [];
-  const rows = bars.map((b) => {
-    const left = 100 - b.used_pct;
-    const kind = left < 10 ? 'low' : left < 25 ? 'mid' : 'ok';
-    const fill = h('span', { class: 'ufill ' + kind });
-    fill.style.setProperty('--w', b.used_pct + '%'); // through the style object: the page's security policy blocks style attributes
-    return h('div', { class: 'ubar', role: 'img', 'aria-label': `${b.label}: ${b.used_pct}% used, ${left}% left${b.resets ? ', resets ' + b.resets : ''}` },
-      h('div', { class: 'utext' }, h('span', {}, b.label), h('span', { class: 'muted' }, `${left}% left`)),
-      h('span', { class: 'utrack' }, fill),
-      b.resets ? h('div', { class: 'usub' }, 'Resets ' + b.resets) : null);
-  });
-  const note = a.usage?.updated ? 'Set by you ' + ago(a.usage.updated) : '';
-  return h('div', { class: 'usage' }, ...rows,
-    h('div', { class: 'row spread usub' }, h('span', {}, bars.length ? note : 'No usage bar yet'), h('button', { type: 'button', class: 'quiet', onclick: onEdit }, bars.length ? 'Edit usage' : 'Add usage')));
-}
-
-// Edit the bars for one assistant. Each app shows its own style (used or left), so each row says which one you are typing.
-function usageDialog(a, done) {
-  const err = h('p', { class: 'error', role: 'alert' });
-  const rows = h('div', { class: 'stack' });
-  const addRow = (b = { label: '', used_pct: '', resets: '' }, mode = 'used') => {
-    const label = h('input', { placeholder: 'Name, e.g. Weekly', maxlength: 30, value: b.label, 'aria-label': 'Bar name' });
-    const pct = h('input', { type: 'number', min: 0, max: 100, inputmode: 'numeric', placeholder: '%', value: b.used_pct === '' ? '' : (mode === 'used' ? b.used_pct : 100 - b.used_pct), 'aria-label': 'Percent' });
-    const kind = h('select', { 'aria-label': 'Used or left' }, h('option', { value: 'used', ...(mode === 'used' ? { selected: true } : {}) }, 'used'), h('option', { value: 'left', ...(mode === 'left' ? { selected: true } : {}) }, 'left'));
-    const resets = h('input', { placeholder: 'Resets, e.g. Sat 4:00 AM', maxlength: 40, value: b.resets, 'aria-label': 'Reset time' });
-    const row = h('div', { class: 'urow' }, label, h('span', { class: 'row' }, pct, kind), resets,
-      h('button', { type: 'button', class: 'quiet', onclick: () => row.remove() }, 'Remove'));
-    row.read = () => ({ label: label.value, used_pct: kind.value === 'used' ? Number(pct.value) : 100 - Number(pct.value), resets: resets.value, blank: !label.value && pct.value === '' });
-    rows.append(row);
-  };
-  (a.usage?.bars || []).forEach((b) => addRow(b));
-  if (!rows.children.length) addRow();
-  dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
-    e.preventDefault(); err.textContent = '';
-    try {
-      const bars = [...rows.children].map((r) => r.read()).filter((b) => !b.blank).map(({ blank, ...b }) => b);
-      await api('PUT', `/api/connections/${a.id}/usage`, { bars }); dialog.close(); done && done();
-    } catch (ex) { err.textContent = ex.message; }
-  } }, h('h2', {}, `Usage: ${a.label}`),
-  h('p', { class: 'muted small' }, `The app does not tell The Rooms how much you have used, so copy the numbers from ${a.provider_name}'s own usage screen. Only you see this bar. Up to 4 bars.`),
-  rows, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { if (rows.children.length < 4) addRow(); } }, 'Add a bar')), err,
-  h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
-  if (!dialog.open) dialog.showModal();
-}
-
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
@@ -868,7 +820,6 @@ async function renderRoom(roomId, rooms, notice) {
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
       h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
-      usageBars(a, leaveChooser(() => usageDialog(a, refreshSide))),
       h('div', { class: 'row' }, ...buttons));
   }
 
@@ -887,7 +838,7 @@ async function renderRoom(roomId, rooms, notice) {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
     const agent = (a) => h('div', { class: 'who' },
       h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
-      readinessStrip(a), a.usage ? usageBars(a, () => usageDialog(a, refreshSide)) : null);
+      readinessStrip(a));
     const ready = view.my_agents.filter((a) => a.state === 'available' || a.state === 'away');
     const needs = view.my_agents.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = view.my_agents.filter((a) => a.state === 'summoned');

@@ -638,32 +638,6 @@ test('briefing: only the owner\'s own assistants receive it, and an assistant ca
   assert.equal((await person().get('/api/briefing')).status, 401);
 });
 
-test('usage meter: the owner saves bars for an assistant; nobody else sees them or can change them', async () => {
-  const ed = await newPerson('Ed');
-  const sam = await newPerson('Sam');
-  const room = (await ed.post('/api/rooms', { name: 'Meter' })).body.room;
-  await sam.post(`/api/rooms/${room.id}/join`, {}).catch(() => {});
-  const claude = await connect(ed, 'claude', 'Claude');
-  assert.deepEqual((await agentIn(ed, room.id, claude.id)).usage.bars, [], 'empty to start');
-
-  const bars = [{ label: 'Session', used_pct: 6, resets: '3:20 PM' }, { label: 'Weekly', used_pct: 49, resets: 'Sat 4:00 AM' }];
-  assert.equal((await ed.put(`/api/connections/${claude.id}/usage`, { bars })).status, 200);
-  const got = (await agentIn(ed, room.id, claude.id)).usage;
-  assert.equal(got.bars.length, 2);
-  assert.equal(got.bars[1].used_pct, 49);
-  assert.ok(got.updated);
-
-  // Someone else cannot change it, and bad input is refused.
-  assert.notEqual((await sam.put(`/api/connections/${claude.id}/usage`, { bars: [] })).status, 200);
-  assert.equal((await ed.put(`/api/connections/${claude.id}/usage`, { bars: [{ label: 'x', used_pct: 101 }] })).status, 400);
-  assert.equal((await ed.put(`/api/connections/${claude.id}/usage`, { bars: [{ label: '', used_pct: 5 }] })).status, 400);
-  assert.equal((await ed.put(`/api/connections/${claude.id}/usage`, { bars: Array(5).fill({ label: 'a', used_pct: 1 }) })).status, 400);
-
-  // Clearing works.
-  assert.equal((await ed.put(`/api/connections/${claude.id}/usage`, { bars: [] })).status, 200);
-  assert.deepEqual((await agentIn(ed, room.id, claude.id)).usage.bars, []);
-});
-
 test('provider list includes Cursor, DeepSeek, Microsoft Copilot and Kimi, each connectable with its own setup steps', async () => {
   const ed = await newPerson('Ed');
   const list = (await ed.get('/api/providers')).body.providers;

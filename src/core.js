@@ -544,27 +544,6 @@ export function createCore({ db, box, cfg }) {
 
   // What the person sees on an assistant's card. Saved, connected, summoned and
   // actually present are four different things and are never merged.
-  // Usage meter: the owner's own note of how much of each plan limit is used (the apps do not share this with us).
-  // Up to 4 bars per assistant, for example "Weekly" 49% used, resets "Sat 4:00 AM". Only the owner sees it.
-  const usageOf = (conn) => {
-    try { const bars = JSON.parse(conn.usage || '[]'); return { bars: Array.isArray(bars) ? bars : [], updated: iso(conn.usage_updated) }; }
-    catch { return { bars: [], updated: null }; }
-  };
-  function setUsage(user, id, bars) {
-    const conn = ownConnection(user, id);
-    if (!Array.isArray(bars) || bars.length > 4) throw new AppError(400, 'bad_usage', 'Add up to 4 bars.');
-    const clean = bars.map((b) => {
-      const label = String(b?.label || '').trim().slice(0, 30);
-      const used = Math.round(Number(b?.used_pct));
-      if (!label) throw new AppError(400, 'bad_usage', 'Give each bar a name, for example Weekly.');
-      if (!Number.isFinite(used) || used < 0 || used > 100) throw new AppError(400, 'bad_usage', 'Percent must be from 0 to 100.');
-      return { label, used_pct: used, resets: String(b?.resets || '').trim().slice(0, 40) };
-    });
-    db.run('UPDATE connections SET usage = ?, usage_updated = ? WHERE id = ?', clean.length ? JSON.stringify(clean) : null, clean.length ? now() : null, conn.id);
-    notifyUser(user.id);
-    return usageOf(db.get('SELECT * FROM connections WHERE id = ?', conn.id));
-  }
-
   function agentState(conn, room) {
     const p = PROVIDERS[conn.provider];
     const base = {
@@ -572,7 +551,6 @@ export function createCore({ db, box, cfg }) {
       connected: Boolean(conn.first_seen), last_seen: conn.last_seen ? new Date(conn.last_seen).toISOString() : null,
       armed: armedKinds(conn), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
       connector: (({ status, basis, client }) => ({ status, basis, client }))(connectorInfo(conn.id)),
-      usage: usageOf(conn),
     };
     if (!conn.first_seen) return { ...base, state: 'awaiting_first_contact' };
     if (room) {
@@ -1425,7 +1403,7 @@ export function createCore({ db, box, cfg }) {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
-    createConnection, renameConnection, setUsage, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
+    createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,

@@ -137,8 +137,6 @@ export function openDb(dataDir) {
   addCol('connections', 'tools_listed', 'TEXT'); addCol('connections', 'tools_listed_at', 'INTEGER');
   addCol('connections', 'tools_reported', 'TEXT'); addCol('connections', 'tools_reported_at', 'INTEGER');
   // Added later (OAuth): how a connection signs in ('oauth'; null = a private link) and which registered app it belongs to.
-  // Added later (usage meter): the owner's own note of how much plan each assistant has left, JSON list of bars.
-  addCol('connections', 'usage', 'TEXT'); addCol('connections', 'usage_updated', 'INTEGER');
   addCol('connections', 'auth', 'TEXT'); addCol('connections', 'oauth_client', 'TEXT');
   const cache = new Map();
   const prep = (sql) => {
