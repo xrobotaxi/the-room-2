@@ -205,6 +205,15 @@ export const PROVIDERS = {
       note: 'No known way to wake Qwen from outside yet. Use the on-call option or the one-line message.' },
   },
 
+  // API-key assistant: 2Bot2 calls the AI itself with the owner's own key. No account memory. Experimental, allow-listed.
+  api_chatgpt: {
+    name: 'API ChatGPT', vendor: 'OpenAI, your API key', agent: 'API ChatGPT', group: 'api',
+    api: { vendor: 'openai' },
+    signup: 'https://platform.openai.com/api-keys', signupText: 'Need a key? Get an OpenAI API key',
+    setup: () => [{ title: 'Paste your OpenAI API key', detail: 'This AI starts with no memory of you.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [
@@ -228,9 +237,10 @@ export const ON_CALL_MESSAGE =
   'Stay on call for 2Bot2: call rooms_wait_for_summon. When it returns an invitation, ' + STAY +
   ' If it times out, call it again.';
 
-export function providerCatalog() {
-  return Object.entries(PROVIDERS).map(([id, p]) => ({
+export function providerCatalog({ api = false } = {}) {
+  return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => ({
     id, name: p.name, vendor: p.vendor, agent: p.agent, signup: p.signup || null, referral: !!p.referral,
+    group: p.group || 'memory', api: p.api ? { vendor: p.api.vendor } : null, signup_text: p.signupText || null,
     one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
   }));
 }

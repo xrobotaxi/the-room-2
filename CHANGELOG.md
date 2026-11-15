@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.35
+- API ChatGPT (experimental, off unless the account is on API_AI_EMAILS): an AI that 2Bot2 calls itself with the owner's own OpenAI key, no account memory. Connect an AI now starts with a choice between "My AI, with its memory" and "API key, no memory". The key is sealed at rest, never returned or logged, and deleted with the assistant or account. It answers when named, or when it is the only AI in the room; per-hour and per-month reply limits stop it before spending more. Summon starts it directly. No MCP tool change.
+
 ## 2.0.0-alpha.34
 - Claude's sign-up link is Edward's referral link, labeled "(referral link)".
 
