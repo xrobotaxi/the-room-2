@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.38
+- Connect an AI: one ChatGPT card. Clicking it offers "With its memory" or "API key, no memory"; the separate API ChatGPT card is gone from the list. Every other card still goes straight to its setup.
+
 ## 2.0.0-alpha.37
 - Connect an AI shows one list again (no first two-way screen). API ChatGPT is an entry at the end of the list, labeled "API key, no memory".
 

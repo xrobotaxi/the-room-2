@@ -986,19 +986,30 @@ async function openSetup({ agent = null, refresh }) {
 
   function choose() {
     let busy = false;
-    // One list: assistants with memory first, then the API-key ones (only shown to accounts that have them turned on).
-    const list = [...state.providers.filter((p) => p.group !== 'api'), ...state.providers.filter((p) => p.group === 'api')];
-    const grid = h('div', { class: 'choices' }, list.map((p) => h('button', {
-      type: 'button', onclick: async () => {
-        if (busy) return;
-        busy = true; chosen = p; err.textContent = '';
-        try { steps(await post('/api/connections', { provider: p.id, label: p.agent })); }
-        catch (ex) { err.textContent = ex.message; busy = false; }
-      } }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
+    const start = async (p) => {
+      if (busy) return;
+      busy = true; chosen = p; err.textContent = '';
+      try { steps(await post('/api/connections', { provider: p.id, label: p.agent })); }
+      catch (ex) { err.textContent = ex.message; busy = false; }
+    };
+    // An API-key option sits behind the card of the assistant it pairs with, so the list stays short.
+    const variants = Object.fromEntries(state.providers.filter((p) => p.pair).map((p) => [p.pair, p]));
+    const pick = (p) => {
+      const v = variants[p.id];
+      if (!v) return start(p);
+      body.replaceChildren(
+        h('h2', {}, p.name),
+        h('div', { class: 'choices' },
+          h('button', { type: 'button', onclick: () => start(p) }, h('span', { class: 'pn' }, 'With its memory', h('span', { class: 'v' }, 'Your own ' + p.name + ', the one that already knows you'))),
+          h('button', { type: 'button', onclick: () => start(v) }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key, and the vendor bills your account')))),
+        err,
+        h('div', { class: 'row' }, h('button', { onclick: () => choose() }, 'Back'), h('button', { onclick: () => dialog.close() }, 'Cancel')));
+    };
+    const grid = h('div', { class: 'choices' }, state.providers.filter((p) => !p.pair).map((p) => h('button', {
+      type: 'button', onclick: () => pick(p) }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
     body.replaceChildren(
       h('h2', {}, 'Connect an AI'),
-      h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.' +
-        (list.some((p) => p.group === 'api') ? ' Choose an API option to start an AI with no memory, using your own API key.' : '')),
+      h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
       grid, err,
       h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
   }
