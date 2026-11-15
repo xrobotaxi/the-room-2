@@ -996,7 +996,7 @@ async function openSetup({ agent = null, refresh }) {
   }
 
   const signupLink = () => chosen?.signup
-    ? h('a', { class: 'signup-link', href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, `No ${chosen.name} account yet? Create one`)
+    ? h('a', { class: 'signup-link', href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, `No ${chosen.name} account yet? Create one${chosen.referral ? ' (referral link)' : ''}`)
     : null;
 
   function steps(created) {

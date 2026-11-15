@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.32
+- Grok bot's sign-up link is Edward's referral link, and the link says "(referral link)".
+
 ## 2.0.0-alpha.31
 - Connect an AI: clicking an assistant goes straight to its setup screen (no Continue step; rename it later). The "Create an account" link moved to the bottom of the setup screen, right of Finish later. Removed the name box from the picker.
 
