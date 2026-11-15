@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.30
+- Connect an AI: added Perplexity and Qwen, each with setup steps, a sign-up link and a docs section. No MCP tool change.
+
 ## 2.0.0-alpha.29
 - Connect an AI: choosing an assistant shows "Don't have it yet? Create an account", a plain link to the vendor's own site in a new tab. No tracking, no referral codes. No MCP tool change.
 

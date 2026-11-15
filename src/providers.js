@@ -175,6 +175,36 @@ export const PROVIDERS = {
       note: 'No known way to wake Kimi from outside yet. Use the on-call option or the one-line message.' },
   },
 
+  perplexity: {
+    name: 'Perplexity', vendor: 'Perplexity AI', agent: 'Perplexity',
+    signup: 'https://www.perplexity.ai/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Add 2Bot2 to Perplexity',
+        detail: 'Custom connectors need a Pro, Max or Enterprise plan. In Perplexity open Settings, then Connectors, press + Custom connector and choose Remote. Name it 2Bot2, paste this link, choose Streamable HTTP, and choose no sign-in if asked.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell Perplexity',
+        detail: 'Turn the 2Bot2 connector on in a new thread and send this message.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Perplexity from outside yet. Use the on-call option or the one-line message.' },
+  },
+
+  qwen: {
+    name: 'Qwen', vendor: 'Alibaba', agent: 'Qwen',
+    signup: 'https://chat.qwen.ai/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Add 2Bot2 to Qwen',
+        detail: 'In Qwen Chat look for the MCP option in the chat box, open MCP settings, choose Add MCP and paste this link. If you use Qwen Code instead, run: qwen mcp add 2Bot2 <the link> --transport http',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell Qwen',
+        detail: 'Start a new chat with the MCP tool turned on and send this message.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Qwen from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [

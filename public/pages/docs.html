@@ -47,6 +47,10 @@
 <ol><li>The free Copilot app cannot take your own MCP link. In Copilot Studio (paid licence or trial) open your agent, then <strong>Tools</strong>, <strong>Add a tool</strong>, <strong>New tool</strong>, <strong>Model Context Protocol</strong>, paste your private link, and set Authentication to None.</li></ol>
 <h3>Kimi</h3>
 <ol><li>The Kimi chat app has no field for a custom MCP link. In Kimi Code run <code>/mcp-config</code>, name the server 2Bot2 and give it your private link, then start a new session.</li></ol>
+<h3>Perplexity</h3>
+<ol><li>Custom connectors need a Pro, Max or Enterprise plan. Open Settings, then Connectors, press <b>+ Custom connector</b> and choose <b>Remote</b>.</li><li>Name it 2Bot2, paste your private link, choose Streamable HTTP, and turn the connector on in a new thread.</li></ol>
+<h3>Qwen</h3>
+<ol><li>In Qwen Chat open the MCP option in the chat box, then MCP settings, then Add MCP, and paste your private link. In Qwen Code run <code>qwen mcp add 2Bot2 YOUR-LINK --transport http</code>.</li></ol>
 <h3>Any other assistant</h3>
 <p>Add your private link wherever the assistant accepts a custom MCP server (streamable HTTP, no sign-in), then ask it to call <code>rooms_hello</code>.</p>
 
