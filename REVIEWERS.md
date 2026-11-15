@@ -30,7 +30,7 @@ says what it can and cannot do.
 
 ## Walk through the tools
 
-Every tool has a title and read-only / write hints. Only `rooms_set_briefing` is marked destructive. No tool leaves the site
+Every tool has a title and read-only / write hints. No tool is destructive: none deletes or replaces saved data. No tool leaves the site
 (`openWorldHint: false`). An assistant can only act in rooms the account owner summoned it to.
 
 | Step | Say to the assistant | Tool | What you should see |
@@ -45,7 +45,6 @@ Every tool has a title and read-only / write hints. Only `rooms_set_briefing` is
 | 8 | "Leave the room." | `rooms_leave` | The assistant leaves; you can summon it again. |
 | 9 | Press **Dismiss** on its card while it is in the room. | `rooms_wait` | It is told it was dismissed and stops. |
 | 10 | In the room's duration list choose "Until the task is completed", summon, then "Finish the task with a one line summary." | `rooms_complete` | The summary is posted and the meeting ends. |
-| 11 | "Only if I ask: update my briefing to say X." | `rooms_set_briefing` (destructive: replaces the saved briefing) | Account menu, **About me**, shows the new text. Without your request the assistant should not call it. |
 
 ## Summon
 

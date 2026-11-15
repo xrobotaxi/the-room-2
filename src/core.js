@@ -1041,11 +1041,6 @@ export function createCore({ db, box, cfg }) {
     const b = getBriefing({ id: conn.user_id });
     return b.text ? { owner_briefing: b.text, owner_briefing_note: BRIEFING_NOTE } : {};
   };
-  function agentSetBriefing(conn, { text } = {}) {
-    if (typeof text !== 'string') throw new ToolError('Send the briefing as text.');
-    try { return { ok: true, saved_characters: setBriefing({ id: conn.user_id }, text, conn.label).text.length }; }
-    catch (e) { if (e instanceof AppError) throw new ToolError(e.message); throw e; }
-  }
 
   const pendingInvitations = (conn) => db.all(
     `SELECT i.id, i.room_id, r.name FROM invitations i JOIN rooms r ON r.id = i.room_id
@@ -1411,6 +1406,6 @@ export function createCore({ db, box, cfg }) {
     createConnection, renameConnection, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
-    agentHello, setAvatar, getAvatar, agentSetBriefing, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
+    agentHello, setAvatar, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };
 }

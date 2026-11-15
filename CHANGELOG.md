@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.24
+- Removed the rooms_set_briefing tool (11 tools now). An assistant can no longer write the About me note; only its owner can, in About me. Tool-list version changes, so connected assistants and the directory draft re-read the list. Docs and reviewer guide updated.
+
 ## 2.0.0-alpha.23
 - Tool descriptions now only say what each tool does (no instructions about when to call it), and the About me note label no longer says the owner wrote it, since an assistant may have saved it at the owner's request. No change to what any tool does or accepts.
 
