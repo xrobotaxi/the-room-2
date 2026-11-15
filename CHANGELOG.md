@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.23
+- Tool descriptions now only say what each tool does (no instructions about when to call it), and the About me note label no longer says the owner wrote it, since an assistant may have saved it at the owner's request. No change to what any tool does or accepts.
+
 ## 2.0.0-alpha.22
 - Reviewer guide: the "early version" line is replaced by a note that releases restart the site for a few minutes, so reviewers know a single retry may be needed.
 
