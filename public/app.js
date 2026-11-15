@@ -980,37 +980,29 @@ async function openSetup({ agent = null, refresh }) {
   dialog.addEventListener('close', () => { stop(); refresh(); }, { once: true });
 
   function choose() {
-    const label = h('input', { id: 'label', maxlength: 40, placeholder: 'For example: Dot' });
-    const signup = h('p', { class: 'muted small signup' });
-    const showSignup = () => fill(signup, chosen?.signup ? [`Don't have ${chosen.name} yet? `, h('a', { href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, 'Create an account (opens in a new tab)')] : []);
+    let busy = false;
     const grid = h('div', { class: 'choices' }, state.providers.map((p) => h('button', {
-      type: 'button', 'aria-pressed': 'false', onclick: (e) => {
-        chosen = p;
-        grid.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-        e.currentTarget.setAttribute('aria-pressed', 'true');
-        if (!label.value || state.providers.some((x) => x.agent === label.value)) label.value = p.agent;
-        showSignup();
+      type: 'button', onclick: async () => {
+        if (busy) return;
+        busy = true; chosen = p; err.textContent = '';
+        try { steps(await post('/api/connections', { provider: p.id, label: p.agent })); }
+        catch (ex) { err.textContent = ex.message; busy = false; }
       } }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
     body.replaceChildren(
       h('h2', {}, 'Connect an AI'),
       h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
-      grid, signup,
-      h('div', {}, h('label', { for: 'label' }, 'What do you call it?'), label),
-      err,
-      h('div', { class: 'row' },
-        h('button', { class: 'primary', onclick: async () => {
-          err.textContent = '';
-          if (!chosen) { err.textContent = 'Choose an assistant first.'; return; }
-          try { steps(await post('/api/connections', { provider: chosen.id, label: label.value })); }
-          catch (ex) { err.textContent = ex.message; }
-        } }, 'Continue'),
-        h('button', { onclick: () => dialog.close() }, 'Cancel')));
+      grid, err,
+      h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
   }
+
+  const signupLink = () => chosen?.signup
+    ? h('a', { class: 'signup-link', href: chosen.signup, target: '_blank', rel: 'noopener noreferrer' }, `No ${chosen.name} account yet? Create one`)
+    : null;
 
   function steps(created) {
     const a = created.agent;
     const live = h('div', { class: 'live', role: 'status' }, `Waiting for ${a.label} to call in. This updates by itself.`);
-    const next = h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Finish later'));
+    const next = h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Finish later'), signupLink());
     body.replaceChildren(
       h('h2', {}, `Set up ${a.label}`),
       h('p', { class: 'muted small' }, 'You do this once. The link below is private to you: anyone who has it can act as this assistant in your rooms, so share it only with the assistant.'),
@@ -1024,7 +1016,8 @@ async function openSetup({ agent = null, refresh }) {
       live.textContent = `${a.label} is connected.`;
       fill(next,
         h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'),
-        chosen.one_click.status !== 'none' ? h('button', { onclick: () => openOneClick(now, refresh) }, 'Turn on one-click summon') : null);
+        chosen.one_click.status !== 'none' ? h('button', { onclick: () => openOneClick(now, refresh) }, 'Turn on one-click summon') : null,
+        signupLink());
     }, 2000);
   }
 
