@@ -37,7 +37,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     const data = body === undefined ? '' : JSON.stringify(body);
     // An explicit length (not chunked): some simple HTTP clients mishandle chunked replies.
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(data),
-      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers });
     res.end(data);
   };
 
@@ -76,7 +76,8 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
     res.writeHead(200, {
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
-      'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+      'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+      'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
       'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
@@ -158,7 +159,16 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     return out;
   }
   const oauthJson = (res, status, body, headers = {}) => send(res, status, body, { ...CORS, ...headers });
-  const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+  const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean).pop() || req.socket.remoteAddress || 'unknown';
+  // Sign-in, sign-up and password-reset attempts per address: slows password guessing and account spam.
+  const authHits = new Map(); // address -> { count, windowStart }
+  const authLimited = (req) => {
+    const ip = clientIp(req), t = Date.now();
+    if (authHits.size > 20000) authHits.clear();
+    const hit = authHits.get(ip);
+    if (!hit || t - hit.windowStart > 15 * 60_000) { authHits.set(ip, { count: 1, windowStart: t }); return false; }
+    return ++hit.count > (cfg.authAttempts ?? 60);
+  };
 
   async function handleOAuth(req, res, p) {
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
@@ -208,6 +218,9 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       if (!isUpload && !(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError(415, 'bad_type', 'Send JSON.');
     }
 
+    if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
+      throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
+    }
     if (is('POST', 'signup') || is('POST', 'login')) {
       const body = await readJson(req);
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
