@@ -171,6 +171,17 @@ function renderReset() {
       h('button', { class: 'primary', onclick: () => { history.replaceState(null, '', '/'); route().then(() => openForgot()); } }, 'Send me a new link')))));
 }
 
+let authOptions = null;
+const googleHolder = () => h('div', { class: 'stack' });
+function googleButton() {
+  const box = googleHolder();
+  (async () => {
+    try { authOptions = authOptions || await api('GET', '/api/auth/options'); } catch { return; }
+    if (!authOptions.google) return;
+    box.replaceChildren(h('a', { class: 'button gbtn', href: '/auth/google/start' }, 'Continue with Google'), h('p', { class: 'small muted center' }, 'or use your email'));
+  })();
+  return box;
+}
 function openAuth(mode = 'login') {
   const signup = mode === 'signup';
   const err = h('p', { class: 'error', role: 'alert' });
@@ -196,7 +207,7 @@ function openAuth(mode = 'login') {
       h('button', { class: 'primary', type: 'submit' }, signup ? 'Create account' : 'Sign in'),
       h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel')));
   dialog.replaceChildren(h('div', { class: 'dlg stack' },
-    h('h2', {}, signup ? 'Create your account' : 'Sign in'), form,
+    h('h2', {}, signup ? 'Create your account' : 'Sign in'), googleButton(), form,
     h('button', { class: 'quiet', type: 'button', onclick: () => openAuth(signup ? 'login' : 'signup') },
       signup ? 'I already have an account' : 'Create an account')));
   if (!dialog.open) dialog.showModal();
@@ -1167,4 +1178,5 @@ function askConfirm(title, detail, yesLabel, onYes, onNo) {
   if (!dialog.open) dialog.showModal();
 }
 
+if (/[?&]signin=failed/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('login'); }, 0); }
 route().catch((e) => { app.replaceChildren(h('main', { class: 'center' }, h('p', { class: 'error' }, e.message))); });

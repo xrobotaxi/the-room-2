@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.44
+- "Continue with Google" on the sign-in and create-account boxes, next to email and password. It stays hidden until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set on Render. Someone who signs in with Google and already has an account with the same email lands in that same account.
+
 ## 2.0.0-alpha.43
 - API versions of ChatGPT, Claude, Gemini, Grok, DeepSeek, Kimi and Qwen now show the same logo as their memory versions.
 

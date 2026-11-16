@@ -79,6 +79,17 @@ export function createCore({ db, box, cfg }) {
     return newSession(id);
   }
 
+  // Signing in with Google: an account with the same (Google-verified) email is signed in; otherwise one is created.
+  async function googleSignIn({ email, name } = {}) {
+    email = String(email || '').trim().toLowerCase();
+    const row = db.get('SELECT id FROM users WHERE email = ?', email);
+    if (row) return newSession(row.id);
+    const id = rid('u_');
+    const shown = (String(name || '').trim() || email.split('@')[0]).slice(0, 60);
+    db.run('INSERT INTO users (id, email, name, pass_hash, created) VALUES (?, ?, ?, ?, ?)', id, email, shown, await hashPassword(rid('', 32)), now());
+    return newSession(id);
+  }
+
   async function login({ email, password } = {}) {
     email = String(email || '').trim().toLowerCase();
     const fail = loginFailures.get(email);
@@ -1595,7 +1606,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

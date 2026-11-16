@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError } from './core.js';
 import { OAuthError } from './oauth.js';
+import { createGoogle } from './google.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -18,6 +19,10 @@ const COOKIE = 'rooms_session';
 const STARTED = new Date().toISOString();
 
 export function createHttpServer({ core, mcp, oauth, cfg }) {
+  const google = createGoogle(cfg);
+  const GCOOKIE = 'g_state';
+  const readCookie = (req, name) => { const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`)); return m ? m[1] : null; };
+  const gCookie = (v, maxAge) => `${GCOOKIE}=${v}; Path=/auth/google; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${cfg.publicUrl.startsWith('https://') ? '; Secure' : ''}`;
   const secure = cfg.publicUrl.startsWith('https://');
   const origin = new URL(cfg.publicUrl).origin;
   // Addresses that are this same site: the public address, its www twin, Render's own address, and any extras listed in ALLOWED_ORIGINS.
@@ -208,6 +213,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
       return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
+    if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled() });
     if (is('POST', 'password', 'forgot')) return send(res, 200, await core.requestPasswordReset(await readJson(req)));
     if (is('POST', 'password', 'reset')) return send(res, 200, await core.resetPassword(await readJson(req)));
     if (is('POST', 'logout')) {
@@ -295,6 +301,22 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
       if (p.startsWith('/api/')) return await api(req, res, url);
+      if (p === '/auth/google/start' && req.method === 'GET') {
+        if (!google.enabled()) { res.writeHead(302, { location: '/?signin=off' }); return res.end(); }
+        const g = google.start();
+        res.writeHead(302, { location: g.url, 'set-cookie': gCookie(g.state, 600), 'cache-control': 'no-store' });
+        return res.end();
+      }
+      if (p === '/auth/google/callback' && req.method === 'GET') {
+        const fail = (why) => { res.writeHead(302, { location: '/?signin=failed', 'set-cookie': gCookie('', 0), 'cache-control': 'no-store' }); res.end(); };
+        if (!google.enabled() || url.searchParams.get('error')) return fail();
+        try {
+          const who = await google.finish({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), cookieState: readCookie(req, GCOOKIE) });
+          const { token } = await core.googleSignIn(who);
+          res.writeHead(302, { location: '/', 'set-cookie': [setCookie(token, 30 * 86400), gCookie('', 0)], 'cache-control': 'no-store' });
+          return res.end();
+        } catch { return fail(); }
+      }
       if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
