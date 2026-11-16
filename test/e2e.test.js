@@ -1692,3 +1692,30 @@ test('Security: sign-in limits count each visitor by the address Cloudflare repo
   assert.equal((await post({ email: 'a@example.com', password: 'x' }, { ...a, 'x-forwarded-for': '198.51.100.99' })).status, 429);
   app.cfg.authAttempts = 1_000_000;
 });
+
+test('SEO basics: robots.txt, sitemap and llms.txt are real files; private and unknown addresses are kept out of search', async () => {
+  const robots = await fetch(`${base}/robots.txt`);
+  assert.match(robots.headers.get('content-type'), /^text\/plain/);
+  const rt = await robots.text();
+  assert.match(rt, /^User-agent: \*/);
+  assert.match(rt, /Disallow: \/api\//);
+  assert.ok(rt.includes(`Sitemap: ${base}/sitemap.xml`));
+  const sm = await fetch(`${base}/sitemap.xml`);
+  assert.match(sm.headers.get('content-type'), /xml/);
+  assert.ok((await sm.text()).includes(`<loc>${base}/</loc>`));
+  const llms = await (await fetch(`${base}/llms.txt`)).text();
+  assert.match(llms, /^# 2Bot2\n\n> /);
+  const home = await fetch(`${base}/`);
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get('x-robots-tag'), null);
+  for (const u of ['/room/abc', '/join/abc', '/reset']) {
+    const r = await fetch(base + u);
+    assert.equal(r.status, 200, u);
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex', u);
+  }
+  const missing = await fetch(`${base}/no-such-page`);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await fetch(`${base}/api/me`)).headers.get('x-robots-tag'), 'noindex');
+  for (const u of ['/privacy', '/terms', '/support']) assert.ok(!(await (await fetch(base + u)).text()).includes('openclawt800'), u);
+});

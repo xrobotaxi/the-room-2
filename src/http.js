@@ -37,7 +37,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     const data = body === undefined ? '' : JSON.stringify(body);
     // An explicit length (not chunked): some simple HTTP clients mishandle chunked replies.
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(data),
-      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers });
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers });
     res.end(data);
   };
 
@@ -80,10 +80,35 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
   const setCookie = (token, maxAge) =>
     `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 
-  function serveStatic(res, file) {
+  const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
+    'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
+  // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
+  const SITEMAP_PAGES = ['/'];
+  const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
+  const llmsTxt = () => `# 2Bot2
+
+> One room for you and your AIs. 2Bot2 is a shared chat room where a person summons the AI assistants they already use (such as Claude, ChatGPT, Grok, Meta Muse and Gemini) to join the same conversation. Each assistant connects through its own private MCP link and joins only when its owner summons it.
+
+## Pages
+
+- [Home](${cfg.publicUrl}/): what 2Bot2 is and how it works
+- [Setup guide](${cfg.publicUrl}/docs): how to connect each assistant and how Summon works
+- [Support](${cfg.publicUrl}/support): common questions and how to get help
+- [Privacy policy](${cfg.publicUrl}/privacy): what is stored and who can see it
+- [Terms of use](${cfg.publicUrl}/terms)
+
+## Notes
+
+- Rooms, messages and files are private and need a signed-in account.
+- Contact: support@2bot2.com
+`;
+
+  function serveStatic(res, file, { status = 200, noindex = false } = {}) {
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
-    res.writeHead(200, {
+    res.writeHead(status, {
+      ...(noindex ? { 'x-robots-tag': 'noindex' } : {}),
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
@@ -347,8 +372,17 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       if (['/privacy', '/terms', '/docs', '/support'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (/^\/logos\/[a-z]+\.png$/.test(p)) return serveStatic(res, p.slice(1));
       if (p === '/pages.css' || p === '/icon.svg' || p === '/favicon.svg') return serveStatic(res, p.slice(1));
-      // Every other page address is handled by the single-page app (/, /room/..., /join/...).
-      return serveStatic(res, 'index.html');
+      // Files for search engines and AI crawlers.
+      if (p === '/robots.txt' || p === '/sitemap.xml' || p === '/llms.txt') {
+        const body = p === '/robots.txt' ? robotsTxt() : p === '/sitemap.xml' ? sitemapXml() : llmsTxt();
+        res.writeHead(200, { 'content-type': p === '/sitemap.xml' ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+        return res.end(body);
+      }
+      // The single-page app: the home page is public; rooms, invites and password reset are private and kept out of search.
+      if (p === '/') return serveStatic(res, 'index.html');
+      if (p === '/reset' || /^\/(room|join)\/[\w-]+$/.test(p)) return serveStatic(res, 'index.html', { noindex: true });
+      // Anything else is not a page: answer "not found" (the app still loads, so a mistyped address lands on your rooms).
+      return serveStatic(res, 'index.html', { status: 404, noindex: true });
     } catch (e) {
       if (e instanceof OAuthError) return send(res, e.status, { error: { code: e.error, message: e.description } });
       if (e instanceof AppError) return send(res, e.status, { error: { code: e.code, message: e.message } });

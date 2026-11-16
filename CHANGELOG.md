@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.51
+- SEO basics: real robots.txt, sitemap.xml and llms.txt; mistyped addresses now answer 404; rooms, invite links, password reset and the API carry a noindex header.
+- Contact email on the privacy, terms and support pages is now support@2bot2.com.
+
 ## 2.0.0-alpha.50
 - Fix: the per-visitor limit on sign-in, sign-up and password reset now reads the address Cloudflare reports (CF-Connecting-IP). The previous version read the last X-Forwarded-For entry, which on Render is a proxy, so visitors could have shared one limit.
 
