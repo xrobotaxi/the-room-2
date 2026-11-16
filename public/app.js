@@ -173,12 +173,12 @@ function renderReset() {
 
 let authOptions = null;
 const googleHolder = () => h('div', { class: 'stack' });
-function googleButton() {
+function googleButton(signup) {
   const box = googleHolder();
   (async () => {
     try { authOptions = authOptions || await api('GET', '/api/auth/options'); } catch { return; }
     if (!authOptions.google) return;
-    box.replaceChildren(h('a', { class: 'button gbtn', href: '/auth/google/start' }, 'Continue with Google'), h('p', { class: 'small muted center' }, 'or use your email'));
+    box.replaceChildren(h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('span', {}, signup ? 'Sign up with Google' : 'Sign in with Google')), h('div', { class: 'ordiv' }, h('span', {}, 'or')));
   })();
   return box;
 }
@@ -206,8 +206,8 @@ function openAuth(mode = 'login') {
     h('div', { class: 'row' },
       h('button', { class: 'primary', type: 'submit' }, signup ? 'Create account' : 'Sign in'),
       h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel')));
-  dialog.replaceChildren(h('div', { class: 'dlg stack' },
-    h('h2', {}, signup ? 'Create your account' : 'Sign in'), googleButton(), form,
+  dialog.replaceChildren(h('div', { class: 'dlg stack auth' },
+    h('h2', {}, signup ? 'Create your account' : 'Sign in'), googleButton(signup), form,
     h('button', { class: 'quiet', type: 'button', onclick: () => openAuth(signup ? 'login' : 'signup') },
       signup ? 'I already have an account' : 'Create an account')));
   if (!dialog.open) dialog.showModal();
