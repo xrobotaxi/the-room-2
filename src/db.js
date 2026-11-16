@@ -137,6 +137,8 @@ export function openDb(dataDir) {
   const addCol = (table, col, type) => {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
   };
+  // Added later: when a person edited their own message (null = never edited).
+  addCol('messages', 'edited', 'INTEGER');
   // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.
   addCol('messages', 'to_ids', 'TEXT');
   addCol('presence', 'cursor', 'INTEGER'); addCol('presence', 'last_listen', 'INTEGER');

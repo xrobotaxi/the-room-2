@@ -43,8 +43,49 @@ test('a member can leave a room; the owner cannot leave but can delete it', asyn
   assert.equal((await b.post(`/api/rooms/${room.id}/leave`)).status, 200);
   assert.equal((await b.get(`/api/rooms/${room.id}`)).status, 404);
   assert.equal((await a.get(`/api/rooms/${room.id}`)).status, 200);
-  assert.equal((await a.post(`/api/rooms/${room.id}/delete`)).status, 200);
+  // Deleting needs the room name typed: nothing, or the wrong name, is refused and the room stays.
+  assert.equal((await a.post(`/api/rooms/${room.id}/delete`)).status, 400);
+  assert.equal((await a.post(`/api/rooms/${room.id}/delete`, { name: 'team' })).body.error.code, 'confirm_name');
+  assert.equal((await a.get(`/api/rooms/${room.id}`)).status, 200);
+  assert.equal((await a.post(`/api/rooms/${room.id}/delete`, { name: 'Team' })).status, 200);
   assert.equal((await a.get(`/api/rooms/${room.id}`)).status, 404);
+});
+
+test('rooms can be renamed by their owner only; people can edit and delete their own messages only', async () => {
+  const a = await newPerson('Ann'), b = await newPerson('Ben');
+  const room = (await a.post('/api/rooms', { name: 'Old name' })).body.room;
+  const link = (await a.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  await b.post('/api/join', { code: link.split('/join/')[1] });
+
+  assert.equal((await b.post(`/api/rooms/${room.id}/rename`, { name: 'Hijack' })).status, 403);
+  assert.equal((await a.post(`/api/rooms/${room.id}/rename`, { name: '   ' })).status, 400);
+  assert.equal((await a.post(`/api/rooms/${room.id}/rename`, { name: 'New name' })).body.room.name, 'New name');
+  assert.equal((await b.get(`/api/rooms/${room.id}`)).body.room.name, 'New name');
+  assert.ok((await a.get('/api/rooms')).body.rooms.some((r) => r.name === 'New name'));
+
+  const mine = (await a.post(`/api/rooms/${room.id}/messages`, { text: 'first draft' })).body.message;
+  const theirs = (await b.post(`/api/rooms/${room.id}/messages`, { text: 'from Ben' })).body.message;
+  assert.equal(mine.edited, undefined);
+  // Someone else's message, a system notice and a made-up id are all refused the same way.
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages/${theirs.id}/edit`, { text: 'x' })).status, 404);
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages/${theirs.id}/delete`)).status, 404);
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages/999999/delete`)).status, 404);
+  const sys = (await a.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.kind === 'system');
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages/${sys.id}/delete`)).status, 404);
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages/${mine.id}/edit`, { text: '  ' })).status, 400);
+
+  const edited = (await a.post(`/api/rooms/${room.id}/messages/${mine.id}/edit`, { text: 'final text' })).body.message;
+  assert.equal(edited.text, 'final text');
+  assert.equal(edited.edited, true);
+  let msgs = (await b.get(`/api/rooms/${room.id}`)).body.messages;
+  assert.equal(msgs.find((m) => m.id === mine.id).text, 'final text');
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages/${mine.id}/delete`)).status, 200);
+  msgs = (await b.get(`/api/rooms/${room.id}`)).body.messages;
+  assert.ok(!msgs.some((m) => m.id === mine.id));
+  assert.ok(msgs.some((m) => m.id === theirs.id), 'other messages are untouched');
+  // A person who has left the room cannot touch what they wrote there.
+  await b.post(`/api/rooms/${room.id}/leave`);
+  assert.equal((await b.post(`/api/rooms/${room.id}/messages/${theirs.id}/delete`)).status, 404);
 });
 
 test('deleting an account needs the password and is refused while other people are in a room you made', async () => {

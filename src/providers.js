@@ -17,24 +17,24 @@ const STAY = 'call rooms_join with the room and invitation_id you were given, th
 
 export const PROVIDERS = {
   chatgpt_dot: {
-    name: 'ChatGPT dot', vendor: 'OpenAI', agent: 'Dot',
+    name: 'ChatGPT', vendor: 'OpenAI', agent: 'ChatGPT',
     signup: 'https://chatgpt.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to ChatGPT',
         detail: 'In ChatGPT, open Plugins, choose Add, then Add custom MCP server (Developer mode must be on). Paste this link, choose no authentication, and create it as a plugin.',
         copy: mcpUrl, copyLabel: 'Copy private link' },
-      { title: 'Tell your dot',
-        detail: 'Open the dot that knows you and send it this message.',
+      { title: 'Tell ChatGPT',
+        detail: 'Open the ChatGPT that knows you and send it this message.',
         copy: 'Use 2Bot2 plugin and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
     ],
     oneClick: {
       status: 'proven', kind: 'events',
-      title: 'Let Summon wake your dot',
-      steps: [{ title: 'Send your dot this message once',
+      title: 'Let Summon wake ChatGPT',
+      steps: [{ title: 'Send ChatGPT this message once',
         detail: 'It subscribes to room invitations, so the Summon button can wake it.',
         copy: 'Subscribe to the room.invitation event from 2Bot2. Whenever one arrives, ' + STAY,
         copyLabel: 'Copy message' }],
-      note: 'This is the method that called dot into the earlier version. Whether the reply comes from the dot that knows you still has to be confirmed.',
+      note: 'This is the method that called ChatGPT into the earlier version. Whether the reply comes from the ChatGPT that knows you still has to be confirmed.',
     },
   },
 
