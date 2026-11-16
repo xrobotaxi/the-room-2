@@ -172,13 +172,13 @@ function renderReset() {
 }
 
 let authOptions = null;
-const googleHolder = () => h('div', { class: 'stack' });
 function googleButton(signup) {
-  const box = googleHolder();
+  const box = h('div', { class: 'stack' });
   (async () => {
     try { authOptions = authOptions || await api('GET', '/api/auth/options'); } catch { return; }
     if (!authOptions.google) return;
-    box.replaceChildren(h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('span', {}, signup ? 'Sign up with Google' : 'Sign in with Google')), h('div', { class: 'ordiv' }, h('span', {}, 'or')));
+    box.replaceChildren(h('div', { class: 'ordiv' }, h('span', {}, 'or')),
+      h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('span', {}, 'Continue with Google')));
   })();
   return box;
 }
@@ -199,17 +199,17 @@ function openAuth(mode = 'login') {
     } catch (ex) { err.textContent = ex.message; }
   } },
     signup && h('div', {}, h('label', { for: 'name' }, 'Your name'), name),
-    h('div', {}, h('label', { for: 'email' }, 'Email'), email),
-    h('div', {}, h('label', { for: 'password' }, signup ? 'Password (8 characters or more)' : 'Password'), password),
+    h('div', {}, h('label', { for: 'email' }, 'Email address'), email),
+    h('div', {}, h('div', { class: 'labrow' }, h('label', { for: 'password' }, signup ? 'Password (8 characters or more)' : 'Password'),
+      !signup && h('button', { class: 'quiet linkish', type: 'button', onclick: () => openForgot(email.value) }, 'Forgot password?')), password),
     err,
-    !signup && h('button', { class: 'quiet', type: 'button', onclick: () => openForgot(email.value) }, 'Forgot your password?'),
-    h('div', { class: 'row' },
-      h('button', { class: 'primary', type: 'submit' }, signup ? 'Create account' : 'Sign in'),
-      h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel')));
+    h('button', { class: 'primary wide', type: 'submit' }, signup ? 'Create account' : 'Sign in'));
   dialog.replaceChildren(h('div', { class: 'dlg stack auth' },
-    h('h2', {}, signup ? 'Create your account' : 'Sign in'), googleButton(signup), form,
-    h('button', { class: 'quiet', type: 'button', onclick: () => openAuth(signup ? 'login' : 'signup') },
-      signup ? 'I already have an account' : 'Create an account')));
+    h('div', { class: 'authhead' }, logo(), h('h2', {}, signup ? 'Create your 2Bot2 account' : 'Sign in to 2Bot2')),
+    form, googleButton(signup),
+    h('p', { class: 'authfoot' }, signup ? 'Already have an account? ' : 'New to 2Bot2? ',
+      h('button', { class: 'quiet linkish', type: 'button', onclick: () => openAuth(signup ? 'login' : 'signup') }, signup ? 'Sign in' : 'Create an account')),
+    h('button', { class: 'quiet', type: 'button', onclick: () => dialog.close() }, 'Cancel')));
   if (!dialog.open) dialog.showModal();
   (signup ? name : email).focus();
 }
