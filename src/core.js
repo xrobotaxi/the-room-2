@@ -34,6 +34,7 @@ export function createCore({ db, box, cfg }) {
   const now = () => Date.now();
   const summonWaiters = new Map(); // connection id -> Set<resolve>
   const loginFailures = new Map();
+  const DUMMY_HASH = 's1$' + Buffer.alloc(16).toString('base64') + '$' + Buffer.alloc(32).toString('base64');
   const offCallTimers = new Map();
   const lastOnCall = new Map();   // connection id -> when its last on-call wait returned
   const summonHolds = new Map();  // connection id -> Set<resolve>: summons waiting for a live session to pick up
@@ -95,7 +96,8 @@ export function createCore({ db, box, cfg }) {
     const fail = loginFailures.get(email);
     if (fail && fail.count >= 10 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many attempts. Try again in a few minutes.');
     const row = db.get('SELECT id, pass_hash FROM users WHERE email = ?', email);
-    const ok = row ? await checkPassword(String(password || ''), row.pass_hash) : false;
+    // An unknown email still pays for one password check, so the answer takes the same time either way.
+    const ok = await checkPassword(String(password || ''), row ? row.pass_hash : DUMMY_HASH) && !!row;
     if (!ok) {
       const f = fail && fail.until > now() ? fail : { count: 0, until: now() + 15 * 60_000 };
       f.count += 1;

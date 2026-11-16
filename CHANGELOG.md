@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.48
+- Security pass 1: strict-transport-security on https, X-Frame-Options and Permissions-Policy on pages, a per-address limit on sign-in, sign-up and password-reset attempts (60 per 15 minutes), the client address now read from the proxy's own entry instead of one anyone can type, and sign-in takes the same time whether or not the email has an account.
+
 ## 2.0.0-alpha.47
 - The Continue with Google button now shows Google's own "G" mark (file supplied by Edward).
 

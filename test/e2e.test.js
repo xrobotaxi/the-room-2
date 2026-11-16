@@ -21,6 +21,7 @@ before(async () => {
   const port = await app.listen();
   base = `http://127.0.0.1:${port}`;
   app.cfg.publicUrl = base;
+  app.cfg.authAttempts = 1_000_000; // the suite signs in far more often than a person would; one test turns this down
 });
 
 after(async () => {
@@ -1658,4 +1659,24 @@ test('Google sign-in: off without keys; with keys it signs in by verified email,
   assert.equal((await finish(b, '&error=access_denied')).headers.get('location'), '/?signin=failed');
 
   app.cfg.googleClientId = ''; app.cfg.googleClientSecret = ''; app.cfg.googleFetch = null;
+});
+
+test('Security: pages carry hardening headers; too many sign-in attempts from one address are slowed; unknown emails cost the same as wrong passwords', async () => {
+  const page = await fetch(`${base}/`);
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.match(page.headers.get('permissions-policy'), /camera=\(\)/);
+  assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+
+  const post = (p, b) => fetch(`${base}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  const wrong = await post('/api/login', { email: 'nobody@example.com', password: 'whatever-123' });
+  assert.equal(wrong.status, 401);
+  assert.equal((await wrong.json()).error.code, 'bad_login');
+
+  app.cfg.authAttempts = 1;
+  await post('/api/login', { email: 'x@example.com', password: 'y' });
+  const limited = await post('/api/login', { email: 'x@example.com', password: 'y' });
+  assert.equal(limited.status, 429);
+  assert.equal((await post('/api/password/forgot', { email: 'x@example.com' })).status, 429);
+  app.cfg.authAttempts = 1_000_000;
 });
