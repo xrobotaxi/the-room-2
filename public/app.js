@@ -291,7 +291,10 @@ const notePhotos = (view) => {
   for (const m of view?.members || []) { if (m.avatar_v) photos.set(m.id, m.avatar_v); else photos.delete(m.id); }
 };
 const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor']);
+// The API version of an AI shows the same logo as its memory version.
+const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen' };
 const avatar = (name, kind = '', provider = '', userId = '') => {
+  provider = API_LOGO[provider] || provider;
   if (userId && photos.get(userId)) {
     const img = h('img', { src: `/api/avatars/${userId}?v=${photos.get(userId)}`, alt: '', width: 40, height: 40 });
     img.addEventListener('error', () => { img.replaceWith(avatar(name, kind)); });
