@@ -178,7 +178,7 @@ function googleButton(signup) {
     try { authOptions = authOptions || await api('GET', '/api/auth/options'); } catch { return; }
     if (!authOptions.google) return;
     box.replaceChildren(h('div', { class: 'ordiv' }, h('span', {}, 'or')),
-      h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('span', {}, 'Continue with Google')));
+      h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('img', { src: '/logos/googleg.png', alt: '', width: 20, height: 20 }), h('span', {}, 'Continue with Google')));
   })();
   return box;
 }

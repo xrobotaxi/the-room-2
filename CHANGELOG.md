@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.47
+- The Continue with Google button now shows Google's own "G" mark (file supplied by Edward).
+
 ## 2.0.0-alpha.46
 - Sign-in box laid out like a modern sign-in page: logo and title, email and password with "Forgot password?" beside the password label, a full-width Sign in button, an "or" line, Continue with Google, then "New to 2Bot2? Create an account". Create-account box matches.
 
