@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.41
+- Fixed: the 20-assistant limit counted setups that were started but never connected (now hidden from the list), so trying out cards could block adding a new AI. Only connected assistants count now, and unfinished setups clear after an hour.
+
 ## 2.0.0-alpha.40
 - The Gemini Spark card is now just Gemini, and its steps match the current Gemini Connectors screen (Connectors, + Custom, paste link, Next, Connect).
 

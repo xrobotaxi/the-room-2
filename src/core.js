@@ -410,10 +410,11 @@ export function createCore({ db, box, cfg }) {
     const p = PROVIDERS[provider];
     if (!p) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.');
     if (p.api && !apiEnabled(user)) throw new AppError(403, 'api_off', 'API-key assistants are not turned on for this account yet.');
-    // Setups that were started and never connected, and are over a day old, are cleared so they do not pile up unseen.
-    db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 86400000);
-    const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL', user.id).n;
-    if (count >= 20) throw new AppError(409, 'too_many', 'You have reached the limit of 20 assistants.');
+    // Setups that were started and never connected, and are over an hour old, are cleared so they do not pile up unseen. They do not count toward the limit.
+    db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 3600000);
+    const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND (first_seen IS NOT NULL OR last_seen IS NOT NULL)', user.id).n;
+    const waiting = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL', user.id).n;
+    if (count >= 20 || waiting >= 40) throw new AppError(409, 'too_many', 'You have reached the limit of 20 assistants.');
     label = String(label || p.agent).trim().slice(0, 40) || p.agent;
     const id = rid('c_', 8);
     const token = rid('', 24);
