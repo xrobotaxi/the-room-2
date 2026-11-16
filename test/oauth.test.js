@@ -18,7 +18,7 @@ before(async () => {
 after(async () => { await app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
 const j = async (method, url, body, headers = {}) => {
-  const res = await fetch(url.startsWith('http') ? url : base + url, { method, headers: { 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 250) + 1}, 10.0.0.1`.split(',')[0] + '.' + Math.floor(Math.random() * 1e6), ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' });
+  const res = await fetch(url.startsWith('http') ? url : base + url, { method, headers: { 'cf-connecting-ip': `198.51.100.${Math.floor(Math.random() * 250) + 1}, 10.0.0.1`.split(',')[0] + '.' + Math.floor(Math.random() * 1e6), ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' });
   const text = await res.text();
   let json = null; try { json = JSON.parse(text); } catch { /* not json */ }
   return { status: res.status, headers: res.headers, json, text };
@@ -140,9 +140,9 @@ test('registration: the app name is cleaned (no control characters, bounded) bef
 
 test('registration: open registration is rate limited per address', async () => {
   let limited = 0;
-  for (let i = 0; i < 40; i++) { const r = await j('POST', '/oauth/register', { redirect_uris: ['https://rate.example/cb'] }, { 'x-forwarded-for': '203.0.113.77' }); if (r.status === 429) limited++; }
+  for (let i = 0; i < 40; i++) { const r = await j('POST', '/oauth/register', { redirect_uris: ['https://rate.example/cb'] }, { 'cf-connecting-ip': '203.0.113.77' }); if (r.status === 429) limited++; }
   assert.ok(limited >= 5, 'later registrations from one address get 429');
-  assert.equal((await j('POST', '/oauth/register', { redirect_uris: ['https://rate.example/cb'] }, { 'x-forwarded-for': '203.0.113.78' })).status, 201, 'another address is unaffected');
+  assert.equal((await j('POST', '/oauth/register', { redirect_uris: ['https://rate.example/cb'] }, { 'cf-connecting-ip': '203.0.113.78' })).status, 201, 'another address is unaffected');
 });
 
 // ---------- secret links keep working exactly as before ----------

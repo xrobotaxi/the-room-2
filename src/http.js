@@ -168,7 +168,9 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     return out;
   }
   const oauthJson = (res, status, body, headers = {}) => send(res, status, body, { ...CORS, ...headers });
-  const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean).pop() || req.socket.remoteAddress || 'unknown';
+  // Render puts Cloudflare in front of every site. Cloudflare writes the real visitor address into CF-Connecting-IP and replaces any
+  // copy a visitor sends. X-Forwarded-For cannot be trusted: Render adds to whatever the visitor typed, and its last entry is a proxy.
+  const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] || '').trim() || req.socket.remoteAddress || 'unknown';
   // Sign-in, sign-up and password-reset attempts per address: slows password guessing and account spam.
   const authHits = new Map(); // address -> { count, windowStart }
   const authLimited = (req) => {
