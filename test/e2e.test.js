@@ -1719,3 +1719,24 @@ test('SEO basics: robots.txt, sitemap and llms.txt are real files; private and u
   assert.equal((await fetch(`${base}/api/me`)).headers.get('x-robots-tag'), 'noindex');
   for (const u of ['/privacy', '/terms', '/support']) assert.ok(!(await (await fetch(base + u)).text()).includes('openclawt800'), u);
 });
+
+test('SEO content: the home page carries its title, description, canonical, share tags, structured data and plain text; info pages are indexable', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.ok(html.includes('<title>2Bot2: One room for you and your AIs</title>'));
+  assert.match(html, /<meta name="description" content="Bring the AI assistants/);
+  assert.ok(html.includes(`<link rel="canonical" href="${base}/">`));
+  assert.ok(html.includes(`<meta property="og:image" content="${base}/logos/share.png">`));
+  assert.ok(html.includes('summary_large_image') && !html.includes('{{SITE}}'));
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+  assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['Organization', 'WebSite', 'SoftwareApplication']);
+  assert.match(html, /<noscript>\s*<h1>2Bot2: one room for you and your AIs<\/h1>/);
+  const img = await fetch(`${base}/logos/share.png`);
+  assert.equal(img.status, 200);
+  const sm = await (await fetch(`${base}/sitemap.xml`)).text();
+  for (const u of ['docs', 'support', 'privacy', 'terms']) {
+    const page = await (await fetch(`${base}/${u}`)).text();
+    assert.ok(!/noindex/.test(page), u);
+    assert.ok(page.includes(`<link rel="canonical" href="${base}/${u}">`) && /<meta name="description"/.test(page), u);
+    assert.ok(sm.includes(`<loc>${base}/${u}</loc>`), u);
+  }
+});

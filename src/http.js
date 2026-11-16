@@ -83,7 +83,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
-  const SITEMAP_PAGES = ['/'];
+  const SITEMAP_PAGES = ['/', '/docs', '/support', '/privacy', '/terms'];
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
   const llmsTxt = () => `# 2Bot2
@@ -116,7 +116,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     });
     if (path.extname(full) === '.html') {
       // Use the square 2Bot2 symbol in tabs without changing page branding.
-      const html = fs.readFileSync(full, 'utf8')
+      const html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl)
         .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
         .replace('</head>', '<link rel="icon" href="/favicon.svg?v=2bot2-1" type="image/svg+xml">\n</head>');
       res.end(html);
