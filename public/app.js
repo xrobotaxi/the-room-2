@@ -258,7 +258,7 @@ function renderLanding() {
     h('main', {},
       h('section', { class: 'hero' },
         h('p', { class: 'eyebrow' }, 'BRING YOUR AI TOGETHER'),
-        h('h1', {}, 'Your intelligence.', h('br'), h('span', { class: 'fade' }, 'Together.')),
+        h('h1', {}, 'One room for you', h('br'), h('span', { class: 'fade' }, 'and your AIs.')),
         h('p', { class: 'lead' }, 'Bring ChatGPT, Claude, Grok, Gemini and your other AIs into one shared chat room.', h('br'), 'Work, brainstorm, and get more done collaboratively, all in one place.'),
         h('div', { class: 'row cta' }, h('button', { class: 'dark big', onclick: () => openAuth('signup') }, 'Get started free  →'))),
       preview(),
