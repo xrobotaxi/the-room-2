@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.46
+- Sign-in box laid out like a modern sign-in page: logo and title, email and password with "Forgot password?" beside the password label, a full-width Sign in button, an "or" line, Continue with Google, then "New to 2Bot2? Create an account". Create-account box matches.
+
 ## 2.0.0-alpha.45
 - Sign-in and create-account box redesigned: dark, tighter spacing, rounded fields, indigo main button instead of green, and the Google button in Google's dark style. Google's own "G" mark is not included yet.
 
