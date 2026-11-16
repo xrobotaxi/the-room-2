@@ -6,6 +6,24 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.55
+Fifteen fixes from a review of the site:
+- Setting up an assistant no longer creates it, or its private link, until you confirm. An unfinished setup is listed under "Your assistants" with a Remove button.
+- The private link is hidden until you press Show (Copy still copies it), with a clear "treat it like a password" warning.
+- Copying the room link first warns that anyone with it joins at once and can read the whole history.
+- The "Stay in the room" choice is remembered after a reload and says "Saved".
+- Setup screens no longer show the word "null".
+- Deleting a room needs the room name typed.
+- You can edit and delete your own messages.
+- The owner can rename a room.
+- "Room not found" offers "Go to your rooms" when you have rooms.
+- Unknown addresses show a "Page not found" page.
+- Hovering a room in the list shows its full name.
+- A loading message shows while the app starts, and the previous room is cleared while the next one loads.
+- About me shows no "Last updated" time when it is empty.
+- "ChatGPT dot" and "Dot" are now "ChatGPT" in the list and setup steps.
+- The microphone notice clears itself after 8 seconds.
+
 ## 2.0.0-alpha.54
 - The room's red is now #ea4045. The typing cursor in the message box is red, and the send button is larger (40px) and red with a white arrow.
 

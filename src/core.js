@@ -202,9 +202,22 @@ export function createCore({ db, box, cfg }) {
     bus.emit('room:' + roomId, { type: 'agents' });
   }
 
-  function deleteRoom(user, roomId) {
+  function renameRoom(user, roomId, name) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can rename it.');
+    name = String(name || '').trim().slice(0, 80);
+    if (!name) throw new AppError(400, 'bad_name', 'Give the room a name.');
+    db.run('UPDATE rooms SET name = ? WHERE id = ?', name, room.id);
+    bus.emit('room:' + room.id, { type: 'room', name });
+    for (const m of db.all('SELECT user_id FROM room_members WHERE room_id = ?', room.id)) notifyUser(m.user_id);
+    return { room: { id: room.id, name, role: room.role } };
+  }
+
+  // Deleting erases everything for everyone, so the owner has to type the room's name to confirm.
+  function deleteRoom(user, roomId, confirmName) {
     const room = requireMember(user, roomId);
     if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can delete it. You can leave it instead.');
+    if (String(confirmName ?? '').trim() !== room.name.trim()) throw new AppError(400, 'confirm_name', 'Type the room name exactly to delete it.');
     const people = db.all('SELECT user_id FROM room_members WHERE room_id = ?', room.id).map((m) => m.user_id);
     eraseRoom(room.id);
     for (const id of people) notifyUser(id);
@@ -297,7 +310,7 @@ export function createCore({ db, box, cfg }) {
     .map((a) => ({ id: a.id, name: a.name, type: a.mime, size: a.size, image: IMAGE_TYPES.has(a.mime), url: '/api/files/' + a.id }));
   const fmt = (m) => ({ id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, attachments: attachmentsOf(m.id),
     provider: m.sender_kind === 'agent' ? (db.get('SELECT provider FROM connections WHERE id = ?', m.sender_id)?.provider ?? null) : null, text: m.body, at: new Date(m.created).toISOString(),
-    ...toOf(m) });
+    ...(m.edited ? { edited: true } : {}), ...toOf(m) });
 
 
 
@@ -365,6 +378,31 @@ export function createCore({ db, box, cfg }) {
     const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
     if (!noEmit) bus.emit('room:' + roomId, { type: 'message', message });
     return { message, duplicate: false };
+  }
+
+  // A person can change or remove their own messages. Assistants are not sent an edit again; a removed message is simply gone.
+  function ownMessage(user, roomId, messageId) {
+    const room = requireMember(user, roomId);
+    const m = db.get(`SELECT * FROM messages WHERE id = ? AND room_id = ? AND sender_kind = 'human' AND sender_id = ?`, Number(messageId) || 0, room.id, user.id);
+    if (!m) throw new AppError(404, 'no_message', 'That message is not yours to change.');
+    return m;
+  }
+  function editMessage(user, roomId, messageId, text) {
+    const m = ownMessage(user, roomId, messageId);
+    const body = String(text ?? '').trim();
+    if (!body) throw new AppError(400, 'empty', 'The message is empty.');
+    if (body.length > 8000) throw new AppError(400, 'too_long', 'The message is too long (8,000 characters at most).');
+    if (body !== m.body) db.run('UPDATE messages SET body = ?, edited = ? WHERE id = ?', body, now(), m.id);
+    const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', m.id));
+    bus.emit('room:' + m.room_id, { type: 'message_edited', message });
+    return { message };
+  }
+  function deleteMessage(user, roomId, messageId) {
+    const m = ownMessage(user, roomId, messageId);
+    db.run('DELETE FROM attachments WHERE message_id = ?', m.id);
+    db.run('DELETE FROM messages WHERE id = ?', m.id);
+    bus.emit('room:' + m.room_id, { type: 'message_deleted', id: m.id });
+    return { ok: true };
   }
 
   const systemMessage = (roomId, body) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body });
@@ -1609,7 +1647,7 @@ export function createCore({ db, box, cfg }) {
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

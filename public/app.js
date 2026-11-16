@@ -45,6 +45,22 @@ function copyBox(text, label = 'Copy') {
   return h('div', { class: 'copybox' }, h('code', {}, text), btn);
 }
 
+// A private link is a password. It is hidden until the person asks to see it; Copy always copies the whole text.
+function secretBox(text, label = 'Copy') {
+  const masked = text.replace(/(\/mcp\/c\/)[\w-]+/g, '$1••••••••••••');
+  const code = h('code', {}, masked);
+  let shown = false;
+  const show = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => {
+    shown = !shown; code.textContent = shown ? text : masked; show.textContent = shown ? 'Hide' : 'Show'; show.setAttribute('aria-pressed', String(shown));
+  } }, 'Show');
+  const btn = h('button', { type: 'button', onclick: async () => {
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+    catch { shown = true; code.textContent = text; show.textContent = 'Hide'; btn.textContent = 'Select and copy'; }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  } }, label);
+  return h('div', { class: 'copybox' }, code, show, btn);
+}
+
 // replaceChildren that ignores empty slots.
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 
@@ -57,10 +73,19 @@ async function route() {
   const path = location.pathname;
   if (path === '/reset') return renderReset();
   if (path === '/oauth/authorize') return renderAuthorize();
+  const known = path === '/' || /^\/(room|join)\/[\w-]+$/.test(path);
+  // Moving to another room (or away from one): clear the old room off the screen while the next page loads.
+  const target = (path.match(/^\/room\/([\w-]+)$/) || [])[1] || null;
+  if (state.room && state.room.id !== target) {
+    app.querySelector('.panel.chat')?.replaceChildren(h('p', { class: 'muted loadingline', role: 'status' }, 'Loading…'));
+    app.querySelector('aside.side')?.replaceChildren();
+    state.room = null;
+  }
   if (!state.user) {
     state.user = (await api('GET', '/api/me')).user;
-    if (!state.user) return renderLanding();
+    if (!state.user) return known ? renderLanding() : renderNotFound();
   }
+  if (!known) return renderNotFound();
   if (!state.providers.length) {
     const p = await api('GET', '/api/providers');
     state.providers = p.providers; state.onCall = p.on_call_message;
@@ -76,6 +101,14 @@ async function route() {
 }
 
 // ---------- OAuth: an app asks to connect to your account ----------
+// An address that is not a page.
+function renderNotFound() {
+  closeStream(); state.room = null;
+  fill(app, h('main', { class: 'center' }, h('div', { class: 'card stack' }, h('h1', {}, 'Page not found'),
+    h('p', { class: 'muted' }, 'There is nothing at this address.'),
+    h('div', {}, h('button', { class: 'primary', onclick: () => go('/') }, state.user ? 'Go to your rooms' : 'Go to the home page')))));
+}
+
 async function renderAuthorize() {
   document.body.classList.remove('appview');
   const q = Object.fromEntries(new URLSearchParams(location.search));
@@ -270,7 +303,7 @@ function renderLanding() {
       h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
         h('div', { class: 'stack' },
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
-          faq('Which assistants can I connect?', 'ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
+          faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
     h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'))));
 }
@@ -455,12 +488,13 @@ async function zipFiles(files) {
   return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
 }
 
-function messageEl(m) {
+function messageEl(m, tools) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : '', m.provider, m.kind === 'human' ? m.sender_id : ''),
     h('div', { class: 'grow' },
-      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time), (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null),
+      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time), m.edited ? h('span', { class: 'when' }, '(edited)') : null, (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null,
+        tools ? h('span', { class: 'mtools' }, h('button', { type: 'button', class: 'quiet', onclick: () => tools.edit(m) }, 'Edit'), h('button', { type: 'button', class: 'quiet', onclick: () => tools.remove(m) }, 'Delete')) : null),
       h('div', { class: 'text' }, m.text),
       (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
@@ -499,12 +533,12 @@ async function briefingDialog() {
   const count = h('span', { class: 'muted small' });
   const show = (b) => {
     box.value = b.text; count.textContent = `${b.text.length} / ${b.max_chars}`;
-    info.textContent = b.updated ? `Last updated by ${b.updated_by} on ${new Date(b.updated).toLocaleString()}.` : 'Nothing saved yet.';
+    info.textContent = b.updated && b.text ? `Last updated by ${b.updated_by} on ${new Date(b.updated).toLocaleString()}.` : 'Nothing saved yet.';
   };
   box.addEventListener('input', () => { count.textContent = `${box.value.length} / 6000`; });
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { show(await api('PUT', '/api/briefing', { text: box.value })); info.textContent = 'Saved. ' + info.textContent; }
+    try { const b = await api('PUT', '/api/briefing', { text: box.value }); show(b); info.textContent = b.text ? 'Saved. ' + info.textContent : 'Saved. Your About me is empty.'; }
     catch (ex) { err.textContent = ex.message; }
   } }, h('h2', {}, 'About me'),
   h('p', { class: 'muted small' }, 'Private background that only your own assistants receive when they connect, so a fresh one can answer like it knows you. They are told not to share it unless you ask. Leave out anything sensitive.'),
@@ -749,7 +783,7 @@ async function renderRoom(roomId, rooms, notice) {
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     h('div', { class: 'label' }, 'YOUR ROOMS'),
-    rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+    rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
     h('div', { class: 'verrow' }, verEl()),
@@ -760,18 +794,44 @@ async function renderRoom(roomId, rooms, notice) {
       h('section', { class: 'panel chat empty' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, 'Your intelligence. Together.'),
         h('p', { class: 'muted' }, 'One space for the assistants you already know.'),
         notice && h('p', { class: 'error' }, notice),
-        h('div', {}, h('button', { class: 'primary', onclick: newRoomDialog }, 'Create your first room'))),
+        h('div', {}, rooms.length
+          ? h('button', { class: 'primary', onclick: () => go('/room/' + rooms[0].id) }, 'Go to your rooms')
+          : h('button', { class: 'primary', onclick: newRoomDialog }, 'Create your first room'))),
       h('aside', {})));
     return;
   }
 
   const seen = new Set();
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages' });
+  const els = new Map(); // message id -> its element
+  const removeMessage = (id) => { els.get(id)?.remove(); els.delete(id); };
+  const tools = {
+    edit: (m) => {
+      const msg = h('p', { class: 'error', role: 'alert' });
+      const area = h('textarea', { rows: 5, maxlength: 8000, 'aria-label': 'Message' });
+      area.value = m.text;
+      dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+        e.preventDefault(); msg.textContent = '';
+        try { showMessage((await post(`/api/rooms/${roomId}/messages/${m.id}/edit`, { text: area.value })).message); dialog.close(); }
+        catch (ex) { msg.textContent = ex.message; }
+      } }, h('h2', {}, 'Edit message'), area, msg,
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+      dialog.showModal(); area.focus();
+    },
+    remove: (m) => askConfirm('Delete this message?', 'It is removed for everyone in the room, along with any file attached to it. This cannot be undone.', 'Delete message',
+      async () => { try { await post(`/api/rooms/${roomId}/messages/${m.id}/delete`); removeMessage(m.id); dialog.close(); } catch (ex) { dialog.close(); err.textContent = ex.message; } },
+      () => dialog.close()),
+  };
+  const elFor = (m) => messageEl(m, m.kind === 'human' && m.sender_id === state.user.id ? tools : null);
+  // Draw a message again after it was edited.
+  const showMessage = (m) => { const old = els.get(m.id); if (!old) return; const el = elFor(m); old.replaceWith(el); els.set(m.id, el); };
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
     seen.add(m.id);
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-    list.append(messageEl(m));
+    const el = elFor(m);
+    if (m.kind !== 'system') els.set(m.id, el);
+    list.append(el);
     if (stick) list.scrollTop = list.scrollHeight;
   };
   const side = h('aside', { class: 'side' });
@@ -851,7 +911,11 @@ async function renderRoom(roomId, rooms, notice) {
       rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
       base = box.value ? box.value.replace(/\s*$/, ' ') : '';
       rec.onresult = (e) => { let text = ''; for (const r of e.results) text += r[0].transcript; box.value = base + text; };
-      rec.onerror = (e) => { err.textContent = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error; };
+      rec.onerror = (e) => {
+        const note = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error;
+        err.textContent = note;
+        if (note) setTimeout(() => { if (err.textContent === note) err.textContent = ''; }, 8000);
+      };
       rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); drop(0); box.focus(); };
       err.textContent = '';
       mic.setAttribute('aria-pressed', 'true');
@@ -866,16 +930,24 @@ async function renderRoom(roomId, rooms, notice) {
   const refreshSide = async () => {
     try { view = await api('GET', '/api/rooms/' + roomId); } catch { return; }
     notePhotos(view);
+    if (titleEl.textContent !== view.room.name) showRoomName(view.room.name);
     view.messages.forEach(addMessage);
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
-  let stay = '30';
   const STAYS = [['10', '10 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['task', 'Until the task is completed']];
-  const stayPicker = () => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, 'Stay in the room'),
-    h('select', { 'aria-label': 'How long assistants stay', onchange: (e) => { stay = e.target.value; } },
+  // The choice is remembered in this browser, so it is still there after a reload.
+  let stay = '30';
+  try { const kept = localStorage.getItem('stay'); if (STAYS.some(([v]) => v === kept)) stay = kept; } catch { /* storage is off */ }
+  const staySaved = h('span', { class: 'muted small', role: 'status' });
+  const stayPicker = () => h('label', { class: 'stack small' }, h('span', { class: 'row spread' }, h('span', { class: 'muted' }, 'Stay in the room'), staySaved),
+    h('select', { 'aria-label': 'How long assistants stay', onchange: (e) => {
+      stay = e.target.value;
+      try { localStorage.setItem('stay', stay); staySaved.textContent = 'Saved'; } catch { staySaved.textContent = 'Not saved: this browser blocks storage'; }
+      setTimeout(() => { staySaved.textContent = ''; }, 2500);
+    } },
       STAYS.map(([v, l]) => h('option', { value: v, ...(v === stay ? { selected: true } : {}) }, l))));
   const summonOne = (a) => post(`/api/rooms/${roomId}/summon`, { connection_id: a.id, request_id: crypto.randomUUID(), stay });
   const dismissOne = (a) => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id });
@@ -887,6 +959,9 @@ async function renderRoom(roomId, rooms, notice) {
     if (a.state === 'available' || a.state === 'away') buttons.push(h('button', { class: 'primary', onclick: act(() => summonOne(a)) }, a.state === 'away' ? 'Summon again' : 'Summon'));
     if (a.state === 'summoned') buttons.push(h('button', { onclick: act(() => dismissOne(a)) }, 'Cancel'));
     if (a.state === 'in_room' || a.state === 'away') buttons.push(h('button', { onclick: act(() => dismissOne(a)) }, 'Dismiss'));
+    if (a.state === 'awaiting_first_contact' && !a.last_seen) buttons.push(h('button', { onclick: leaveChooser(() => askConfirm(`Remove ${a.label}?`, 'This setup was never finished. Removing it switches its private link off.', 'Remove',
+      async () => { try { await post(`/api/connections/${a.id}/remove`); } catch (ex) { err.textContent = ex.message; } await refreshSide(); drawChooser(); },
+      () => drawChooser())) }, 'Remove'));
     buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
@@ -895,7 +970,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'row' }, ...buttons));
   }
 
-  // A setup that was started but never connected is not shown anywhere; picking the assistant again starts it over.
+  // A setup that was started but never connected stays out of the room panel. It is listed under "Your assistants", where it can be finished or removed.
   const listed = () => view.my_agents.filter((a) => !(a.state === 'awaiting_first_contact' && !a.last_seen));
 
   function drawChooser() {
@@ -903,11 +978,47 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' },
       h('div', { class: 'row spread' }, h('h2', {}, 'Your assistants'),
         h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
-      listed().length ? h('div', {}, listed().map(agentCard))
+      view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
         : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
       h('div', { class: 'row donebar' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
     if (!dialog.open) { dialog.addEventListener('close', () => { chooserOpen = false; }, { once: true }); dialog.showModal(); }
   }
+
+  // Deleting erases the room for everyone, so the owner types its name first.
+  function deleteRoomDialog() {
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const typed = h('input', { id: 'confirmname', autocomplete: 'off', spellcheck: 'false' });
+    const yes = h('button', { class: 'primary', type: 'submit', disabled: true }, 'Delete room');
+    typed.addEventListener('input', () => { yes.disabled = typed.value.trim() !== view.room.name.trim(); });
+    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try { await post(`/api/rooms/${roomId}/delete`, { name: typed.value }); dialog.close(); go('/'); } catch (ex) { msg.textContent = ex.message; }
+    } }, h('h2', {}, `Delete "${view.room.name}"?`),
+    h('p', { class: 'muted' }, 'The room, every message and file in it are erased for everyone, and your assistants leave. This cannot be undone.'),
+    h('div', {}, h('label', { for: 'confirmname' }, `Type the room name to confirm: ${view.room.name}`), typed), msg,
+    h('div', { class: 'row' }, yes, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+    if (!dialog.open) dialog.showModal();
+    typed.focus();
+  }
+
+  // The owner can rename the room.
+  function renameRoomDialog() {
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const name = h('input', { id: 'newroomname', required: true, maxlength: 80 });
+    name.value = view.room.name;
+    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try { showRoomName((await post(`/api/rooms/${roomId}/rename`, { name: name.value })).room.name); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
+    } }, h('h2', {}, 'Rename room'), h('div', {}, h('label', { for: 'newroomname' }, 'Room name'), name), msg,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+    dialog.showModal(); name.focus(); name.select();
+  }
+  const titleEl = h('h1', {}, view.room.name);
+  const showRoomName = (n) => {
+    view.room.name = n; titleEl.textContent = n;
+    const link = left.querySelector(`[data-room="${roomId}"]`);
+    if (link) { link.title = n; const rn = link.querySelector('.rname'); if (rn) rn.textContent = n; }
+  };
 
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
@@ -931,18 +1042,22 @@ async function renderRoom(roomId, rooms, notice) {
           if (failed.length) throw new Error(failed.join(' '));
         }) }, btnIcon('bell'), 'Summon assistants'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
-        h('button', { class: 'wide', onclick: async (e) => {
-          const btn = e.currentTarget; const lab = btn.querySelector('.blabel');
-          try {
-            const { url } = await post(`/api/rooms/${roomId}/invite-link`);
-            try { await navigator.clipboard.writeText(url); lab.textContent = 'Link copied (works for 7 days)'; }
-            catch { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room link'), copyBox(url, 'Copy link'), h('button', { onclick: () => dialog.close() }, 'Done'))); dialog.showModal(); }
-          } catch (ex) { err.textContent = ex.message; }
-          setTimeout(() => { lab.textContent = 'Copy room link'; }, 2500);
+        h('button', { class: 'wide', onclick: (e) => {
+          const lab = e.currentTarget.querySelector('.blabel');
+          askConfirm('Copy the room link?', 'Anyone who opens this link joins the room right away, with no approval step, and can read its full message history, including anything your assistants have said about you. The link works for 7 days. Share it only with people you trust.', 'Copy link',
+            async () => {
+              try {
+                const { url } = await post(`/api/rooms/${roomId}/invite-link`);
+                try { await navigator.clipboard.writeText(url); dialog.close(); lab.textContent = 'Link copied (works for 7 days)'; setTimeout(() => { lab.textContent = 'Copy room link'; }, 2500); }
+                catch { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room link'), copyBox(url, 'Copy link'), h('button', { onclick: () => dialog.close() }, 'Done'))); }
+              } catch (ex) { dialog.close(); err.textContent = ex.message; }
+            },
+            () => dialog.close());
         } }, btnIcon('link'), h('span', { class: 'blabel' }, 'Copy room link')),
         h('p', { class: 'muted small center-text' }, mine.length ? counts.join('  •  ') : 'No assistants connected yet'),
         h('button', { class: 'quiet wide', onclick: () => {
           const owner = view.room.role === 'owner';
+          if (owner) return deleteRoomDialog();
           askConfirm(owner ? `Delete "${view.room.name}"?` : `Leave "${view.room.name}"?`,
             owner ? 'The room, every message and file in it are erased for everyone, and your assistants leave. This cannot be undone.'
               : 'You stop seeing this room. Your past messages stay for the others. You can join again with a new invite link.',
@@ -958,7 +1073,9 @@ async function renderRoom(roomId, rooms, notice) {
 
   app.replaceChildren(header, h('div', { class: 'shell' }, left,
     h('section', { class: 'panel chat' },
-      h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, view.room.name), h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
+      h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
+        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
+        h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
     side));
@@ -973,7 +1090,10 @@ async function renderRoom(roomId, rooms, notice) {
       const fresh = !seen.has(event.message.id);
       addMessage(event.message);
       if (fresh && event.message.kind !== 'system') ding();
-    } else refreshSide();
+    } else if (event.type === 'message_edited') showMessage(event.message);
+    else if (event.type === 'message_deleted') removeMessage(event.id);
+    else if (event.type === 'room') showRoomName(event.name);
+    else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.
   const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) refreshSide(); else clearInterval(timer); }, 30_000);
@@ -987,7 +1107,7 @@ const ONE_CLICK_LABEL = { proven: 'Worked in the earlier version', documented: '
 function stepsList(steps, forms = {}) {
   return h('ol', { class: 'steps' }, steps.map((s) => h('li', {},
     h('strong', {}, s.title), h('p', { class: 'small muted' }, s.detail),
-    s.copy ? copyBox(s.copy, s.copyLabel || 'Copy') : null,
+    s.copy ? (s.copy.includes('/mcp/c/') ? secretBox : copyBox)(s.copy, s.copyLabel || 'Copy') : null,
     s.form && forms[s.form] ? forms[s.form]() : null)));
 }
 
@@ -1010,14 +1130,23 @@ async function openSetup({ agent = null, refresh }) {
     };
     // An API-key option sits behind the card of the assistant it pairs with, so the list stays short.
     const variants = Object.fromEntries(state.providers.filter((p) => p.pair).map((p) => [p.pair, p]));
+    // Nothing is created, and no private link exists, until the person confirms here.
+    const confirmStart = (p) => fill(body,
+      h('h2', {}, `Set up ${p.name}`),
+      h('p', { class: 'muted' }, p.api
+        ? `This adds ${p.name} to your assistants. You paste your API key on the next screen.`
+        : `This adds ${p.name} to your assistants and creates its private link. Nothing is created until you continue.`),
+      err,
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => start(p) }, p.api ? 'Continue' : 'Create private link'),
+        h('button', { onclick: () => choose() }, 'Back'), h('button', { onclick: () => dialog.close() }, 'Cancel')));
     const pick = (p) => {
       const v = variants[p.id];
-      if (!v) return start(p);
+      if (!v) return confirmStart(p);
       body.replaceChildren(
         h('h2', {}, p.name),
         h('div', { class: 'choices' },
-          h('button', { type: 'button', onclick: () => start(p) }, h('span', { class: 'pn' }, 'With its memory', h('span', { class: 'v' }, 'Your own ' + p.name + ', the one that already knows you'))),
-          h('button', { type: 'button', onclick: () => start(v) }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key, and the vendor bills your account')))),
+          h('button', { type: 'button', onclick: () => confirmStart(p) }, h('span', { class: 'pn' }, 'With its memory', h('span', { class: 'v' }, 'Your own ' + p.name + ', the one that already knows you'))),
+          h('button', { type: 'button', onclick: () => confirmStart(v) }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key, and the vendor bills your account')))),
         err,
         h('div', { class: 'row' }, h('button', { onclick: () => choose() }, 'Back'), h('button', { onclick: () => dialog.close() }, 'Cancel')));
     };
@@ -1066,13 +1195,14 @@ async function openSetup({ agent = null, refresh }) {
     const a = created.agent;
     const next = h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Finish later'), signupLink());
     if (chosen?.api) {
-      body.replaceChildren(h('h2', {}, `Set up ${a.label}`), apiKeyForm(created, next), next);
+      fill(body, h('h2', {}, `Set up ${a.label}`), apiKeyForm(created, next), next);
       return;
     }
     const live = h('div', { class: 'live', role: 'status' }, `Waiting for ${a.label} to call in. This updates by itself.`);
-    body.replaceChildren(
+    fill(body,
       h('h2', {}, `Set up ${a.label}`),
-      h('p', { class: 'muted small' }, 'You do this once. The link below is private to you: anyone who has it can act as this assistant in your rooms, so share it only with the assistant.'),
+      h('p', { class: 'muted small' }, 'You do this once.'),
+      h('p', { class: 'warnbox', role: 'note' }, h('strong', {}, 'Treat this private link like a password. '), 'Anyone who has it can act as this assistant in your rooms. Share it only with the assistant. If someone else may have seen it, make a new link or remove the assistant under Manage.'),
       stepsList(created.setup), live, signupExtras(), next);
     poll = setInterval(async () => {
       const { agents } = await api('GET', '/api/connections').catch(() => ({ agents: [] }));
