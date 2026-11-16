@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.49
+- Security pass 2: request bodies that trickle in too slowly are cut off (30 seconds for normal requests, 2 minutes for file uploads), and request headers must arrive within 30 seconds. The rest of the review (rooms, files, invitations, assistant links, outside calls, message display) found no permission gaps.
+
 ## 2.0.0-alpha.48
 - Security pass 1: strict-transport-security on https, X-Frame-Options and Permissions-Policy on pages, a per-address limit on sign-in, sign-up and password-reset attempts (60 per 15 minutes), the client address now read from the proxy's own entry instead of one anyone can type, and sign-in takes the same time whether or not the email has an account.
 

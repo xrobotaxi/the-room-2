@@ -41,14 +41,20 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     res.end(data);
   };
 
+  // A request body that trickles in forever would hold a connection open; cut it off after a deadline.
+  const deadline = (req, ms) => { const t = setTimeout(() => req.destroy(), ms); t.unref?.(); return () => clearTimeout(t); };
+
   async function readJson(req) {
     const chunks = [];
     let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > MAX_BODY) throw new AppError(413, 'too_large', 'Request is too large.');
-      chunks.push(chunk);
-    }
+    const done = deadline(req, 30_000);
+    try {
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > MAX_BODY) throw new AppError(413, 'too_large', 'Request is too large.');
+        chunks.push(chunk);
+      }
+    } finally { done(); }
     if (!size) return {};
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AppError(400, 'bad_json', 'Request was not valid JSON.'); }
   }
@@ -56,11 +62,14 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
   async function readRaw(req, limit) {
     const chunks = [];
     let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > limit) throw new AppError(413, 'file_too_large', 'Files can be 10 MB at most.');
-      chunks.push(chunk);
-    }
+    const done = deadline(req, 120_000);
+    try {
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > limit) throw new AppError(413, 'file_too_large', 'Files can be 10 MB at most.');
+        chunks.push(chunk);
+      }
+    } finally { done(); }
     return Buffer.concat(chunks);
   }
 
@@ -346,6 +355,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       else res.end();
     }
   });
-  server.requestTimeout = 0; // long polls and live streams stay open
+  server.requestTimeout = 0; // long polls and live streams stay open (request bodies have their own deadline above)
+  server.headersTimeout = 30_000;
   return server;
 }
