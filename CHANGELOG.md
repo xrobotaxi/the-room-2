@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.54
+- The room's red is now #ea4045. The typing cursor in the message box is red, and the send button is larger (40px) and red with a white arrow.
+
 ## 2.0.0-alpha.53
 - Landing page headline is now "One room for you and your AIs.", matching the page title and share image.
 

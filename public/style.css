@@ -181,9 +181,9 @@ button.big { font-size: 1.08rem; padding: 14px 40px; border-radius: 12px; }
 
 /* ---------- app view (dark by default, light with the toggle) ---------- */
 body.appview { --paper: #0d0e13; --card: #14151b; --ink: #f3f3f5; --muted: #9b9daa; --line: #262832;
-  --accent: #ff343c; --accent-ink: #ffffff; --good: #2fd08a; --warn: #f0a23b; --bad: #ff4d55; }
+  --accent: #ea4045; --accent-ink: #ffffff; --good: #2fd08a; --warn: #f0a23b; --bad: #ff4d55; }
 body.appview.light { --paper: #f4f4f6; --card: #ffffff; --ink: #121216; --muted: #666874; --line: #dedfe6;
-  --accent: #e5222b; --good: #1f9d63; --warn: #b3700f; --bad: #c9303a; }
+  --accent: #d8343a; --good: #1f9d63; --warn: #b3700f; --bad: #c9303a; }
 body.appview .topbar { background: var(--paper); padding: 10px 24px; }
 body.appview .brand { font-size: 1.35rem; }
 .tab { margin-left: 22px; padding: 6px 2px; border-bottom: 2px solid var(--ink); font-weight: 600; }
@@ -221,8 +221,9 @@ body.appview .messages { padding: 4px 22px; }
 body.appview .msg { display: flex; gap: 14px; max-width: none; margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
 body.appview .msg.system { display: block; border-bottom: 0; padding: 8px 0; }
 body.appview .composer { background: transparent; border-top: 1px solid var(--line); align-items: center; padding: 12px 10px; }
-body.appview .composer textarea { background: transparent; border: 0; }
-button.send { width: 32px; height: 32px; border-radius: 50%; padding: 0; background: #f1f1f3; color: #111; border: 0; flex: none; font-size: 1.1rem; }
+body.appview .composer textarea { background: transparent; border: 0; caret-color: var(--accent); }
+button.send { width: 40px; height: 40px; border-radius: 50%; padding: 0; background: var(--accent); color: #fff; border: 0; flex: none; font-size: 1.1rem; }
+button.send:hover { filter: brightness(1.1); }
 body.appview .side { background: transparent; padding: 0; display: flex; flex-direction: column; gap: 12px; overflow: visible; }
 .whorow { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
 .whorow .st { color: var(--muted); font-size: 0.8rem; white-space: nowrap; font-weight: 400; }
@@ -290,7 +291,7 @@ button.wide { display: flex; align-items: center; justify-content: center; gap: 
 
 button.send, button.mic { width: 32px; height: 32px; min-width: 32px; box-sizing: border-box; }
 button.send { display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-.sendicon { display: inline-block; transform: rotate(-90deg); line-height: 1; font-size: 16px; }
+.sendicon { display: inline-block; transform: rotate(-90deg); line-height: 1; font-size: 21px; }
 
 button.iconbtn { width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
 button.iconbtn.off { opacity: .55; }
