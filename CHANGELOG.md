@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.50
+- Fix: the per-visitor limit on sign-in, sign-up and password reset now reads the address Cloudflare reports (CF-Connecting-IP). The previous version read the last X-Forwarded-For entry, which on Render is a proxy, so visitors could have shared one limit.
+
 ## 2.0.0-alpha.49
 - Security pass 2: request bodies that trickle in too slowly are cut off (30 seconds for normal requests, 2 minutes for file uploads), and request headers must arrive within 30 seconds. The rest of the review (rooms, files, invitations, assistant links, outside calls, message display) found no permission gaps.
 

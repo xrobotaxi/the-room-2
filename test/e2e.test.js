@@ -1680,3 +1680,15 @@ test('Security: pages carry hardening headers; too many sign-in attempts from on
   assert.equal((await post('/api/password/forgot', { email: 'x@example.com' })).status, 429);
   app.cfg.authAttempts = 1_000_000;
 });
+
+test('Security: sign-in limits count each visitor by the address Cloudflare reports, not by a header anyone can type', async () => {
+  const post = (b, h) => fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
+  app.cfg.authAttempts = 1;
+  const a = { 'cf-connecting-ip': '203.0.113.10' }, b = { 'cf-connecting-ip': '203.0.113.11' };
+  await post({ email: 'a@example.com', password: 'x' }, a);
+  assert.equal((await post({ email: 'a@example.com', password: 'x' }, a)).status, 429, 'same visitor is limited');
+  assert.equal((await post({ email: 'a@example.com', password: 'x' }, b)).status, 401, 'a different visitor is not');
+  // Typing a different X-Forwarded-For does not get around the limit.
+  assert.equal((await post({ email: 'a@example.com', password: 'x' }, { ...a, 'x-forwarded-for': '198.51.100.99' })).status, 429);
+  app.cfg.authAttempts = 1_000_000;
+});
