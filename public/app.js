@@ -290,12 +290,14 @@ const notePhotos = (view) => {
   if (state.user) { if (state.user.avatar_v) photos.set(state.user.id, state.user.avatar_v); else photos.delete(state.user.id); }
   for (const m of view?.members || []) { if (m.avatar_v) photos.set(m.id, m.avatar_v); else photos.delete(m.id); }
 };
+const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor']);
 const avatar = (name, kind = '', provider = '', userId = '') => {
   if (userId && photos.get(userId)) {
     const img = h('img', { src: `/api/avatars/${userId}?v=${photos.get(userId)}`, alt: '', width: 40, height: 40 });
     img.addEventListener('error', () => { img.replaceWith(avatar(name, kind)); });
     return h('span', { class: 'av photo ' + kind, 'aria-hidden': 'true' }, img);
   }
+  if (IMG_LOGOS.has(provider)) return h('span', { class: 'av ' + kind + ' logo-av', 'aria-hidden': 'true' }, h('span', { class: 'mark m-' + provider }));
   const el = h('span', { class: 'av ' + kind + (LOGOS[provider] ? ' logo-av' : ''), 'aria-hidden': 'true' }, LOGOS[provider] ? '' : (name || '?').trim().charAt(0).toUpperCase());
   if (LOGOS[provider]) el.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" xmlns="http://www.w3.org/2000/svg"><path d="' + LOGOS[provider] + '"/></svg>';
   return el;

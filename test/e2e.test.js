@@ -1582,3 +1582,13 @@ test('API assistants: every vendor card pairs with an existing assistant card; C
   await ed.post(`/api/connections/${id}/remove`, {});
   app.cfg.apiFetch = null; app.cfg.apiAiEmails = [];
 });
+
+test('Company logo images are served as PNG, and nothing outside the logos folder is', async () => {
+  for (const n of ['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor']) {
+    const r = await fetch(`${base}/logos/${n}.png`);
+    assert.equal(r.status, 200, n);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+  }
+  const bad = await fetch(`${base}/logos/../app.js`);
+  assert.notEqual(bad.headers.get('content-type'), 'image/png');
+});

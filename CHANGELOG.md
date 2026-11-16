@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.42
+- Black-and-white logos (supplied by Edward) for DeepSeek, Qwen, Kimi, Microsoft Copilot, Perplexity and Cursor replace their letter badges. The existing logos were not changed.
+
 ## 2.0.0-alpha.41
 - Fixed: the 20-assistant limit counted setups that were started but never connected (now hidden from the list), so trying out cards could block adding a new AI. Only connected assistants count now, and unfinished setups clear after an hour.
 

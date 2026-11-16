@@ -8,7 +8,7 @@ import { OAuthError } from './oauth.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 // The version shown on the site and on /healthz: the one in package.json. Bump it in every pull request (see CHANGELOG.md).
 const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const MAX_BODY = 262_144;
@@ -299,6 +299,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       if (p === '/app.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
       if (['/privacy', '/terms', '/docs', '/support'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
+      if (/^\/logos\/[a-z]+\.png$/.test(p)) return serveStatic(res, p.slice(1));
       if (p === '/pages.css' || p === '/icon.svg' || p === '/favicon.svg') return serveStatic(res, p.slice(1));
       // Every other page address is handled by the single-page app (/, /room/..., /join/...).
       return serveStatic(res, 'index.html');
