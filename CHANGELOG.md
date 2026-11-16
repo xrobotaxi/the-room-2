@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.43
+- API versions of ChatGPT, Claude, Gemini, Grok, DeepSeek, Kimi and Qwen now show the same logo as their memory versions.
+
 ## 2.0.0-alpha.42
 - Black-and-white logos (supplied by Edward) for DeepSeek, Qwen, Kimi, Microsoft Copilot, Perplexity and Cursor replace their letter badges. The existing logos were not changed.
 
