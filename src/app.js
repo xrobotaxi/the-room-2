@@ -54,6 +54,9 @@ export function createApp(options = {}) {
     usageMeterEmails: String(options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     usageFetch: options.usageFetch ?? null, // tests only: replaces the outside call
     // API-key assistants are experimental: only these accounts can add them (comma-separated emails in API_AI_EMAILS).
+    googleClientId: String(options.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '').trim(),
+    googleClientSecret: String(options.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    googleFetch: options.googleFetch || null,
     apiAiEmails: String(options.apiAiEmails ?? process.env.API_AI_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     apiFetch: options.apiFetch ?? null, // tests only: replaces the outside call to the AI vendor
     log: options.log ?? console.log,

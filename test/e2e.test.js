@@ -1592,3 +1592,70 @@ test('Company logo images are served as PNG, and nothing outside the logos folde
   const bad = await fetch(`${base}/logos/../app.js`);
   assert.notEqual(bad.headers.get('content-type'), 'image/png');
 });
+
+test('Google sign-in: off without keys; with keys it signs in by verified email, links to the same account, and rejects bad answers', async () => {
+  const noRedirect = { redirect: 'manual' };
+  assert.equal((await (await fetch(`${base}/api/auth/options`)).json()).google, false);
+  assert.equal((await fetch(`${base}/auth/google/start`, noRedirect)).headers.get('location'), '/?signin=off');
+
+  app.cfg.googleClientId = 'client-123.apps.googleusercontent.com';
+  app.cfg.googleClientSecret = 'secret';
+  assert.equal((await (await fetch(`${base}/api/auth/options`)).json()).google, true);
+
+  let claims;
+  app.cfg.googleFetch = async (url, o) => {
+    assert.equal(url, 'https://oauth2.googleapis.com/token');
+    assert.ok(/code_verifier=/.test(o.body) && /grant_type=authorization_code/.test(o.body));
+    const payload = Buffer.from(JSON.stringify({ ...claims, nonce: app.__nonce })).toString('base64url');
+    return { status: 200, text: JSON.stringify({ id_token: `x.${payload}.y` }) };
+  };
+  const begin = async () => {
+    const r = await fetch(`${base}/auth/google/start`, noRedirect);
+    const loc = new URL(r.headers.get('location'));
+    assert.equal(loc.origin + loc.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+    assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
+    app.__nonce = loc.searchParams.get('nonce');
+    return { state: loc.searchParams.get('state'), cookie: r.headers.get('set-cookie').split(';')[0] };
+  };
+  const good = () => ({ iss: 'https://accounts.google.com', aud: app.cfg.googleClientId, exp: Math.floor(Date.now() / 1000) + 600, email: 'gina@example.com', email_verified: true, name: 'Gina G' });
+  const finish = (b, extra = '') => fetch(`${base}/auth/google/callback?code=abc&state=${b.state}${extra}`, { ...noRedirect, headers: { cookie: b.cookie } });
+
+  // New person: account created, signed in.
+  claims = good();
+  let b = await begin();
+  let r = await finish(b);
+  assert.equal(r.headers.get('location'), '/');
+  const sess = r.headers.getSetCookie().find((c) => c.startsWith('rooms_session=')).split(';')[0];
+  const me = await (await fetch(`${base}/api/me`, { headers: { cookie: sess } })).json();
+  assert.equal(me.user.email, 'gina@example.com');
+  assert.equal(me.user.name, 'Gina G');
+
+  // Same email again: same account, not a duplicate.
+  b = await begin();
+  r = await finish(b);
+  const sess2 = r.headers.getSetCookie().find((c) => c.startsWith('rooms_session=')).split(';')[0];
+  assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: sess2 } })).json()).user.id, me.user.id);
+
+  // Bad answers all fail the same way and sign nobody in.
+  const bads = [
+    [{ email_verified: false }], [{ aud: 'someone-else' }], [{ iss: 'https://evil.example' }], [{ exp: 1 }], [{ email: 'not-an-email' }],
+  ];
+  for (const [patch] of bads) {
+    claims = { ...good(), ...patch };
+    b = await begin();
+    r = await finish(b);
+    assert.equal(r.headers.get('location'), '/?signin=failed', JSON.stringify(patch));
+    assert.ok(!r.headers.getSetCookie().some((c) => c.startsWith('rooms_session=') && !/Max-Age=0/.test(c)));
+  }
+  // Wrong or missing browser cookie, reused state, and Google's own error.
+  claims = good();
+  b = await begin();
+  assert.equal((await fetch(`${base}/auth/google/callback?code=abc&state=${b.state}`, noRedirect)).headers.get('location'), '/?signin=failed');
+  b = await begin();
+  await finish(b);
+  assert.equal((await finish(b)).headers.get('location'), '/?signin=failed', 'a state works once');
+  b = await begin();
+  assert.equal((await finish(b, '&error=access_denied')).headers.get('location'), '/?signin=failed');
+
+  app.cfg.googleClientId = ''; app.cfg.googleClientSecret = ''; app.cfg.googleFetch = null;
+});

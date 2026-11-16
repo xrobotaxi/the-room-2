@@ -371,3 +371,7 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 
 .signup-link { margin-left: auto; font-size: 0.95rem; font-weight: 500; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .signup-link:hover { color: var(--ink); }
+
+a.button.gbtn { display: block; text-align: center; padding: 0.65rem 1rem; border: 1px solid #3a3c47; border-radius: 10px; color: inherit; text-decoration: none; font-weight: 500; }
+a.button.gbtn:hover { border-color: var(--accent); }
+.small.center { text-align: center; }
