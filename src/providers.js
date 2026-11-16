@@ -104,18 +104,18 @@ export const PROVIDERS = {
   },
 
   gemini_spark: {
-    name: 'Gemini Spark', vendor: 'Google', agent: 'Spark',
+    name: 'Gemini', vendor: 'Google', agent: 'Gemini',
     signup: 'https://gemini.google.com/',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Gemini',
-        detail: 'On gemini.google.com open Settings, Connected Apps, Custom apps for Spark, Add a custom app, and paste this link.',
+        detail: 'On gemini.google.com open Connectors, click + Custom, paste this link in MCP Server URL, leave Client ID and Client secret empty, and click Next, then Connect.',
         copy: mcpUrl, copyLabel: 'Copy private link' },
-      { title: 'Tell Spark',
-        detail: 'Start a Spark task with this message.',
+      { title: 'Tell Gemini',
+        detail: 'Send Gemini this message.',
         copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
     ],
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
-      note: 'No known way to wake Spark from outside yet. Use the on-call option or the one-line message.' },
+      note: 'No known way to wake Gemini from outside yet. Use the on-call option or the one-line message.' },
   },
 
   cursor: {

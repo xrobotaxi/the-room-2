@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.40
+- The Gemini Spark card is now just Gemini, and its steps match the current Gemini Connectors screen (Connectors, + Custom, paste link, Next, Connect).
+
 ## 2.0.0-alpha.39
 - API versions for Claude, Gemini, Grok, DeepSeek, Kimi and Qwen, behind their existing cards (same two-option box as ChatGPT: "With its memory" or "API key, no memory"). Each uses the owner's own key, checked with a free models call, with a default model that can be edited. Claude uses Anthropic's own message format. Perplexity is not included yet. Still off unless the email is in API_AI_EMAILS.
 
