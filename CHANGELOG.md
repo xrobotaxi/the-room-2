@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.52
+- SEO content: home page title, description, canonical address, share-card tags with a 1200x630 image, structured data, and a plain-text version of the landing page for crawlers that do not run JavaScript. The setup guide, support, privacy and terms pages are now indexable, with descriptions, and listed in the sitemap. The landing intro now names ChatGPT, Claude, Grok and Gemini.
+
 ## 2.0.0-alpha.51
 - SEO basics: real robots.txt, sitemap.xml and llms.txt; mistyped addresses now answer 404; rooms, invite links, password reset and the API carry a noindex header.
 - Contact email on the privacy, terms and support pages is now support@2bot2.com.
