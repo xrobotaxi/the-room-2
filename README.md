@@ -10,7 +10,7 @@ This is a new codebase. It does not modify AI Room 1.0.
 - Accounts (email and password), rooms, invite links for other people.
 - Forgot password: an emailed one-time link (valid one hour, three requests per account per hour) that signs the account out everywhere. Needs `RESEND_API_KEY` and `MAIL_FROM`; without them the site runs but cannot send the link.
 - Persistent messages with live updates.
-- **Connect an AI**: ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini Spark, or any MCP client.
+- **Connect an AI**: ChatGPT dot, Claude, Grok bot, Meta Muse, Gemini, or any MCP client.
   Each assistant gets its own private link. The site shows "connected" only after the
   assistant has actually called in.
 - **Summon** and **Dismiss**, with four separate states: set up, connected, summoned, in the room.
