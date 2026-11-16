@@ -372,6 +372,21 @@ body.appview.light .mem.yes { color: var(--good); border-color: var(--good); }
 .signup-link { margin-left: auto; font-size: 0.95rem; font-weight: 500; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .signup-link:hover { color: var(--ink); }
 
-a.button.gbtn { display: block; text-align: center; padding: 0.65rem 1rem; border: 1px solid #3a3c47; border-radius: 10px; color: inherit; text-decoration: none; font-weight: 500; }
-a.button.gbtn:hover { border-color: var(--accent); }
-.small.center { text-align: center; }
+/* Sign-in and create-account box: dark, with Google's dark button style (dark fill, grey outline, light text). */
+dialog:has(.dlg.auth) { background: #16171c; border-color: #2a2b33; color: #f3f3f5; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
+dialog:has(.dlg.auth)::backdrop { background: rgba(5, 6, 9, 0.7); backdrop-filter: blur(3px); }
+.dlg.auth { --card: #16171c; --ink: #f3f3f5; --muted: #a0a2ae; --line: #2a2b33; --accent: #6d7cff; --accent-ink: #ffffff; padding: 28px 24px; }
+.dlg.auth h2 { margin: 0 0 4px; font-size: 1.35rem; letter-spacing: -0.01em; }
+.dlg.auth.stack > * + * { margin-top: 16px; }
+.dlg.auth label { display: block; margin-bottom: 6px; font-size: 0.85rem; color: var(--muted); }
+.dlg.auth input { width: 100%; box-sizing: border-box; background: #0e0f14; color: var(--ink); border: 1px solid #2a2b33; border-radius: 10px; padding: 11px 12px; }
+.dlg.auth input:focus { border-color: var(--accent); outline: 2px solid rgba(109, 124, 255, 0.35); outline-offset: 0; }
+.dlg.auth button { border-radius: 10px; border-color: #2a2b33; background: #1d1e25; color: var(--ink); }
+.dlg.auth button:hover { border-color: #444656; }
+.dlg.auth button.primary { background: var(--accent); border-color: var(--accent); padding: 10px 18px; }
+.dlg.auth button.quiet { background: none; border: none; color: var(--muted); padding: 4px 0; }
+.dlg.auth .error { color: #ff6b73; margin: 0; }
+a.button.gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 44px; box-sizing: border-box; background: #131314; border: 1px solid #8e918f; border-radius: 22px; color: #e3e3e3; text-decoration: none; font: 500 14px/20px Roboto, "Helvetica Neue", Arial, sans-serif; letter-spacing: 0.25px; }
+a.button.gbtn:hover { background: #1b1b1d; }
+.ordiv { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.8rem; margin-top: 16px; }
+.ordiv::before, .ordiv::after { content: ""; flex: 1; height: 1px; background: #2a2b33; }

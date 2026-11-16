@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.45
+- Sign-in and create-account box redesigned: dark, tighter spacing, rounded fields, indigo main button instead of green, and the Google button in Google's dark style. Google's own "G" mark is not included yet.
+
 ## 2.0.0-alpha.44
 - "Continue with Google" on the sign-in and create-account boxes, next to email and password. It stays hidden until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set on Render. Someone who signs in with Google and already has an account with the same email lands in that same account.
 
