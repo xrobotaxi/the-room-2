@@ -1584,7 +1584,7 @@ test('API assistants: every vendor card pairs with an existing assistant card; C
 });
 
 test('Company logo images are served as PNG, and nothing outside the logos folder is', async () => {
-  for (const n of ['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor']) {
+  for (const n of ['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'googleg']) {
     const r = await fetch(`${base}/logos/${n}.png`);
     assert.equal(r.status, 200, n);
     assert.equal(r.headers.get('content-type'), 'image/png');
