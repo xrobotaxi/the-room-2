@@ -210,8 +210,8 @@ function googleButton(signup) {
   (async () => {
     try { authOptions = authOptions || await api('GET', '/api/auth/options'); } catch { return; }
     if (!authOptions.google) return;
-    box.replaceChildren(h('div', { class: 'ordiv' }, h('span', {}, 'or')),
-      h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('img', { src: '/logos/googleg.png', alt: '', width: 20, height: 20 }), h('span', {}, 'Continue with Google')));
+    box.replaceChildren(h('a', { class: 'button gbtn', href: '/auth/google/start' }, h('img', { src: '/logos/googleg.png', alt: '', width: 20, height: 20 }), h('span', {}, 'Continue with Google')),
+      h('div', { class: 'ordiv' }, h('span', {}, 'or use your email')));
   })();
   return box;
 }
@@ -239,7 +239,7 @@ function openAuth(mode = 'login') {
     h('button', { class: 'primary wide', type: 'submit' }, signup ? 'Create account' : 'Sign in'));
   dialog.replaceChildren(h('div', { class: 'dlg stack auth' },
     h('div', { class: 'authhead' }, logo(), h('h2', {}, signup ? 'Create your 2Bot2 account' : 'Sign in to 2Bot2')),
-    form, googleButton(signup),
+    googleButton(signup), form,
     h('p', { class: 'authfoot' }, signup ? 'Already have an account? ' : 'New to 2Bot2? ',
       h('button', { class: 'quiet linkish', type: 'button', onclick: () => openAuth(signup ? 'login' : 'signup') }, signup ? 'Sign in' : 'Create an account')),
     h('button', { class: 'quiet', type: 'button', onclick: () => dialog.close() }, 'Cancel')));
