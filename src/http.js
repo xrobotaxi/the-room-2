@@ -9,7 +9,7 @@ import { createGoogle } from './google.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 // The version shown on the site and on /healthz: the one in package.json. Bump it in every pull request (see CHANGELOG.md).
 const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const MAX_BODY = 262_144;
@@ -115,10 +115,10 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
-      // Use the square 2Bot2 symbol in tabs without changing page branding.
+      // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
       const html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl)
         .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
-        .replace('</head>', '<link rel="icon" href="/favicon.svg?v=2bot2-1" type="image/svg+xml">\n</head>');
+        .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
       res.end(html);
     } else {
       fs.createReadStream(full).pipe(res);
@@ -385,7 +385,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
           'content-disposition': `${f.mime.startsWith('image/') ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}; filename="${safeName}"` });
         return res.end(f.data);
       }
-      if (p === '/pages.css' || p === '/icon.svg' || p === '/favicon.svg') return serveStatic(res, p.slice(1));
+      if (p === '/pages.css' || p === '/icon.svg' || p === '/favicon.svg' || p === '/favicon.ico' || p === '/icon-192.png' || p === '/apple-touch-icon.png') return serveStatic(res, p.slice(1));
       // Files for search engines and AI crawlers.
       if (p === '/robots.txt' || p === '/sitemap.xml' || p === '/llms.txt') {
         const body = p === '/robots.txt' ? robotsTxt() : p === '/sitemap.xml' ? sitemapXml() : llmsTxt();
