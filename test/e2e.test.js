@@ -1788,3 +1788,109 @@ test('Shared files reach assistants as short-lived links: the link opens the fil
   assert.equal((await ed.post(`/api/rooms/${room.id}/messages/${m.id}/delete`)).status, 200);
   assert.equal((await fetch(att.link)).status, 404);
 });
+
+test('room notes: any member writes them; assistants get them on joining and once more when they change; long notes refused', async () => {
+  const ed = await newPerson('Ed'), ann = await newPerson('Ann');
+  const room = (await ed.post('/api/rooms', { name: 'Notes' })).body.room;
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  await ann.post('/api/join', { code: link.split('/join/')[1] });
+  assert.equal((await ann.put(`/api/rooms/${room.id}/notes`, { text: 'Budget is $500.\nShip by Friday.' })).status, 200, 'a member, not only the owner, can write');
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  assert.equal(view.room.notes.text, 'Budget is $500.\nShip by Friday.');
+  assert.equal(view.room.notes.updated_by, 'Ann');
+  assert.ok(view.messages.some((m) => m.kind === 'system' && m.text === 'Ann updated the room notes.'));
+  assert.equal((await ed.put(`/api/rooms/${room.id}/notes`, { text: 'x'.repeat(6001) })).status, 400);
+  const outsider = await newPerson('Out');
+  assert.equal((await outsider.put(`/api/rooms/${room.id}/notes`, { text: 'hi' })).status, 404);
+
+  const a = await connect(ed, 'other', 'Helper');
+  await a.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
+  const joined = await a.bot.tool('rooms_join', { room: room.id });
+  assert.equal(joined.data.room_notes.text, 'Budget is $500.\nShip by Friday.', 'notes arrive with the join');
+  assert.match(joined.data.meeting.room_notes, /Only people edit the notes/);
+  let r = await a.bot.tool('rooms_read', { room: room.id });
+  assert.equal(r.data.room_notes_changed, undefined, 'unchanged notes are not sent again');
+  await ed.put(`/api/rooms/${room.id}/notes`, { text: 'Budget is $800.' });
+  r = await a.bot.tool('rooms_read', { room: room.id });
+  assert.equal(r.data.room_notes_changed.text, 'Budget is $800.');
+  assert.equal(r.data.room_notes_changed.updated_by, 'Ed');
+  r = await a.bot.tool('rooms_read', { room: room.id });
+  assert.equal(r.data.room_notes_changed, undefined, 'handed over once');
+  await ed.put(`/api/rooms/${room.id}/notes`, { text: '' });
+  r = await a.bot.tool('rooms_wait', { room: room.id, timeout_s: 1 });
+  assert.deepEqual(r.data.room_notes_changed, { text: '', cleared: true });
+  assert.equal((await ed.get(`/api/rooms/${room.id}`)).body.room.notes, null);
+});
+
+test('quiet room: owner only; assistants wake and may post only when a person @mentions them or writes @all; one hello after Summon', async () => {
+  const ed = await newPerson('Ed'), ann = await newPerson('Ann');
+  const room = (await ed.post('/api/rooms', { name: 'Quiet' })).body.room;
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  await ann.post('/api/join', { code: link.split('/join/')[1] });
+  assert.equal((await ann.post(`/api/rooms/${room.id}/quiet`, { on: true })).status, 403);
+  assert.equal((await ed.post(`/api/rooms/${room.id}/quiet`, { on: true })).body.quiet, true);
+  assert.equal((await ed.get(`/api/rooms/${room.id}`)).body.room.quiet, true);
+
+  const seat = async (label) => {
+    const a = await connect(ed, 'other', label);
+    await a.bot.tool('rooms_hello');
+    await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
+    const j = await a.bot.tool('rooms_join', { room: room.id });
+    assert.equal(j.data.quiet_room, true);
+    assert.match(j.data.meeting.quiet_room, /quiet room/);
+    return a;
+  };
+  const dot = await seat('Dot'), muse = await seat('Muse');
+  const post = (a, text) => a.bot.tool('rooms_post', { room: room.id, text });
+  const say = (text) => ed.post(`/api/rooms/${room.id}/messages`, { text });
+  const wait = (a, s) => a.bot.tool('rooms_wait', { room: room.id, timeout_s: s });
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post(dot, 'Hello, Dot here.')).ok, true, 'one hello after Summon is allowed');
+  await new Promise((r) => setTimeout(r, 1100));
+  const second = await post(dot, 'Anything else?');
+  assert.equal(second.ok, false);
+  assert.match(second.text, /quiet room/);
+  assert.equal((await post(muse, 'Hi, Muse here.')).ok, true, 'each assistant gets its own hello');
+  await Promise.all([dot, muse].map((a) => a.bot.tool('rooms_read', { room: room.id })));
+
+  // A plain message wakes nobody and does not let anyone post.
+  let w = [wait(dot, 1), wait(muse, 1)];
+  await say('just thinking out loud');
+  let [d, m] = await Promise.all(w);
+  assert.equal(d.data.timed_out, true, 'not woken in a quiet room');
+  assert.equal(m.data.timed_out, true);
+  assert.equal((await post(muse, 'I have thoughts.')).ok, false);
+
+  // @Dot wakes Dot only, and lets Dot answer once.
+  w = [wait(dot, 5), wait(muse, 1)];
+  await say('@Dot what do you think?');
+  [d, m] = await Promise.all(w);
+  assert.equal(d.data.timed_out, false);
+  assert.equal(m.data.timed_out, true);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post(dot, 'I think yes.')).ok, true);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post(dot, 'And another thing.')).ok, false, 'one mention, then quiet again');
+
+  // @all wakes everyone.
+  w = [wait(dot, 5), wait(muse, 5)];
+  await say('@all quick vote please');
+  [d, m] = await Promise.all(w);
+  assert.equal(d.data.timed_out, false);
+  assert.equal(m.data.timed_out, false);
+  assert.equal((await post(muse, 'Yes.')).ok, true);
+
+  // Off again: everything goes back to normal.
+  await ed.post(`/api/rooms/${room.id}/quiet`, { on: false });
+  await Promise.all([dot, muse].map((a) => a.bot.tool('rooms_read', { room: room.id })));
+  w = [wait(muse, 5)];
+  await say('anyone?');
+  [m] = await Promise.all(w);
+  assert.equal(m.data.timed_out, false);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await post(muse, 'Me.')).ok, true);
+  const texts = (await ed.get(`/api/rooms/${room.id}`)).body.messages.map((x) => x.text);
+  assert.ok(texts.includes('Quiet room is on. Assistants answer only when someone @mentions them, or writes @all.'));
+  assert.ok(texts.includes('Quiet room is off. Assistants can answer any message again.'));
+});
