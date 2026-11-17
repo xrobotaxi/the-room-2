@@ -658,6 +658,7 @@ export function createCore({ db, box, cfg }) {
   // use up the plan's AI usage. The sign-in token is sealed at rest and never returned to the browser or logged.
   const USAGE_TTL_MS = 30 * 60_000, USAGE_RETRY_MS = 10 * 60_000;
   const usageGet = (u, o) => (cfg.usageFetch || safeGet)(u, o);
+  const diagnosticsEnabled = (user) => Boolean(user?.email) && (cfg.diagnosticEmails || []).includes(String(user.email).toLowerCase());
   const usageEnabled = (user) => Boolean(user?.email) && (cfg.usageMeterEmails || []).includes(String(user.email).toLowerCase());
   const usageInFlight = new Set();
   async function refreshUsage(userId, provider) {
@@ -1724,7 +1725,7 @@ export function createCore({ db, box, cfg }) {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
-    createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
+    createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,

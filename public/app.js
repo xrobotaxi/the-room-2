@@ -435,7 +435,8 @@ function agentDetail(a) {
 // Readiness at a glance: four lights per assistant, always in the same order, each with its word so the state never
 // depends on colour alone. Joined, Listening and Replied are about this room; On call is about the Summon button.
 function readinessStrip(a) {
-  if (a.state === 'awaiting_first_contact') return null;
+  // Testing detail: only accounts on the diagnostics list see these lights. Everyone else sees name, light and status.
+  if (!state.user?.diagnostics || a.state === 'awaiting_first_contact') return null;
   const r = a.readiness || {};
   const here = a.state === 'in_room' || a.state === 'away';
   const at = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '');
@@ -1186,7 +1187,7 @@ async function openSetup({ agent = null, refresh }) {
       type: 'button', onclick: () => pick(p) }, avatar(p.name, 'ai', p.id), h('span', { class: 'pn' }, p.name, h('span', { class: 'v' }, p.vendor)))));
     body.replaceChildren(
       h('h2', {}, 'Connect an AI'),
-      h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; The Rooms never sees your password for it.'),
+      h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; 2Bot2 never sees your password for it.'),
       grid, err,
       h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
   }
