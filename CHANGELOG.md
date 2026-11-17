@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.61
+- Sign-in and create-account boxes: Continue with Google is now at the top, with "or use your email" and the email fields below it.
+
 ## 2.0.0-alpha.60
 - The landing page preview picture and the empty "create your first room" screen now say "One group chat for you and all your AIs.", matching the headline.
 
