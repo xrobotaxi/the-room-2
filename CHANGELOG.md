@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.59
+- The testing lights under each assistant (Joined, Listening, Replied, On call) now show only for accounts on the diagnostics list (DIAGNOSTIC_EMAILS, or the usage-meter list if that is not set). Everyone else sees name, light and status.
+- Connect an AI no longer says "The Rooms"; it says 2Bot2.
+- On phones, the text in a copy box (setup message, private link) gets its own full-width row instead of one word per line.
+
 ## 2.0.0-alpha.58
 - The Claude card's sign-up link is now Claude's plain sign-up page instead of a referral link. Anthropic's Guest Pass Terms say passes are for people you know and may not be distributed in bulk, so a referral link shown to every visitor is not allowed. Grok and Muse links are unchanged.
 

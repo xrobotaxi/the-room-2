@@ -57,6 +57,9 @@ export function createApp(options = {}) {
     googleClientId: String(options.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '').trim(),
     googleClientSecret: String(options.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
     googleFetch: options.googleFetch || null,
+    // Accounts that still see the testing readiness lights (Joined, Listening, Replied, On call) under each assistant.
+    // DIAGNOSTIC_EMAILS if set; otherwise the same accounts as the usage meter. Everyone else sees name, light and status only.
+    diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     apiAiEmails: String(options.apiAiEmails ?? process.env.API_AI_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     apiFetch: options.apiFetch ?? null, // tests only: replaces the outside call to the AI vendor
     log: options.log ?? console.log,

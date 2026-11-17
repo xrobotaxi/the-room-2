@@ -1901,3 +1901,13 @@ test('Claude card links to the plain sign-up page, never a referral link (Anthro
   assert.equal(claude.signup, 'https://claude.ai/signup');
   assert.equal(claude.referral, false);
 });
+
+test('readiness lights are for listed accounts only: /api/me says diagnostics true just for them', async () => {
+  const ed = await newPerson('Ed'), ann = await newPerson('Ann');
+  const email = (await ed.get('/api/me')).body.user.email;
+  const before = app.cfg.diagnosticEmails;
+  app.cfg.diagnosticEmails = [email];
+  assert.equal((await ed.get('/api/me')).body.user.diagnostics, true);
+  assert.equal((await ann.get('/api/me')).body.user.diagnostics, false);
+  app.cfg.diagnosticEmails = before;
+});
