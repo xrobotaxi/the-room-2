@@ -1894,3 +1894,10 @@ test('quiet room: owner only; assistants wake and may post only when a person @m
   assert.ok(texts.includes('Quiet room is on. Assistants answer only when someone @mentions them, or writes @all.'));
   assert.ok(texts.includes('Quiet room is off. Assistants can answer any message again.'));
 });
+
+test('Claude card links to the plain sign-up page, never a referral link (Anthropic Guest Pass Terms forbid site-wide sharing)', async () => {
+  const ed = await newPerson('Ed');
+  const claude = (await ed.get('/api/providers')).body.providers.find((p) => p.id === 'claude');
+  assert.equal(claude.signup, 'https://claude.ai/signup');
+  assert.equal(claude.referral, false);
+});
