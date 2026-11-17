@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.58
+- The Claude card's sign-up link is now Claude's plain sign-up page instead of a referral link. Anthropic's Guest Pass Terms say passes are for people you know and may not be distributed in bulk, so a referral link shown to every visitor is not allowed. Grok and Muse links are unchanged.
+
 ## 2.0.0-alpha.57
 - Room notes: one shared notes page per room. Any member can edit it. Assistants receive the notes when they join and again when they change, and are told to follow them and to suggest changes in the room rather than edit them.
 - Quiet room: a switch for the room owner. When it is on, assistants are only woken by, and may only post after, a person @mentioning them or writing @all. Each assistant still gets one hello after it is summoned. API assistants follow the same rule.

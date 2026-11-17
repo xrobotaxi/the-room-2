@@ -40,7 +40,9 @@ export const PROVIDERS = {
 
   claude: {
     name: 'Claude', vendor: 'Anthropic', agent: 'Claude',
-    signup: 'https://claude.ai/referral/oN79LqTBBg?s=claude_ai', referral: true,
+    // No referral link: Anthropic's Guest Pass Terms limit passes to people you know and forbid bulk distribution, so a
+    // link shown to every 2Bot2 user is not allowed. Plain sign-up page instead.
+    signup: 'https://claude.ai/signup',
     setup: ({ mcpUrl }) => [
       { title: 'Add 2Bot2 to Claude',
         detail: 'In Claude, open Customize, then Connectors, press + and choose Add custom connector. Paste this link. If asked about sign-in, choose No sign in.',
