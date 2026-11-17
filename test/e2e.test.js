@@ -1911,3 +1911,24 @@ test('readiness lights are for listed accounts only: /api/me says diagnostics tr
   assert.equal((await ann.get('/api/me')).body.user.diagnostics, false);
   app.cfg.diagnosticEmails = before;
 });
+
+test('favicon: ICO and PNG icons are real images at stable addresses, declared in the head of every public page, not blocked by robots.txt', async () => {
+  const want = { '/favicon.ico': 'image/x-icon', '/icon-192.png': 'image/png', '/apple-touch-icon.png': 'image/png' };
+  for (const [u, type] of Object.entries(want)) {
+    const r = await fetch(base + u);
+    assert.equal(r.status, 200, u);
+    assert.equal(r.headers.get('content-type'), type, u);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (type === 'image/png') assert.equal(buf.subarray(1, 4).toString(), 'PNG', u);
+    else assert.deepEqual([...buf.subarray(0, 4)], [0, 0, 1, 0], 'ICO header');
+  }
+  for (const page of ['/', '/docs', '/privacy', '/chatgpt-group-chat-alternative']) {
+    const html = await (await fetch(base + page)).text();
+    assert.ok(html.includes('<link rel="icon" href="/favicon.ico" sizes="48x48">'), page);
+    assert.ok(html.includes('<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">'), page);
+    assert.ok(html.includes('<link rel="apple-touch-icon" href="/apple-touch-icon.png">'), page);
+    assert.ok(!/rel="icon"[^>]*svg/.test(html), 'no SVG favicon left: ' + page);
+  }
+  const robots = await (await fetch(`${base}/robots.txt`)).text();
+  for (const u of Object.keys(want)) assert.ok(!robots.split('\n').some((l) => l.startsWith('Disallow:') && u.startsWith(l.slice(9).trim()) && l.slice(9).trim() !== ''), u);
+});
