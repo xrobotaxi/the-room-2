@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.60
+- The landing page preview picture and the empty "create your first room" screen now say "One group chat for you and all your AIs.", matching the headline.
+
 ## 2.0.0-alpha.59
 - The testing lights under each assistant (Joined, Listening, Replied, On call) now show only for accounts on the diagnostics list (DIAGNOSTIC_EMAILS, or the usage-meter list if that is not set). Everyone else sees name, light and status.
 - Connect an AI no longer says "The Rooms"; it says 2Bot2.
