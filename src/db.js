@@ -137,6 +137,12 @@ export function openDb(dataDir) {
   const addCol = (table, col, type) => {
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
   };
+  // Added later: a shared notes page per room (any member edits it; assistants read it on arrival), and the quiet-room switch.
+  addCol('rooms', 'notes', 'TEXT');
+  addCol('rooms', 'notes_updated', 'INTEGER');
+  addCol('rooms', 'notes_by', 'TEXT');
+  addCol('rooms', 'quiet', 'INTEGER');
+  addCol('presence', 'notes_seen', 'INTEGER');
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');
   // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.

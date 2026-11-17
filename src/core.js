@@ -163,7 +163,7 @@ export function createCore({ db, box, cfg }) {
     name = String(name || '').trim().slice(0, 80);
     if (!name) throw new AppError(400, 'bad_name', 'Give the room a name.');
     const id = rid('r_', 8);
-    db.run('INSERT INTO rooms VALUES (?, ?, ?, ?)', id, user.id, name, now());
+    db.run('INSERT INTO rooms (id, owner_id, name, created) VALUES (?, ?, ?, ?)', id, user.id, name, now());
     db.run('INSERT INTO room_members VALUES (?, ?, ?, ?)', id, user.id, 'owner', now());
     return { id, name, role: 'owner' };
   }
@@ -201,6 +201,44 @@ export function createCore({ db, box, cfg }) {
     db.run('DELETE FROM rooms WHERE id = ?', roomId);
     bus.emit('room:' + roomId, { type: 'agents' });
   }
+
+  // ---------- room notes and quiet room ----------
+  const NOTES_MAX = 6000;
+  const roomSettings = (roomId) => db.get('SELECT notes, notes_updated, notes_by, quiet FROM rooms WHERE id = ?', roomId) || {};
+  const notesOut = (r) => (r.notes ? { text: r.notes, updated_at: new Date(r.notes_updated).toISOString(), updated_by: r.notes_by } : null);
+  const isQuiet = (roomId) => Boolean(roomSettings(roomId).quiet);
+
+  // Any member can write the notes. Assistants get them when they join, and again whenever they change.
+  function setNotes(user, roomId, text) {
+    const room = requireMember(user, roomId);
+    const body = String(text ?? '').replace(/\r\n/g, '\n').trim();
+    if (body.length > NOTES_MAX) throw new AppError(400, 'too_long', `Room notes can be ${NOTES_MAX.toLocaleString('en-US')} characters at most.`);
+    db.run('UPDATE rooms SET notes = ?, notes_updated = ?, notes_by = ? WHERE id = ?', body || null, now(), user.name, room.id);
+    systemMessage(room.id, body ? `${user.name} updated the room notes.` : `${user.name} cleared the room notes.`);
+    bus.emit('room:' + room.id, { type: 'notes' });
+    return { notes: notesOut(roomSettings(room.id)) };
+  }
+
+  // Quiet room: assistants post only when a person @mentions them (or writes @all). Owner only.
+  function setQuiet(user, roomId, on) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');
+    on = Boolean(on);
+    if (on === isQuiet(room.id)) return { quiet: on };
+    db.run('UPDATE rooms SET quiet = ? WHERE id = ?', on ? 1 : null, room.id);
+    systemMessage(room.id, on ? 'Quiet room is on. Assistants answer only when someone @mentions them, or writes @all.'
+      : 'Quiet room is off. Assistants can answer any message again.');
+    bus.emit('room:' + room.id, { type: 'quiet' });
+    return { quiet: on };
+  }
+
+  // In a quiet room, is this message one the assistant may answer? Only a person naming it, or @all.
+  const callsOn = (m, connId) => {
+    if ((m.sender_kind || m.kind) !== 'human') return false;
+    let ids = m.to_ids;
+    if (typeof ids === 'string') { try { ids = JSON.parse(ids); } catch { ids = null; } }
+    return (Array.isArray(ids) && ids.includes(connId)) || EVERYONE.test(m.body ?? m.text ?? '');
+  };
 
   function renameRoom(user, roomId, name) {
     const room = requireMember(user, roomId);
@@ -740,6 +778,7 @@ export function createCore({ db, box, cfg }) {
   const apiShouldReply = (m, conn, roomId) => {
     if (m.kind === 'system' || m.from === conn.label || m.for_you === false) return false;
     if (Array.isArray(m.to) && m.to.includes(conn.label)) return true;
+    if (isQuiet(roomId)) return m.kind === 'human' && EVERYONE.test(m.text || '');
     if (m.to || m.kind !== 'human') return false; // addressed to someone else, or an AI talking
     // Not addressed to anyone: answer only when this is the only AI in the room.
     return db.get('SELECT COUNT(*) AS n FROM presence WHERE room_id = ? AND left_at IS NULL AND connection_id != ?', roomId, conn.id).n === 0;
@@ -859,7 +898,8 @@ export function createCore({ db, box, cfg }) {
       .map((a) => ({ id: a.id, label: a.label, provider: a.provider, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
         state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(),
         readiness: readinessOf(room.id, a.id, a, now() - a.last_seen < PRESENCE_FRESH_MS) }));
-    return { room: { id: room.id, name: room.name, role: room.role }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
+    const st = roomSettings(room.id);
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st) }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -1337,11 +1377,13 @@ export function createCore({ db, box, cfg }) {
   const mins = (ms) => Math.round(ms / 60_000);
 
   // What the meeting is like, as facts (no instructions): who the assistant is here, how long it stays, what ends it.
-  function meetingTerms(conn, stay) {
+  function meetingTerms(conn, stay, roomId) {
     const owner = ownerOf(conn).name;
     const out = { assistant: conn.label, owner,
       room: 'A shared room with people and other AI assistants. A message can be addressed to particular assistants (to, for_you); for_you is false when it is addressed to others.',
-      personal_details: `Details about ${owner} are shared in the room only when ${owner} asks for that.` };
+      personal_details: `Details about ${owner} are shared in the room only when ${owner} asks for that.`,
+      room_notes: 'room_notes holds the room\'s shared notes: standing instructions, decisions and context written by the people here. Follow them. Only people edit the notes; to suggest a change, say so in the room.',
+      ...(roomId && isQuiet(roomId) ? { quiet_room: `This is a quiet room. Post only when a person @mentions you or writes @all. One hello right after you are summoned is fine. Anything else is refused.` } : {}) };
     if (stay === 'task') {
       return { ...out, stay: 'until the task is completed', ends_when: `${owner} dismisses the assistant, rooms_complete is called, or the ${Math.round(cfg.taskMaxMs / 3_600_000)}-hour safety limit passes` };
     }
@@ -1386,9 +1428,10 @@ export function createCore({ db, box, cfg }) {
     const lastId = db.get('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?', roomRow.id).id;
     // The join cursor: everything up to here was handed over in this reply. Whatever is said from now on, including
     // before the assistant starts listening, is after the cursor and is delivered by its first rooms_wait.
-    db.run('UPDATE presence SET cursor = ? WHERE room_id = ? AND connection_id = ?', lastId, roomRow.id, conn.id);
+    db.run('UPDATE presence SET cursor = ?, notes_seen = ? WHERE room_id = ? AND connection_id = ?', lastId, roomSettings(roomRow.id).notes_updated ?? 0, roomRow.id, conn.id);
     return { room: { id: roomRow.id, name: roomRow.name }, you: conn.label, your_owner: ownerOf(conn).name, people, other_ais: ais,
-      messages: messages.map(agentMsg), last_id: lastId, meeting: meetingTerms(conn, stayOf(roomRow.id, conn.id)), ...briefingFor(conn) };
+      messages: messages.map(agentMsg), last_id: lastId, meeting: meetingTerms(conn, stayOf(roomRow.id, conn.id), roomRow.id),
+      room_notes: notesOut(roomSettings(roomRow.id)), quiet_room: isQuiet(roomRow.id), ...briefingFor(conn) };
   }
 
   function requirePresent(conn, roomId) {
@@ -1423,12 +1466,23 @@ export function createCore({ db, box, cfg }) {
       return out;
     });
     const res = { messages, last_id: lastId };
-    Object.defineProperty(res, 'wake', { value: all.some((m) => m.sender_id !== conn.id && forConn(m, conn.id)), enumerable: false });
+    const quiet = isQuiet(roomId);
+    Object.defineProperty(res, 'wake', { value: all.some((m) => m.sender_id !== conn.id && (quiet ? callsOn(m, conn.id) : forConn(m, conn.id))), enumerable: false });
+    // Notes that changed since this assistant last saw them ride along once.
+    const st = roomSettings(roomId);
+    const seenAt = db.get('SELECT notes_seen FROM presence WHERE room_id = ? AND connection_id = ?', roomId, conn.id)?.notes_seen ?? 0;
+    if ((st.notes_updated ?? 0) > seenAt) Object.defineProperty(res, 'notes', { value: { at: st.notes_updated, out: notesOut(st) }, enumerable: false });
     if (messages.some((m) => m.redelivered)) res.note = `Some of these were already handed over once (marked redelivered; you_already_answered says whether this assistant replied).`;
     return res;
   }
   // Called only when a reply is actually on its way back to the assistant.
   const handed = (conn, roomId, lastId) => db.run('UPDATE presence SET cursor = MAX(COALESCE(cursor, 0), ?) WHERE room_id = ? AND connection_id = ? AND cursor IS NOT NULL', lastId, roomId, conn.id);
+  // Attach changed notes to a reply that is on its way back, and remember they were handed over.
+  const withNotes = (conn, roomId, got) => {
+    if (!got.notes) return got;
+    db.run('UPDATE presence SET notes_seen = ? WHERE room_id = ? AND connection_id = ?', got.notes.at, roomId, conn.id);
+    return { ...got, room_notes_changed: got.notes.out || { text: '', cleared: true } };
+  };
 
   // A dismissed or departed assistant gets a clean "ended" answer, not an error.
   function endedFor(conn, room, afterId) {
@@ -1503,7 +1557,7 @@ export function createCore({ db, box, cfg }) {
     const roomId = requirePresent(conn, room);
     const got = unseen(conn, roomId, after_id);
     handed(conn, roomId, got.last_id);
-    return { ...got, ended: false };
+    return { ...withNotes(conn, roomId, got), ended: false };
   }
 
   // Long poll: returns as soon as someone else speaks, or when time runs out.
@@ -1512,7 +1566,7 @@ export function createCore({ db, box, cfg }) {
     if (over) return over;
     const roomId = requirePresent(conn, room);
     const first = unseen(conn, roomId, after_id);
-    if (first.wake) { handed(conn, roomId, first.last_id); setActivity(roomId, conn.id, 'replying'); return { ...first, timed_out: false, ended: false }; }
+    if (first.wake) { handed(conn, roomId, first.last_id); setActivity(roomId, conn.id, 'replying'); return { ...withNotes(conn, roomId, first), timed_out: false, ended: false }; }
     const listened = () => db.run('UPDATE presence SET last_listen = ?, last_seen = ? WHERE room_id = ? AND connection_id = ?', now(), now(), roomId, conn.id);
     listened();
     setActivity(roomId, conn.id, 'listening');
@@ -1521,7 +1575,7 @@ export function createCore({ db, box, cfg }) {
     const outcome = await new Promise((resolve) => {
       const done = (v) => { clearTimeout(timer); bus.off('room:' + roomId, onEvent); signal?.removeEventListener('abort', onGone); resolve(v); };
       const onEvent = (e) => {
-        if (e.type === 'message' && e.message.sender_id !== conn.id && forConn(e.message, conn.id)) done('message');
+        if (e.type === 'message' && e.message.sender_id !== conn.id && (isQuiet(roomId) ? callsOn(e.message, conn.id) : forConn(e.message, conn.id))) done('message');
         else if (e.type === 'dismissed' && e.connection_id === conn.id) done('ended');
       };
       // The assistant's side dropped the connection while it was parked here: it is no longer listening.
@@ -1539,8 +1593,9 @@ export function createCore({ db, box, cfg }) {
     setActivity(roomId, conn.id, outcome === 'message' ? 'replying' : null);
     listened();
     const got = unseen(conn, roomId, after_id);
-    if (!signal?.aborted) handed(conn, roomId, got.last_id);
-    return { ...got, timed_out: outcome === 'timeout', ended: false };
+    if (signal?.aborted) return { ...got, timed_out: outcome === 'timeout', ended: false };
+    handed(conn, roomId, got.last_id);
+    return { ...withNotes(conn, roomId, got), timed_out: outcome === 'timeout', ended: false };
   }
 
   function agentPost(conn, { room, text, client_msg_id, in_reply_to } = {}) {
@@ -1565,6 +1620,14 @@ export function createCore({ db, box, cfg }) {
     }
     const last = db.get('SELECT body, created, id FROM messages WHERE room_id = ? AND sender_id = ? ORDER BY id DESC LIMIT 1', roomId, conn.id);
     if (last && last.body === body && now() - last.created < 30_000) return { posted: true, duplicate: true, id: last.id };
+    if (isQuiet(roomId)) {
+      // One hello after each Summon; after that, only an @mention (or @all) from a person since this assistant last spoke.
+      const summoned = db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ? AND connection_id = ?', roomId, conn.id).t;
+      const hello = !last || last.created < summoned;
+      const asked = db.all(`SELECT sender_kind, to_ids, body FROM messages WHERE room_id = ? AND sender_kind = 'human' AND id > ?`, roomId, last ? last.id : 0)
+        .some((m) => callsOn(m, conn.id));
+      if (!hello && !asked) throw new ToolError('This is a quiet room: post only when a person @mentions you or writes @all. Keep calling rooms_wait; it returns when someone calls on you.');
+    }
     if (last && now() - last.created < cfg.agentMinGapMs) throw new ToolError('Too fast. Wait a moment before posting again.');
     try {
       const { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id, replyTo });
@@ -1660,7 +1723,7 @@ export function createCore({ db, box, cfg }) {
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

@@ -1020,6 +1020,37 @@ async function renderRoom(roomId, rooms, notice) {
     if (link) { link.title = n; const rn = link.querySelector('.rname'); if (rn) rn.textContent = n; }
   };
 
+  // The room's shared notes: anyone here can edit them; assistants read them when they join.
+  function notesDialog() {
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const area = h('textarea', { rows: 14, maxlength: 6000, 'aria-label': 'Room notes', placeholder: 'For example: the goal, decisions made so far, deadlines, and how you want the assistants to work.' });
+    area.value = view.room.notes?.text || '';
+    const count = h('span', { class: 'muted small' }, `${area.value.length} / 6000`);
+    area.addEventListener('input', () => { count.textContent = `${area.value.length} / 6000`; });
+    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try { view.room.notes = (await api('PUT', `/api/rooms/${roomId}/notes`, { text: area.value })).notes; dialog.close(); drawSide(); }
+      catch (ex) { msg.textContent = ex.message; }
+    } }, h('h2', {}, 'Room notes'),
+    h('p', { class: 'muted small' }, 'Shared with everyone in this room, people and assistants. Assistants read the notes when they join and follow them. Only people can edit them.'),
+    area, h('div', { class: 'row spread' }, h('span', {}), count), msg,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+    dialog.showModal(); area.focus();
+  }
+  const notesPanel = () => {
+    const n = view.room.notes;
+    return h('div', { class: 'panel stack' },
+      h('div', { class: 'row spread' }, h('h2', {}, 'Room notes'), h('button', { type: 'button', class: 'quiet', onclick: notesDialog }, n ? 'Edit' : 'Add notes')),
+      n ? h('div', { class: 'notes-text' }, n.text) : h('p', { class: 'muted small' }, 'No notes yet. Write the goal, decisions and rules here, and every assistant reads them when it joins.'),
+      n ? h('p', { class: 'muted small' }, `Updated by ${n.updated_by}, ${ago(n.updated_at)}`) : null);
+  };
+  // Quiet room: the owner switches it; everyone sees whether it is on.
+  const quietLine = () => view.room.role === 'owner'
+    ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.quiet ? { checked: true } : {}), onchange: act(async () => {
+        view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: !view.room.quiet })).quiet;
+      }) }), h('span', {}, 'Quiet room: assistants answer only when @mentioned (or @all)'))
+    : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: assistants answer only when @mentioned (or @all).') : null);
+
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
     const agent = (a) => h('div', { class: 'who' },
@@ -1034,8 +1065,9 @@ async function renderRoom(roomId, rooms, notice) {
     fill(side,
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
+      notesPanel(),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
-        stayPicker(),
+        stayPicker(), quietLine(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
           const failed = [];
           for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }

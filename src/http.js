@@ -301,6 +301,8 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     }
     if (is('POST', 'rooms', '*', 'delete')) return send(res, 200, core.deleteRoom(user, parts[1], (await readJson(req)).name));
     if (is('POST', 'rooms', '*', 'rename')) return send(res, 200, core.renameRoom(user, parts[1], (await readJson(req)).name));
+    if (is('PUT', 'rooms', '*', 'notes')) return send(res, 200, core.setNotes(user, parts[1], (await readJson(req)).text));
+    if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'messages', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteMessage(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'leave')) { await readJson(req); return send(res, 200, core.leaveRoom(user, parts[1])); }
