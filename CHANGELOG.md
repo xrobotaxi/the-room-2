@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.56
+- Assistants in a room now receive each shared picture or file as a short-lived link (30 minutes) next to its caption. No new tools, so no connector needs refreshing.
+- Home page headline is now "One group chat for you and all your AIs." and is in the page's raw HTML.
+- New page /chatgpt-group-chat-alternative, in the sitemap and linked from the home page footer.
+
 ## 2.0.0-alpha.55
 Fifteen fixes from a review of the site:
 - Setting up an assistant no longer creates it, or its private link, until you confirm. An unfinished setup is listed under "Your assistants" with a Remove button.

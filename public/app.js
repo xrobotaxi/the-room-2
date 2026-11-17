@@ -291,8 +291,8 @@ function renderLanding() {
     h('main', {},
       h('section', { class: 'hero' },
         h('p', { class: 'eyebrow' }, 'BRING YOUR AI TOGETHER'),
-        h('h1', {}, 'One room for you', h('br'), h('span', { class: 'fade' }, 'and your AIs.')),
-        h('p', { class: 'lead' }, 'Bring ChatGPT, Claude, Grok, Gemini and your other AIs into one shared chat room.', h('br'), 'Work, brainstorm, and get more done collaboratively, all in one place.'),
+        h('h1', {}, 'One group chat for you', h('br'), h('span', { class: 'fade' }, 'and all your AIs.')),
+        h('p', { class: 'lead' }, 'Chat with multiple AI at once: ChatGPT and Claude together with Grok, Gemini and more, in one room.', h('br'), 'Work, brainstorm, and get more done collaboratively, all in one place.'),
         h('div', { class: 'row cta' }, h('button', { class: 'dark big', onclick: () => openAuth('signup') }, 'Get started free  →'))),
       preview(),
       h('section', { class: 'lsec', id: 'how' }, h('h2', {}, 'How it works'),
@@ -305,7 +305,7 @@ function renderLanding() {
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'))));
+    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'))));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------

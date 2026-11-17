@@ -443,6 +443,18 @@ export function createCore({ db, box, cfg }) {
     return { name: f.name, mime: f.mime, data: Buffer.from(f.data) };
   }
 
+  // Assistants are handed a short-lived link to each shared file instead of the file itself. The link is sealed with the
+  // server's key, names one file, and stops working after 30 minutes or when the file or its room is deleted.
+  const FILE_LINK_MIN = 30;
+  const fileLink = (fileId) => `${cfg.publicUrl}/f/${Buffer.from(box.seal({ f: fileId, e: now() + FILE_LINK_MIN * 60_000 }), 'base64').toString('base64url')}`;
+  function fileByLink(token) {
+    let v = null;
+    try { v = box.open(Buffer.from(String(token), 'base64url').toString('base64')); } catch { /* not one of ours */ }
+    const f = v && typeof v.f === 'string' && v.e > now() ? db.get('SELECT * FROM attachments WHERE id = ?', v.f) : null;
+    if (!f) throw new AppError(404, 'no_file', 'This file link has expired or does not exist.');
+    return { name: f.name, mime: f.mime, data: Buffer.from(f.data) };
+  }
+
   function postAsHuman(user, roomId, { text, client_msg_id } = {}) {
     const room = requireMember(user, roomId);
     return addMessage({ roomId: room.id, kind: 'human', senderId: user.id, senderName: user.name, body: text, clientMsgId: client_msg_id });
@@ -1311,7 +1323,8 @@ export function createCore({ db, box, cfg }) {
     return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), server: toolsNote(conn), ...briefingFor(conn) };
   }
 
-  const agentMsg = (m, connId) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at, ...(m.to ? { to: m.to, for_you: forConn(m, connId) } : {}) });
+  const agentMsg = (m, connId) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at, ...(m.to ? { to: m.to, for_you: forConn(m, connId) } : {}),
+    ...(m.attachments && m.attachments.length ? { attachments: m.attachments.map((a) => ({ name: a.name, type: a.type, size: a.size, image: a.image, link: fileLink(a.id), link_expires_in_minutes: FILE_LINK_MIN })) } : {}) });
 
   // How long an assistant stays: chosen at Summon and stored on the invitation.
   const STAY_LABEL = { '10': 'stays 10 minutes', '30': 'stays 30 minutes', '60': 'stays 1 hour', task: 'stays until the task is done' };
@@ -1647,7 +1660,7 @@ export function createCore({ db, box, cfg }) {
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

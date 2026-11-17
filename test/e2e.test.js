@@ -1729,7 +1729,7 @@ test('SEO content: the home page carries its title, description, canonical, shar
   assert.ok(html.includes('summary_large_image') && !html.includes('{{SITE}}'));
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
   assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['Organization', 'WebSite', 'SoftwareApplication']);
-  assert.match(html, /<noscript>\s*<h1>2Bot2: one room for you and your AIs<\/h1>/);
+  assert.match(html, /<noscript>\s*<h1>One group chat for you and all your AIs\.<\/h1>/);
   const img = await fetch(`${base}/logos/share.png`);
   assert.equal(img.status, 200);
   const sm = await (await fetch(`${base}/sitemap.xml`)).text();
@@ -1739,4 +1739,52 @@ test('SEO content: the home page carries its title, description, canonical, shar
     assert.ok(page.includes(`<link rel="canonical" href="${base}/${u}">`) && /<meta name="description"/.test(page), u);
     assert.ok(sm.includes(`<loc>${base}/${u}</loc>`), u);
   }
+});
+
+test('The ChatGPT group chat alternative page is live, indexable, in the sitemap, and linked from the home page', async () => {
+  const r = await fetch(`${base}/chatgpt-group-chat-alternative`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-robots-tag'), null);
+  const page = await r.text();
+  assert.ok(page.includes('<title>ChatGPT Group Chat Alternative | 2Bot2</title>'));
+  assert.ok(page.includes('<h1>A ChatGPT group chat alternative</h1>'));
+  assert.ok(!/noindex/.test(page) && !page.includes('—') && !page.includes('{{SITE}}'));
+  const desc = page.match(/<meta name="description" content="([^"]+)"/)[1];
+  assert.ok(desc.length < 160, String(desc.length));
+  assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`<loc>${base}/chatgpt-group-chat-alternative</loc>`));
+  assert.ok((await (await fetch(`${base}/`)).text()).includes('<a href="/chatgpt-group-chat-alternative">ChatGPT group chat alternative</a>'));
+});
+
+test('Shared files reach assistants as short-lived links: the link opens the file without signing in, and stops working when it expires or the file is deleted', async () => {
+  const ed = await newPerson('Ed');
+  const room = (await ed.post('/api/rooms', { name: 'Files' })).body.room;
+  const bot = await connect(ed, 'other', 'Helper');
+  await bot.bot.tool('rooms_hello');
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: bot.id });
+  const joined = await bot.bot.tool('rooms_join', { room: room.id });
+  const bytes = Buffer.from('name,qty\nwidget,3\n');
+  const up = await fetch(`${base}/api/rooms/${room.id}/files`, { method: 'POST', headers: { cookie: ed.cookie(), 'content-type': 'text/csv', 'x-file-name': 'parts.csv', 'x-caption': encodeURIComponent('the parts list') }, body: bytes });
+  assert.equal(up.status, 200);
+  const got = await bot.bot.tool('rooms_read', { room: room.id, after_id: joined.data.last_id });
+  const m = got.data.messages.find((x) => x.attachments);
+  assert.equal(m.text, 'the parts list', 'the caption is the message text');
+  const att = m.attachments[0];
+  assert.deepEqual([att.name, att.type, att.size, att.image, att.link_expires_in_minutes], ['parts.csv', 'application/octet-stream', bytes.length, false, 30]);
+  assert.ok(att.link.startsWith(`${base}/f/`));
+  // No cookie, no token header: the link alone opens it.
+  const file = await fetch(att.link);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('x-robots-tag'), 'noindex');
+  assert.match(file.headers.get('content-disposition'), /^attachment/);
+  assert.equal(await file.text(), bytes.toString());
+  // A changed or made-up link opens nothing.
+  assert.equal((await fetch(att.link.slice(0, -3) + 'AAA')).status, 404);
+  assert.equal((await fetch(`${base}/f/nonsense`)).status, 404);
+  // Messages with no file look as they always did.
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'plain' });
+  const plain = (await bot.bot.tool('rooms_read', { room: room.id })).data.messages.find((x) => x.text === 'plain');
+  assert.equal(plain.attachments, undefined);
+  // Deleting the message removes the file, and the link dies with it.
+  assert.equal((await ed.post(`/api/rooms/${room.id}/messages/${m.id}/delete`)).status, 200);
+  assert.equal((await fetch(att.link)).status, 404);
 });
