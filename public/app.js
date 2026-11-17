@@ -261,7 +261,7 @@ function preview() {
         room('Design studio', '3 new', true), room('Astra summon test', 'Last opened today'), room('Test 2', 'Saved conversation')),
       h('div', { class: 'pv-main' },
         h('div', { class: 'pv-label' }, 'YOUR AI ROOM'),
-        h('div', { class: 'pv-h' }, 'Your intelligence. Together.'),
+        h('div', { class: 'pv-h' }, 'One group chat for you and all your AIs.'),
         h('div', { class: 'pv-s pv-lead' }, 'One space for the assistants you already know.'),
         msg('Astra', '9:42 AM', "I've gathered the next steps. Let's review them together.", 'A', 'dark'),
         msg('Claude', '9:40 AM', 'The revised layout is ready to compare.', 'C', 'light'),
@@ -792,7 +792,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   if (!view) {
     app.replaceChildren(header, h('div', { class: 'shell' }, left,
-      h('section', { class: 'panel chat empty' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, 'Your intelligence. Together.'),
+      h('section', { class: 'panel chat empty' }, h('div', { class: 'label' }, 'YOUR AI ROOM'), h('h1', {}, 'One group chat for you and all your AIs.'),
         h('p', { class: 'muted' }, 'One space for the assistants you already know.'),
         notice && h('p', { class: 'error' }, notice),
         h('div', {}, rooms.length
