@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.79
+
+- Fix: accounts made with Continue with Google could not be deleted, because they never had a password. They now confirm by typing their email address (a password still works if they set one). Accounts made with email and password still need the password.
+
 ## 2.0.0-alpha.78
 
 - New accounts see a Choose your plan screen first (Free, Plus, Pro). Free is the only one that can be picked; Plus and Pro say Coming soon. Picking Free opens the New room box (or carries on to the invite link they came from). Accounts made before this never see it.

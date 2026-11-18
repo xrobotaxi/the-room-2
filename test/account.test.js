@@ -196,3 +196,24 @@ test('a new account is asked to choose a plan once; only Free can be chosen unti
   assert.equal(me.choose_plan, false);
   assert.equal((await person().post('/api/plan', { plan: 'free' })).status, 401);
 });
+
+test('an account made with Google sign-in can be deleted by typing its email address; a password account still needs its password', async () => {
+  const { token } = await app.core.googleSignIn({ email: 'gina@example.com', name: 'Gina' });
+  const g = person();
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, { method, headers: { 'content-type': 'application/json', cookie: `rooms_session=${token}` }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json() };
+  };
+  void g;
+  const check = await call('GET', '/api/account/delete-check');
+  assert.equal(check.status, 200, JSON.stringify(check.body));
+  assert.equal(check.body.confirm, 'password_or_email');
+  assert.equal((await call('POST', '/api/account/delete', { password: 'someone@else.com' })).status, 401);
+  assert.equal((await call('POST', '/api/account/delete', { password: ' GINA@example.com ' })).status, 200);
+
+  const p = await newPerson('Pat');
+  assert.equal((await p.get('/api/account/delete-check')).body.confirm, 'password');
+  const me = (await p.get('/api/me')).body.user;
+  assert.equal((await p.post('/api/account/delete', { password: me.email })).status, 401);
+  assert.equal((await p.post('/api/account/delete', { password: 'correct horse' })).status, 200);
+});

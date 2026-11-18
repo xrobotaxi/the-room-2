@@ -146,6 +146,9 @@ export function openDb(dataDir) {
   // (0 = not yet; older accounts are NULL and never see it).
   addCol('users', 'plan', 'TEXT');
   addCol('users', 'plan_picked', 'INTEGER');
+  // 1 = the person chose this password (email sign-up or a reset); 0 = made by Google sign-in, so they never knew one.
+  // NULL = an older account, where we cannot tell.
+  addCol('users', 'pw_set', 'INTEGER');
   addCol('presence', 'notes_seen', 'INTEGER');
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');

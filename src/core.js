@@ -76,7 +76,7 @@ export function createCore({ db, box, cfg }) {
     if (String(password || '').length < 8) throw new AppError(400, 'weak_password', 'Use a password of at least 8 characters.');
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
     const id = rid('u_');
-    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, name, await hashPassword(String(password)), now(), 'free');
+    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked, pw_set) VALUES (?, ?, ?, ?, ?, ?, 0, 1)', id, email, name, await hashPassword(String(password)), now(), 'free');
     return newSession(id);
   }
 
@@ -96,7 +96,7 @@ export function createCore({ db, box, cfg }) {
     if (row) return newSession(row.id);
     const id = rid('u_');
     const shown = (String(name || '').trim() || email.split('@')[0]).slice(0, 60);
-    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, shown, await hashPassword(rid('', 32)), now(), 'free');
+    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked, pw_set) VALUES (?, ?, ?, ?, ?, ?, 0, 0)', id, email, shown, await hashPassword(rid('', 32)), now(), 'free');
     return newSession(id);
   }
 
@@ -150,7 +150,7 @@ export function createCore({ db, box, cfg }) {
     // Burn the token first so two requests cannot both use it.
     if (!db.run('DELETE FROM password_resets WHERE token_hash = ?', sha(token)).changes) throw bad;
     const hash = await hashPassword(String(password));
-    db.run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, r.user_id);
+    db.run('UPDATE users SET pass_hash = ?, pw_set = 1 WHERE id = ?', hash, r.user_id);
     db.run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
     db.run('DELETE FROM sessions WHERE user_id = ?', r.user_id); // sign out everywhere
     const u = db.get('SELECT email FROM users WHERE id = ?', r.user_id);
@@ -313,20 +313,24 @@ export function createCore({ db, box, cfg }) {
       .filter((r) => r.people > 0);
     return { blockers, rooms_deleted: owned.length - blockers.length,
       rooms_left: db.get('SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role != ?', user.id, 'owner').n,
-      assistants: db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ?', user.id).n };
+      assistants: db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ?', user.id).n,
+      confirm: db.get('SELECT pw_set FROM users WHERE id = ?', user.id)?.pw_set === 1 ? 'password' : 'password_or_email' };
   }
 
   const nameRegex = (name) => new RegExp('(?<![\\p{L}\\p{N}])' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
 
   async function deleteAccount(user, { password } = {}) {
-    const row = db.get('SELECT email, pass_hash FROM users WHERE id = ?', user.id);
+    const row = db.get('SELECT email, pass_hash, pw_set FROM users WHERE id = ?', user.id);
     if (!row) throw new AppError(404, 'no_user', 'Account not found.');
     const key = 'delete:' + user.id, fail = loginFailures.get(key);
     if (fail && fail.count >= 5 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many attempts. Try again in a few minutes.');
-    if (!(await checkPassword(String(password || ''), row.pass_hash))) {
+    // People who signed in with Google never had a password here, so they confirm with their email address instead.
+    const typed = String(password || '').trim();
+    const byEmail = row.pw_set !== 1 && row.email && typed.toLowerCase() === row.email.toLowerCase();
+    if (!byEmail && !(await checkPassword(String(password || ''), row.pass_hash))) {
       const f = fail && fail.until > now() ? fail : { count: 0, until: now() + 15 * 60_000 };
       f.count += 1; loginFailures.set(key, f);
-      throw new AppError(401, 'bad_password', 'That password is not right.');
+      throw new AppError(401, 'bad_password', row.pw_set === 1 ? 'That password is not right.' : 'That does not match your password or your email address.');
     }
     loginFailures.delete(key);
     const check = deleteCheck(user);

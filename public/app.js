@@ -834,7 +834,10 @@ async function deleteAccountDialog() {
       h('li', {}, 'Your About me briefing and picture deleted'),
       c.rooms_left ? h('li', {}, `You leave ${n(c.rooms_left, 'room', 'rooms')} you joined. Your messages there stay for the others as "Deleted user".`) : null,
     ]),
-    h('label', { for: 'delpw' }, 'Type your password to confirm'), pw);
+    c.confirm === 'password' ? h('label', { for: 'delpw' }, 'Type your password to confirm')
+      : h('label', { for: 'delpw' }, 'Type your password to confirm. If you signed in with Google, type your email address instead', state.user.email ? ` (${state.user.email})` : '', '.'),
+    pw);
+  if (c.confirm !== 'password') { pw.type = 'text'; pw.autocomplete = 'off'; pw.setAttribute('aria-label', 'Your password or email address'); pw.placeholder = 'Password or email address'; }
   pw.addEventListener('input', () => { go2.disabled = !pw.value; });
   pw.focus();
 }
