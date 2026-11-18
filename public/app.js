@@ -1204,7 +1204,10 @@ async function renderRoom(roomId, rooms, notice) {
   app.replaceChildren(header, h('div', { class: 'shell' }, left,
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
-        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
+        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename')
+          : h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
+            'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
+            act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room')),
         h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),

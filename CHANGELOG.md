@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.69
+
+- Invited people get a Leave room button next to the room name (it was only at the bottom of the side panel before).
+
 ## 2.0.0-alpha.68
 
 - Typing @ in the message box opens a list of the assistants in the room plus @all; arrows and Enter or Tab pick one, Escape closes, clicking works too.
