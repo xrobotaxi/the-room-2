@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.85
+
+- The message box hint fits on one line: phones show "Message this room...", wider screens add "(type @ to pick an AI assistant)".
+
 ## 2.0.0-alpha.84
 
 - After choosing a plan, new accounts land on the Create your first room page; the extra New room pop-up no longer opens on its own.

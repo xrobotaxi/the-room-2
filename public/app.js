@@ -1117,7 +1117,11 @@ async function renderRoom(roomId, rooms, notice) {
   };
   const side = h('aside', { class: 'side' });
   const err = h('p', { class: 'error', role: 'alert' });
-  const box = h('textarea', { placeholder: 'Message this room... (@name for one assistant)', 'aria-label': 'Message', maxlength: 8000 });
+  const box = h('textarea', { 'aria-label': 'Message', maxlength: 8000 });
+  // The hint has to fit on one line: phones get the short version.
+  const narrow = window.matchMedia('(max-width: 560px)');
+  const setHint = () => { box.placeholder = narrow.matches ? 'Message this room...' : 'Message this room... (type @ to pick an AI assistant)'; };
+  setHint(); narrow.addEventListener?.('change', setHint);
   let stopDictation = () => {};
   const sendMessage = async () => {
     const text = box.value.trim();
