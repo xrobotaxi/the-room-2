@@ -562,3 +562,6 @@ dialog:has(.wide-dlg) { width: min(1000px, calc(100vw - 32px)); }
 .lfoot a:hover { color: #8f2529; }
 .landing.ldark .lfoot a { color: #e0565b; }
 .landing.ldark .lfoot a:hover { color: #ec7a7e; }
+/* A red button that cannot be pressed yet turns plain grey instead of a faded red, so every red on the site is the one red. */
+button.primary:disabled, button.summon:disabled, button.send:disabled {
+  opacity: 1; background: var(--line); border-color: var(--line); color: var(--muted); }

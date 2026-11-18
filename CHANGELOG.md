@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.89
+
+- Red buttons that cannot be pressed yet (Summon with no ready AI assistants, Coming soon, Delete before you confirm) are plain grey instead of a faded red, so the only red on screen is #b23034.
+
 ## 2.0.0-alpha.88
 
 - One red across the whole site: #b23034 (matched to Edward's reference screenshot) for buttons, the send arrow, badges, borders, the plan cards, the home page animations, the pricing page, error text in light mode and the red in the 2Bot2 icon. On dark backgrounds, red TEXT (your own messages, links, tags, errors) uses a lighter shade of the same red, #e0565b, so it stays readable.
