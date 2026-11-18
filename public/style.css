@@ -560,8 +560,8 @@ dialog:has(.wide-dlg) { width: min(1000px, calc(100vw - 32px)); }
 /* Home page footer links in the 2Bot2 red (a lighter shade of it on the dark page so it stays easy to read) */
 .lfoot a { color: #c21d2d; text-underline-offset: 3px; }
 .lfoot a:hover { color: #9c1724; }
-.landing.ldark .lfoot a { color: #e5505d; }
-.landing.ldark .lfoot a:hover { color: #ef7580; }
+.landing.ldark .lfoot a { color: #c21d2d; }
+.landing.ldark .lfoot a:hover { color: #e5505d; }
 /* A red button that cannot be pressed yet keeps the exact same red (#c21d2d), never a faded one; only its words dim. */
 button.primary:disabled, button.summon:disabled, button.send:disabled {
   opacity: 1; background: var(--accent); border-color: var(--accent); color: rgba(255, 255, 255, 0.55); cursor: not-allowed; }
