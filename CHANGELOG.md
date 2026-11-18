@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.74
+
+- Home page chat story on phones: the step text now sits under the chat instead of scrolling behind it, and the steps follow how far you have scrolled, so the last message always shows before the section ends (Safari on iPhone missed it).
+
 ## 2.0.0-alpha.73
 
 - Home page shows both animations: the logos gather into one room, then the chat story builds as you keep scrolling. Other versions: ?home=logos, ?home=story, ?home=plain.

@@ -362,17 +362,40 @@ function scrollStory() {
     h('div', { class: 'st-input' }, 'Message this room...'));
   const steps = STORY.map((s, i) => h('div', { class: 'st-step', 'data-step': i },
     h('div', { class: 'st-n' }, String(i + 1)), h('h3', {}, s.title), h('p', { class: 'muted' }, s.text)));
-  const wrap = h('section', { class: 'story', 'aria-label': 'How a room works' }, h('div', { class: 'st-stick' }, chat), h('div', { class: 'st-steps' }, steps));
+  // On phones the step text sits under the chat, inside the part that stays in place, so it is never hidden behind it.
+  const capTitle = h('h3', {}), capText = h('p', { class: 'muted' }), capN = h('div', { class: 'st-n' });
+  const cap = h('div', { class: 'st-cap', 'aria-hidden': 'true' }, capN, capTitle, capText);
+  const wrap = h('section', { class: 'story', 'aria-label': 'How a room works' }, h('div', { class: 'st-stick' }, chat, cap), h('div', { class: 'st-steps' }, steps));
+  let shown = -1;
   const show = (n) => {
+    if (n === shown) return;
+    shown = n;
     for (const el of [...msgEls, ...faces]) el.classList.toggle('on', Number(el.dataset.step) <= n);
     for (const el of steps) el.classList.toggle('on', Number(el.dataset.step) === n);
+    capN.textContent = String(n + 1); capTitle.textContent = STORY[n].title; capText.textContent = STORY[n].text;
   };
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (still || !('IntersectionObserver' in window)) { wrap.classList.add('still'); show(STORY.length - 1); return wrap; }
   show(0);
+  const phone = window.matchMedia('(max-width: 860px)');
+  // Phones: the step follows how far you are through the section, so the last step always shows before the section ends.
+  let queued = false;
+  const tick = () => {
+    queued = false;
+    if (!wrap.isConnected) return removeEventListener('scroll', onScroll);
+    if (!phone.matches) return;
+    const box = wrap.getBoundingClientRect(), room = box.height - window.innerHeight;
+    const p = Math.min(1, Math.max(0, -box.top / (room > 0 ? room : 1)));
+    show(Math.min(STORY.length - 1, Math.floor(p * STORY.length * 1.15)));
+  };
+  const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll, { passive: true });
+  // Wider screens: the step whose text is in the middle of the screen.
   const io = new IntersectionObserver((entries) => {
+    if (phone.matches) return;
     for (const e of entries) if (e.isIntersecting) show(Number(e.target.dataset.step));
-  }, { rootMargin: '-55% 0px -35% 0px' });
+  }, { rootMargin: '-45% 0px -45% 0px' });
   steps.forEach((el) => io.observe(el));
   return wrap;
 }
