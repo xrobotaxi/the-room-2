@@ -196,8 +196,8 @@ function renderReset() {
         h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { state.user = null; history.replaceState(null, '', '/'); route().then(() => openAuth('login')); } }, 'Sign in')))));
     } catch (ex) { err.textContent = ex.message; }
   } },
-    h('div', {}, h('label', { for: 'new-password' }, 'New password (8 characters or more)'), pw),
-    h('div', {}, h('label', { for: 'new-password2' }, 'Type it again'), pw2), err,
+    h('div', {}, h('label', { for: 'new-password' }, 'New password (8 characters or more)'), withEye(pw)),
+    h('div', {}, h('label', { for: 'new-password2' }, 'Type it again'), withEye(pw2)), err,
     h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Change password'),
       h('button', { type: 'button', onclick: () => { history.replaceState(null, '', '/'); route(); } }, 'Cancel')));
   fill(app, h('main', { class: 'center' }, h('div', { class: 'card stack' }, h('h1', {}, 'Choose a new password'),
@@ -216,6 +216,24 @@ function googleButton(signup) {
   })();
   return box;
 }
+// A password box with an eye button that shows or hides what you typed.
+const EYE = '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+const EYE_OFF = '<path d="M3 3l18 18"/><path d="M10.6 6.1A10.6 10.6 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.2 7.6C3.6 9.4 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+function withEye(input) {
+  const btn = h('button', { type: 'button', class: 'eyebtn', 'aria-label': 'Show password', title: 'Show password' });
+  const draw = () => {
+    const shown = input.type === 'text';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (shown ? EYE_OFF : EYE) + '</svg>';
+    btn.setAttribute('aria-label', shown ? 'Hide password' : 'Show password'); btn.title = btn.getAttribute('aria-label');
+    btn.setAttribute('aria-pressed', String(shown));
+  };
+  btn.onclick = () => { const at = input.selectionStart; input.type = input.type === 'password' ? 'text' : 'password'; draw(); input.focus(); try { input.setSelectionRange(at, at); } catch { /* not a text box */ } };
+  draw();
+  const wrap = h('div', { class: 'pwwrap' }, input, btn);
+  wrap.eye = btn; wrap.redraw = draw;
+  return wrap;
+}
+
 function openAuth(mode = 'login') {
   const signup = mode === 'signup';
   const err = h('p', { class: 'error', role: 'alert' });
@@ -235,7 +253,7 @@ function openAuth(mode = 'login') {
     signup && h('div', {}, h('label', { for: 'name' }, 'Your name'), name),
     h('div', {}, h('label', { for: 'email' }, 'Email address'), email),
     h('div', {}, h('div', { class: 'labrow' }, h('label', { for: 'password' }, signup ? 'Password (8 characters or more)' : 'Password'),
-      !signup && h('button', { class: 'quiet linkish', type: 'button', onclick: () => openForgot(email.value) }, 'Forgot password?')), password),
+      !signup && h('button', { class: 'quiet linkish', type: 'button', onclick: () => openForgot(email.value) }, 'Forgot password?')), withEye(password)),
     err,
     h('button', { class: 'primary wide', type: 'submit' }, signup ? 'Create account' : 'Sign in'));
   dialog.replaceChildren(h('div', { class: 'dlg stack auth' },
@@ -813,10 +831,12 @@ async function deleteAccountDialog() {
   // their email address instead.
   const pw = h('input', { type: 'password', id: 'delpw', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false' });
   const label = h('label', { for: 'delpw' });
+  const pwBox = withEye(pw);
   let byEmail = false;
   const setMode = (email) => {
     byEmail = email; pw.value = ''; err.textContent = ''; go2.disabled = true;
     pw.type = email ? 'email' : 'password';
+    pwBox.eye.hidden = email; pwBox.redraw();
     pw.autocomplete = email ? 'off' : 'current-password';
     pw.placeholder = email ? (state.user.email || 'Your email address') : '';
     label.textContent = email ? 'Type your email address to confirm' : 'Type your password to confirm';
@@ -848,7 +868,7 @@ async function deleteAccountDialog() {
       h('li', {}, 'Your About me briefing and picture deleted'),
       c.rooms_left ? h('li', {}, `You leave ${n(c.rooms_left, 'room', 'rooms')} you joined. Your messages there stay for the others as "Deleted user".`) : null,
     ]),
-    label, pw, c.confirm === 'password' ? null : switcher);
+    label, pwBox, c.confirm === 'password' ? null : switcher);
   pw.addEventListener('input', () => { go2.disabled = !pw.value.trim(); });
   setMode(false);
 }

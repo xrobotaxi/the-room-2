@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.81
+
+- Every password box (sign in, create account, choose a new password, delete account) has an eye button to show or hide the password.
+
 ## 2.0.0-alpha.80
 
 - Delete account: the password box hides what you type again. Accounts made with Google get a separate "Confirm with your email address instead" link that switches the box to email. Confirming by email now works even after several wrong password tries (the 15-minute lockout only covers passwords).
