@@ -1097,7 +1097,10 @@ async function renderRoom(roomId, rooms, notice) {
   }
 
   function drawSide() {
-    const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
+    const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
+      view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
+        `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
+        'Remove', act(async () => { await post(`/api/rooms/${roomId}/members/${m.id}/remove`); dialog.close(); }), () => dialog.close()) }, 'Remove') : null);
     const agent = (a) => h('div', { class: 'who' },
       h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a), usageBars(a));
@@ -1159,6 +1162,7 @@ async function renderRoom(roomId, rooms, notice) {
     } else if (event.type === 'message_edited') showMessage(event.message);
     else if (event.type === 'message_deleted') removeMessage(event.id);
     else if (event.type === 'room') showRoomName(event.name);
+    else if (event.type === 'removed') { closeStream(); go('/'); }
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.

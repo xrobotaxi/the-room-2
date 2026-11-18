@@ -275,6 +275,27 @@ export function createCore({ db, box, cfg }) {
     return { ok: true };
   }
 
+  // The room's owner can remove someone. Their assistants leave with them, and every invite link to the room stops working,
+  // so they cannot walk straight back in with an old link. The owner can share a new link with the people who should have it.
+  function removeMember(owner, roomId, userId) {
+    const room = requireMember(owner, roomId);
+    if (room.owner_id !== owner.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can remove people.');
+    if (userId === owner.id) throw new AppError(400, 'self', 'You made this room, so you cannot remove yourself. Delete the room instead.');
+    const who = db.get('SELECT u.id, u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.user_id = ?', room.id, String(userId || ''));
+    if (!who) throw new AppError(404, 'not_member', 'That person is not in this room.');
+    for (const p of db.all('SELECT p.connection_id FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND c.user_id = ? AND p.left_at IS NULL', room.id, who.id)) {
+      db.run('UPDATE presence SET left_at = ? WHERE room_id = ? AND connection_id = ?', now(), room.id, p.connection_id);
+    }
+    db.run(`UPDATE invitations SET status = 'cancelled' WHERE room_id = ? AND status IN ('pending','delivered','joined') AND connection_id IN (SELECT id FROM connections WHERE user_id = ?)`, room.id, who.id);
+    db.run('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', room.id, who.id);
+    const links = db.run('DELETE FROM room_invite_links WHERE room_id = ?', room.id).changes;
+    systemMessage(room.id, `${owner.name} removed ${who.name} from the room.`);
+    bus.emit('room:' + room.id, { type: 'agents' });
+    notifyUser(who.id);
+    return { ok: true, invite_links_cancelled: links };
+  }
+  const isMember = (userId, roomId) => Boolean(db.get('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?', roomId, userId));
+
   // What deleting the account would do, shown before the person confirms. A room they made that other people are in blocks it:
   // the person must delete that room (or have the others leave) first, so nobody's conversation disappears by surprise.
   function deleteCheck(user) {
@@ -1724,7 +1745,7 @@ export function createCore({ db, box, cfg }) {
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

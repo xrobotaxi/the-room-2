@@ -131,13 +131,34 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     const room = core.requireMember(user, roomId);
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.write('retry: 3000\n\n');
-    const push = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
-    const onRoom = (e) => push(e.type === 'message' ? e : { type: 'agents' });
-    const onUser = () => push({ type: 'agents' });
+    let open = true;
+    const push = (e) => { if (open && !res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
+    // Events the page acts on directly pass through; everything else just tells it to refresh.
+    // Every event first checks the person is still a member: someone removed from the room stops getting anything.
+    const PASS = new Set(['message', 'message_edited', 'message_deleted', 'room']);
+    const onRoom = (e) => {
+      if (!open) return;
+      if (!core.isMember(user.id, room.id)) { push({ type: 'removed' }); stop(); return; }
+      push(PASS.has(e.type) ? e : { type: 'agents' });
+    };
+    const onUser = () => {
+      if (!open) return;
+      if (!core.isMember(user.id, room.id)) { push({ type: 'removed' }); stop(); return; }
+      push({ type: 'agents' });
+    };
+    const beat = setInterval(() => { if (open && !res.writableEnded) res.write(': keep-alive\n\n'); }, 25_000);
+    // Stop listening first, then end the response, so no later event can write to a closed stream.
+    function stop() {
+      if (!open) return;
+      open = false;
+      clearInterval(beat);
+      core.bus.off('room:' + room.id, onRoom);
+      core.bus.off('user:' + user.id, onUser);
+      if (!res.writableEnded) res.end();
+    }
     core.bus.on('room:' + room.id, onRoom);
     core.bus.on('user:' + user.id, onUser);
-    const beat = setInterval(() => res.write(': keep-alive\n\n'), 25_000);
-    req.on('close', () => { clearInterval(beat); core.bus.off('room:' + room.id, onRoom); core.bus.off('user:' + user.id, onUser); });
+    req.on('close', stop);
   }
 
   async function handleMcp(req, res, token) {
@@ -302,6 +323,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     if (is('POST', 'rooms', '*', 'delete')) return send(res, 200, core.deleteRoom(user, parts[1], (await readJson(req)).name));
     if (is('POST', 'rooms', '*', 'rename')) return send(res, 200, core.renameRoom(user, parts[1], (await readJson(req)).name));
     if (is('PUT', 'rooms', '*', 'notes')) return send(res, 200, core.setNotes(user, parts[1], (await readJson(req)).text));
+    if (is('POST', 'rooms', '*', 'members', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeMember(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'messages', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteMessage(user, parts[1], parts[3])); }
