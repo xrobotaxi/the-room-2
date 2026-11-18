@@ -514,3 +514,10 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
   .gather.still .g-stage { height: 520px; }
 }
 .landing.ldark .st-cap .st-n { background: #ea4045; color: #fff; }
+
+/* Phones: messages follow the scroll exactly, so no timed transitions on them. */
+.story.scrub .st-msg, .story.scrub .st-face { transition: none; }
+.story.scrub .st-msg { overflow: hidden; align-items: flex-start; flex: none; }
+.story.scrub .st-msg > .av { align-self: flex-end; }
+.st-cap { transition: opacity .18s ease; }
+.st-cap.fading { opacity: 0; }

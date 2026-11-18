@@ -372,7 +372,8 @@ function scrollStory() {
     shown = n;
     for (const el of [...msgEls, ...faces]) el.classList.toggle('on', Number(el.dataset.step) <= n);
     for (const el of steps) el.classList.toggle('on', Number(el.dataset.step) === n);
-    capN.textContent = String(n + 1); capTitle.textContent = STORY[n].title; capText.textContent = STORY[n].text;
+    const swap = () => { capN.textContent = String(n + 1); capTitle.textContent = STORY[n].title; capText.textContent = STORY[n].text; cap.classList.remove('fading'); };
+    if (capTitle.textContent) { cap.classList.add('fading'); clearTimeout(cap._t); cap._t = setTimeout(swap, 180); } else swap();
   };
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (still || !('IntersectionObserver' in window)) { wrap.classList.add('still'); show(STORY.length - 1); return wrap; }
@@ -383,10 +384,27 @@ function scrollStory() {
   const tick = () => {
     queued = false;
     if (!wrap.isConnected) return removeEventListener('scroll', onScroll);
-    if (!phone.matches) return;
+    if (!phone.matches) {
+      if (wrap.classList.contains('scrub')) { wrap.classList.remove('scrub'); for (const el of [...msgEls, ...faces]) el.removeAttribute('style'); shown = -1; }
+      return;
+    }
+    wrap.classList.add('scrub');
     const box = wrap.getBoundingClientRect(), room = box.height - window.innerHeight;
     const p = Math.min(1, Math.max(0, -box.top / (room > 0 ? room : 1)));
-    show(Math.min(STORY.length - 1, Math.floor(p * STORY.length * 1.15)));
+    // Each message grows in with the scroll itself (no timed pop): the first is there from the start,
+    // the rest share the scroll, and the last finishes a little before the section lets go.
+    let step = 0;
+    msgEls.forEach((el, k) => {
+      const t = k === 0 ? 1 : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * 0.17)) / 0.15));
+      const e = t * t * (3 - 2 * t);
+      el.style.maxHeight = (el.scrollHeight * e).toFixed(1) + 'px'; // scrollHeight is the full height even while clipped
+      el.style.opacity = e.toFixed(3);
+      el.style.transform = `translateY(${((1 - e) * 16).toFixed(1)}px)`;
+      el.style.marginTop = k === 0 ? '' : ((e - 1) * 12).toFixed(1) + 'px';
+      if (t > 0.5) step = all[k].step;
+    });
+    faces.forEach((f) => { const m = msgEls[all.findIndex((x) => x.p && x.step === Number(f.dataset.step))]; f.style.opacity = m.style.opacity; f.style.transform = `scale(${(0.6 + 0.4 * Number(m.style.opacity)).toFixed(3)})`; });
+    show(step);
   };
   const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
   addEventListener('scroll', onScroll, { passive: true });

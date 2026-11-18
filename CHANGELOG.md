@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.75
+
+- Home page chat story on phones: each message now grows in with the scroll itself instead of popping in, and the step text fades between steps.
+
 ## 2.0.0-alpha.74
 
 - Home page chat story on phones: the step text now sits under the chat instead of scrolling behind it, and the steps follow how far you have scrolled, so the last message always shows before the section ends (Safari on iPhone missed it).
