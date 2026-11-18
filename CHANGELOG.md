@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.73
+
+- Home page shows both animations: the logos gather into one room, then the chat story builds as you keep scrolling. Other versions: ?home=logos, ?home=story, ?home=plain.
+
 ## 2.0.0-alpha.72
 
 - Home page now shows the logos version: the AI logos start scattered and fly into a ring around one 2Bot2 room as you scroll, with the app picture below. The scroll story and the plain picture are kept: preview them with ?home=story or ?home=plain, or change LANDING_MODE in public/app.js.

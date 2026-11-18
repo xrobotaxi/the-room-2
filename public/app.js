@@ -278,11 +278,13 @@ function preview() {
 //   'logos' - the AI logos start scattered and gather into one room as you scroll
 //   'story' - a chat window stays in place and a sample conversation builds as you scroll
 //   'plain' - the original still picture of the app
-// Any of the three can be previewed with ?home=logos, ?home=story or ?home=plain (?plain=1 also still works).
-const LANDING_MODE = 'logos';
+//   'both'  - the logos first, then the scroll story
+// Any of them can be previewed with ?home=both, ?home=logos, ?home=story or ?home=plain (?plain=1 also still works).
+const LANDING_MODE = 'both';
 function landingVisual() {
-  const q = location.search.match(/[?&]home=(logos|story|plain)/);
+  const q = location.search.match(/[?&]home=(both|logos|story|plain)/);
   const mode = /[?&]plain=1/.test(location.search) ? 'plain' : q ? q[1] : LANDING_MODE;
+  if (mode === 'both') return [logoGather(), scrollStory()];
   if (mode === 'story') return scrollStory();
   if (mode === 'logos') return [logoGather(), preview()];
   return preview();
