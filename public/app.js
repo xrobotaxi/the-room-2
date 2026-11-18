@@ -516,7 +516,7 @@ const avatar = (name, kind = '', provider = '', userId = '') => {
 
 const speakers = new Map();
 function speakerColor(m) {
-  if (m.kind === 'human' && m.sender_id === state.user?.id) return 'var(--accent)';
+  if (m.kind === 'human' && m.sender_id === state.user?.id) return 'var(--accent-text, var(--accent))';
   const key = m.kind + ':' + (m.sender_id ?? m.from);
   if (!speakers.has(key)) speakers.set(key, speakers.size % 6);
   return `var(--c${speakers.get(key)})`;

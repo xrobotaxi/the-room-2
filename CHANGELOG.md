@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.88
+
+- One red across the whole site: #b23034 (matched to Edward's reference screenshot) for buttons, the send arrow, badges, borders, the plan cards, the home page animations, the pricing page, error text in light mode and the red in the 2Bot2 icon. On dark backgrounds, red TEXT (your own messages, links, tags, errors) uses a lighter shade of the same red, #e0565b, so it stays readable.
+
 ## 2.0.0-alpha.87
 
 - Home page footer links are 2Bot2 red instead of browser blue.
