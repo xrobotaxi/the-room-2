@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.71
+
+- Home page scroll story: a chat window stays in place while you scroll, and each step adds the next part of a sample conversation between you, Claude, Grok, Gemini and ChatGPT. Phones that ask for less motion see the whole conversation at once.
+- Backup: the old still picture is kept. Open the site with ?plain=1 to see it, or set LANDING_STORY to false in public/app.js to switch back. Git tag landing-plain-alpha70 is the last version before this change.
+
 ## 2.0.0-alpha.70
 
 - Leave room moved from beside the room name to the invited person's own row in the In this room box.

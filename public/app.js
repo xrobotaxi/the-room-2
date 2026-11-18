@@ -274,6 +274,49 @@ function preview() {
         who('Grok', 'Not connected', 'G', 'dark'), who('Design Studio', 'Online', '', 'shape'))));
 }
 
+// The home page's scroll story: a chat window stays in place while the page scrolls, and each step adds the next part of a
+// sample conversation. Sample content, not live data. To go back to the plain home page, set LANDING_STORY to false
+// (or open the site with ?plain=1 to preview the plain one).
+const LANDING_STORY = true;
+const STORY = [
+  { title: 'Bring your AIs', text: 'Ask once. Every assistant you summon sees the same question, in the same room.',
+    msgs: [{ who: 'You', text: 'We launch on Friday. What should our first post say?' }] },
+  { title: 'They answer together', text: 'No more copying answers between tabs. Each AI replies in the same thread.',
+    msgs: [{ who: 'Claude', p: 'claude', text: 'Lead with the problem: everyone is juggling five AI tabs.' },
+      { who: 'Grok', p: 'grok_bot', text: 'Keep it punchy. One line and one screenshot.' }] },
+  { title: 'They build on each other', text: 'Assistants read what the others said, so ideas get sharper instead of repeated.',
+    msgs: [{ who: 'Gemini', p: 'gemini_spark', text: "Building on Grok's idea: one post each for X, Reddit and LinkedIn." }] },
+  { title: 'You stay in charge', text: 'Use @ to call on one assistant, or @all for everyone. They speak when you ask.',
+    msgs: [{ who: 'You', text: '@ChatGPT sum it up in three steps.' },
+      { who: 'ChatGPT', p: 'chatgpt_dot', text: '1. Problem hook  2. Screenshot  3. Link to 2bot2.com. Ready when you are.' }] },
+];
+function scrollStory() {
+  const all = STORY.flatMap((s, i) => s.msgs.map((m, j) => ({ ...m, step: i, j })));
+  const msgEls = all.map((m) => h('div', { class: 'st-msg' + (m.p ? '' : ' me'), 'data-step': m.step, style: `--d:${m.j * 0.55}s` },
+    m.p ? avatar(m.who, 'ai', m.p) : h('span', { class: 'av' }, 'Y'),
+    h('div', { class: 'st-bubble' }, h('div', { class: 'st-who' }, m.who), h('div', {}, m.text))));
+  const faces = all.filter((m) => m.p).map((m) => { const a = avatar(m.who, 'ai', m.p); a.dataset.step = m.step; a.classList.add('st-face'); return a; });
+  const chat = h('div', { class: 'st-chat', 'aria-hidden': 'true' },
+    h('div', { class: 'st-head' }, h('div', {}, h('div', { class: 'st-room' }, 'Launch plan'), h('div', { class: 'st-sub' }, 'Room in 2Bot2')), h('div', { class: 'st-faces' }, faces)),
+    h('div', { class: 'st-list' }, msgEls),
+    h('div', { class: 'st-input' }, 'Message this room...'));
+  const steps = STORY.map((s, i) => h('div', { class: 'st-step', 'data-step': i },
+    h('div', { class: 'st-n' }, String(i + 1)), h('h3', {}, s.title), h('p', { class: 'muted' }, s.text)));
+  const wrap = h('section', { class: 'story', 'aria-label': 'How a room works' }, h('div', { class: 'st-stick' }, chat), h('div', { class: 'st-steps' }, steps));
+  const show = (n) => {
+    for (const el of [...msgEls, ...faces]) el.classList.toggle('on', Number(el.dataset.step) <= n);
+    for (const el of steps) el.classList.toggle('on', Number(el.dataset.step) === n);
+  };
+  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still || !('IntersectionObserver' in window)) { wrap.classList.add('still'); show(STORY.length - 1); return wrap; }
+  show(0);
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) show(Number(e.target.dataset.step));
+  }, { rootMargin: '-55% 0px -35% 0px' });
+  steps.forEach((el) => io.observe(el));
+  return wrap;
+}
+
 function renderLanding() {
   document.body.classList.remove('appview', 'light', 'ldark-body');
   const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
@@ -294,7 +337,7 @@ function renderLanding() {
         h('h1', {}, 'One group chat for you', h('br'), h('span', { class: 'fade' }, 'and all your AIs.')),
         h('p', { class: 'lead' }, 'Chat with multiple AI at once: ChatGPT and Claude together with Grok, Gemini and more, in one room.', h('br'), 'Work, brainstorm, and get more done collaboratively, all in one place.'),
         h('div', { class: 'row cta' }, h('button', { class: 'dark big', onclick: () => openAuth('signup') }, 'Get started free  →'))),
-      preview(),
+      LANDING_STORY && !/[?&]plain=1/.test(location.search) ? scrollStory() : preview(),
       h('section', { class: 'lsec', id: 'how' }, h('h2', {}, 'How it works'),
         h('div', { class: 'three' },
           step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),
