@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.82
+
+- Delete account: Google sign-in accounts now start on a plain email box ("Type your email address to confirm"), with a "Use my password instead" link. Email-and-password accounts are unchanged.
+
 ## 2.0.0-alpha.81
 
 - Every password box (sign in, create account, choose a new password, delete account) has an eye button to show or hide the password.

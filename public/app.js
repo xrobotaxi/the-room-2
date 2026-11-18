@@ -870,7 +870,8 @@ async function deleteAccountDialog() {
     ]),
     label, pwBox, c.confirm === 'password' ? null : switcher);
   pw.addEventListener('input', () => { go2.disabled = !pw.value.trim(); });
-  setMode(false);
+  // Accounts that may have been made with Google sign-in start on the email box (plain text); a password still works via the link.
+  setMode(c.confirm !== 'password');
 }
 
 // ---------- plans ----------
