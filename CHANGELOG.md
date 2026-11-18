@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.91
+
+- The site red is now #c21d2d everywhere (buttons, send arrow, cursor, badges, borders, pricing, home page animations, icon). Red text on dark backgrounds uses the lighter shade #e5505d so it stays readable.
+
 ## 2.0.0-alpha.90
 
 - Red buttons are always exactly #b23034: one that cannot be pressed yet keeps the same red with dimmed words (no fading, no grey), and hovering or tapping shows a soft ring instead of brightening the red.

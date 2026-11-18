@@ -1,6 +1,6 @@
 :root {
   --paper: #f6f4ef; --card: #ffffff; --ink: #1c1b19; --muted: #6b675f; --line: #e2ded5;
-  --accent: #2f5d50; --accent-ink: #ffffff; --warn: #9a5b13; --bad: #b23034; --good: #2f7a4b;
+  --accent: #2f5d50; --accent-ink: #ffffff; --warn: #9a5b13; --bad: #c21d2d; --good: #2f7a4b;
   --radius: 10px;
 }
 * { box-sizing: border-box; }
@@ -23,7 +23,7 @@ button { border: 1px solid var(--line); background: var(--card); border-radius: 
 button:hover { border-color: #c9c4b8; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-button.primary:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(178, 48, 52, 0.25); }
+button.primary:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.25); }
 button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; }
 button.quiet:hover { color: var(--ink); text-decoration: underline; }
 button:disabled { opacity: 0.55; cursor: default; }
@@ -181,9 +181,9 @@ button.big { font-size: 1.08rem; padding: 14px 40px; border-radius: 12px; }
 
 /* ---------- app view (dark by default, light with the toggle) ---------- */
 body.appview { --paper: #0d0e13; --card: #14151b; --ink: #f3f3f5; --muted: #9b9daa; --line: #262832;
-  --accent: #b23034; --accent-text: #e0565b; --accent-ink: #ffffff; --good: #2fd08a; --warn: #f0a23b; --bad: #e0565b; }
+  --accent: #c21d2d; --accent-text: #e5505d; --accent-ink: #ffffff; --good: #2fd08a; --warn: #f0a23b; --bad: #e5505d; }
 body.appview.light { --paper: #f4f4f6; --card: #ffffff; --ink: #121216; --muted: #666874; --line: #dedfe6;
-  --accent: #b23034; --accent-text: #b23034; --good: #1f9d63; --warn: #b3700f; --bad: #b23034; }
+  --accent: #c21d2d; --accent-text: #c21d2d; --good: #1f9d63; --warn: #b3700f; --bad: #c21d2d; }
 body.appview .topbar { background: var(--paper); padding: 10px 24px; }
 body.appview .brand { font-size: 1.35rem; }
 .tab { margin-left: 22px; padding: 6px 2px; border-bottom: 2px solid var(--ink); font-weight: 600; }
@@ -223,12 +223,12 @@ body.appview .msg.system { display: block; border-bottom: 0; padding: 8px 0; }
 body.appview .composer { background: transparent; border-top: 1px solid var(--line); align-items: center; padding: 12px 10px; }
 body.appview .composer textarea { background: transparent; border: 0; caret-color: var(--accent); }
 button.send { width: 40px; height: 40px; border-radius: 50%; padding: 0; background: var(--accent); color: #fff; border: 0; flex: none; font-size: 1.1rem; }
-button.send:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(178, 48, 52, 0.25); }
+button.send:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.25); }
 body.appview .side { background: transparent; padding: 0; display: flex; flex-direction: column; gap: 12px; overflow: visible; }
 .whorow { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
 .whorow .st { color: var(--muted); font-size: 0.8rem; white-space: nowrap; font-weight: 400; }
 button.summon { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.summon:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(178, 48, 52, 0.25); }
+button.summon:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.25); }
 .center-text { text-align: center; }
 body.appview .agent { background: var(--paper); }
 body.appview .copybox, body.appview .live { background: var(--paper); }
@@ -242,7 +242,7 @@ body.appview input, body.appview textarea { background: var(--paper); }
 
 button.mic { width: 32px; height: 32px; border-radius: 50%; padding: 0; flex: none; background: transparent; display: flex; align-items: center; justify-content: center; transition: background .3s, box-shadow .3s, border-color .3s; }
 button.mic .micsvg { display: block; flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9; overflow: visible; }
-button.mic[aria-pressed="true"] { background: rgba(178, 48, 52, 0.12); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(178, 48, 52, 0.2); }
+button.mic[aria-pressed="true"] { background: rgba(194, 29, 45, 0.12); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.2); }
 
 /* a color for each person; you are the accent red */
 body.appview { --c0: #4da3ff; --c1: #3ddc84; --c2: #ffb347; --c3: #c792ea; --c4: #2dd4bf; --c5: #ff7eb6; }
@@ -456,9 +456,9 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
 .st-msg.on { max-height: 140px; opacity: 1; transform: none; }
 .st-msg .av { width: 32px; height: 32px; font-size: 0.85rem; }
 .st-msg.me { flex-direction: row-reverse; }
-.st-msg.me .av { background: #b23034; }
+.st-msg.me .av { background: #c21d2d; }
 .st-bubble { background: #1e1f24; border: 1px solid #2c2d33; border-radius: 16px; padding: 9px 13px; max-width: 80%; line-height: 1.4; font-size: 0.95rem; }
-.st-msg.me .st-bubble { background: #b23034; border-color: #b23034; color: #fff; }
+.st-msg.me .st-bubble { background: #c21d2d; border-color: #c21d2d; color: #fff; }
 .st-who { font-size: 0.75rem; font-weight: 600; opacity: 0.7; margin-bottom: 2px; }
 .st-input { margin: 0 16px 16px; padding: 12px 14px; border: 1px solid #2c2d33; border-radius: 12px; color: #77777f; }
 .st-step { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; opacity: 0.3; transition: opacity .4s; }
@@ -466,9 +466,9 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
 .st-step h3 { font-size: clamp(1.6rem, 3.2vw, 2.3rem); letter-spacing: -0.02em; margin: 10px 0 8px; }
 .st-step p { font-size: 1.08rem; max-width: 30ch; }
 .st-n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: #111113; color: #fff; }
-.st-step.on .st-n { background: #b23034; }
+.st-step.on .st-n { background: #c21d2d; }
 .landing.ldark .st-n { background: #f3f3f5; color: #111113; }
-.landing.ldark .st-step.on .st-n { background: #b23034; color: #fff; }
+.landing.ldark .st-step.on .st-n { background: #c21d2d; color: #fff; }
 .story.still .st-step { opacity: 1; min-height: 0; padding: 18px 0; }
 .story.still .st-stick { position: static; }
 .story.still .st-msg, .story.still .st-face { transition: none; }
@@ -480,7 +480,7 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
   .st-cap { display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 9.5rem; }
   .st-cap h3 { font-size: 1.5rem; letter-spacing: -0.02em; margin: 8px 0 4px; }
   .st-cap p { margin: 0; max-width: 34ch; }
-  .st-cap .st-n { background: #b23034; color: #fff; width: 30px; height: 30px; }
+  .st-cap .st-n { background: #c21d2d; color: #fff; width: 30px; height: 30px; }
   .st-steps { margin-top: -100vh; margin-top: -100svh; }
   .st-step { visibility: hidden; min-height: 70vh; }
   .story.still .st-stick { height: auto; }
@@ -495,10 +495,10 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
 .g-logo { position: absolute; left: 50%; top: 46%; width: 64px; height: 64px; will-change: transform; box-shadow: 0 10px 28px rgba(0,0,0,0.22); }
 .g-logo.av.logo-av { border-color: #2c2d33; }
 .g-hub { position: absolute; left: 50%; top: 46%; width: 150px; height: 150px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  background: #121214; color: #fff; font-weight: 700; font-size: 1.15rem; border: 4px solid #b23034; box-shadow: 0 0 0 0 rgba(178,48,52,0.45); opacity: 0; }
+  background: #121214; color: #fff; font-weight: 700; font-size: 1.15rem; border: 4px solid #c21d2d; box-shadow: 0 0 0 0 rgba(194, 29, 45,0.45); opacity: 0; }
 .g-hublogo svg, .g-hublogo img { width: 40px; height: 40px; }
 .gather.done .g-hub { animation: g-pulse 2.2s ease-out infinite; }
-@keyframes g-pulse { 0% { box-shadow: 0 0 0 0 rgba(178,48,52,0.45); } 100% { box-shadow: 0 0 0 34px rgba(178,48,52,0); } }
+@keyframes g-pulse { 0% { box-shadow: 0 0 0 0 rgba(194, 29, 45,0.45); } 100% { box-shadow: 0 0 0 34px rgba(194, 29, 45,0); } }
 .g-cap { position: absolute; left: 50%; transform: translateX(-50%); width: min(92%, 640px); text-align: center; font-size: clamp(1.3rem, 3vw, 2rem); font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 .g-cap .muted { font-size: 1.02rem; font-weight: 400; letter-spacing: 0; }
 .g-before { top: 12%; }
@@ -513,7 +513,7 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
   .g-after { bottom: 9%; }
   .gather.still .g-stage { height: 520px; }
 }
-.landing.ldark .st-cap .st-n { background: #b23034; color: #fff; }
+.landing.ldark .st-cap .st-n { background: #c21d2d; color: #fff; }
 
 /* Phones: messages follow the scroll exactly, so no timed transitions on them. */
 .story.scrub .st-msg, .story.scrub .st-face { transition: none; }
@@ -558,10 +558,10 @@ dialog:has(.wide-dlg) { width: min(1000px, calc(100vw - 32px)); }
 .pwwrap .eyebtn[hidden] { display: none; }
 .okline { margin: 0; color: #1f9d55; font-weight: 600; }
 /* Home page footer links in the 2Bot2 red (a lighter shade of it on the dark page so it stays easy to read) */
-.lfoot a { color: #b23034; text-underline-offset: 3px; }
-.lfoot a:hover { color: #8f2529; }
-.landing.ldark .lfoot a { color: #e0565b; }
-.landing.ldark .lfoot a:hover { color: #ec7a7e; }
-/* A red button that cannot be pressed yet keeps the exact same red (#b23034), never a faded one; only its words dim. */
+.lfoot a { color: #c21d2d; text-underline-offset: 3px; }
+.lfoot a:hover { color: #9c1724; }
+.landing.ldark .lfoot a { color: #e5505d; }
+.landing.ldark .lfoot a:hover { color: #ef7580; }
+/* A red button that cannot be pressed yet keeps the exact same red (#c21d2d), never a faded one; only its words dim. */
 button.primary:disabled, button.summon:disabled, button.send:disabled {
   opacity: 1; background: var(--accent); border-color: var(--accent); color: rgba(255, 255, 255, 0.55); cursor: not-allowed; }
