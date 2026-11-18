@@ -83,7 +83,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
-  const SITEMAP_PAGES = ['/', '/chatgpt-group-chat-alternative', '/docs', '/support', '/privacy', '/terms'];
+  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/docs', '/support', '/privacy', '/terms'];
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
   const llmsTxt = () => `# 2Bot2
@@ -396,7 +396,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
-      if (['/privacy', '/terms', '/docs', '/support', '/chatgpt-group-chat-alternative'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
+      if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (/^\/logos\/[a-z]+\.png$/.test(p)) return serveStatic(res, p.slice(1));
       // A short-lived link to one shared file, handed to an assistant in the room. The link itself is the permission.
       if (/^\/f\/[\w-]+$/.test(p) && req.method === 'GET') {
@@ -407,7 +407,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
           'content-disposition': `${f.mime.startsWith('image/') ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}; filename="${safeName}"` });
         return res.end(f.data);
       }
-      if (p === '/pages.css' || p === '/icon.svg' || p === '/favicon.svg' || p === '/favicon.ico' || p === '/icon-192.png' || p === '/apple-touch-icon.png') return serveStatic(res, p.slice(1));
+      if (p === '/pages.css' || p === '/pricing.css' || p === '/pricing.js' || p === '/icon.svg' || p === '/favicon.svg' || p === '/favicon.ico' || p === '/icon-192.png' || p === '/apple-touch-icon.png') return serveStatic(res, p.slice(1));
       // Files for search engines and AI crawlers.
       if (p === '/robots.txt' || p === '/sitemap.xml' || p === '/llms.txt') {
         const body = p === '/robots.txt' ? robotsTxt() : p === '/sitemap.xml' ? sitemapXml() : llmsTxt();

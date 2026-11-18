@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.76
+
+- New /pricing page: Free, Plus ($5, first month free) and Pro ($20, AI assistants included), with a monthly/yearly switch. Plus and Pro say Coming soon and nothing can be bought yet; everything stays free during launch. Linked from the home page menu and footer, and listed in the sitemap.
+- /?signup=1 opens the create-account box (used by the Get started free button on the pricing page).
+
 ## 2.0.0-alpha.75
 
 - Home page chat story on phones: each message now grows in with the scroll itself instead of popping in, and the step text fades between steps.

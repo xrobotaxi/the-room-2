@@ -429,6 +429,7 @@ function renderLanding() {
       h('nav', { class: 'row' },
         h('a', { href: '#how', onclick: jump('how') }, 'How it works'),
         h('a', { href: '#faq', onclick: jump('faq') }, 'FAQ'),
+        h('a', { href: '/pricing' }, 'Pricing'),
         landingTheme(),
         h('button', { onclick: () => openAuth('login') }, 'Sign in'),
         h('button', { class: 'dark', onclick: () => openAuth('signup') }, 'Get started'))),
@@ -449,7 +450,7 @@ function renderLanding() {
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'))));
+    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'))));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
@@ -1586,5 +1587,6 @@ function askConfirm(title, detail, yesLabel, onYes, onNo) {
   if (!dialog.open) dialog.showModal();
 }
 
+if (/[?&]signup=1/.test(location.search) && !state.user) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('signup'); }, 0); }
 if (/[?&]signin=failed/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('login'); }, 0); }
 route().catch((e) => { app.replaceChildren(h('main', { class: 'center' }, h('p', { class: 'error' }, e.message))); });
