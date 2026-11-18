@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.97
+
+- Home page chat story on computers with reduce motion on: each step lights up while its own text is in the middle of the screen, and its messages grow in at the same time (step 3 no longer dims while it is in view).
+
 ## 2.0.0-alpha.96
 
 - Home page animations now play on computers with Windows "Animation effects" (reduce motion) turned off: the logos and the chat story move only as you scroll, so they run for everyone; for those visitors nothing moves on its own (no pulsing, no timed fades), and the chat story follows the scroll exactly, as on phones.

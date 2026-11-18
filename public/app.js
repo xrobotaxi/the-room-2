@@ -412,11 +412,17 @@ function scrollStory() {
     wrap.classList.add('scrub');
     const box = wrap.getBoundingClientRect(), room = box.height - window.innerHeight;
     const p = Math.min(1, Math.max(0, -box.top / (room > 0 ? room : 1)));
+    // Wide screens: each step's messages grow in while that step's text passes the middle of the screen, so the text
+    // that lights up is always the one beside the newest message.
+    const vh = window.innerHeight;
+    const stepIn = phoneOnly.matches ? null : steps.map((el, i) => (i === 0 ? 1 : Math.min(1, Math.max(0, (vh * 0.62 - el.getBoundingClientRect().top) / (vh * 0.3)))));
     // Each message grows in with the scroll itself (no timed pop): the first is there from the start,
     // the rest share the scroll, and the last finishes a little before the section lets go.
     let step = 0;
     msgEls.forEach((el, k) => {
-      const t = k === 0 ? 1 : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * 0.17)) / 0.15));
+      const m = all[k], n = STORY[m.step].msgs.length;
+      const t = k === 0 ? 1 : stepIn ? Math.min(1, Math.max(0, stepIn[m.step] * n - m.j))
+        : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * 0.17)) / 0.15));
       const e = t * t * (3 - 2 * t);
       el.style.maxHeight = (el.scrollHeight * e).toFixed(1) + 'px'; // scrollHeight is the full height even while clipped
       el.style.opacity = e.toFixed(3);
@@ -424,6 +430,7 @@ function scrollStory() {
       el.style.marginTop = k === 0 ? '' : ((e - 1) * 12).toFixed(1) + 'px';
       if (t > 0.5) step = all[k].step;
     });
+    if (stepIn) step = stepIn.reduce((best, v, i) => (v > 0.15 ? i : best), 0);
     faces.forEach((f) => { const m = msgEls[all.findIndex((x) => x.p && x.step === Number(f.dataset.step))]; f.style.opacity = m.style.opacity; f.style.transform = `scale(${(0.6 + 0.4 * Number(m.style.opacity)).toFixed(3)})`; });
     show(step);
   };
