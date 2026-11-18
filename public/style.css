@@ -565,3 +565,9 @@ dialog:has(.wide-dlg) { width: min(1000px, calc(100vw - 32px)); }
 /* A red button that cannot be pressed yet looks exactly the same: the site red (#c21d2d) with white words and icon. */
 button.primary:disabled, button.summon:disabled, button.send:disabled {
   opacity: 1; background: var(--accent); border-color: var(--accent); color: #ffffff; cursor: not-allowed; }
+
+/* Visitors who ask for less motion still get the scroll animations (they move only as you scroll), but nothing moves on its own. */
+@media (prefers-reduced-motion: reduce) {
+  .gather.done .g-hub { animation: none; }
+  .st-cap, .st-step { transition: none; }
+}

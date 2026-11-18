@@ -339,8 +339,8 @@ function logoGather() {
     after.style.opacity = Math.min(1, Math.max(0, (p - 0.7) / 0.25)).toFixed(3);
     wrap.classList.toggle('done', p > 0.97);
   };
-  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (still) { wrap.classList.add('still'); requestAnimationFrame(() => draw(1)); addEventListener('resize', () => draw(1)); return wrap; }
+  // The logos only move while the visitor scrolls, so they play even with "reduce motion" on (Windows often has it on by
+  // default); the automatic pulse is switched off for those visitors in CSS.
   let queued = false;
   const tick = () => {
     queued = false;
@@ -394,10 +394,12 @@ function scrollStory() {
     const swap = () => { capN.textContent = String(n + 1); capTitle.textContent = STORY[n].title; capText.textContent = STORY[n].text; cap.classList.remove('fading'); };
     if (capTitle.textContent) { cap.classList.add('fading'); clearTimeout(cap._t); cap._t = setTimeout(swap, 180); } else swap();
   };
-  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (still || !('IntersectionObserver' in window)) { wrap.classList.add('still'); show(STORY.length - 1); return wrap; }
+  if (!('IntersectionObserver' in window)) { wrap.classList.add('still'); show(STORY.length - 1); return wrap; }
   show(0);
-  const phone = window.matchMedia('(max-width: 860px)');
+  // Phones, and anyone with "reduce motion" on: messages follow the scroll exactly (nothing moves on its own).
+  const phoneOnly = window.matchMedia('(max-width: 860px)');
+  const less = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const phone = { get matches() { return phoneOnly.matches || less.matches; } };
   // Phones: the step follows how far you are through the section, so the last step always shows before the section ends.
   let queued = false;
   const tick = () => {

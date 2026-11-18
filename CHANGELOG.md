@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.96
+
+- Home page animations now play on computers with Windows "Animation effects" (reduce motion) turned off: the logos and the chat story move only as you scroll, so they run for everyone; for those visitors nothing moves on its own (no pulsing, no timed fades), and the chat story follows the scroll exactly, as on phones.
+
 ## 2.0.0-alpha.95
 
 - The plan tag in the account menu is a solid #c21d2d pill with white letters instead of a dim red tint.
