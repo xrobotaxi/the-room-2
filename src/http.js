@@ -372,7 +372,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
         } catch { return fail(); }
       }
       if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
-      if (p === '/app.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
+      if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
       if (['/privacy', '/terms', '/docs', '/support', '/chatgpt-group-chat-alternative'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (/^\/logos\/[a-z]+\.png$/.test(p)) return serveStatic(res, p.slice(1));

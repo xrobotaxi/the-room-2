@@ -1052,6 +1052,50 @@ async function renderRoom(roomId, rooms, notice) {
       }) }), h('span', {}, 'Quiet room: assistants answer only when @mentioned (or @all)'))
     : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: assistants answer only when @mentioned (or @all).') : null);
 
+  // Share the room: one invite link, several ways to send it. The warning stays at the top because the link lets anyone in.
+  async function shareDialog() {
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const opts = h('div', { class: 'shareopts' }, h('p', { class: 'muted small' }, 'Making the link…'));
+    const qrBox = h('div', { class: 'qrbox', hidden: true });
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Share this room'),
+      h('p', { class: 'warnbox', role: 'note' }, 'Anyone who opens this link joins the room right away, with no approval step, and can read its full message history, including anything your assistants have said about you. The link works for 7 days. Share it only with people you trust.'),
+      opts, qrBox, msg, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Done'))));
+    dialog.showModal();
+    let url;
+    try { ({ url } = await post(`/api/rooms/${roomId}/invite-link`)); } catch (ex) { opts.replaceChildren(); msg.textContent = ex.message; return; }
+    const name = view.room.name;
+    const note = `Join my 2Bot2 room "${name}": ${url}`;
+    const enc = encodeURIComponent;
+    const linkOpt = (label, href, external) => h('a', { class: 'button', href, ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, label);
+    const copy = h('button', { type: 'button', onclick: async () => {
+      try { await navigator.clipboard.writeText(url); copy.textContent = 'Copied'; } catch { msg.textContent = 'Copying was blocked. Select the link below and copy it.'; }
+      setTimeout(() => { copy.textContent = 'Copy link'; }, 2000);
+    } }, 'Copy link');
+    const qrBtn = h('button', { type: 'button', 'aria-expanded': 'false', onclick: async () => {
+      if (!qrBox.hidden) { qrBox.hidden = true; qrBtn.setAttribute('aria-expanded', 'false'); return; }
+      try {
+        const { qrMatrix } = await import('/qr.js');
+        const m = qrMatrix(url), cell = 6, pad = 4, px = (m.length + pad * 2) * cell;
+        const c = h('canvas', { width: px, height: px, role: 'img', 'aria-label': 'QR code for the room link' });
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, px, px); g.fillStyle = '#000';
+        m.forEach((row, y) => row.forEach((dark, x) => { if (dark) g.fillRect((x + pad) * cell, (y + pad) * cell, cell, cell); }));
+        qrBox.replaceChildren(c, h('p', { class: 'muted small' }, 'Scan it with a phone camera to open the link on that phone.'));
+        qrBox.hidden = false; qrBtn.setAttribute('aria-expanded', 'true');
+      } catch (ex) { msg.textContent = ex.message; }
+    } }, 'QR code');
+    fill(opts,
+      navigator.share ? h('button', { type: 'button', class: 'primary', onclick: async () => {
+        try { await navigator.share({ title: `2Bot2 room: ${name}`, text: `Join my 2Bot2 room "${name}"`, url }); } catch { /* closed without sharing */ }
+      } }, 'Share…') : null,
+      copy,
+      linkOpt('Email', `mailto:?subject=${enc(`Join my 2Bot2 room "${name}"`)}&body=${enc(`Join my room "${name}" on 2Bot2, a group chat with our AI assistants:\n${url}\n\nThe link works for 7 days.`)}`),
+      linkOpt('WhatsApp', `https://wa.me/?text=${enc(note)}`, true),
+      linkOpt('Telegram', `https://t.me/share/url?url=${enc(url)}&text=${enc(`Join my 2Bot2 room "${name}"`)}`, true),
+      qrBtn,
+      h('code', { class: 'sharelink' }, url));
+  }
+
   function drawSide() {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))));
     const agent = (a) => h('div', { class: 'who' },
@@ -1075,18 +1119,7 @@ async function renderRoom(roomId, rooms, notice) {
           if (failed.length) throw new Error(failed.join(' '));
         }) }, btnIcon('bell'), 'Summon assistants'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
-        h('button', { class: 'wide', onclick: (e) => {
-          const lab = e.currentTarget.querySelector('.blabel');
-          askConfirm('Copy the room link?', 'Anyone who opens this link joins the room right away, with no approval step, and can read its full message history, including anything your assistants have said about you. The link works for 7 days. Share it only with people you trust.', 'Copy link',
-            async () => {
-              try {
-                const { url } = await post(`/api/rooms/${roomId}/invite-link`);
-                try { await navigator.clipboard.writeText(url); dialog.close(); lab.textContent = 'Link copied (works for 7 days)'; setTimeout(() => { lab.textContent = 'Copy room link'; }, 2500); }
-                catch { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room link'), copyBox(url, 'Copy link'), h('button', { onclick: () => dialog.close() }, 'Done'))); }
-              } catch (ex) { dialog.close(); err.textContent = ex.message; }
-            },
-            () => dialog.close());
-        } }, btnIcon('link'), h('span', { class: 'blabel' }, 'Copy room link')),
+        h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),
         h('p', { class: 'muted small center-text' }, mine.length ? counts.join('  •  ') : 'No assistants connected yet'),
         h('button', { class: 'quiet wide', onclick: () => {
           const owner = view.room.role === 'owner';
