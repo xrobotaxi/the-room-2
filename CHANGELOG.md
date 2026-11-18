@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.94
+
+- Summon (and other red buttons) keep white words and a white icon even when they cannot be pressed yet.
+
 ## 2.0.0-alpha.93
 
 - Home page footer links use the exact site red #c21d2d in dark mode too.

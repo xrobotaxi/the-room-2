@@ -562,6 +562,6 @@ dialog:has(.wide-dlg) { width: min(1000px, calc(100vw - 32px)); }
 .lfoot a:hover { color: #9c1724; }
 .landing.ldark .lfoot a { color: #c21d2d; }
 .landing.ldark .lfoot a:hover { color: #e5505d; }
-/* A red button that cannot be pressed yet keeps the exact same red (#c21d2d), never a faded one; only its words dim. */
+/* A red button that cannot be pressed yet looks exactly the same: the site red (#c21d2d) with white words and icon. */
 button.primary:disabled, button.summon:disabled, button.send:disabled {
-  opacity: 1; background: var(--accent); border-color: var(--accent); color: rgba(255, 255, 255, 0.55); cursor: not-allowed; }
+  opacity: 1; background: var(--accent); border-color: var(--accent); color: #ffffff; cursor: not-allowed; }

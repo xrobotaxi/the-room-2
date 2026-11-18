@@ -25,7 +25,7 @@
 .pr-btn-red { border: 0; background: var(--accent-fill); color: #fff; }
 .pr-btn-light { border: 0; background: #f3f3f5; color: #111113; }
 .pr-btn:disabled { cursor: not-allowed; }
-.pr-btn-red:disabled { background: var(--accent-fill); color: rgba(255, 255, 255, 0.6); }
+.pr-btn-red:disabled { background: var(--accent-fill); color: #ffffff; }
 .pr-btn-light:disabled { background: var(--line); color: var(--muted); }
 .pr-pro .pr-btn-light:disabled { background: #2b2c33; color: #b6b8c2; }
 .pr-card ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; font-size: .95rem; line-height: 1.4; }
