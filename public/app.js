@@ -274,10 +274,68 @@ function preview() {
         who('Grok', 'Not connected', 'G', 'dark'), who('Design Studio', 'Online', '', 'shape'))));
 }
 
+// Which picture sits under the home page headline:
+//   'logos' - the AI logos start scattered and gather into one room as you scroll
+//   'story' - a chat window stays in place and a sample conversation builds as you scroll
+//   'plain' - the original still picture of the app
+// Any of the three can be previewed with ?home=logos, ?home=story or ?home=plain (?plain=1 also still works).
+const LANDING_MODE = 'logos';
+function landingVisual() {
+  const q = location.search.match(/[?&]home=(logos|story|plain)/);
+  const mode = /[?&]plain=1/.test(location.search) ? 'plain' : q ? q[1] : LANDING_MODE;
+  if (mode === 'story') return scrollStory();
+  if (mode === 'logos') return [logoGather(), preview()];
+  return preview();
+}
+
+// The logos: every assistant starts in its own corner of the screen (different apps, different tabs) and, as you scroll,
+// they fly into a ring around one room. Logos are the ones already used across the site.
+function logoGather() {
+  const who = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Gemini', 'gemini_spark'], ['Meta Muse', 'meta_muse'], ['DeepSeek', 'deepseek'],
+    ['Perplexity', 'perplexity'], ['Copilot', 'copilot'], ['Qwen', 'qwen'], ['Kimi', 'kimi'], ['Cursor', 'cursor']];
+  // Where each logo starts, as a share of the screen from the centre (x, y), with a tilt and size.
+  const starts = [[-0.42, -0.36, -18, 1.5], [0.38, -0.4, 14, 1.3], [-0.46, 0.05, 10, 1.2], [0.47, 0.02, -12, 1.6], [-0.3, 0.4, 22, 1.4], [0.33, 0.42, -20, 1.2],
+    [-0.08, -0.46, 8, 1.1], [0.12, 0.46, -6, 1.3], [-0.2, -0.18, -26, 0.9], [0.22, -0.16, 18, 1.0], [0.0, 0.3, 12, 1.1]];
+  const logos = who.map(([name, p]) => { const a = avatar(name, 'ai', p); a.classList.add('g-logo'); a.title = name; return a; });
+  const hub = h('div', { class: 'g-hub' }, h('span', { class: 'g-hublogo' }, logo()), h('span', {}, '2Bot2'));
+  const before = h('p', { class: 'g-cap g-before' }, 'Your AIs live in different apps and tabs.');
+  const after = h('p', { class: 'g-cap g-after' }, 'Bring them into one room.', h('br'), h('span', { class: 'muted' }, 'Ask once. They all hear it, and they talk to each other.'));
+  const stage = h('div', { class: 'g-stage' }, hub, logos, before, after);
+  const wrap = h('section', { class: 'gather', 'aria-label': 'Your assistants in one room' }, stage);
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const draw = (p) => {
+    const W = stage.clientWidth, H = stage.clientHeight, r = Math.min(W * 0.36, H * 0.26, 210);
+    const e = ease(p);
+    logos.forEach((el, i) => {
+      const [sx, sy, rot, sc] = starts[i];
+      const ang = (i / logos.length) * Math.PI * 2 - Math.PI / 2;
+      const x = sx * W * (1 - e) + Math.cos(ang) * r * e, y = sy * H * (1 - e) + Math.sin(ang) * r * e;
+      el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(rot * (1 - e)).toFixed(1)}deg) scale(${(sc + (1 - sc) * e).toFixed(3)})`;
+    });
+    hub.style.transform = `translate(-50%, -50%) scale(${(0.4 + 0.6 * e).toFixed(3)})`;
+    hub.style.opacity = Math.min(1, Math.max(0, (p - 0.25) / 0.45)).toFixed(3);
+    before.style.opacity = Math.max(0, 1 - p / 0.35).toFixed(3);
+    after.style.opacity = Math.min(1, Math.max(0, (p - 0.7) / 0.25)).toFixed(3);
+    wrap.classList.toggle('done', p > 0.97);
+  };
+  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) { wrap.classList.add('still'); requestAnimationFrame(() => draw(1)); addEventListener('resize', () => draw(1)); return wrap; }
+  let queued = false;
+  const tick = () => {
+    queued = false;
+    if (!wrap.isConnected) return removeEventListener('scroll', onScroll);
+    const box = wrap.getBoundingClientRect(), room = box.height - innerHeight;
+    draw(Math.min(1, Math.max(0, -box.top / (room > 0 ? room : 1))));
+  };
+  const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll, { passive: true });
+  requestAnimationFrame(tick);
+  return wrap;
+}
+
 // The home page's scroll story: a chat window stays in place while the page scrolls, and each step adds the next part of a
-// sample conversation. Sample content, not live data. To go back to the plain home page, set LANDING_STORY to false
-// (or open the site with ?plain=1 to preview the plain one).
-const LANDING_STORY = true;
+// sample conversation. Sample content, not live data.
 const STORY = [
   { title: 'Bring your AIs', text: 'Ask once. Every assistant you summon sees the same question, in the same room.',
     msgs: [{ who: 'You', text: 'We launch on Friday. What should our first post say?' }] },
@@ -337,7 +395,7 @@ function renderLanding() {
         h('h1', {}, 'One group chat for you', h('br'), h('span', { class: 'fade' }, 'and all your AIs.')),
         h('p', { class: 'lead' }, 'Chat with multiple AI at once: ChatGPT and Claude together with Grok, Gemini and more, in one room.', h('br'), 'Work, brainstorm, and get more done collaboratively, all in one place.'),
         h('div', { class: 'row cta' }, h('button', { class: 'dark big', onclick: () => openAuth('signup') }, 'Get started free  →'))),
-      LANDING_STORY && !/[?&]plain=1/.test(location.search) ? scrollStory() : preview(),
+      landingVisual(),
       h('section', { class: 'lsec', id: 'how' }, h('h2', {}, 'How it works'),
         h('div', { class: 'three' },
           step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),

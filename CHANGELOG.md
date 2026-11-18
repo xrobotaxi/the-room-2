@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.72
+
+- Home page now shows the logos version: the AI logos start scattered and fly into a ring around one 2Bot2 room as you scroll, with the app picture below. The scroll story and the plain picture are kept: preview them with ?home=story or ?home=plain, or change LANDING_MODE in public/app.js.
+
 ## 2.0.0-alpha.71
 
 - Home page scroll story: a chat window stays in place while you scroll, and each step adds the next part of a sample conversation between you, Claude, Grok, Gemini and ChatGPT. Phones that ask for less motion see the whole conversation at once.
