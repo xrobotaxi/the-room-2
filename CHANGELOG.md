@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.95
+
+- The plan tag in the account menu is a solid #c21d2d pill with white letters instead of a dim red tint.
+
 ## 2.0.0-alpha.94
 
 - Summon (and other red buttons) keep white words and a white icon even when they cannot be pressed yet.
