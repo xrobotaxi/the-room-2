@@ -959,7 +959,7 @@ function planDialog() {
     h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
     planCards(state.user.plan || 'free', pick),
     h('div', { class: 'topup' },
-      h('div', {}, h('strong', {}, 'Top up AI replies'), h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $7, any time you run low.')),
+      h('div', {}, h('strong', {}, 'Top up AI replies'), h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.')),
       h('button', { type: 'button', disabled: true }, 'Coming soon')),
     err, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();

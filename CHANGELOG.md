@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.86
+
+- Pricing after the four outside reviews: Pro yearly is $220 ($18.33 a month), the top-up is 500 AI replies for $10, the yearly switch says "save up to 20%", and the fine print adds the 100-replies-a-day limit, no rollover, and that the very top models are not included at launch. Pro monthly stays $20 for 1,000 replies.
+
 ## 2.0.0-alpha.85
 
 - The message box hint fits on one line: phones show "Message this room...", wider screens add "(type @ to pick an AI assistant)".
