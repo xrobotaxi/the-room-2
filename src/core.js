@@ -725,7 +725,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- API-key assistants (experimental) ----------
   // 2Bot2 calls the AI itself with the owner's own key. The seat joins through the same functions an MCP assistant uses
   // (agentJoin / agentWait / agentPost), so presence, stay time, addressing and the loop guard behave the same.
-  const apiEnabled = (user) => Boolean(user?.email) && (cfg.apiAiEmails || []).includes(String(user.email).toLowerCase());
+  const apiEnabled = (user) => Boolean(user?.email) && !cfg.apiAiOff;
   const isApiSeat = (conn) => Boolean(PROVIDERS[conn.provider]?.api) && Boolean(db.get('SELECT 1 FROM api_keys WHERE connection_id = ?', conn.id));
   const apiPost = (url, opts) => (cfg.apiFetch || safePost)(url, opts, { allowPrivate: false });
   const apiRunning = new Set();
