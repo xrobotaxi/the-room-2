@@ -1660,6 +1660,29 @@ test('Google sign-in: off without keys; with keys it signs in by verified email,
   b = await begin();
   assert.equal((await finish(b, '&error=access_denied')).headers.get('location'), '/?signin=failed');
 
+  // Deleting a Google account: confirm with Google first. A different Google account, or no confirmation, is refused.
+  const post = (url, body, ck) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json', cookie: ck }, body: JSON.stringify(body) });
+  assert.equal((await (await fetch(`${base}/api/account/delete-check`, { headers: { cookie: sess } })).json()).google, true);
+  assert.equal((await post('/api/account/delete', { google: true }, sess)).status, 401);
+  assert.equal((await post('/api/account/delete', { email: 'gina@example.com' }, sess)).status, 401, 'typing the email is not enough when Google sign-in is on');
+  const beginDelete = async () => {
+    const r2 = await fetch(`${base}/auth/google/start?for=delete`, { ...noRedirect, headers: { cookie: sess } });
+    const loc = new URL(r2.headers.get('location'));
+    assert.equal(loc.searchParams.get('login_hint'), 'gina@example.com');
+    app.__nonce = loc.searchParams.get('nonce');
+    return { state: loc.searchParams.get('state'), cookie: r2.headers.get('set-cookie').split(';')[0] + '; ' + sess };
+  };
+  claims = { ...good(), email: 'other@example.com' };
+  r = await finish(await beginDelete());
+  assert.equal(r.headers.get('location'), '/?delete=wrong_google');
+  assert.ok(!r.headers.getSetCookie().some((c) => c.startsWith('rooms_session=')), 'confirming never signs anyone in');
+  assert.equal((await post('/api/account/delete', { google: true }, sess)).status, 401);
+  claims = good();
+  r = await finish(await beginDelete());
+  assert.equal(r.headers.get('location'), '/?delete=confirmed');
+  assert.equal((await post('/api/account/delete', { google: true }, sess)).status, 200);
+  assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: sess } })).json()).user, null);
+
   app.cfg.googleClientId = ''; app.cfg.googleClientSecret = ''; app.cfg.googleFetch = null;
 });
 

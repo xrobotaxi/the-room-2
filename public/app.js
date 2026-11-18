@@ -824,31 +824,52 @@ async function connectedAppsDialog() {
   await load();
 }
 
-async function deleteAccountDialog() {
+// back: 'confirmed' after Google said it is you, 'wrong_google' if a different Google account was picked.
+async function deleteAccountDialog(back = '') {
   const body = h('div', { class: 'stack' });
   const err = h('p', { class: 'error', role: 'alert' });
-  // Password, hidden as you type. Accounts made with Google sign-in never had a password here, so they can switch to typing
-  // their email address instead.
+  // Password, hidden as you type, with an eye to show it. Accounts made with Google sign-in confirm with Google instead.
   const pw = h('input', { type: 'password', id: 'delpw', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false' });
   const label = h('label', { for: 'delpw' });
   const pwBox = withEye(pw);
-  let byEmail = false;
-  const setMode = (email) => {
-    byEmail = email; pw.value = ''; err.textContent = ''; go2.disabled = true;
-    pw.type = email ? 'email' : 'password';
-    pwBox.eye.hidden = email; pwBox.redraw();
-    pw.autocomplete = email ? 'off' : 'current-password';
-    pw.placeholder = email ? (state.user.email || 'Your email address') : '';
-    label.textContent = email ? 'Type your email address to confirm' : 'Type your password to confirm';
-    switcher.textContent = email ? 'Use my password instead' : 'Signed up with Google? Confirm with your email address instead';
-    pw.focus();
-  };
-  const switcher = h('button', { type: 'button', class: 'quiet linkish small', onclick: () => setMode(!byEmail) });
+  let mode = 'password'; // 'password' | 'google' | 'google_done' | 'email' (only when Google sign-in is off on the server)
   const go2 = h('button', { class: 'primary', disabled: true, onclick: async () => {
+    if (mode === 'google') { location.href = '/auth/google/start?for=delete'; return; }
     err.textContent = ''; go2.disabled = true;
-    try { await post('/api/account/delete', byEmail ? { email: pw.value } : { password: pw.value }); dialog.close(); state.user = null; state.providers = []; go('/'); }
+    const payload = mode === 'google_done' ? { google: true } : mode === 'email' ? { email: pw.value } : { password: pw.value };
+    try { await post('/api/account/delete', payload); dialog.close(); state.user = null; state.providers = []; go('/'); }
     catch (e) { err.textContent = e.message; go2.disabled = false; }
   } }, 'Delete my account');
+  const switcher = h('button', { type: 'button', class: 'quiet linkish small' });
+  const confirmArea = h('div', { class: 'stack' });
+  let google = false;
+  const setMode = (m) => {
+    mode = m; pw.value = ''; go2.disabled = m === 'password' || m === 'email';
+    if (m === 'password') {
+      pw.type = 'password'; pw.autocomplete = 'current-password'; pw.placeholder = ''; pwBox.eye.hidden = false; pwBox.redraw();
+      label.textContent = 'Type your password to confirm';
+      go2.textContent = 'Delete my account';
+      switcher.textContent = 'Signed up with Google? Confirm with Google instead';
+      switcher.onclick = () => { err.textContent = ''; setMode(google ? 'google' : 'email'); };
+      fill(confirmArea, label, pwBox, mode === 'password' && allowSwitch ? switcher : null);
+      pw.focus();
+    } else if (m === 'email') {
+      pw.type = 'email'; pw.autocomplete = 'off'; pw.placeholder = state.user.email || 'Your email address'; pwBox.eye.hidden = true;
+      label.textContent = 'Type your email address to confirm';
+      go2.textContent = 'Delete my account';
+      switcher.textContent = 'Use my password instead'; switcher.onclick = () => { err.textContent = ''; setMode('password'); };
+      fill(confirmArea, label, pwBox, switcher);
+      pw.focus();
+    } else if (m === 'google') {
+      go2.textContent = 'Confirm with Google';
+      switcher.textContent = 'Use my password instead'; switcher.onclick = () => { err.textContent = ''; setMode('password'); };
+      fill(confirmArea, h('p', { class: 'muted small' }, `To make sure it is really you, sign in with Google one more time${state.user.email ? ` as ${state.user.email}` : ''}. You come straight back here to finish.`), switcher);
+    } else {
+      go2.textContent = 'Delete my account';
+      fill(confirmArea, h('p', { class: 'okline' }, 'Google confirmed it is you. Press Delete my account within 10 minutes.'));
+    }
+  };
+  let allowSwitch = false;
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Delete your account'), body, err,
     h('div', { class: 'row' }, go2, h('button', { onclick: () => dialog.close() }, 'Cancel'))));
   if (!dialog.open) dialog.showModal();
@@ -868,10 +889,14 @@ async function deleteAccountDialog() {
       h('li', {}, 'Your About me briefing and picture deleted'),
       c.rooms_left ? h('li', {}, `You leave ${n(c.rooms_left, 'room', 'rooms')} you joined. Your messages there stay for the others as "Deleted user".`) : null,
     ]),
-    label, pwBox, c.confirm === 'password' ? null : switcher);
-  pw.addEventListener('input', () => { go2.disabled = !pw.value.trim(); });
-  // Accounts that may have been made with Google sign-in start on the email box (plain text); a password still works via the link.
-  setMode(c.confirm !== 'password');
+    confirmArea);
+  pw.addEventListener('input', () => { if (mode === 'password' || mode === 'email') go2.disabled = !pw.value.trim(); });
+  google = Boolean(c.google);
+  allowSwitch = c.confirm !== 'password';
+  if (back === 'confirmed') setMode('google_done');
+  else if (c.confirm === 'password') setMode('password');
+  else setMode(google ? 'google' : 'email');
+  if (back === 'wrong_google') err.textContent = `That was a different Google account. Pick ${state.user.email || 'the one you use for 2Bot2'}, or use your password.`;
 }
 
 // ---------- plans ----------
@@ -1693,4 +1718,8 @@ function askConfirm(title, detail, yesLabel, onYes, onNo) {
 
 if (/[?&]signup=1/.test(location.search) && !state.user) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('signup'); }, 0); }
 if (/[?&]signin=failed/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('login'); }, 0); }
-route().catch((e) => { app.replaceChildren(h('main', { class: 'center' }, h('p', { class: 'error' }, e.message))); });
+// Coming back from "Confirm with Google" on the delete-account box: open it again where it left off.
+const deleteBack = (location.search.match(/[?&]delete=(confirmed|wrong_google)/) || [])[1];
+if (deleteBack) history.replaceState(null, '', '/');
+route().then(() => { if (deleteBack && state.user) deleteAccountDialog(deleteBack); })
+  .catch((e) => { app.replaceChildren(h('main', { class: 'center' }, h('p', { class: 'error' }, e.message))); });

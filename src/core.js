@@ -319,13 +319,23 @@ export function createCore({ db, box, cfg }) {
 
   const nameRegex = (name) => new RegExp('(?<![\\p{L}\\p{N}])' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
 
-  async function deleteAccount(user, { password, email } = {}) {
+  // After "Confirm with Google" comes back with the same account: 10 minutes to press Delete. Used once.
+  const googleDeleteOk = new Map();
+  function confirmDeleteByGoogle(userId) { googleDeleteOk.set(userId, now() + 10 * 60_000); }
+
+  async function deleteAccount(user, { password, email, google } = {}) {
     const row = db.get('SELECT email, pass_hash, pw_set FROM users WHERE id = ?', user.id);
     if (!row) throw new AppError(404, 'no_user', 'Account not found.');
     // People who signed in with Google never had a password here, so they confirm with their email address instead.
     // That is checked before the wrong-password lockout, so earlier password tries do not block it.
-    const typed = String(email ?? password ?? '').trim();
-    const byEmail = row.pw_set !== 1 && Boolean(row.email) && typed.toLowerCase() === String(row.email).toLowerCase();
+    if (google) {
+      const until = googleDeleteOk.get(user.id);
+      googleDeleteOk.delete(user.id);
+      if (!until || until < now()) throw new AppError(401, 'google_not_confirmed', 'Confirm with Google again, then press Delete within 10 minutes.');
+    }
+    const typed = String(email ?? '').trim();
+    // Typing the email is only a fallback for Google accounts when Google sign-in is switched off on this server.
+    const byEmail = Boolean(google) || (email !== undefined && !cfg.googleClientId && row.pw_set !== 1 && Boolean(row.email) && typed.toLowerCase() === String(row.email).toLowerCase());
     const key = 'delete:' + user.id, fail = loginFailures.get(key);
     if (!byEmail && fail && fail.count >= 5 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many wrong passwords. Try again in 15 minutes.');
     if (!byEmail && (email !== undefined || !(await checkPassword(String(password || ''), row.pass_hash)))) {
@@ -1758,7 +1768,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, choosePlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

@@ -316,7 +316,7 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog({ api: core.apiEnabled(user) }), on_call_message: ON_CALL_MESSAGE });
     if (is('GET', 'rooms')) return send(res, 200, { rooms: core.listRooms(user) });
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
-    if (is('GET', 'account', 'delete-check')) return send(res, 200, core.deleteCheck(user));
+    if (is('GET', 'account', 'delete-check')) return send(res, 200, { ...core.deleteCheck(user), google: google.enabled() });
     if (is('POST', 'account', 'delete')) {
       await core.deleteAccount(user, await readJson(req));
       return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
@@ -380,7 +380,13 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
       if (p.startsWith('/api/')) return await api(req, res, url);
       if (p === '/auth/google/start' && req.method === 'GET') {
         if (!google.enabled()) { res.writeHead(302, { location: '/?signin=off' }); return res.end(); }
-        const g = google.start();
+        // ?for=delete: a signed-in person confirming with Google before deleting their account.
+        let g;
+        if (url.searchParams.get('for') === 'delete') {
+          const me = core.userFromSession(cookie(req));
+          if (!me) { res.writeHead(302, { location: '/' }); return res.end(); }
+          g = google.start({ purpose: 'delete', userId: me.id, hint: me.email || '' });
+        } else g = google.start();
         res.writeHead(302, { location: g.url, 'set-cookie': gCookie(g.state, 600), 'cache-control': 'no-store' });
         return res.end();
       }
@@ -389,6 +395,14 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
         if (!google.enabled() || url.searchParams.get('error')) return fail();
         try {
           const who = await google.finish({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), cookieState: readCookie(req, GCOOKIE) });
+          if (who.purpose === 'delete') {
+            // Only the same person, still signed in, with the same Google email, gets a short window to delete.
+            const me = core.userFromSession(cookie(req));
+            const ok = me && me.id === who.userId && String(me.email || '').toLowerCase() === who.email;
+            if (ok) core.confirmDeleteByGoogle(me.id);
+            res.writeHead(302, { location: ok ? '/?delete=confirmed' : '/?delete=wrong_google', 'set-cookie': gCookie('', 0), 'cache-control': 'no-store' });
+            return res.end();
+          }
           const { token } = await core.googleSignIn(who);
           res.writeHead(302, { location: '/', 'set-cookie': [setCookie(token, 30 * 86400), gCookie('', 0)], 'cache-control': 'no-store' });
           return res.end();

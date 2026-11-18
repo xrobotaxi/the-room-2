@@ -13,16 +13,18 @@ export function createGoogle(cfg) {
   const enabled = () => !!(cfg.googleClientId && cfg.googleClientSecret);
   const redirectUri = () => cfg.publicUrl + '/auth/google/callback';
 
-  function start() {
+  // purpose 'delete' (with the account's id and email) re-checks who you are before deleting an account; it never signs anyone in.
+  function start({ purpose = 'signin', userId = null, hint = '' } = {}) {
     const now = Date.now();
     for (const [k, v] of pending) if (v.exp < now) pending.delete(k);
     if (pending.size > 5000) throw new Error('busy');
     const state = b64u(crypto.randomBytes(24)), nonce = b64u(crypto.randomBytes(16)), verifier = b64u(crypto.randomBytes(32));
-    pending.set(state, { verifier, nonce, exp: now + TTL });
+    pending.set(state, { verifier, nonce, exp: now + TTL, purpose, userId });
     const q = new URLSearchParams({
       client_id: cfg.googleClientId, redirect_uri: redirectUri(), response_type: 'code', scope: 'openid email profile',
       state, nonce, code_challenge: b64u(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
       prompt: 'select_account',
+      ...(hint ? { login_hint: hint } : {}),
     });
     return { state, url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
   }
@@ -48,7 +50,7 @@ export function createGoogle(cfg) {
     try { c = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); } catch { throw new Error('token'); }
     if (!ISSUERS.has(c.iss) || c.aud !== cfg.googleClientId || !(c.exp * 1000 > Date.now()) || c.nonce !== p.nonce) throw new Error('claims');
     if (c.email_verified !== true || typeof c.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) throw new Error('email');
-    return { email: c.email.toLowerCase(), name: String(c.name || '').trim() };
+    return { email: c.email.toLowerCase(), name: String(c.name || '').trim(), purpose: p.purpose || 'signin', userId: p.userId || null };
   }
 
   return { enabled, start, finish };
