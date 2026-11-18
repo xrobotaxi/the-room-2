@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.63
+- API-key assistants are open to every account (no more allow-list). API_AI_OFF=1 in Render turns them off for everyone if needed.
+
 ## 2.0.0-alpha.62
 - Favicon: the 2Bot2 diamond on a dark square, served as /favicon.ico (16, 32 and 48 px), /icon-192.png and /apple-touch-icon.png (180 px), and declared in the head of every page. The SVG favicon link is gone, since Google does not read SVG favicons.
 

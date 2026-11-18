@@ -1489,8 +1489,10 @@ test('loop guard: pressing Summon counts as a person speaking, so greetings afte
 test('API assistants: off unless allowed; key sealed and never returned; answers only when named; reply limit holds; no key in any reply', async () => {
   const ed = await newPerson('Ed');
   const email = (await ed.get('/api/me')).body.user.email;
-  assert.ok(!(await ed.get('/api/providers')).body.providers.some((p) => p.id === 'api_chatgpt'), 'hidden until allowed');
-  assert.equal((await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'API ChatGPT' })).status, 403, 'cannot be added until allowed');
+  app.cfg.apiAiOff = true;
+  assert.ok(!(await ed.get('/api/providers')).body.providers.some((p) => p.id === 'api_chatgpt'), 'hidden when switched off');
+  assert.equal((await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'API ChatGPT' })).status, 403, 'cannot be added when switched off');
+  app.cfg.apiAiOff = false;
 
   app.cfg.apiAiEmails = [email];
   const listed = (await ed.get('/api/providers')).body.providers.find((p) => p.id === 'api_chatgpt');
@@ -1542,7 +1544,7 @@ test('API assistants: off unless allowed; key sealed and never returned; answers
 
   await ed.post(`/api/connections/${id}/remove`, {});
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM api_keys WHERE connection_id = ?', id).n, 0, 'key deleted with the assistant');
-  app.cfg.apiFetch = null; app.cfg.apiAiEmails = [];
+  app.cfg.apiFetch = null;
 });
 
 test('API assistants: every vendor card pairs with an existing assistant card; Claude seat sends the Anthropic request and posts the reply', async () => {
@@ -1581,7 +1583,7 @@ test('API assistants: every vendor card pairs with an existing assistant card; C
   assert.ok(call.body.system.includes('no memory'));
   assert.ok(!JSON.stringify((await ed.get('/api/connections')).body).includes(KEY), 'key never returned');
   await ed.post(`/api/connections/${id}/remove`, {});
-  app.cfg.apiFetch = null; app.cfg.apiAiEmails = [];
+  app.cfg.apiFetch = null;
 });
 
 test('Company logo images are served as PNG, and nothing outside the logos folder is', async () => {
@@ -1931,4 +1933,10 @@ test('favicon: ICO and PNG icons are real images at stable addresses, declared i
   }
   const robots = await (await fetch(`${base}/robots.txt`)).text();
   for (const u of Object.keys(want)) assert.ok(!robots.split('\n').some((l) => l.startsWith('Disallow:') && u.startsWith(l.slice(9).trim()) && l.slice(9).trim() !== ''), u);
+});
+
+test('API assistants are open to every account by default', async () => {
+  const ann = await newPerson('Ann');
+  const list = (await ann.get('/api/providers')).body.providers;
+  assert.equal(list.filter((p) => p.group === 'api').length, 7);
 });
