@@ -208,12 +208,14 @@ test('an account made with Google sign-in can be deleted by typing its email add
   const check = await call('GET', '/api/account/delete-check');
   assert.equal(check.status, 200, JSON.stringify(check.body));
   assert.equal(check.body.confirm, 'password_or_email');
-  assert.equal((await call('POST', '/api/account/delete', { password: 'someone@else.com' })).status, 401);
-  assert.equal((await call('POST', '/api/account/delete', { password: ' GINA@example.com ' })).status, 200);
+  assert.equal((await call('POST', '/api/account/delete', { email: 'someone@else.com' })).status, 401);
+  for (let i = 0; i < 6; i++) await call('POST', '/api/account/delete', { password: 'guess' + i });
+  assert.equal((await call('POST', '/api/account/delete', { email: ' GINA@example.com ' })).status, 200);
 
   const p = await newPerson('Pat');
   assert.equal((await p.get('/api/account/delete-check')).body.confirm, 'password');
   const me = (await p.get('/api/me')).body.user;
+  assert.equal((await p.post('/api/account/delete', { email: me.email })).status, 401);
   assert.equal((await p.post('/api/account/delete', { password: me.email })).status, 401);
   assert.equal((await p.post('/api/account/delete', { password: 'correct horse' })).status, 200);
 });

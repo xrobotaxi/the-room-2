@@ -809,10 +809,24 @@ async function connectedAppsDialog() {
 async function deleteAccountDialog() {
   const body = h('div', { class: 'stack' });
   const err = h('p', { class: 'error', role: 'alert' });
-  const pw = h('input', { type: 'password', id: 'delpw', autocomplete: 'current-password', 'aria-label': 'Your password' });
+  // Password, hidden as you type. Accounts made with Google sign-in never had a password here, so they can switch to typing
+  // their email address instead.
+  const pw = h('input', { type: 'password', id: 'delpw', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false' });
+  const label = h('label', { for: 'delpw' });
+  let byEmail = false;
+  const setMode = (email) => {
+    byEmail = email; pw.value = ''; err.textContent = ''; go2.disabled = true;
+    pw.type = email ? 'email' : 'password';
+    pw.autocomplete = email ? 'off' : 'current-password';
+    pw.placeholder = email ? (state.user.email || 'Your email address') : '';
+    label.textContent = email ? 'Type your email address to confirm' : 'Type your password to confirm';
+    switcher.textContent = email ? 'Use my password instead' : 'Signed up with Google? Confirm with your email address instead';
+    pw.focus();
+  };
+  const switcher = h('button', { type: 'button', class: 'quiet linkish small', onclick: () => setMode(!byEmail) });
   const go2 = h('button', { class: 'primary', disabled: true, onclick: async () => {
     err.textContent = ''; go2.disabled = true;
-    try { await post('/api/account/delete', { password: pw.value }); dialog.close(); state.user = null; state.providers = []; go('/'); }
+    try { await post('/api/account/delete', byEmail ? { email: pw.value } : { password: pw.value }); dialog.close(); state.user = null; state.providers = []; go('/'); }
     catch (e) { err.textContent = e.message; go2.disabled = false; }
   } }, 'Delete my account');
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Delete your account'), body, err,
@@ -830,16 +844,13 @@ async function deleteAccountDialog() {
     h('p', {}, 'This erases your account and everything in it, and it cannot be undone:'),
     h('ul', {}, [
       h('li', {}, `${n(c.rooms_deleted, 'room you made', 'rooms you made')}, with all messages and files, deleted`),
-      c.assistants ? h('li', {}, `${n(c.assistants, 'assistant', 'assistants')} removed and every sign-in and private link stopped`) : null,
+      c.assistants ? h('li', {}, `${n(c.assistants, 'AI assistant', 'AI assistants')} removed and every sign-in and private link stopped`) : null,
       h('li', {}, 'Your About me briefing and picture deleted'),
       c.rooms_left ? h('li', {}, `You leave ${n(c.rooms_left, 'room', 'rooms')} you joined. Your messages there stay for the others as "Deleted user".`) : null,
     ]),
-    c.confirm === 'password' ? h('label', { for: 'delpw' }, 'Type your password to confirm')
-      : h('label', { for: 'delpw' }, 'Type your password to confirm. If you signed in with Google, type your email address instead', state.user.email ? ` (${state.user.email})` : '', '.'),
-    pw);
-  if (c.confirm !== 'password') { pw.type = 'text'; pw.autocomplete = 'off'; pw.setAttribute('aria-label', 'Your password or email address'); pw.placeholder = 'Password or email address'; }
-  pw.addEventListener('input', () => { go2.disabled = !pw.value; });
-  pw.focus();
+    label, pw, c.confirm === 'password' ? null : switcher);
+  pw.addEventListener('input', () => { go2.disabled = !pw.value.trim(); });
+  setMode(false);
 }
 
 // ---------- plans ----------

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.80
+
+- Delete account: the password box hides what you type again. Accounts made with Google get a separate "Confirm with your email address instead" link that switches the box to email. Confirming by email now works even after several wrong password tries (the 15-minute lockout only covers passwords).
+
 ## 2.0.0-alpha.79
 
 - Fix: accounts made with Continue with Google could not be deleted, because they never had a password. They now confirm by typing their email address (a password still works if they set one). Accounts made with email and password still need the password.

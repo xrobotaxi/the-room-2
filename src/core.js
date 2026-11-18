@@ -319,18 +319,19 @@ export function createCore({ db, box, cfg }) {
 
   const nameRegex = (name) => new RegExp('(?<![\\p{L}\\p{N}])' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
 
-  async function deleteAccount(user, { password } = {}) {
+  async function deleteAccount(user, { password, email } = {}) {
     const row = db.get('SELECT email, pass_hash, pw_set FROM users WHERE id = ?', user.id);
     if (!row) throw new AppError(404, 'no_user', 'Account not found.');
-    const key = 'delete:' + user.id, fail = loginFailures.get(key);
-    if (fail && fail.count >= 5 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many attempts. Try again in a few minutes.');
     // People who signed in with Google never had a password here, so they confirm with their email address instead.
-    const typed = String(password || '').trim();
-    const byEmail = row.pw_set !== 1 && row.email && typed.toLowerCase() === row.email.toLowerCase();
-    if (!byEmail && !(await checkPassword(String(password || ''), row.pass_hash))) {
+    // That is checked before the wrong-password lockout, so earlier password tries do not block it.
+    const typed = String(email ?? password ?? '').trim();
+    const byEmail = row.pw_set !== 1 && Boolean(row.email) && typed.toLowerCase() === String(row.email).toLowerCase();
+    const key = 'delete:' + user.id, fail = loginFailures.get(key);
+    if (!byEmail && fail && fail.count >= 5 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many wrong passwords. Try again in 15 minutes.');
+    if (!byEmail && (email !== undefined || !(await checkPassword(String(password || ''), row.pass_hash)))) {
       const f = fail && fail.until > now() ? fail : { count: 0, until: now() + 15 * 60_000 };
       f.count += 1; loginFailures.set(key, f);
-      throw new AppError(401, 'bad_password', row.pw_set === 1 ? 'That password is not right.' : 'That does not match your password or your email address.');
+      throw new AppError(401, 'bad_password', email !== undefined ? 'That is not the email address on this account.' : 'That password is not right.');
     }
     loginFailures.delete(key);
     const check = deleteCheck(user);
