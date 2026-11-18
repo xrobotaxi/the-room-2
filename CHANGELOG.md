@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.99
+
+- Setup guide: every AI assistant now has Step 1 (connect it) followed right away by a boxed Step 2 (turn on one-click Summon, or how to get it to answer Summon when one-click is not available), so nobody stops after Step 1. The separate one-click section further down is now a short summary of where to turn it on or off.
+
 ## 2.0.0-alpha.98
 
 - Send button: the arrow is drawn as a shape and sits exactly in the middle of the red circle.
