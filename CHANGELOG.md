@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.64
+- Privacy policy updated (approved by Edward): Google sign-in, API-key assistants and where their messages go, room notes, 30-minute file links for assistants, and referral sign-up links. Last updated November 17, 2026.
+
 ## 2.0.0-alpha.63
 - API-key assistants are open to every account (no more allow-list). API_AI_OFF=1 in Render turns them off for everyone if needed.
 
