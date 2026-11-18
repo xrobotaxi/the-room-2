@@ -557,3 +557,8 @@ dialog:has(.wide-dlg) { width: min(1000px, calc(100vw - 32px)); }
 .pwwrap .eyebtn:hover, .pwwrap .eyebtn:focus-visible { opacity: 1; background: rgba(127,127,127,.15); }
 .pwwrap .eyebtn[hidden] { display: none; }
 .okline { margin: 0; color: #1f9d55; font-weight: 600; }
+/* Home page footer links in the 2Bot2 red (a shade darker on the light page so it stays easy to read) */
+.lfoot a { color: #d8343a; text-underline-offset: 3px; }
+.lfoot a:hover { color: #b3262c; }
+.landing.ldark .lfoot a { color: #ea4045; }
+.landing.ldark .lfoot a:hover { color: #ff6b70; }
