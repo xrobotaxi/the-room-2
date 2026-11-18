@@ -561,9 +561,17 @@ function newRoomDialog() {
   dialog.showModal(); name.focus();
 }
 
+// One light/dark choice for the whole site, landing page and rooms alike. Until the person picks one, follow the device.
+function currentTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem('theme') || localStorage.getItem('ltheme'); } catch { /* storage unavailable */ }
+  if (saved === 'dark' || saved === 'light') return saved;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function saveTheme(t) { try { localStorage.setItem('theme', t); localStorage.removeItem('ltheme'); } catch { /* storage unavailable */ } }
+
 function landingTheme() {
-  let dark = false;
-  try { dark = localStorage.getItem('ltheme') === 'dark'; } catch { /* storage unavailable */ }
+  let dark = currentTheme() === 'dark';
   const btn = h('button', { class: 'ltoggle', 'aria-label': 'Switch between light and dark mode' });
   const apply = () => {
     document.querySelector('.landing')?.classList.toggle('ldark', dark);
@@ -571,7 +579,7 @@ function landingTheme() {
     btn.textContent = dark ? '☀' : '☾';
     btn.title = dark ? 'Light mode' : 'Dark mode';
   };
-  btn.onclick = () => { dark = !dark; apply(); try { localStorage.setItem('ltheme', dark ? 'dark' : 'light'); } catch { /* storage unavailable */ } };
+  btn.onclick = () => { dark = !dark; apply(); saveTheme(dark ? 'dark' : 'light'); };
   setTimeout(apply, 0);
   return btn;
 }
@@ -748,14 +756,13 @@ function soundToggle() {
 
 function themeToggle() {
   const apply = (t) => { document.body.classList.toggle('light', t === 'light'); };
-  let theme = 'dark';
-  try { theme = localStorage.getItem('theme') || 'dark'; } catch { /* storage unavailable */ }
+  let theme = currentTheme();
   apply(theme);
   const btn = iconButton('Switch between light and dark');
   const draw = () => { btn.setIcon(theme === 'dark' ? 'moon' : 'sun'); btn.title = theme === 'dark' ? 'Dark mode' : 'Light mode'; };
   btn.onclick = () => {
     theme = theme === 'dark' ? 'light' : 'dark'; apply(theme); draw();
-    try { localStorage.setItem('theme', theme); } catch { /* storage unavailable */ }
+    saveTheme(theme);
   };
   draw();
   return btn;
@@ -847,7 +854,61 @@ async function renderRoom(roomId, rooms, notice) {
     try { box.value = ''; addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); }
     catch (ex) { box.value = text; err.textContent = ex.message; }
   };
-  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+  // Typing @ opens a short list of the assistants in the room (and @all) to pick from.
+  const picker = h('div', { class: 'mentions', role: 'listbox', id: 'mention-list', 'aria-label': 'Mention an assistant', hidden: true });
+  box.setAttribute('aria-controls', 'mention-list');
+  box.setAttribute('aria-autocomplete', 'list');
+  const mp = { items: [], i: 0, at: -1 };
+  const mentionables = () => {
+    const seen = new Set();
+    const here = [...(view?.my_agents || []), ...(view?.other_agents || [])]
+      .filter((a) => (a.state === 'in_room' || a.state === 'away') && !seen.has(a.label.toLowerCase()) && seen.add(a.label.toLowerCase()))
+      .map((a) => ({ label: a.label, provider: a.provider, sub: a.owner ? `${a.owner}'s assistant` : 'Your assistant' }));
+    return [...here, { label: 'all', sub: 'Every assistant in the room' }];
+  };
+  const closePick = () => { picker.hidden = true; mp.items = []; box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-activedescendant'); };
+  const choose = (item) => {
+    const end = box.selectionStart;
+    box.value = box.value.slice(0, mp.at) + '@' + item.label + ' ' + box.value.slice(end);
+    const caret = mp.at + item.label.length + 2;
+    box.setSelectionRange(caret, caret);
+    closePick();
+    box.focus();
+  };
+  const drawPick = () => {
+    fill(picker, mp.items.map((it, i) => h('div', { class: 'mention' + (i === mp.i ? ' on' : ''), role: 'option', id: 'mention-' + i, 'aria-selected': String(i === mp.i),
+      onmousedown: (e) => { e.preventDefault(); choose(it); } },
+      it.provider ? avatar(it.label, 'ai', it.provider) : h('span', { class: 'av ai mention-all', 'aria-hidden': 'true' }, '@'),
+      h('span', { class: 'grow' }, h('span', { class: 'mname' }, '@' + it.label), h('span', { class: 'muted small' }, it.sub)))),
+      mp.items.length === 1 ? h('p', { class: 'muted small mention-note' }, 'No assistants are in the room yet. Summon one to @mention it by name.') : null);
+    box.setAttribute('aria-activedescendant', 'mention-' + mp.i);
+  };
+  const updatePick = () => {
+    const before = box.value.slice(0, box.selectionStart);
+    const m = before.match(/(?:^|\s)@([^\s@]{0,40})$/u);
+    if (!m) return closePick();
+    const q = m[1].toLowerCase();
+    const items = mentionables().filter((x) => { const l = x.label.toLowerCase(); return l.startsWith(q) || l.replace(/\s+/g, '').startsWith(q); });
+    if (!items.length) return closePick();
+    mp.items = items; mp.i = 0; mp.at = before.length - m[1].length - 1;
+    picker.hidden = false; box.setAttribute('aria-expanded', 'true');
+    drawPick();
+  };
+  box.addEventListener('input', updatePick);
+  box.addEventListener('click', updatePick);
+  box.addEventListener('blur', () => setTimeout(closePick, 150));
+  box.addEventListener('keydown', (e) => {
+    if (!picker.hidden && mp.items.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        mp.i = (mp.i + (e.key === 'ArrowDown' ? 1 : mp.items.length - 1)) % mp.items.length;
+        return drawPick();
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return choose(mp.items[mp.i]); }
+      if (e.key === 'Escape') { e.preventDefault(); return closePick(); }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
 
   // The plus button at the left of the message bar: pictures, files, and whole folders (sent as one zip).
   const MAX_FILE = 10 * 1024 * 1024;
@@ -1146,7 +1207,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
         h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
     side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;

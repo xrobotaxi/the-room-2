@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.68
+
+- Typing @ in the message box opens a list of the assistants in the room plus @all; arrows and Enter or Tab pick one, Escape closes, clicking works too.
+- One light/dark setting for the whole site. The home page and the rooms now match, and until someone picks, both follow the device's setting.
+
 ## 2.0.0-alpha.67
 - The room's owner can remove a person: a Remove button next to each member under "In this room". The person loses access at once, their assistants leave with them, their open page is sent back to their rooms list, and every invite link to the room stops working so they cannot come straight back. The owner can share a new link with anyone else.
 - Fixed: edits and deletions of messages now show up live for everyone in the room, not only after a reload.
