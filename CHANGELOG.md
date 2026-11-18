@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.65
+- Setup guide: how to bring in an assistant after Summon by pasting one line, a new section on API-key assistants, and room notes, quiet room, editing messages and renaming rooms.
+
 ## 2.0.0-alpha.64
 - Privacy policy updated (approved by Edward): Google sign-in, API-key assistants and where their messages go, room notes, 30-minute file links for assistants, and referral sign-up links. Last updated November 17, 2026.
 
