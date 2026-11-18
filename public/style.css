@@ -417,3 +417,13 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
   .copybox { flex-wrap: wrap; }
   .copybox code { flex: 1 1 100%; }
 }
+
+/* Share dialog */
+.shareopts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.shareopts > a.button { display: block; border: 1px solid var(--line); background: var(--card); border-radius: 8px; color: inherit; }
+.shareopts > a.button:hover { border-color: #c9c4b8; }
+.shareopts > .button, .shareopts > button { text-align: center; text-decoration: none; padding: 10px 8px; }
+.shareopts .sharelink { grid-column: 1 / -1; font-size: 0.8rem; overflow-wrap: anywhere; color: var(--muted); }
+@media (max-width: 420px) { .shareopts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.qrbox { text-align: center; }
+.qrbox canvas { width: 220px; height: 220px; image-rendering: pixelated; border-radius: 8px; }

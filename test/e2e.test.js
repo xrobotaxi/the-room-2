@@ -1940,3 +1940,10 @@ test('API assistants are open to every account by default', async () => {
   const list = (await ann.get('/api/providers')).body.providers;
   assert.equal(list.filter((p) => p.group === 'api').length, 7);
 });
+
+test('the QR code maker used by the Share dialog is served as a script', async () => {
+  const r = await fetch(`${base}/qr.js`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /javascript/);
+  assert.match(await r.text(), /export function qrMatrix/);
+});

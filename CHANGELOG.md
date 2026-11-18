@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.66
+- "Copy room link" is now "Share room link". It opens a Share dialog with the same warning at the top and these options: Share… (the device's own share menu, where the browser supports it), Copy link, Email, WhatsApp, Telegram and a QR code to scan with a phone. The QR code is made in the browser by our own small script (public/qr.js), with no outside service.
+
 ## 2.0.0-alpha.65
 - Setup guide: how to bring in an assistant after Summon by pasting one line, a new section on API-key assistants, and room notes, quiet room, editing messages and renaming rooms.
 
