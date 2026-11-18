@@ -23,7 +23,7 @@ function person() {
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), cookie: () => cookie };
 }
 let n = 0;
 async function newPerson(name) {
@@ -128,4 +128,51 @@ test('deleting an account removes its data and anonymizes it in other people\'s 
   assert.ok(!JSON.stringify(view).includes('Finn'), 'no trace of the name is left in the room');
   assert.equal(view.members.length, 1);
   assert.ok((await owner.get('/api/me')).body.user);                                 // others are untouched
+});
+
+test('the room owner can remove a member: they lose access, their assistants leave, old invite links stop working; nobody else can remove people', async () => {
+  const a = await newPerson('Ann'), b = await newPerson('Ben'), c = await newPerson('Cam');
+  const room = (await a.post('/api/rooms', { name: 'Club' })).body.room;
+  const link = (await a.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  const code = link.split('/join/')[1];
+  await b.post('/api/join', { code });
+  await c.post('/api/join', { code });
+  const benId = (await b.get('/api/me')).body.user.id, annId = (await a.get('/api/me')).body.user.id;
+  assert.equal((await c.post(`/api/rooms/${room.id}/members/${benId}/remove`)).status, 403, 'a member cannot remove people');
+  assert.equal((await a.post(`/api/rooms/${room.id}/members/${annId}/remove`)).status, 400, 'the owner cannot remove themself');
+  assert.equal((await a.post(`/api/rooms/${room.id}/members/nobody/remove`)).status, 404);
+  const r = await a.post(`/api/rooms/${room.id}/members/${benId}/remove`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.invite_links_cancelled, 1);
+  assert.equal((await b.get(`/api/rooms/${room.id}`)).status, 404, 'Ben cannot see the room any more');
+  assert.equal((await b.post(`/api/rooms/${room.id}/messages`, { text: 'hi' })).status, 404, 'or post in it');
+  assert.equal((await b.post('/api/join', { code })).status, 404, 'the old link no longer lets him back in');
+  assert.equal((await c.get(`/api/rooms/${room.id}`)).status, 200, 'others stay');
+  const msgs = (await a.get(`/api/rooms/${room.id}`)).body.messages.map((m) => m.text);
+  assert.ok(msgs.includes('Ann removed Ben from the room.'));
+  // A new link works, so the owner can let him back in on purpose.
+  const fresh = (await a.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  assert.equal((await b.post('/api/join', { code: fresh.split('/join/')[1] })).status, 200);
+});
+
+test('removing someone whose live room feed is open tells their page, closes the feed, and keeps the server running', async () => {
+  const a = await newPerson('Ann'), b = await newPerson('Ben');
+  const room = (await a.post('/api/rooms', { name: 'Live' })).body.room;
+  const link = (await a.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  await b.post('/api/join', { code: link.split('/join/')[1] });
+  const benId = (await b.get('/api/me')).body.user.id;
+  const ctrl = new AbortController();
+  const res = await fetch(`${base}/api/rooms/${room.id}/stream`, { headers: { cookie: b.cookie() }, signal: ctrl.signal });
+  assert.equal(res.status, 200);
+  const reader = res.body.getReader();
+  let text = '';
+  const reading = (async () => { for (;;) { const { value, done } = await reader.read(); if (done) return; text += Buffer.from(value).toString(); } })();
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal((await a.post(`/api/rooms/${room.id}/members/${benId}/remove`)).status, 200);
+  await Promise.race([reading, new Promise((r) => setTimeout(r, 2000))]);
+  assert.match(text, /"type":"removed"/);
+  ctrl.abort();
+  // More activity in the room afterwards must not crash anything.
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages`, { text: 'still here' })).status, 200);
+  assert.equal((await a.get('/api/me')).status, 200);
 });

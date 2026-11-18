@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.67
+- The room's owner can remove a person: a Remove button next to each member under "In this room". The person loses access at once, their assistants leave with them, their open page is sent back to their rooms list, and every invite link to the room stops working so they cannot come straight back. The owner can share a new link with anyone else.
+- Fixed: edits and deletions of messages now show up live for everyone in the room, not only after a reload.
+- Fixed: a person's live room feed now stops as soon as they are no longer in the room, and can no longer crash the server when it closes.
+
 ## 2.0.0-alpha.66
 - "Copy room link" is now "Share room link". It opens a Share dialog with the same warning at the top and these options: Share… (the device's own share menu, where the browser supports it), Copy link, Email, WhatsApp, Telegram and a QR code to scan with a phone. The QR code is made in the browser by our own small script (public/qr.js), with no outside service.
 
