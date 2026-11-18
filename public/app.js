@@ -86,6 +86,7 @@ async function route() {
     if (!state.user) return known ? renderLanding() : renderNotFound();
   }
   if (!known) return renderNotFound();
+  if (state.user.choose_plan) return renderPlanPicker(path);
   if (!state.providers.length) {
     const p = await api('GET', '/api/providers');
     state.providers = p.providers; state.onCall = p.on_call_message;
@@ -838,6 +839,73 @@ async function deleteAccountDialog() {
   pw.focus();
 }
 
+// ---------- plans ----------
+// Free can be chosen now. Plus and Pro show what is coming; nothing is charged anywhere in the app yet.
+const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
+const PLANS = [
+  { id: 'free', name: 'Free', price: '$0', per: 'forever', sub: 'Try a room with your own AI assistants.',
+    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'Up to 3 people and 3 of your AI assistants in your room', '30 days of chat history'] },
+  { id: 'plus', name: 'Plus', price: '$5', per: '/ month', firstFree: true, sub: 'For people who live in their rooms.', soon: true, popular: true,
+    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Chat history kept forever, plus meeting summaries'] },
+  { id: 'pro', name: 'Pro', price: '$20', per: '/ month', sub: 'No AI subscriptions needed. We bring the AI assistants.', soon: true, dark: true,
+    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own'] },
+];
+function planCards(current, onPick, busy) {
+  return h('div', { class: 'plans' }, PLANS.map((p) => {
+    const mine = p.id === current;
+    return h('section', { class: 'plancard' + (p.popular ? ' popular' : '') + (p.dark ? ' darkcard' : '') + (mine ? ' mine' : ''), 'aria-label': p.name + ' plan' },
+      p.popular ? h('span', { class: 'planpop' }, 'MOST POPULAR') : null,
+      h('h3', {}, p.name, p.soon ? h('span', { class: 'plansoon' }, 'Coming soon') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
+      h('p', { class: 'muted small' }, p.sub),
+      h('div', { class: 'planprice' },
+        h('span', { class: 'amt' + (p.firstFree ? ' struck' : '') }, p.price), h('span', { class: 'per' + (p.firstFree ? ' struck' : '') }, p.per),
+        p.firstFree ? h('span', { class: 'first' }, 'Free for your first month') : null),
+      h('button', { type: 'button', class: p.id === 'free' ? 'primary wide' : 'wide', disabled: Boolean(p.soon) || (mine && !onPick.allowSame) || busy,
+        onclick: () => onPick(p.id) }, p.soon ? 'Coming soon' : mine && !onPick.allowSame ? 'Current plan' : 'Choose ' + p.name),
+      h('ul', { class: 'planlist' }, p.items.map((t) => h('li', {}, t))));
+  }));
+}
+const planPost = async (plan) => { const r = await post('/api/plan', { plan }); state.user = { ...state.user, ...r.user }; };
+
+// The first screen of a new account: pick a plan, then make a room (or carry on to the invite they came from).
+function renderPlanPicker(next) {
+  document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
+  const err = h('p', { class: 'error', role: 'alert' });
+  const pick = async (id) => {
+    err.textContent = '';
+    try {
+      await planPost(id);
+      if (/^\/join\//.test(next)) return go(next);
+      history.replaceState(null, '', '/');
+      await route();
+      newRoomDialog();
+    } catch (ex) { err.textContent = ex.message; }
+  };
+  pick.allowSame = true;
+  app.replaceChildren(h('header', { class: 'topbar' },
+    h('div', { class: 'row' }, h('span', { class: 'brand' }, logo(), '2Bot2')), h('div', { class: 'row' }, themeToggle())),
+    h('main', { class: 'planpage' },
+      h('p', { class: 'label' }, 'WELCOME, ' + String(state.user.name || '').toUpperCase()),
+      h('h1', {}, 'Choose your plan'),
+      h('p', { class: 'muted' }, 'Everything is free during launch. Plus and Pro are coming soon, and you can change your plan any time from your account menu.'),
+      planCards(null, pick), err));
+}
+
+// From the account menu: see your plan, switch plans, or top up AI replies.
+function planDialog() {
+  const err = h('p', { class: 'error', role: 'alert' });
+  const pick = async (id) => { err.textContent = ''; try { await planPost(id); planDialog(); } catch (ex) { err.textContent = ex.message; } };
+  dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg' },
+    h('h2', {}, 'Your plan: ' + (PLAN_NAMES[state.user.plan] || 'Free')),
+    h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
+    planCards(state.user.plan || 'free', pick),
+    h('div', { class: 'topup' },
+      h('div', {}, h('strong', {}, 'Top up AI replies'), h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $7, any time you run low.')),
+      h('button', { type: 'button', disabled: true }, 'Coming soon')),
+    err, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+}
+
 function accountMenu() {
   const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
   const btn = h('button', { type: 'button', class: 'acctbtn', title: 'Account', 'aria-label': 'Account menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -845,6 +913,7 @@ function accountMenu() {
     avatar(state.user.name, '', '', state.user.id));
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
+    h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
     state.user.usage_meter ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); usageDialog(); } }, h('span', {}, 'Usage bars')) : null,

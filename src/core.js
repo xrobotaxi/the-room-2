@@ -60,7 +60,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => db.get('SELECT id, email, name, avatar_v FROM users WHERE id = ?', id);
+  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, ...rest } = u; return { ...rest, plan: plan || 'free', choose_plan: picked === 0 }; };
 
   function newSession(userId) {
     const token = rid('', 32);
@@ -76,8 +76,17 @@ export function createCore({ db, box, cfg }) {
     if (String(password || '').length < 8) throw new AppError(400, 'weak_password', 'Use a password of at least 8 characters.');
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
     const id = rid('u_');
-    db.run('INSERT INTO users (id, email, name, pass_hash, created) VALUES (?, ?, ?, ?, ?)', id, email, name, await hashPassword(String(password)), now());
+    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, name, await hashPassword(String(password)), now(), 'free');
     return newSession(id);
+  }
+
+  // Choosing a plan. Only Free can be chosen until paid plans open; nothing is ever charged here.
+  function choosePlan(user, plan) {
+    plan = String(plan || '').toLowerCase();
+    if (plan === 'plus' || plan === 'pro') throw new AppError(409, 'coming_soon', 'Plus and Pro open soon. Everything is free during launch.');
+    if (plan !== 'free') throw new AppError(400, 'bad_plan', 'Pick Free, Plus or Pro.');
+    db.run("UPDATE users SET plan = 'free', plan_picked = 1 WHERE id = ?", user.id);
+    return { user: publicUser(user.id) };
   }
 
   // Signing in with Google: an account with the same (Google-verified) email is signed in; otherwise one is created.
@@ -87,7 +96,7 @@ export function createCore({ db, box, cfg }) {
     if (row) return newSession(row.id);
     const id = rid('u_');
     const shown = (String(name || '').trim() || email.split('@')[0]).slice(0, 60);
-    db.run('INSERT INTO users (id, email, name, pass_hash, created) VALUES (?, ?, ?, ?, ?)', id, email, shown, await hashPassword(rid('', 32)), now());
+    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, shown, await hashPassword(rid('', 32)), now(), 'free');
     return newSession(id);
   }
 
@@ -1744,7 +1753,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, choosePlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

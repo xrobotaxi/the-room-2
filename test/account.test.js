@@ -176,3 +176,23 @@ test('removing someone whose live room feed is open tells their page, closes the
   assert.equal((await a.post(`/api/rooms/${room.id}/messages`, { text: 'still here' })).status, 200);
   assert.equal((await a.get('/api/me')).status, 200);
 });
+
+test('a new account is asked to choose a plan once; only Free can be chosen until paid plans open', async () => {
+  const p = await newPerson('Pia');
+  let me = (await p.get('/api/me')).body.user;
+  assert.equal(me.plan, 'free');
+  assert.equal(me.choose_plan, true);
+  for (const plan of ['plus', 'pro']) {
+    const r = await p.post('/api/plan', { plan });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error.code, 'coming_soon');
+  }
+  assert.equal((await p.post('/api/plan', { plan: 'gold' })).status, 400);
+  assert.equal((await p.get('/api/me')).body.user.choose_plan, true);
+  const ok = await p.post('/api/plan', { plan: 'free' });
+  assert.equal(ok.status, 200);
+  me = (await p.get('/api/me')).body.user;
+  assert.equal(me.plan, 'free');
+  assert.equal(me.choose_plan, false);
+  assert.equal((await person().post('/api/plan', { plan: 'free' })).status, 401);
+});

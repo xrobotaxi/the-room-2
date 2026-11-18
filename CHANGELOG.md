@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.78
+
+- New accounts see a Choose your plan screen first (Free, Plus, Pro). Free is the only one that can be picked; Plus and Pro say Coming soon. Picking Free opens the New room box (or carries on to the invite link they came from). Accounts made before this never see it.
+- Account menu: a Plan row showing your plan. Clicking it opens your plan, the other plans, and Top up AI replies (Coming soon). Nothing is charged anywhere.
+
 ## 2.0.0-alpha.77
 
 - Pricing link added to the top menu of the Setup guide, Privacy, Terms, Support and ChatGPT alternative pages (menu only; page text unchanged).
