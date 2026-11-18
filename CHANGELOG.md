@@ -6,6 +6,13 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.98
+
+- Send button: the arrow is drawn as a shape and sits exactly in the middle of the red circle.
+- Setup guide: new "Set up one-click Summon" section with step-by-step instructions for ChatGPT, Claude, Grok bot and webhook assistants, where to find the setting (Choose assistants, Manage, One-click summon), and what to do for AI assistants that cannot be woken yet.
+- Signed-in top bar: a Setup guide link next to Rooms (opens in a new tab).
+- Typing indicator: when an AI assistant has been handed a message and is working on its reply, the chat shows "Grok is typing" with three pulsing dots (several at once: "Grok and Claude are typing"). It disappears when the reply arrives, or after 90 seconds.
+
 ## 2.0.0-alpha.97
 
 - Home page chat story on computers with reduce motion on: each step lights up while its own text is in the middle of the screen, and its messages grow in at the same time (step 3 no longer dims while it is in view).

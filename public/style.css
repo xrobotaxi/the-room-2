@@ -291,7 +291,8 @@ button.wide { display: flex; align-items: center; justify-content: center; gap: 
 
 button.send, button.mic { width: 32px; height: 32px; min-width: 32px; box-sizing: border-box; }
 button.send { display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-.sendicon { display: inline-block; transform: rotate(-90deg); line-height: 1; font-size: 21px; }
+.sendicon { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 0; }
+.sendicon svg { display: block; }
 
 button.iconbtn { width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
 button.iconbtn.off { opacity: .55; }
@@ -571,3 +572,21 @@ button.primary:disabled, button.summon:disabled, button.send:disabled {
   .gather.done .g-hub { animation: none; }
   .st-cap, .st-step { transition: none; }
 }
+
+/* "Setup guide" beside Rooms in the signed-in top bar: same look as a tab, without the underline of the page you are on */
+a.tab.tablink { color: var(--muted); text-decoration: none; border-bottom-color: transparent; }
+a.tab.tablink:hover { color: var(--ink); }
+
+/* "Grok is typing" with three dots that pulse one after another, like a text message */
+.typingrow { display: flex; align-items: center; gap: 10px; padding: 10px 6px 6px; color: var(--muted); font-size: .92rem; }
+.typingrow[hidden] { display: none; }
+.typingfaces { display: flex; }
+.typingfaces .av { width: 26px; height: 26px; font-size: .75rem; margin-right: -6px; border: 2px solid var(--bg); }
+.typingfaces .av:last-child { margin-right: 0; }
+.typingtext { font-weight: 500; }
+.dots { display: inline-flex; align-items: center; gap: 4px; padding: 7px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .35; animation: dotpulse 1.2s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dotpulse { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation-duration: 2s; } .dots i { transform: none !important; } }

@@ -698,7 +698,9 @@ function pictureRow() {
   return h('div', { class: 'stack' }, h('label', {}, 'Profile picture'), h('div', { class: 'row' }, avatar(state.user.name, '', '', state.user.id), file, remove), status);
 }
 
-const sendIcon = () => h('span', { class: 'sendicon', 'aria-hidden': 'true' }, '➤');
+// An upward arrowhead drawn as a shape (not a text character), so it sits exactly in the middle of the round button.
+const sendIcon = () => { const sp = h('span', { class: 'sendicon', 'aria-hidden': 'true' });
+  sp.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 3.5 20 20.5 12 16.2 4 20.5Z"/></svg>'; return sp; };
 
 async function briefingDialog() {
   const err = h('p', { class: 'error', role: 'alert' });
@@ -1066,7 +1068,7 @@ async function renderRoom(roomId, rooms, notice) {
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2'), h('span', { class: 'tab' }, 'Rooms')),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2'), h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
     h('div', { class: 'row' }, colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
@@ -1093,6 +1095,27 @@ async function renderRoom(roomId, rooms, notice) {
 
   const seen = new Set();
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages' });
+  // "Grok is typing" with three moving dots, always the last line of the chat. An AI assistant counts as typing from the
+  // moment it has been handed a message to answer until it posts (or 90 seconds pass).
+  const typingEl = h('div', { class: 'typingrow', 'aria-live': 'polite', hidden: true });
+  list.append(typingEl);
+  const typingSince = new Map(); // assistant id -> when it started typing (in this browser)
+  const drawTyping = () => {
+    const ais = [...(view?.my_agents || []), ...(view?.other_agents || [])].filter((a) => a.state === 'in_room' && a.activity === 'replying');
+    const nowMs = Date.now(), live = new Set();
+    const typing = ais.filter((a) => { live.add(a.id); if (!typingSince.has(a.id)) typingSince.set(a.id, nowMs); return nowMs - typingSince.get(a.id) < 90_000; });
+    for (const id of [...typingSince.keys()]) if (!live.has(id)) typingSince.delete(id);
+    if (!typing.length) { typingEl.hidden = true; typingEl.replaceChildren(); return; }
+    const names = typing.map((a) => a.label);
+    const who = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are typing`;
+    const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    typingEl.replaceChildren(
+      h('span', { class: 'typingfaces' }, typing.slice(0, 3).map((a) => avatar(a.label, 'ai', a.provider))),
+      h('span', { class: 'typingtext' }, who),
+      h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
+    typingEl.hidden = false;
+    if (stick) list.scrollTop = list.scrollHeight;
+  };
   const els = new Map(); // message id -> its element
   const removeMessage = (id) => { els.get(id)?.remove(); els.delete(id); };
   const tools = {
@@ -1121,7 +1144,7 @@ async function renderRoom(roomId, rooms, notice) {
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     const el = elFor(m);
     if (m.kind !== 'system') els.set(m.id, el);
-    list.append(el);
+    list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
   };
   const side = h('aside', { class: 'side' });
@@ -1444,6 +1467,7 @@ async function renderRoom(roomId, rooms, notice) {
   }
 
   function drawSide() {
+    drawTyping();
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
         `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
