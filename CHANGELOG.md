@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.90
+
+- Red buttons are always exactly #b23034: one that cannot be pressed yet keeps the same red with dimmed words (no fading, no grey), and hovering or tapping shows a soft ring instead of brightening the red.
+
 ## 2.0.0-alpha.89
 
 - Red buttons that cannot be pressed yet (Summon with no ready AI assistants, Coming soon, Delete before you confirm) are plain grey instead of a faded red, so the only red on screen is #b23034.
