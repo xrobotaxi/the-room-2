@@ -927,7 +927,7 @@ function planCards(current, onPick, busy) {
 }
 const planPost = async (plan) => { const r = await post('/api/plan', { plan }); state.user = { ...state.user, ...r.user }; };
 
-// The first screen of a new account: pick a plan, then make a room (or carry on to the invite they came from).
+// The first screen of a new account: pick a plan, then the rooms page with Create your first room (or the invite they came from).
 function renderPlanPicker(next) {
   document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   const err = h('p', { class: 'error', role: 'alert' });
@@ -937,8 +937,7 @@ function renderPlanPicker(next) {
       await planPost(id);
       if (/^\/join\//.test(next)) return go(next);
       history.replaceState(null, '', '/');
-      await route();
-      newRoomDialog();
+      await route(); // lands on the "Create your first room" page
     } catch (ex) { err.textContent = ex.message; }
   };
   pick.allowSame = true;

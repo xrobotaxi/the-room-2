@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.84
+
+- After choosing a plan, new accounts land on the Create your first room page; the extra New room pop-up no longer opens on its own.
+
 ## 2.0.0-alpha.83
 
 - Delete account for Google sign-in accounts: a Confirm with Google button sends you through Google sign-in once more (your email filled in), then brings you back to finish, with 10 minutes to press Delete. A different Google account is refused, and confirming never signs anyone in. Typing the email no longer works while Google sign-in is on. Email-and-password accounts still use their password.
