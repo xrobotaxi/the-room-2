@@ -1161,7 +1161,10 @@ async function renderRoom(roomId, rooms, notice) {
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
         `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
-        'Remove', act(async () => { await post(`/api/rooms/${roomId}/members/${m.id}/remove`); dialog.close(); }), () => dialog.close()) }, 'Remove') : null);
+        'Remove', act(async () => { await post(`/api/rooms/${roomId}/members/${m.id}/remove`); dialog.close(); }), () => dialog.close()) }, 'Remove')
+      : view.room.role !== 'owner' && m.id === state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
+        'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
+        act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
     const agent = (a) => h('div', { class: 'who' },
       h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a), usageBars(a));
@@ -1204,10 +1207,7 @@ async function renderRoom(roomId, rooms, notice) {
   app.replaceChildren(header, h('div', { class: 'shell' }, left,
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
-        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename')
-          : h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
-            'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
-            act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room')),
+        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
         h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),

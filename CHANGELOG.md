@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.70
+
+- Leave room moved from beside the room name to the invited person's own row in the In this room box.
+
 ## 2.0.0-alpha.69
 
 - Invited people get a Leave room button next to the room name (it was only at the bottom of the side panel before).
