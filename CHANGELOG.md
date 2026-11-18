@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.77
+
+- Pricing link added to the top menu of the Setup guide, Privacy, Terms, Support and ChatGPT alternative pages (menu only; page text unchanged).
+
 ## 2.0.0-alpha.76
 
 - New /pricing page: Free, Plus ($5, first month free) and Pro ($20, AI assistants included), with a monthly/yearly switch. Plus and Pro say Coming soon and nothing can be bought yet; everything stays free during launch. Linked from the home page menu and footer, and listed in the sitemap.
