@@ -941,7 +941,7 @@ function planCards(o) {
       h('p', { class: 'muted small' }, p.sub),
       h('div', { class: 'planprice' },
         h('span', { class: 'amt' + (free1 ? ' struck' : '') }, p.price[o.period || 'month']), h('span', { class: 'per' + (free1 ? ' struck' : '') }, p.per[o.period || 'month']),
-        free1 ? h('span', { class: 'first' }, 'Free for your first month') : null),
+        free1 ? h('span', { class: 'first' }, b?.free_months > 1 ? `Free for your first ${b.free_months} months` : 'Free for your first month') : null),
       h('button', { type: 'button', class: (p.id === 'free' && !open) || (open && !subscribed && p.id !== 'free') ? 'primary wide' : 'wide', disabled,
         onclick: () => o.onPick(p.id) }, label),
       h('ul', { class: 'planlist' }, p.items.map((t) => h('li', {}, t))));
@@ -1016,6 +1016,9 @@ async function planDialog(note = '') {
       testLine(b),
       b?.available && b.plan === 'free' ? periodSwitch(period, (p) => { period = p; draw(); }) : null,
       planCards({ current, billing: b, period, onPick: pick }),
+      b?.available ? h('div', { class: 'topup' },
+        h('div', {}, h('strong', {}, 'Invite friends, get Plus free'),
+          h('p', { class: 'muted small' }, `Each friend who signs up through one of your room invite links adds a free month of Plus, up to 2 more months. ${b.invites ? `Friends who joined so far: ${b.invites}.` : 'Make an invite link from Share room link in any of your rooms.'}`))) : null,
       h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, 'Top up AI replies'),
           h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.' + (b?.topup_replies ? ` You have bought ${b.topup_replies} extra replies.` : ''))),

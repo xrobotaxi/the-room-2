@@ -26,6 +26,7 @@ async function fakeStripe(url, { method, headers, body }) {
   if (method === 'POST' && u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.com/p/session/x' });
   const m = u.pathname.match(/^\/v1\/subscriptions\/(.+)$/);
   if (method === 'GET' && m) return subs.has(m[1]) ? ok(subs.get(m[1])) : { status: 404, text: '{"error":{"type":"invalid_request_error"}}' };
+  if (method === 'POST' && m && subs.has(m[1])) { const cur = { ...subs.get(m[1]) }; if (form.get('trial_end')) { cur.trial_end = Number(form.get('trial_end')); cur.status = 'trialing'; } subs.set(m[1], cur); return ok(cur); }
   return { status: 400, text: '{"error":{"type":"invalid_request_error","code":"unknown"}}' };
 }
 
@@ -162,4 +163,48 @@ test('webhooks with a wrong, missing or old signature are refused and change not
   const res = await fetch(base + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) });
   assert.equal(res.status, 400);
   assert.equal(app.db.get("SELECT 1 FROM billing_events WHERE id = 'evt_bad'"), undefined);
+});
+
+test('invite months: each friend who signs up through your invite link adds a free month of Plus, up to 3 in all', async () => {
+  app.cfg.diagnosticEmails.push('inviter@example.com');
+  const host = await signup('inviter@example.com');
+  const room = (await host.post('/api/rooms', { name: 'Party' })).body.room;
+  const code = (await host.post(`/api/rooms/${room.id}/invite-link`)).body.url.split('/join/')[1];
+  for (const e of ['f1@example.com', 'f2@example.com', 'f3@example.com']) assert.equal((await (await signup(e)).post('/api/join', { code })).status, 200);
+  let st = (await host.get('/api/billing')).body;
+  assert.equal(st.invites, 3);
+  assert.equal(st.invite_months_earned, 2);
+  assert.equal(st.free_months, 3);
+  // An old account joining later does not count.
+  const old = await signup('old@example.com');
+  app.db.run('UPDATE users SET created = ? WHERE id = ?', Date.now() - 30 * 86_400_000, old.id);
+  await old.post('/api/join', { code });
+  assert.equal((await host.get('/api/billing')).body.invites, 3);
+
+  await host.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
+  const cs = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
+  assert.equal(cs.get('subscription_data[trial_period_days]'), '90');
+});
+
+test('invite months for someone already on Plus push the next payment back a month', async () => {
+  app.cfg.diagnosticEmails.push('payer@example.com');
+  const host = await signup('payer@example.com');
+  await host.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
+  const customer = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form.get('customer');
+  const end = Math.floor(Date.now() / 1000) + 10 * 86400;
+  subs.set('sub_p', sub('sub_p', customer, 'price_1UdMTvFmsuhDzzf1BMoYiGuD', 'active', { current_period_end: end }));
+  await sendEvent({ id: 'evt_p1', type: 'customer.subscription.created', data: { object: subs.get('sub_p') } });
+  const room = (await host.post('/api/rooms', { name: 'Club' })).body.room;
+  const code = (await host.post(`/api/rooms/${room.id}/invite-link`)).body.url.split('/join/')[1];
+  await (await signup('g1@example.com')).post('/api/join', { code });
+  await new Promise((r) => setTimeout(r, 200));
+  const upd = calls.filter((c) => c.method === 'POST' && c.path === '/v1/subscriptions/sub_p');
+  assert.equal(upd.length, 1);
+  assert.equal(Number(upd[0].form.get('trial_end')), end + 30 * 86400);
+  assert.equal(upd[0].form.get('proration_behavior'), 'none');
+  // The second and third friends: one more month, then no more.
+  await (await signup('g2@example.com')).post('/api/join', { code });
+  await (await signup('g3@example.com')).post('/api/join', { code });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(calls.filter((c) => c.method === 'POST' && c.path === '/v1/subscriptions/sub_p').length, 2);
 });

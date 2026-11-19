@@ -10,6 +10,8 @@ import { safePost } from './outbound.js';
 
 const API = 'https://api.stripe.com/v1';
 const TOPUP_REPLIES = 500;
+const MAX_INVITE_MONTHS = 2; // + the first free month = up to 3 months of Plus free
+const MONTH_S = 30 * 86400;
 const SIGNATURE_TOLERANCE_S = 300;
 
 // Stripe's form encoding: nested objects and arrays become key[sub]=value.
@@ -57,7 +59,9 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
     return data;
   }
 
-  const row = (userId) => db.get('SELECT id, email, name, plan, stripe_customer, plan_period, sub_id, sub_status, sub_renews, sub_cancel_at_end, free_month_used, topup_replies FROM users WHERE id = ?', userId);
+  const row = (userId) => db.get('SELECT id, email, name, plan, stripe_customer, plan_period, sub_id, sub_status, sub_renews, sub_cancel_at_end, free_month_used, topup_replies, ref_months_given FROM users WHERE id = ?', userId);
+  const invitesOf = (userId) => db.get('SELECT COUNT(*) AS n FROM users WHERE referred_by = ?', userId).n;
+  const earnedMonths = (userId) => Math.min(MAX_INVITE_MONTHS, invitesOf(userId));
 
   // What the account menu and plan screen show.
   function status(user) {
@@ -72,6 +76,10 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
       renews_at: paid && r.sub_renews ? new Date(r.sub_renews * 1000).toISOString() : null,
       cancels_at_end: paid ? Boolean(r.sub_cancel_at_end) : false,
       free_first_month: !r.free_month_used,
+      // Free Plus months waiting at checkout: the first month plus one for each friend who signed up (up to 3 in all).
+      free_months: !r.free_month_used ? 1 + earnedMonths(user.id) : 0,
+      invites: invitesOf(user.id),
+      invite_months_earned: earnedMonths(user.id),
       topup_replies: r.topup_replies || 0,
       can_manage: Boolean(r.stripe_customer),
     };
@@ -100,7 +108,7 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
     }
     const price = P[`${plan}_${period}`];
     const customer = await customerFor(user);
-    const trial = plan === 'plus' && !r.free_month_used ? 30 : 0;
+    const trial = plan === 'plus' && !r.free_month_used ? 30 * (1 + earnedMonths(user.id)) : 0;
     const s = await stripe('POST', '/checkout/sessions', {
       mode: 'subscription', customer, client_reference_id: user.id,
       line_items: [{ price, quantity: 1 }],
@@ -164,6 +172,10 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
       sub.customer, sub.id, sub.status, live && info ? info.plan : 'free', live && info ? info.period : null,
       sub.current_period_end || sub.items?.data?.[0]?.current_period_end || null, sub.cancel_at_period_end ? 1 : 0,
       sub.status === 'trialing' || (info?.plan === 'plus' && live) ? 1 : 0, userId);
+    // The months earned before the first Plus checkout were included in its free time.
+    if (sub.status === 'trialing' || (info?.plan === 'plus' && live)) {
+      db.run('UPDATE users SET ref_months_given = MAX(COALESCE(ref_months_given, 0), ?) WHERE id = ? AND ref_months_given IS NULL', earnedMonths(userId), userId);
+    }
   }
 
   async function webhook(raw, signatureHeader) {
@@ -199,5 +211,23 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
     return { received: true };
   }
 
-  return { enabled, visibleTo, status, checkout, topup, portal, webhook };
+  // A friend signed up through this person's invite link. If they already have Plus, push their next payment back a month
+  // (up to 2 such months); if they have not subscribed yet, the month waits for their first Plus checkout.
+  async function referral(userId) {
+    if (!enabled()) return;
+    const r = row(userId);
+    if (!r?.sub_id || r.plan !== 'plus' || !['active', 'trialing'].includes(r.sub_status)) return;
+    const given = r.ref_months_given || 0;
+    if (given >= earnedMonths(userId)) return;
+    db.run('UPDATE users SET ref_months_given = ? WHERE id = ?', given + 1, userId); // claimed first, so it is never given twice
+    try {
+      const sub = await stripe('GET', `/subscriptions/${r.sub_id}`);
+      const from = Math.max(sub.trial_end || 0, sub.current_period_end || sub.items?.data?.[0]?.current_period_end || 0, Math.floor(now() / 1000));
+      applySubscription(await stripe('POST', `/subscriptions/${r.sub_id}`, { trial_end: from + MONTH_S, proration_behavior: 'none' }));
+    } catch {
+      db.run('UPDATE users SET ref_months_given = ? WHERE id = ?', given, userId); // try again with the next invite
+    }
+  }
+
+  return { enabled, visibleTo, status, checkout, topup, portal, webhook, referral };
 }

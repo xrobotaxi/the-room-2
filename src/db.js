@@ -158,6 +158,10 @@ export function openDb(dataDir) {
   addCol('users', 'sub_cancel_at_end', 'INTEGER');
   addCol('users', 'free_month_used', 'INTEGER');
   addCol('users', 'topup_replies', 'INTEGER');
+  // Invites: who brought this account in (an invite link they used in their first week), and how many earned months
+  // have already been given as free Plus time.
+  addCol('users', 'referred_by', 'TEXT');
+  addCol('users', 'ref_months_given', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, type TEXT, at INTEGER NOT NULL);
            CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
            CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);

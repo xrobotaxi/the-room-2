@@ -169,6 +169,8 @@ export function createCore({ db, box, cfg }) {
 
   // ---------- rooms ----------
   // ---------- plans ----------
+  // Set by the app: called with the inviter's id when someone signs up through their invite link.
+  const hooks = { referral: null };
   // Free: 1 room of your own, 3 people per room you own, 3 of your AI assistants in a room at once, 30 days of history.
   // Plus and Pro: no limits. Nothing is ever deleted: older history is only hidden while the room's owner is on Free.
   const FREE = { rooms: 1, people: 3, ais: 3, historyDays: 30 };
@@ -220,6 +222,17 @@ export function createCore({ db, box, cfg }) {
     }
     const added = db.run('INSERT OR IGNORE INTO room_members VALUES (?, ?, ?, ?)', link.room_id, user.id, 'member', now());
     if (added.changes) systemMessage(link.room_id, `${user.name} joined the room.`);
+    // Invite months: a new account (made in the last 7 days) joining its first room through someone's invite link counts
+    // as that person's invite, once.
+    const inviter = db.get('SELECT created_by FROM room_invite_links WHERE code_hash = ?', sha(String(code || '')))?.created_by;
+    if (added.changes && inviter && inviter !== user.id) {
+      const me = db.get('SELECT created, referred_by FROM users WHERE id = ?', user.id);
+      const rooms = db.get('SELECT COUNT(*) AS n FROM room_members WHERE user_id = ?', user.id).n;
+      if (me && !me.referred_by && now() - me.created < 7 * DAY && rooms === 1) {
+        db.run('UPDATE users SET referred_by = ? WHERE id = ? AND referred_by IS NULL', inviter, user.id);
+        try { hooks.referral?.(inviter); } catch { /* the reward is retried at checkout anyway */ }
+      }
+    }
     return requireMember(user, link.room_id);
   }
 
@@ -1801,7 +1814,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

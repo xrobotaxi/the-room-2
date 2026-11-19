@@ -92,6 +92,7 @@ export function createApp(options = {}) {
   const mcp = createMcp(core);
   const oauth = createOAuth({ db, cfg, core });
   const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u) });
+  core.hooks.referral = (userId) => { billing.referral(userId).catch(() => {}); };
   const server = createHttpServer({ core, mcp, oauth, cfg, billing });
   let sweeper = null;
   return {
