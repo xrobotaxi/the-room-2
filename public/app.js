@@ -1226,14 +1226,17 @@ async function renderRoom(roomId, rooms, notice) {
   const narrow = window.matchMedia('(max-width: 560px)');
   const setHint = () => { box.placeholder = narrow.matches ? 'Message this room...' : 'Message this room... (type @ to pick an AI assistant)'; };
   setHint(); narrow.addEventListener?.('change', setHint);
+  // The box grows with what you type (up to about 6 lines, then it scrolls), so the words never slide out of sight.
+  const grow = () => { if (!box.value) { box.style.height = ''; box.style.overflowY = ''; return; } box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 168) + 'px'; box.style.overflowY = box.scrollHeight > 166 ? 'auto' : 'hidden'; };
+  box.addEventListener('input', grow);
   let stopDictation = () => {};
   const sendMessage = async () => {
     const text = box.value.trim();
     stopDictation(); // sending ends dictation, and late speech results must not refill the box
     if (!text) return;
     err.textContent = '';
-    try { box.value = ''; addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); }
-    catch (ex) { box.value = text; err.textContent = ex.message; }
+    try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); }
+    catch (ex) { box.value = text; grow(); err.textContent = ex.message; }
   };
   // Typing @ opens a short list of the assistants in the room (and @all) to pick from.
   const picker = h('div', { class: 'mentions', role: 'listbox', id: 'mention-list', 'aria-label': 'Mention an assistant', hidden: true });
@@ -1301,7 +1304,7 @@ async function renderRoom(roomId, rooms, notice) {
     try {
       let caption = box.value.trim();
       if (caption.length > 800) { await post(`/api/rooms/${roomId}/messages`, { text: caption, client_msg_id: crypto.randomUUID() }); caption = ''; }
-      box.value = '';
+      box.value = ''; grow();
       for (const f of files) {
         if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 10 MB, so it was skipped.`; continue; }
         const r = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', credentials: 'same-origin',
@@ -1353,7 +1356,7 @@ async function renderRoom(roomId, rooms, notice) {
       rec = new Speech();
       rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
       base = box.value ? box.value.replace(/\s*$/, ' ') : '';
-      rec.onresult = (e) => { let text = ''; for (const r of e.results) text += r[0].transcript; box.value = base + text; };
+      rec.onresult = (e) => { let text = ''; for (const r of e.results) text += r[0].transcript; box.value = base + text; grow(); };
       rec.onerror = (e) => {
         const note = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error;
         err.textContent = note;

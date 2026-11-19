@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.103
+
+- The message box grows as you type (up to about 6 lines, then it scrolls inside), so what you are writing never slides out of sight. It shrinks back after sending.
+
 ## 2.0.0-alpha.102
 
 - Free plan limits: 1 room of your own, 3 people per room you own, 3 of your AI assistants in a room at once, 30 days of history shown (older messages kept and shown again with Plus). On together with BILLING_PUBLIC, or with PLAN_LIMITS=1/0. Nothing is deleted; people already in a room are never removed.
