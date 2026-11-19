@@ -6,6 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.110
+
+- Owner-only Accounts page (account menu, Accounts (owner); only emails in ADMIN_EMAILS see it): totals (accounts, Free, Plus, Pro, paying, new and active this week) and every account with sign-up date and method, last active, rooms, AI assistants, invites and what they pay for.
+- Given plans: the owner can give any account Plus or Pro with no payment (own accounts, family, partners). The higher of the given and paid plan applies; a given plan lifts the Free limits, cannot be bought over, and shows "given by 2Bot2: nothing to pay" in the Plan box.
+- Accounts now record when they were last used (at most once an hour).
+
 ## 2.0.0-alpha.109
 
 - Free room size spelled out everywhere as "you plus 2 more people (3 in all)": plan cards, pricing page, the room-full message, and the Share box, which also says how many more people can join (or that the room is full) when the owner is on Free.

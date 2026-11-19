@@ -307,7 +307,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
     if (is('POST', 'plan')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.choosePlan(user, (await readJson(req)).plan)); }
-    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user) } : null });
+    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user) } : null });
+    if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
+    if (is('POST', 'admin', 'accounts', '*', 'plan')) return send(res, 200, core.setCompPlan(user, parts[2], (await readJson(req)).plan));
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
     if (is('GET', 'usage')) return send(res, 200, core.usageStatus(user));
     if (is('GET', 'billing')) return send(res, 200, billing.status(user));

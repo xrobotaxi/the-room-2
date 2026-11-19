@@ -597,3 +597,11 @@ a.tab.tablink:hover { color: var(--ink); }
 .periodsw button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .testline { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--warn); color: var(--warn); font-size: .88rem; }
 .histnote { text-align: center; margin: 4px 0 12px; }
+
+/* Owner-only Accounts page */
+.admintotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.admintot { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; background: var(--card); }
+.admintot strong { font-size: 1.5rem; }
+.adminlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.admincard { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; background: var(--card); }
+.admincard select { margin-left: auto; min-height: 40px; }

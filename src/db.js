@@ -166,6 +166,10 @@ export function openDb(dataDir) {
   addCol('users', 'sub_period_start', 'INTEGER');
   addCol('users', 'topup_used', 'INTEGER');
   addCol('api_keys', 'supplied', 'INTEGER');
+  // A plan given by 2Bot2 itself (owner and team accounts, family, partners): 'plus' or 'pro', no payment. And when the
+  // account was last used, for the owner's Accounts page.
+  addCol('users', 'plan_comp', 'TEXT');
+  addCol('users', 'last_active', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS supplied_replies (user_id TEXT NOT NULL, connection_id TEXT, at INTEGER NOT NULL, weight INTEGER NOT NULL, from_topup INTEGER NOT NULL DEFAULT 0);
            CREATE INDEX IF NOT EXISTS supplied_replies_user ON supplied_replies (user_id, at);`);
   db.exec(`CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, type TEXT, at INTEGER NOT NULL);

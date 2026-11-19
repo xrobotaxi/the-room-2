@@ -60,6 +60,8 @@ export function createApp(options = {}) {
     googleFetch: options.googleFetch || null,
     // Accounts that still see the testing readiness lights (Joined, Listening, Replied, On call) under each assistant.
     // DIAGNOSTIC_EMAILS if set; otherwise the same accounts as the usage meter. Everyone else sees name, light and status only.
+    // Who can open the owner-only Accounts page (see every account, give a complimentary plan). Comma-separated emails.
+    adminEmails: String(options.adminEmails ?? process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // API-key assistants are open to every account. API_AI_OFF=1 switches them off for everyone (an emergency switch).
     apiAiOff: options.apiAiOff ?? /^(1|true|yes)$/i.test(String(process.env.API_AI_OFF || '')),
@@ -108,7 +110,7 @@ export function createApp(options = {}) {
   const core = createCore({ db, box, cfg });
   const mcp = createMcp(core);
   const oauth = createOAuth({ db, cfg, core });
-  const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u), proUsage: (id) => core.proUsage(id), proOffered: () => core.proOffered() });
+  const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u), proUsage: (id) => core.proUsage(id), proOffered: () => core.proOffered(), planOf: (id) => core.planOf(id) });
   core.hooks.referral = (userId) => { billing.referral(userId).catch(() => {}); };
   const server = createHttpServer({ core, mcp, oauth, cfg, billing });
   let sweeper = null;

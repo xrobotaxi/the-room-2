@@ -73,7 +73,7 @@ async function route() {
   const path = location.pathname;
   if (path === '/reset') return renderReset();
   if (path === '/oauth/authorize') return renderAuthorize();
-  const known = path === '/' || /^\/(room|join)\/[\w-]+$/.test(path);
+  const known = path === '/' || path === '/admin' || /^\/(room|join)\/[\w-]+$/.test(path);
   // Moving to another room (or away from one): clear the old room off the screen while the next page loads.
   const target = (path.match(/^\/room\/([\w-]+)$/) || [])[1] || null;
   if (state.room && state.room.id !== target) {
@@ -96,6 +96,7 @@ async function route() {
     try { const { room } = await post('/api/join', { code: join[1] }); return go('/room/' + room.id); }
     catch (e) { return renderRooms(e.message); }
   }
+  if (path === '/admin') return state.user.admin ? renderAdmin() : renderNotFound();
   const room = path.match(/^\/room\/([\w-]+)$/);
   if (room) return renderRoom(room[1]);
   return renderRooms();
@@ -910,6 +911,39 @@ async function deleteAccountDialog(back = '') {
   if (back === 'wrong_google') err.textContent = `That was a different Google account. Pick ${state.user.email || 'the one you use for 2Bot2'}, or use your password.`;
 }
 
+// ---------- owner-only Accounts page ----------
+// Every account on the site, and a way to give an account a plan without payment (your own accounts, family, partners).
+async function renderAdmin() {
+  document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
+  const err = h('p', { class: 'error', role: 'alert' });
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading...'));
+  const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never');
+  const draw = (d) => {
+    const t = d.totals;
+    fill(body,
+      h('div', { class: 'admintotals' }, [['Accounts', t.accounts], ['Free', t.free], ['Plus', t.plus], ['Pro', t.pro], ['Paying', t.paying], ['New this week', t.new_7d], ['Active this week', t.active_7d]]
+        .map(([k, v]) => h('div', { class: 'admintot' }, h('strong', {}, String(v)), h('span', { class: 'muted small' }, k)))),
+      h('p', { class: 'muted small' }, 'Given plan: a plan from 2Bot2 with no payment (for your own accounts, family or partners). People who pay keep what they pay for; the higher of the two applies.'),
+      h('div', { class: 'adminlist' }, d.accounts.map((a) => {
+        const sel = h('select', { 'aria-label': `Given plan for ${a.email}`, onchange: async () => {
+          err.textContent = '';
+          try { draw(await post(`/api/admin/accounts/${a.id}/plan`, { plan: sel.value })); } catch (ex) { err.textContent = ex.message; }
+        } }, ['free', 'plus', 'pro'].map((p) => h('option', { value: p, selected: (a.comp || 'free') === p }, p === 'free' ? 'None' : `${PLAN_NAMES[p]} (given)`)));
+        return h('section', { class: 'admincard' },
+          h('div', { class: 'row' }, h('strong', { class: 'grow' }, a.name, a.admin ? h('span', { class: 'plannow' }, 'Owner') : null), h('span', { class: 'planbadge' }, PLAN_NAMES[a.plan] || 'Free')),
+          h('div', { class: 'muted small' }, a.email),
+          h('div', { class: 'small' }, `Signed up ${day(a.created)} with ${a.sign_in} · last active ${day(a.last_active)}`),
+          h('div', { class: 'small' }, `${a.rooms_owned} room${a.rooms_owned === 1 ? '' : 's'} of their own, in ${a.rooms_in} · ${a.assistants} AI assistant${a.assistants === 1 ? '' : 's'} · ${a.invites} friend${a.invites === 1 ? '' : 's'} invited`),
+          h('div', { class: 'small' }, a.paid ? `Pays for: ${a.paid}` : 'Pays for: nothing'),
+          h('div', { class: 'row' }, h('label', { class: 'small muted' }, 'Given plan'), sel));
+      })));
+  };
+  app.replaceChildren(h('header', { class: 'topbar' },
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2')), h('div', { class: 'row' }, themeToggle())),
+    h('main', { class: 'planpage' }, h('h1', {}, 'Accounts'), err, body));
+  try { draw(await api('GET', '/api/admin/accounts')); } catch (ex) { fill(body, h('p', { class: 'error' }, ex.message)); }
+}
+
 // ---------- plans ----------
 // Free can be chosen now. Plus and Pro show what is coming; nothing is charged anywhere in the app yet.
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
@@ -933,7 +967,8 @@ function planCards(o) {
     const freeN = b ? (b.free_months ?? (b.free_first_month ? 1 : 0)) : 1;
     const free1 = p.firstFree && freeN > 0;
     let label, disabled = Boolean(o.busy);
-    if (soon) { label = 'Coming soon'; disabled = true; }
+    if (b?.comp) { label = mine ? 'Your plan (given)' : 'Not needed'; disabled = true; }
+    else if (soon) { label = 'Coming soon'; disabled = true; }
     else if (mine && !o.allowSame) { label = 'Current plan'; disabled = true; }
     else if (subscribed && p.id !== b.plan) label = p.id === 'free' ? 'Cancel in billing' : 'Switch in billing';
     else label = 'Choose ' + p.name;
@@ -1005,7 +1040,8 @@ async function planDialog(note = '') {
   })();
   const draw = () => {
     const when = b?.renews_at ? new Date(b.renews_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
-    const status = !b?.available || b.plan === 'free' ? null
+    const status = b?.comp ? h('p', { class: 'okline' }, `Your ${PLAN_NAMES[b.plan]} plan is given by 2Bot2: nothing to pay.`)
+      : !b?.available || b.plan === 'free' ? null
       : b.status === 'past_due' ? h('p', { class: 'error' }, 'Your last payment did not go through. Stripe will try again; update your card in Manage billing to keep your plan.')
       : b.cancels_at_end ? h('p', { class: 'muted small' }, `Your plan ends on ${when}. You will not be charged again.`)
       : b.status === 'trialing' ? h('p', { class: 'muted small' }, `Free month: your first payment is on ${when}.`)
@@ -1055,6 +1091,7 @@ function accountMenu() {
     avatar(state.user.name, '', '', state.user.id));
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
+    state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),

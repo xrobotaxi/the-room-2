@@ -60,7 +60,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, ...rest } = u; return { ...rest, plan: plan || 'free', choose_plan: picked === 0 }; };
+  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, ...rest } = u; return { ...rest, plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
 
   function newSession(userId) {
     const token = rid('', 32);
@@ -162,6 +162,7 @@ export function createCore({ db, box, cfg }) {
     if (!token) return null;
     const s = db.get('SELECT user_id, expires FROM sessions WHERE token_hash = ?', sha(token));
     if (!s || s.expires < now()) return null;
+    db.run('UPDATE users SET last_active = ? WHERE id = ? AND (last_active IS NULL OR last_active < ?)', now(), s.user_id, now() - 3_600_000);
     return publicUser(s.user_id);
   }
 
@@ -175,9 +176,46 @@ export function createCore({ db, box, cfg }) {
   // Plus and Pro: no limits. Nothing is ever deleted: older history is only hidden while the room's owner is on Free.
   const FREE = { rooms: 1, people: 3, ais: 3, historyDays: 30 };
   const limitsOn = () => (cfg.planLimits === null || cfg.planLimits === undefined ? Boolean(cfg.billingPublic) : Boolean(cfg.planLimits));
+  const RANK = { free: 0, plus: 1, pro: 2 };
+  // The plan an account really has: what it pays for, or a complimentary plan given by 2Bot2, whichever is higher.
   function planOf(userId) {
-    const u = db.get('SELECT plan, sub_status FROM users WHERE id = ?', userId);
-    return u && ['active', 'trialing', 'past_due'].includes(u.sub_status) && (u.plan === 'plus' || u.plan === 'pro') ? u.plan : 'free';
+    const u = db.get('SELECT plan, sub_status, plan_comp FROM users WHERE id = ?', userId);
+    if (!u) return 'free';
+    const paid = ['active', 'trialing', 'past_due'].includes(u.sub_status) && (u.plan === 'plus' || u.plan === 'pro') ? u.plan : 'free';
+    const comp = u.plan_comp === 'plus' || u.plan_comp === 'pro' ? u.plan_comp : 'free';
+    return RANK[comp] > RANK[paid] ? comp : paid;
+  }
+
+  // ---------- owner-only Accounts page ----------
+  const isAdmin = (user) => Boolean(user?.email) && (cfg.adminEmails || []).includes(String(user.email).toLowerCase());
+  function requireAdmin(user) { if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); }
+  function adminAccounts(user) {
+    requireAdmin(user);
+    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.sub_status, u.plan AS paid_plan, u.plan_period,
+        (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id AND m.role = 'owner') AS rooms_owned,
+        (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id) AS rooms_in,
+        (SELECT COUNT(*) FROM connections c WHERE c.user_id = u.id) AS assistants,
+        (SELECT COUNT(*) FROM users r WHERE r.referred_by = u.id) AS invites
+      FROM users u ORDER BY u.created DESC`);
+    const accounts = rows.map((r) => {
+      const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status) && (r.paid_plan === 'plus' || r.paid_plan === 'pro') ? r.paid_plan : null;
+      return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null,
+        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null,
+        paid: paid ? `${paid} ${r.plan_period || ''}`.trim() + (r.sub_status === 'trialing' ? ' (free month)' : r.sub_status === 'past_due' ? ' (payment failed)' : '') : null,
+        rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, admin: (cfg.adminEmails || []).includes(String(r.email).toLowerCase()) };
+    });
+    const count = (p) => accounts.filter((a) => a.plan === p).length;
+    return { accounts, totals: { accounts: accounts.length, free: count('free'), plus: count('plus'), pro: count('pro'), paying: accounts.filter((a) => a.paid).length,
+      new_7d: accounts.filter((a) => Date.parse(a.created) > now() - 7 * DAY).length, active_7d: accounts.filter((a) => a.last_active && Date.parse(a.last_active) > now() - 7 * DAY).length } };
+  }
+  function setCompPlan(user, id, plan) {
+    requireAdmin(user);
+    plan = String(plan || '').toLowerCase();
+    if (!['free', 'plus', 'pro'].includes(plan)) throw new AppError(400, 'bad_plan', 'Pick Free, Plus or Pro.');
+    if (!db.get('SELECT 1 FROM users WHERE id = ?', id)) throw new AppError(404, 'not_found', 'No such account.');
+    db.run('UPDATE users SET plan_comp = ?, plan_picked = 1 WHERE id = ?', plan === 'free' ? null : plan, id);
+    notifyUser(id);
+    return adminAccounts(user);
   }
   // Before billing is public, the testing accounts (DIAGNOSTIC_EMAILS) already get the limits when Stripe is set up,
   // so the limits can be tried on the live site without touching anyone else.
@@ -1863,7 +1901,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

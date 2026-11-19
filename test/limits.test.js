@@ -97,3 +97,30 @@ test('before billing is public, testing accounts get the limits when Stripe is s
   assert.equal((await other.post('/api/rooms', { name: 'Two' })).status, 200);
   app.cfg.stripeSecretKey = ''; app.cfg.diagnosticEmails = []; app.cfg.planLimits = true;
 });
+
+test('owner Accounts page: only owner emails can open it; a given plan lifts the Free limits and shows on /api/me', async () => {
+  const owner = await newPerson('Owner');
+  const oe = (await owner.get('/api/me')).body.user.email;
+  const fam = await newPerson('Nephew');
+  assert.equal((await owner.get('/api/admin/accounts')).status, 404, 'hidden from everyone until listed');
+  app.cfg.adminEmails = [oe];
+  assert.equal((await owner.get('/api/me')).body.user.admin, true);
+  assert.equal((await fam.get('/api/me')).body.user.admin, false);
+  assert.equal((await fam.get('/api/admin/accounts')).status, 404);
+  const list = (await owner.get('/api/admin/accounts')).body;
+  assert.ok(list.totals.accounts >= 2);
+  const row = list.accounts.find((a) => a.id === fam.id);
+  assert.equal(row.plan, 'free');
+  assert.ok(!JSON.stringify(list).includes('pass_hash'));
+  // Give the nephew Plus: no more room limit.
+  await fam.post('/api/rooms', { name: 'One' });
+  assert.equal((await fam.post('/api/rooms', { name: 'Two' })).status, 403);
+  const after = (await owner.post(`/api/admin/accounts/${fam.id}/plan`, { plan: 'plus' })).body;
+  assert.equal(after.accounts.find((a) => a.id === fam.id).plan, 'plus');
+  assert.equal((await fam.get('/api/me')).body.user.plan, 'plus');
+  assert.equal((await fam.post('/api/rooms', { name: 'Two' })).status, 200);
+  assert.equal((await fam.post(`/api/admin/accounts/${owner.id}/plan`, { plan: 'pro' })).status, 404, 'non-owners cannot give plans');
+  await owner.post(`/api/admin/accounts/${fam.id}/plan`, { plan: 'free' });
+  assert.equal((await fam.get('/api/me')).body.user.plan, 'free');
+  app.cfg.adminEmails = [];
+});

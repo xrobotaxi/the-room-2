@@ -30,7 +30,7 @@ export class BillingError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 
-export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => null, proOffered = () => [], now = () => Date.now() }) {
+export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => null, proOffered = () => [], planOf = null, now = () => Date.now() }) {
   const P = cfg.stripePrices;
   // Which plan and period each price is.
   const priceInfo = {
@@ -61,7 +61,7 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
     return data;
   }
 
-  const row = (userId) => db.get('SELECT id, email, name, plan, stripe_customer, plan_period, sub_id, sub_status, sub_renews, sub_cancel_at_end, free_month_used, topup_replies, ref_months_given FROM users WHERE id = ?', userId);
+  const row = (userId) => db.get('SELECT id, email, name, plan, plan_comp, stripe_customer, plan_period, sub_id, sub_status, sub_renews, sub_cancel_at_end, free_month_used, topup_replies, ref_months_given FROM users WHERE id = ?', userId);
   const invitesOf = (userId) => db.get('SELECT COUNT(*) AS n FROM users WHERE referred_by = ?', userId).n;
   const earnedMonths = (userId) => Math.min(MAX_INVITE_MONTHS, invitesOf(userId));
   // Free Plus months still to hand out at the next Plus checkout: the first month (once) plus invite months not yet given.
@@ -71,6 +71,14 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
   function status(user) {
     const r = row(user.id) || {};
     const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status);
+    const comp = r.plan_comp === 'plus' || r.plan_comp === 'pro' ? r.plan_comp : null;
+    const effective = planOf ? planOf(user.id) : (paid && (r.plan === 'plus' || r.plan === 'pro') ? r.plan : 'free');
+    if (comp && effective === comp && !(paid && r.plan === comp)) {
+      // A plan given by 2Bot2: nothing to buy or manage.
+      return { available: visibleTo(user), test_mode: enabled() && /^(sk|rk)_test_/.test(cfg.stripeSecretKey), plan: comp, comp: true, period: null, status: 'complimentary',
+        renews_at: null, cancels_at_end: false, free_first_month: false, free_months: 0, invites: invitesOf(user.id), invite_months_earned: earnedMonths(user.id),
+        topup_replies: r.topup_replies || 0, can_manage: Boolean(r.stripe_customer), ai: comp === 'pro' ? proUsage(user.id) : null, pro_ready: proOffered().length > 0, pro_vendors: proOffered() };
+    }
     return {
       available: visibleTo(user),
       test_mode: enabled() && /^(sk|rk)_test_/.test(cfg.stripeSecretKey),
@@ -111,6 +119,7 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
     plan = String(plan || '').toLowerCase(); period = period === 'year' ? 'year' : 'month';
     if (plan !== 'plus' && plan !== 'pro') throw new BillingError(400, 'bad_plan', 'Pick Plus or Pro.');
     const r = row(user.id);
+    if (r.plan_comp === 'plus' || r.plan_comp === 'pro') throw new BillingError(409, 'complimentary', 'Your account already has a plan given by 2Bot2, so there is nothing to buy.');
     if (['active', 'trialing', 'past_due'].includes(r.sub_status)) {
       throw new BillingError(409, 'already_subscribed', 'You already have a plan. Use Manage billing to switch plans or cancel.');
     }
@@ -132,7 +141,7 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
   async function topup(user) {
     requireVisible(user);
     const st = status(user);
-    if (st.plan !== 'pro') throw new BillingError(409, 'pro_only', 'Top-ups are for the Pro plan, which includes AI replies.');
+    if (st.plan !== 'pro' || st.comp) throw new BillingError(409, 'pro_only', 'Top-ups are for the Pro plan, which includes AI replies.');
     const customer = await customerFor(user);
     const s = await stripe('POST', '/checkout/sessions', {
       mode: 'payment', customer, client_reference_id: user.id,
