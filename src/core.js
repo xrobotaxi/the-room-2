@@ -859,8 +859,22 @@ export function createCore({ db, box, cfg }) {
     if (!row) return { has_key: false };
     if (row.supplied) return { has_key: true, supplied: true, vendor: row.vendor, model: row.model, pro: proUsage(conn.user_id) };
     const c = apiCounts(conn.id);
-    return { has_key: true, vendor: row.vendor, model: row.model, per_hour: row.per_hour, per_month: row.per_month, used_hour: c.hour, used_month: c.month };
+    return { has_key: true, locked: keyLocked(conn), vendor: row.vendor, model: row.model, per_hour: row.per_hour, per_month: row.per_month, used_hour: c.hour, used_month: c.month };
   }
+
+  // ---------- Bring-your-own API keys by plan ----------
+  // Free: one key of your own in total, on any AI. Plus and Pro: no key limit (Pro also has keys included, which never count).
+  // When a Free account has more than one (saved earlier, or after a plan ended), the first one saved stays on and the rest are turned off.
+  const FREE_KEYS = 1;
+  const KEY_UPGRADE = 'The Free plan includes one API key of your own. Add more API keys with Plus: open Plan in your account menu.';
+  const ownKeyIds = (userId) => db.all(`SELECT k.connection_id AS id FROM api_keys k JOIN connections c ON c.id = k.connection_id
+      WHERE c.user_id = ? AND c.revoked IS NULL AND COALESCE(k.supplied, 0) = 0 ORDER BY k.created, k.connection_id`, userId).map((r) => r.id);
+  function keyAllowance(userId) {
+    const used = ownKeyIds(userId).length;
+    const limit = onFree(userId) ? FREE_KEYS : null;
+    return { used, limit, full: limit !== null && used >= limit };
+  }
+  const keyLocked = (conn) => onFree(conn.user_id) && ownKeyIds(conn.user_id).indexOf(conn.id) >= FREE_KEYS;
 
   // ---------- Pro: AI assistants on 2Bot2's own keys ----------
   const PRO_VENDORS = ['openai', 'anthropic', 'google', 'xai'];
@@ -896,6 +910,10 @@ export function createCore({ db, box, cfg }) {
     const p = PROVIDERS[conn.provider];
     if (!p?.api) throw new AppError(400, 'not_api', 'This assistant does not use an API key.');
     if (!apiEnabled(user)) throw new AppError(403, 'api_off', 'API-key assistants are not turned on for this account yet.');
+    if (onFree(user.id)) {
+      const ids = ownKeyIds(user.id);
+      if (ids.length >= FREE_KEYS && ids[0] !== conn.id) throw new AppError(403, 'key_limit', KEY_UPGRADE);
+    }
     const vendor = API_VENDORS[p.api.vendor];
     key = String(key || '').trim();
     if (!KEY_RE.test(key)) throw new AppError(400, 'bad_key', 'That does not look like an API key. Paste just the key, with no spaces.');
@@ -947,6 +965,7 @@ export function createCore({ db, box, cfg }) {
       if (u.used_month >= u.allowance && u.topup_left <= 0) return apiNote(conn, roomId, 'pmonth', `My owner has used this month's ${u.allowance} AI replies. A top-up adds 500 more (Plan, in the account menu).`, 86_400_000);
       useTopup = u.used_month >= u.allowance;
     }
+    if (!row.supplied && keyLocked(conn)) return apiNote(conn, roomId, 'keylimit', 'I am turned off: my owner\'s Free plan includes one API key of their own. Add more API keys with Plus.', 86_400_000);
     const c = apiCounts(conn.id);
     if (!row.supplied && c.hour >= row.per_hour) return apiNote(conn, roomId, 'hour', `I have used my ${row.per_hour} replies for this hour, so I am staying quiet until it passes. My owner can raise the limit.`, 3_600_000);
     if (!row.supplied && c.month >= row.per_month) return apiNote(conn, roomId, 'month', `I have used my ${row.per_month} replies for the month, so I am staying quiet. My owner can raise the limit.`, 86_400_000);
@@ -1253,6 +1272,7 @@ export function createCore({ db, box, cfg }) {
     const repeat = db.get('SELECT * FROM invitations WHERE connection_id = ? AND request_id = ?', conn.id, requestId);
     if (repeat) return { invitation: viewInvitation(repeat, room), repeated: true };
     if (!conn.first_seen) throw new AppError(409, 'not_connected', `${conn.label} has not connected yet. Finish setting it up first.`);
+    if (isApiSeat(conn) && keyLocked(conn)) throw new AppError(403, 'key_limit', `${conn.label} is turned off. ${KEY_UPGRADE}`);
     const pres = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id);
     if (pres && now() - pres.last_seen < PRESENCE_FRESH_MS) throw new AppError(409, 'already_here', `${conn.label} is already in the room.`);
     if (onFree(user.id) && db.get(`SELECT COUNT(*) AS n FROM presence p JOIN connections c ON c.id = p.connection_id
@@ -1900,6 +1920,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   return {
+    keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,

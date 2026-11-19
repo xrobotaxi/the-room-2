@@ -593,8 +593,17 @@ async function usageDialog() {
   try { draw(await api('GET', '/api/usage')); } catch (ex) { err.textContent = ex.message; }
 }
 
+// A small padlock, drawn in the text color.
+function lockIcon() {
+  const el = h('span', { class: 'lockic', 'aria-hidden': 'true' });
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  return el;
+}
+
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
+  if (a.api?.locked) return 'Turned off: the Free plan includes one API key. Add more API keys with Plus';
+  if (a.api?.supplied) return 'On 2Bot2 (Pro), no memory';
   if (a.api?.has_key) return `API key, no memory. ${a.api.used_hour}/${a.api.per_hour} replies this hour`;
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
@@ -949,9 +958,9 @@ async function renderAdmin() {
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
-    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '30 days of chat history'] },
+    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '1 API key of your own, on any AI', '30 days of chat history'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
-    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Chat history kept forever, plus meeting summaries'] },
+    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever, plus meeting summaries'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
     items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own'] },
 ];
@@ -1698,6 +1707,15 @@ async function openSetup({ agent = null, refresh }) {
     // An API-key option sits behind the card of the assistant it pairs with, so the list stays short.
     const variants = Object.fromEntries(state.providers.filter((p) => p.pair).map((p) => [p.pair, p]));
     // Nothing is created, and no private link exists, until the person confirms here.
+    // Free: one API key of your own. Once it is saved, every other API-key option shows a lock that explains Plus.
+    let keys = { full: false };
+    api('GET', '/api/connections').then((r) => { if (r?.keys) keys = r.keys; }).catch(() => {});
+    const keyUpsell = (p) => fill(body,
+      h('h2', {}, 'Add more API keys with Plus'),
+      h('p', { class: 'muted' }, 'The Free plan includes one API key of your own, on any AI, and you already saved yours. Plus lets you add your own API key on every AI.'),
+      h('p', { class: 'small muted' }, 'Removing your saved key (Manage, then Remove this AI) frees the spot on Free.'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { location.href = '/pricing'; } }, 'Upgrade'),
+        h('button', { onclick: () => pick(p) }, 'Back'), h('button', { onclick: () => dialog.close() }, 'Cancel')));
     const confirmStart = (p) => fill(body,
       h('h2', {}, `Set up ${p.name}`),
       h('p', { class: 'muted' }, p.api
@@ -1713,7 +1731,10 @@ async function openSetup({ agent = null, refresh }) {
         h('h2', {}, p.name),
         h('div', { class: 'choices' },
           h('button', { type: 'button', onclick: () => confirmStart(p) }, h('span', { class: 'pn' }, 'With its memory', h('span', { class: 'v' }, 'Your own ' + p.name + ', the one that already knows you'))),
-          h('button', { type: 'button', onclick: () => confirmStart(v) }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key, and the vendor bills your account')))),
+          keys.full
+            ? h('button', { type: 'button', class: 'locked', 'aria-label': 'API key, no memory: locked on Free. Add more API keys with Plus', onclick: () => keyUpsell(p) },
+              h('span', { class: 'pn' }, h('span', { class: 'lockline' }, lockIcon(), 'API key, no memory'), h('span', { class: 'v' }, 'Add more API keys with Plus')))
+            : h('button', { type: 'button', onclick: () => confirmStart(v) }, h('span', { class: 'pn' }, 'API key, no memory', h('span', { class: 'v' }, 'Starts fresh. Uses your own API key, and the vendor bills your account')))),
         err,
         h('div', { class: 'row' }, h('button', { onclick: () => choose() }, 'Back'), h('button', { onclick: () => dialog.close() }, 'Cancel')));
     };

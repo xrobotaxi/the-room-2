@@ -375,7 +375,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'dismiss')) return send(res, 200, core.dismiss(user, parts[1], (await readJson(req)).connection_id));
 
     if (is('GET', 'diagnostics')) return send(res, 200, core.callLog(user, Object.fromEntries(url.searchParams)));
-    if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user) });
+    if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user), keys: core.keyAllowance(user.id) });
     if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
     if (is('PUT', 'connections', '*', 'api-key')) return send(res, 200, await core.setApiKey(user, parts[1], await readJson(req)));
     if (is('PUT', 'connections', '*', 'use-2bot2')) { await readJson(req); return send(res, 200, core.useSupplied(user, parts[1])); }
