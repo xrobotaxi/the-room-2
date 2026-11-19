@@ -915,7 +915,7 @@ async function deleteAccountDialog(back = '') {
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
-    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'Up to 3 people and 3 of your AI assistants in your room', '30 days of chat history'] },
+    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '30 days of chat history'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
     items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Chat history kept forever, plus meeting summaries'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
@@ -1506,6 +1506,10 @@ async function renderRoom(roomId, rooms, notice) {
     const qrBox = h('div', { class: 'qrbox', hidden: true });
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Share this room'),
       h('p', { class: 'warnbox', role: 'note' }, 'Anyone who opens this link joins the room right away, with no approval step, and can read its full message history, including anything your assistants have said about you. The link works for 7 days. Share it only with people you trust.'),
+      view.room.people_limit ? h('p', { class: 'muted small' }, (() => {
+        const left = Math.max(0, view.room.people_limit - (view.members || []).length);
+        return `On the Free plan this room holds you plus ${view.room.people_limit - 1} more people (${view.room.people_limit} in all). ${left ? `${left} more ${left === 1 ? 'person' : 'people'} can join.` : 'It is full: upgrade to Plus for up to 10 people.'}`;
+      })()) : null,
       opts, qrBox, msg, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Done'))));
     dialog.showModal();
     let url;

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.109
+
+- Free room size spelled out everywhere as "you plus 2 more people (3 in all)": plan cards, pricing page, the room-full message, and the Share box, which also says how many more people can join (or that the room is full) when the owner is on Free.
+
 ## 2.0.0-alpha.108
 
 - Free plan limits can be tested before launch: when Stripe is set up, the DIAGNOSTIC_EMAILS accounts already get the Free limits; everyone else gets them only once BILLING_PUBLIC=1 (or PLAN_LIMITS=1).

@@ -221,7 +221,7 @@ export function createCore({ db, box, cfg }) {
     const ownerId = db.get('SELECT owner_id FROM rooms WHERE id = ?', link.room_id)?.owner_id;
     if (ownerId && onFree(ownerId) && !db.get('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?', link.room_id, user.id)
       && db.get('SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?', link.room_id).n >= FREE.people) {
-      throw new AppError(403, 'plan_limit', `This room is full: rooms on the Free plan hold ${FREE.people} people. Ask the room's owner to upgrade to Plus.`);
+      throw new AppError(403, 'plan_limit', `This room is full. On the Free plan a room holds its owner plus ${FREE.people - 1} more people (${FREE.people} in all). Ask the room's owner to upgrade to Plus.`);
     }
     const added = db.run('INSERT OR IGNORE INTO room_members VALUES (?, ?, ?, ?)', link.room_id, user.id, 'member', now());
     if (added.changes) systemMessage(link.room_id, `${user.name} joined the room.`);
@@ -1036,7 +1036,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), history_hidden: historyHidden }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), history_hidden: historyHidden, people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
