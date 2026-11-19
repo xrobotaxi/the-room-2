@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.101
+
+- Terms page: new "Paid plans and billing" section (approved by Edward on November 18): plans, payment through Stripe, automatic renewal with 30 days' notice of price changes, free first month of Plus, cancelling, refunds, AI replies on Pro, top-ups, failed payments, changes to plans, taxes. Last updated date set to November 18, 2026.
+
 ## 2.0.0-alpha.100
 
 - Billing (Stripe), switched off until STRIPE_SECRET_KEY is set, and visible only to DIAGNOSTIC_EMAILS accounts until BILLING_PUBLIC=1:
