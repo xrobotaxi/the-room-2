@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.104
+
+- Privacy page (approved by Edward on November 19): Services we rely on now covers payments through Stripe and the AI assistants included with Pro. Last updated set to November 19, 2026.
+
 ## 2.0.0-alpha.103
 
 - The message box grows as you type (up to about 6 lines, then it scrolls inside), so what you are writing never slides out of sight. It shrinks back after sending.
