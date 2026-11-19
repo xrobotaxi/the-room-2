@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.112
+
+- Typing dots now use the typing assistant's own chat color (the same color as its messages). With more than one assistant typing, each gets its own set of dots. With colors turned off they stay plain.
+
 ## 2.0.0-alpha.111
 
 - The Test mode line with the 4242 test card now shows only to accounts that can buy before launch (DIAGNOSTIC_EMAILS), not to everyone.

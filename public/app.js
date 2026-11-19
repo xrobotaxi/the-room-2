@@ -1223,7 +1223,12 @@ async function renderRoom(roomId, rooms, notice) {
     typingEl.replaceChildren(
       h('span', { class: 'typingfaces' }, typing.slice(0, 3).map((a) => avatar(a.label, 'ai', a.provider))),
       h('span', { class: 'typingtext' }, who),
-      h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
+      typing.slice(0, 3).map((a) => {
+        // Each assistant's dots use the same color as its words in the chat.
+        const d = h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+        d.style.setProperty('--pc', speakerColor({ kind: 'agent', sender_id: a.id }));
+        return d;
+      }));
     typingEl.hidden = false;
     if (stick) list.scrollTop = list.scrollHeight;
   };
