@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.108
+
+- Free plan limits can be tested before launch: when Stripe is set up, the DIAGNOSTIC_EMAILS accounts already get the Free limits; everyone else gets them only once BILLING_PUBLIC=1 (or PLAN_LIMITS=1).
+
 ## 2.0.0-alpha.107
 
 - Plan box: the Plus card shows free months earned by invites even after the first free month was used ("1 month free" / "2 months free"), and the invite box shows "Free months earned: X of 2" next to the number of friends, so it is clear the friends keep counting but the free months stop at 2.

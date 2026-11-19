@@ -179,7 +179,10 @@ export function createCore({ db, box, cfg }) {
     const u = db.get('SELECT plan, sub_status FROM users WHERE id = ?', userId);
     return u && ['active', 'trialing', 'past_due'].includes(u.sub_status) && (u.plan === 'plus' || u.plan === 'pro') ? u.plan : 'free';
   }
-  const onFree = (userId) => limitsOn() && planOf(userId) === 'free';
+  // Before billing is public, the testing accounts (DIAGNOSTIC_EMAILS) already get the limits when Stripe is set up,
+  // so the limits can be tried on the live site without touching anyone else.
+  const testerLimits = (userId) => Boolean(cfg.stripeSecretKey) && (cfg.diagnosticEmails || []).includes(String(db.get('SELECT email FROM users WHERE id = ?', userId)?.email || '').toLowerCase());
+  const onFree = (userId) => (limitsOn() || testerLimits(userId)) && planOf(userId) === 'free';
   const UPGRADE = 'Open Plan in your account menu to upgrade to Plus.';
 
   function createRoom(user, name) {

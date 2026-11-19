@@ -83,3 +83,17 @@ test('limits are off unless switched on', async () => {
   assert.equal((await a.post('/api/rooms', { name: 'Two' })).status, 200);
   app.cfg.planLimits = true;
 });
+
+test('before billing is public, testing accounts get the limits when Stripe is set up; everyone else does not', async () => {
+  app.cfg.planLimits = false;
+  app.cfg.stripeSecretKey = 'rk_test_x';
+  app.cfg.diagnosticEmails = ['tester9@example.com'];
+  const p = person();
+  await p.post('/api/signup', { email: 'tester9@example.com', name: 'T', password: 'correct horse' });
+  assert.equal((await p.post('/api/rooms', { name: 'One' })).status, 200);
+  assert.equal((await p.post('/api/rooms', { name: 'Two' })).body.error.code, 'plan_limit');
+  const other = await newPerson('Other');
+  assert.equal((await other.post('/api/rooms', { name: 'One' })).status, 200);
+  assert.equal((await other.post('/api/rooms', { name: 'Two' })).status, 200);
+  app.cfg.stripeSecretKey = ''; app.cfg.diagnosticEmails = []; app.cfg.planLimits = true;
+});
