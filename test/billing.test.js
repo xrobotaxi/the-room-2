@@ -208,3 +208,21 @@ test('invite months for someone already on Plus push the next payment back a mon
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(calls.filter((c) => c.method === 'POST' && c.path === '/v1/subscriptions/sub_p').length, 2);
 });
+
+test('invite months earned after the free month was used still come at the next Plus checkout, once', async () => {
+  app.cfg.diagnosticEmails.push('again@example.com');
+  const host = await signup('again@example.com');
+  app.db.run('UPDATE users SET free_month_used = 1 WHERE id = ?', host.id);
+  const room = (await host.post('/api/rooms', { name: 'Again' })).body.room;
+  const code = (await host.post(`/api/rooms/${room.id}/invite-link`)).body.url.split('/join/')[1];
+  await (await signup('h1@example.com')).post('/api/join', { code });
+  assert.equal((await host.get('/api/billing')).body.free_months, 1);
+  await host.post('/api/billing/checkout', { plan: 'plus', period: 'year' });
+  const cs = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
+  assert.equal(cs.get('subscription_data[trial_period_days]'), '30');
+  const customer = cs.get('customer');
+  subs.set('sub_a', sub('sub_a', customer, 'price_1UdMU1FmsuhDzzf1w4s4X0C9', 'trialing'));
+  await sendEvent({ id: 'evt_a1', type: 'checkout.session.completed', data: { object: { id: 'cs_a', mode: 'subscription', customer, subscription: 'sub_a', client_reference_id: host.id } } });
+  await sendEvent({ id: 'evt_a2', type: 'customer.subscription.deleted', data: { object: sub('sub_a', customer, 'price_1UdMU1FmsuhDzzf1w4s4X0C9', 'canceled') } });
+  assert.equal((await host.get('/api/billing')).body.free_months, 0, 'the month is not handed out twice');
+});

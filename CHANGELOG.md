@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.106
+
+- Invite months: months earned by someone who already used their free Plus month (or whose earlier Plus ended) are now added at their next Plus checkout instead of being lost. Each earned month is still given only once.
+
 ## 2.0.0-alpha.105
 
 - Billing in Test mode: when Stripe refuses a request, the message now includes Stripe's own reason (for example a price ID that does not exist), and the server log records it. Live mode keeps the plain message.
