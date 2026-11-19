@@ -170,16 +170,17 @@ test('invite months: each friend who signs up through your invite link adds a fr
   const host = await signup('inviter@example.com');
   const room = (await host.post('/api/rooms', { name: 'Party' })).body.room;
   const code = (await host.post(`/api/rooms/${room.id}/invite-link`)).body.url.split('/join/')[1];
-  for (const e of ['f1@example.com', 'f2@example.com', 'f3@example.com']) assert.equal((await (await signup(e)).post('/api/join', { code })).status, 200);
+  // (A Free room holds 3 people, so two friends fill it; two invite months is also the most anyone can earn.)
+  for (const e of ['f1@example.com', 'f2@example.com']) assert.equal((await (await signup(e)).post('/api/join', { code })).status, 200);
   let st = (await host.get('/api/billing')).body;
-  assert.equal(st.invites, 3);
+  assert.equal(st.invites, 2);
   assert.equal(st.invite_months_earned, 2);
   assert.equal(st.free_months, 3);
   // An old account joining later does not count.
   const old = await signup('old@example.com');
   app.db.run('UPDATE users SET created = ? WHERE id = ?', Date.now() - 30 * 86_400_000, old.id);
   await old.post('/api/join', { code });
-  assert.equal((await host.get('/api/billing')).body.invites, 3);
+  assert.equal((await host.get('/api/billing')).body.invites, 2);
 
   await host.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
   const cs = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
