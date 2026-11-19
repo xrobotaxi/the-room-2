@@ -1,0 +1,203 @@
+// Paid plans through Stripe: Plus and Pro subscriptions (monthly or yearly) and one-time AI reply top-ups.
+//
+// Nothing here runs until STRIPE_SECRET_KEY is set. Even then, only the testing accounts (DIAGNOSTIC_EMAILS) can see or
+// buy anything until BILLING_PUBLIC=1, so test keys on the live site never let real visitors "buy" with a test card.
+//
+// Stripe is the record of truth. Checkout and the customer portal happen on Stripe's own pages; 2Bot2 only learns what
+// happened from signed webhook events, and keeps a copy of the plan on the user row so pages load without calling Stripe.
+import crypto from 'node:crypto';
+import { safePost } from './outbound.js';
+
+const API = 'https://api.stripe.com/v1';
+const TOPUP_REPLIES = 500;
+const SIGNATURE_TOLERANCE_S = 300;
+
+// Stripe's form encoding: nested objects and arrays become key[sub]=value.
+function formEncode(obj, prefix = '', out = []) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue;
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (Array.isArray(v)) v.forEach((item, i) => (typeof item === 'object' ? formEncode(item, `${key}[${i}]`, out) : out.push(`${encodeURIComponent(`${key}[${i}]`)}=${encodeURIComponent(item)}`)));
+    else if (typeof v === 'object') formEncode(v, key, out);
+    else out.push(`${encodeURIComponent(key)}=${encodeURIComponent(v)}`);
+  }
+  return out.join('&');
+}
+
+export class BillingError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+
+export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.now() }) {
+  const P = cfg.stripePrices;
+  // Which plan and period each price is.
+  const priceInfo = {
+    [P.plus_month]: { plan: 'plus', period: 'month' },
+    [P.plus_year]: { plan: 'plus', period: 'year' },
+    [P.pro_month]: { plan: 'pro', period: 'month' },
+    [P.pro_year]: { plan: 'pro', period: 'year' },
+  };
+
+  const enabled = () => Boolean(cfg.stripeSecretKey);
+  const visibleTo = (user) => enabled() && Boolean(user) && (cfg.billingPublic || diagnosticsEnabled(user));
+
+  async function stripe(method, path, params = {}) {
+    const body = method === 'GET' ? '' : formEncode(params);
+    const url = API + path + (method === 'GET' && Object.keys(params).length ? '?' + formEncode(params) : '');
+    const headers = { authorization: `Bearer ${cfg.stripeSecretKey}`, 'content-type': 'application/x-www-form-urlencoded', 'stripe-version': '2024-06-20' };
+    let res;
+    try { res = await (cfg.stripeFetch || safePost)(url, { method, headers, body, timeoutMs: 20_000 }); }
+    catch { throw new BillingError(502, 'stripe_unreachable', 'Could not reach the payment service. Try again in a minute.'); }
+    let data = {};
+    try { data = JSON.parse(res.text || '{}'); } catch { /* keep {} */ }
+    if (res.status < 200 || res.status >= 300) {
+      try { (cfg.log || console.log)(JSON.stringify({ stripe_error: path, status: res.status, type: data?.error?.type, code: data?.error?.code })); } catch { /* never break a call */ }
+      throw new BillingError(502, 'stripe_error', 'The payment service said no. Nothing was charged. Try again, or write to support@2bot2.com.');
+    }
+    return data;
+  }
+
+  const row = (userId) => db.get('SELECT id, email, name, plan, stripe_customer, plan_period, sub_id, sub_status, sub_renews, sub_cancel_at_end, free_month_used, topup_replies FROM users WHERE id = ?', userId);
+
+  // What the account menu and plan screen show.
+  function status(user) {
+    const r = row(user.id) || {};
+    const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status);
+    return {
+      available: visibleTo(user),
+      test_mode: enabled() && /^(sk|rk)_test_/.test(cfg.stripeSecretKey),
+      plan: paid && (r.plan === 'plus' || r.plan === 'pro') ? r.plan : 'free',
+      period: paid ? r.plan_period || null : null,
+      status: r.sub_status || null,
+      renews_at: paid && r.sub_renews ? new Date(r.sub_renews * 1000).toISOString() : null,
+      cancels_at_end: paid ? Boolean(r.sub_cancel_at_end) : false,
+      free_first_month: !r.free_month_used,
+      topup_replies: r.topup_replies || 0,
+      can_manage: Boolean(r.stripe_customer),
+    };
+  }
+
+  function requireVisible(user) {
+    if (!visibleTo(user)) throw new BillingError(409, 'coming_soon', 'Plus and Pro open soon. Everything is free during launch.');
+  }
+
+  async function customerFor(user) {
+    const r = row(user.id);
+    if (r.stripe_customer) return r.stripe_customer;
+    const c = await stripe('POST', '/customers', { email: r.email || undefined, name: r.name || undefined, metadata: { user_id: user.id } });
+    db.run('UPDATE users SET stripe_customer = ? WHERE id = ? AND stripe_customer IS NULL', c.id, user.id);
+    return row(user.id).stripe_customer;
+  }
+
+  // Start a subscription on Stripe's checkout page. The first month of Plus is free for anyone who has never had it.
+  async function checkout(user, { plan, period } = {}) {
+    requireVisible(user);
+    plan = String(plan || '').toLowerCase(); period = period === 'year' ? 'year' : 'month';
+    if (plan !== 'plus' && plan !== 'pro') throw new BillingError(400, 'bad_plan', 'Pick Plus or Pro.');
+    const r = row(user.id);
+    if (['active', 'trialing', 'past_due'].includes(r.sub_status)) {
+      throw new BillingError(409, 'already_subscribed', 'You already have a plan. Use Manage billing to switch plans or cancel.');
+    }
+    const price = P[`${plan}_${period}`];
+    const customer = await customerFor(user);
+    const trial = plan === 'plus' && !r.free_month_used ? 30 : 0;
+    const s = await stripe('POST', '/checkout/sessions', {
+      mode: 'subscription', customer, client_reference_id: user.id,
+      line_items: [{ price, quantity: 1 }],
+      subscription_data: { metadata: { user_id: user.id }, ...(trial ? { trial_period_days: trial } : {}) },
+      metadata: { user_id: user.id, kind: 'subscription' },
+      allow_promotion_codes: 'false',
+      success_url: `${cfg.publicUrl}/?billing=done`, cancel_url: `${cfg.publicUrl}/?billing=cancelled`,
+    });
+    return { url: s.url };
+  }
+
+  // 500 more AI replies, one time. Only for Pro.
+  async function topup(user) {
+    requireVisible(user);
+    const st = status(user);
+    if (st.plan !== 'pro') throw new BillingError(409, 'pro_only', 'Top-ups are for the Pro plan, which includes AI replies.');
+    const customer = await customerFor(user);
+    const s = await stripe('POST', '/checkout/sessions', {
+      mode: 'payment', customer, client_reference_id: user.id,
+      line_items: [{ price: P.topup, quantity: 1 }],
+      metadata: { user_id: user.id, kind: 'topup' },
+      success_url: `${cfg.publicUrl}/?billing=topup`, cancel_url: `${cfg.publicUrl}/?billing=cancelled`,
+    });
+    return { url: s.url };
+  }
+
+  // Stripe's own page to change card, see invoices, switch plans or cancel.
+  async function portal(user) {
+    requireVisible(user);
+    const r = row(user.id);
+    if (!r.stripe_customer) throw new BillingError(409, 'no_billing', 'There is nothing to manage yet: you are on the Free plan.');
+    const s = await stripe('POST', '/billing_portal/sessions', { customer: r.stripe_customer, return_url: `${cfg.publicUrl}/` });
+    return { url: s.url };
+  }
+
+  // ---- webhook ----
+  function verify(raw, header) {
+    if (!cfg.stripeWebhookSecret) throw new BillingError(503, 'not_configured', 'Webhook secret is not set.');
+    const parts = Object.fromEntries(String(header || '').split(',').map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i).trim(), kv.slice(i + 1).trim()]; }).filter(([k]) => k));
+    const sigs = String(header || '').split(',').map((kv) => kv.trim()).filter((kv) => kv.startsWith('v1=')).map((kv) => kv.slice(3));
+    const t = Number(parts.t);
+    if (!t || !sigs.length) throw new BillingError(400, 'bad_signature', 'Missing signature.');
+    if (Math.abs(now() / 1000 - t) > SIGNATURE_TOLERANCE_S) throw new BillingError(400, 'bad_signature', 'Signature is too old.');
+    const want = crypto.createHmac('sha256', cfg.stripeWebhookSecret).update(`${t}.`).update(raw).digest();
+    const ok = sigs.some((s) => { try { const got = Buffer.from(s, 'hex'); return got.length === want.length && crypto.timingSafeEqual(got, want); } catch { return false; } });
+    if (!ok) throw new BillingError(400, 'bad_signature', 'Signature does not match.');
+  }
+
+  const userForCustomer = (customer, fallbackUserId) => db.get('SELECT id FROM users WHERE stripe_customer = ?', customer)?.id
+    || (fallbackUserId && db.get('SELECT id FROM users WHERE id = ?', fallbackUserId)?.id) || null;
+
+  // Copy a subscription's state onto its user.
+  function applySubscription(sub) {
+    const userId = userForCustomer(sub.customer, sub.metadata?.user_id);
+    if (!userId) return;
+    const price = sub.items?.data?.[0]?.price?.id;
+    const info = priceInfo[price];
+    const live = ['active', 'trialing', 'past_due'].includes(sub.status);
+    db.run(`UPDATE users SET stripe_customer = COALESCE(stripe_customer, ?), sub_id = ?, sub_status = ?, plan = ?, plan_period = ?, sub_renews = ?,
+            sub_cancel_at_end = ?, free_month_used = CASE WHEN ? THEN 1 ELSE free_month_used END WHERE id = ?`,
+      sub.customer, sub.id, sub.status, live && info ? info.plan : 'free', live && info ? info.period : null,
+      sub.current_period_end || sub.items?.data?.[0]?.current_period_end || null, sub.cancel_at_period_end ? 1 : 0,
+      sub.status === 'trialing' || (info?.plan === 'plus' && live) ? 1 : 0, userId);
+  }
+
+  async function webhook(raw, signatureHeader) {
+    verify(raw, signatureHeader);
+    let event;
+    try { event = JSON.parse(raw.toString('utf8')); } catch { throw new BillingError(400, 'bad_json', 'Bad event.'); }
+    // Each event is handled once, even if Stripe sends it again.
+    if (db.get('SELECT 1 FROM billing_events WHERE id = ?', event.id)) return { received: true, duplicate: true };
+    const obj = event.data?.object || {};
+    switch (event.type) {
+      case 'checkout.session.completed': {
+        const userId = userForCustomer(obj.customer, obj.client_reference_id || obj.metadata?.user_id);
+        if (userId && obj.customer) db.run('UPDATE users SET stripe_customer = COALESCE(stripe_customer, ?) WHERE id = ?', obj.customer, userId);
+        if (obj.mode === 'subscription' && obj.subscription) applySubscription(await stripe('GET', `/subscriptions/${obj.subscription}`));
+        if (obj.mode === 'payment' && obj.metadata?.kind === 'topup' && obj.payment_status === 'paid' && userId) {
+          db.run('INSERT OR IGNORE INTO topups (session_id, user_id, replies, at) VALUES (?, ?, ?, ?)', obj.id, userId, TOPUP_REPLIES, now());
+          db.run('UPDATE users SET topup_replies = (SELECT COALESCE(SUM(replies), 0) FROM topups WHERE user_id = ?) WHERE id = ?', userId, userId);
+        }
+        break;
+      }
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted':
+        applySubscription(obj);
+        break;
+      case 'invoice.paid':
+      case 'invoice.payment_failed':
+        if (obj.subscription) applySubscription(await stripe('GET', `/subscriptions/${obj.subscription}`));
+        break;
+      default: break;
+    }
+    db.run('INSERT OR IGNORE INTO billing_events (id, type, at) VALUES (?, ?, ?)', event.id, String(event.type || ''), now());
+    return { received: true };
+  }
+
+  return { enabled, visibleTo, status, checkout, topup, portal, webhook };
+}

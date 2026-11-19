@@ -590,3 +590,9 @@ a.tab.tablink:hover { color: var(--ink); }
 .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes dotpulse { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation-duration: 2s; } .dots i { transform: none !important; } }
+
+/* Plans: Monthly / Yearly switch and the test-mode note */
+.periodsw { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; margin-top: 6px; align-self: flex-start; }
+.periodsw button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; padding: 8px 14px; border-radius: 999px; min-height: 40px; cursor: pointer; }
+.periodsw button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.testline { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--warn); color: var(--warn); font-size: .88rem; }

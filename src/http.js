@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { AppError } from './core.js';
 import { OAuthError } from './oauth.js';
 import { createGoogle } from './google.js';
+import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -18,7 +19,9 @@ const COOKIE = 'rooms_session';
 
 const STARTED = new Date().toISOString();
 
-export function createHttpServer({ core, mcp, oauth, cfg }) {
+export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
+  // Billing errors become ordinary API errors.
+  const bill = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof BillingError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const google = createGoogle(cfg);
   const GCOOKIE = 'g_state';
   const readCookie = (req, name) => { const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`)); return m ? m[1] : null; };
@@ -268,6 +271,13 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     const method = req.method;
     const is = (m, ...shape) => method === m && parts.length === shape.length && shape.every((s, i) => s === '*' || s === parts[i]);
 
+    // Stripe tells us about payments here. It is checked by its signature, not a session.
+    if (method === 'POST' && parts.length === 2 && parts[0] === 'stripe' && parts[1] === 'webhook') {
+      if (!billing?.enabled()) throw new AppError(404, 'not_found', 'Not found.');
+      const raw = await readRaw(req, 1024 * 1024);
+      return send(res, 200, await bill(() => billing.webhook(raw, req.headers['stripe-signature'])));
+    }
+
     if (method !== 'GET') {
       // Same-site requests only: blocks cross-site form posts using the session cookie.
       if (req.headers.origin && !sameSite.has(req.headers.origin)) throw new AppError(403, 'bad_origin', 'Request came from another site.');
@@ -298,6 +308,10 @@ export function createHttpServer({ core, mcp, oauth, cfg }) {
     if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user) } : null });
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
     if (is('GET', 'usage')) return send(res, 200, core.usageStatus(user));
+    if (is('GET', 'billing')) return send(res, 200, billing.status(user));
+    if (is('POST', 'billing', 'checkout')) return send(res, 200, await bill(async () => billing.checkout(user, await readJson(req))));
+    if (is('POST', 'billing', 'topup')) return send(res, 200, await bill(() => billing.topup(user)));
+    if (is('POST', 'billing', 'portal')) return send(res, 200, await bill(() => billing.portal(user)));
     if (is('PUT', 'usage', '*')) return send(res, 200, await core.setUsageLink(user, parts[1], (await readJson(req)).text));
     if (is('POST', 'usage', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeUsageLink(user, parts[1])); }
 

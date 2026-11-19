@@ -6,6 +6,17 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.100
+
+- Billing (Stripe), switched off until STRIPE_SECRET_KEY is set, and visible only to DIAGNOSTIC_EMAILS accounts until BILLING_PUBLIC=1:
+  - Plus and Pro, monthly or yearly, through Stripe Checkout. The first month of Plus is free (once per account); Pro has no free month.
+  - Top-up: 500 AI replies for $10, Pro only.
+  - Manage billing opens Stripe's customer portal (card, invoices, switch plans, cancel).
+  - Signed webhook at /api/stripe/webhook (checkout.session.completed, customer.subscription.created/updated/deleted, invoice.paid, invoice.payment_failed); each event handled once.
+  - The plan screen and the Plan box show the real plan, renewal date, free month, failed payment and cancel notices, a Monthly / Yearly switch and a Test-mode card note.
+  - Price IDs default to the Test-mode prices; STRIPE_PRICE_* variables override them for Live mode.
+- Not yet: plan limits for Free and Plus, the 2Bot2-supplied AI assistants and reply allowance for Pro, and invite months. Pro should not be sold until the supplied AI assistants exist.
+
 ## 2.0.0-alpha.99
 
 - Setup guide: every AI assistant now has Step 1 (connect it) followed right away by a boxed Step 2 (turn on one-click Summon, or how to get it to answer Summon when one-click is not available), so nobody stops after Step 1. The separate one-click section further down is now a short summary of where to turn it on or off.

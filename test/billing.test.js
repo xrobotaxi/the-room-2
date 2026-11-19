@@ -1,0 +1,165 @@
+// Billing through Stripe, with a stand-in for Stripe's server: checkout, the free first month of Plus, top-ups,
+// the customer portal, signed webhooks, and who can see billing before it is opened to everyone.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+
+const SECRET = 'whsec_test_secret';
+let app, base, dataDir;
+const calls = [];
+const subs = new Map(); // fake Stripe's subscriptions
+let customers = 0;
+
+// A tiny fake of the Stripe endpoints 2Bot2 uses.
+async function fakeStripe(url, { method, headers, body }) {
+  assert.match(headers.authorization, /^Bearer rk_test_/);
+  const u = new URL(url);
+  const form = new URLSearchParams(body || '');
+  calls.push({ method, path: u.pathname, form });
+  const ok = (o) => ({ status: 200, text: JSON.stringify(o) });
+  if (method === 'POST' && u.pathname === '/v1/customers') return ok({ id: `cus_${++customers}` });
+  if (method === 'POST' && u.pathname === '/v1/checkout/sessions') return ok({ id: 'cs_' + calls.length, url: 'https://checkout.stripe.com/c/pay/cs_' + calls.length });
+  if (method === 'POST' && u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.com/p/session/x' });
+  const m = u.pathname.match(/^\/v1\/subscriptions\/(.+)$/);
+  if (method === 'GET' && m) return subs.has(m[1]) ? ok(subs.get(m[1])) : { status: 404, text: '{"error":{"type":"invalid_request_error"}}' };
+  return { status: 400, text: '{"error":{"type":"invalid_request_error","code":"unknown"}}' };
+}
+
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-bill-'));
+  app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, mail: async () => {}, masterKey: crypto.randomBytes(32).toString('base64'),
+    stripeSecretKey: 'rk_test_abc', stripeWebhookSecret: SECRET, stripeFetch: fakeStripe, diagnosticEmails: 'tester1@example.com' });
+  base = `http://127.0.0.1:${await app.listen()}`;
+  app.cfg.publicUrl = base;
+});
+after(async () => { await app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+function person() {
+  let cookie = '';
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
+    return { status: res.status, body: await res.json() };
+  };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+}
+async function signup(email) {
+  const p = person();
+  const r = await p.post('/api/signup', { email, name: 'T', password: 'correct horse' });
+  assert.equal(r.status, 200);
+  p.id = r.body.user.id;
+  return p;
+}
+// Send an event the way Stripe does: JSON body plus a Stripe-Signature header.
+async function sendEvent(event, { secret = SECRET, t = Math.floor(Date.now() / 1000) } = {}) {
+  const raw = JSON.stringify(event);
+  const sig = crypto.createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex');
+  const res = await fetch(base + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${sig}` }, body: raw });
+  return { status: res.status, body: await res.json() };
+}
+const sub = (id, customer, price, status, extra = {}) => ({ id, object: 'subscription', customer, status, cancel_at_period_end: false,
+  current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400, items: { data: [{ price: { id: price } }] }, metadata: {}, ...extra });
+
+test('billing is hidden from everyone except the testing accounts until it is opened', async () => {
+  const visitor = await signup('someone@example.com');
+  assert.equal((await visitor.get('/api/billing')).body.available, false);
+  const r = await visitor.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error.code, 'coming_soon');
+});
+
+test('Plus checkout: first month free, then the webhook turns the plan on; a second Plus never gets a free month again', async () => {
+  const t = await signup('tester1@example.com');
+  let st = (await t.get('/api/billing')).body;
+  assert.equal(st.available, true);
+  assert.equal(st.test_mode, true);
+  assert.equal(st.plan, 'free');
+  assert.equal(st.free_first_month, true);
+
+  const r = await t.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
+  assert.equal(r.status, 200);
+  assert.match(r.body.url, /^https:\/\/checkout\.stripe\.com\//);
+  const cs = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
+  assert.equal(cs.get('mode'), 'subscription');
+  assert.equal(cs.get('line_items[0][price]'), 'price_1UdMTvFmsuhDzzf1BMoYiGuD');
+  assert.equal(cs.get('subscription_data[trial_period_days]'), '30');
+  assert.equal(cs.get('client_reference_id'), t.id);
+  const customer = cs.get('customer');
+
+  // Before the webhook nothing changes.
+  assert.equal((await t.get('/api/billing')).body.plan, 'free');
+
+  subs.set('sub_1', sub('sub_1', customer, 'price_1UdMTvFmsuhDzzf1BMoYiGuD', 'trialing'));
+  const ev = { id: 'evt_1', type: 'checkout.session.completed', data: { object: { id: 'cs_x', mode: 'subscription', customer, subscription: 'sub_1', client_reference_id: t.id } } };
+  assert.equal((await sendEvent(ev)).status, 200);
+  assert.equal((await sendEvent(ev)).body.duplicate, true, 'the same event twice is handled once');
+  st = (await t.get('/api/billing')).body;
+  assert.equal(st.plan, 'plus');
+  assert.equal(st.period, 'month');
+  assert.equal(st.status, 'trialing');
+  assert.equal(st.free_first_month, false);
+  assert.equal((await t.get('/api/me')).body.user.plan, 'plus');
+
+  // Already subscribed: switch plans in the portal, not a second checkout.
+  assert.equal((await t.post('/api/billing/checkout', { plan: 'pro', period: 'month' })).body.error.code, 'already_subscribed');
+  assert.match((await t.post('/api/billing/portal')).body.url, /^https:\/\/billing\.stripe\.com\//);
+
+  // Top-ups are for Pro only.
+  assert.equal((await t.post('/api/billing/topup')).body.error.code, 'pro_only');
+
+  // Cancelled: back to Free; a new Plus checkout has no free month.
+  assert.equal((await sendEvent({ id: 'evt_2', type: 'customer.subscription.deleted', data: { object: sub('sub_1', customer, 'price_1UdMTvFmsuhDzzf1BMoYiGuD', 'canceled') } })).status, 200);
+  assert.equal((await t.get('/api/billing')).body.plan, 'free');
+  assert.equal((await t.get('/api/me')).body.user.plan, 'free');
+  await t.post('/api/billing/checkout', { plan: 'plus', period: 'year' });
+  const again = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
+  assert.equal(again.get('line_items[0][price]'), 'price_1UdMU1FmsuhDzzf1w4s4X0C9');
+  assert.equal(again.get('subscription_data[trial_period_days]'), null);
+  assert.equal(again.get('customer'), customer, 'the same Stripe customer is reused');
+});
+
+test('Pro: no free month; top-up adds 500 replies once', async () => {
+  app.cfg.diagnosticEmails.push('tester2@example.com');
+  const t = await signup('tester2@example.com');
+  await t.post('/api/billing/checkout', { plan: 'pro', period: 'year' });
+  const cs = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
+  assert.equal(cs.get('line_items[0][price]'), 'price_1UdMUzFmsuhDzzf1kE6xOWbN');
+  assert.equal(cs.get('subscription_data[trial_period_days]'), null);
+  const customer = cs.get('customer');
+  assert.equal((await sendEvent({ id: 'evt_3', type: 'customer.subscription.created', data: { object: sub('sub_2', customer, 'price_1UdMUzFmsuhDzzf1kE6xOWbN', 'active') } })).status, 200);
+  let st = (await t.get('/api/billing')).body;
+  assert.equal(st.plan, 'pro');
+  assert.equal(st.period, 'year');
+
+  const r = await t.post('/api/billing/topup');
+  assert.equal(r.status, 200);
+  const tp = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
+  assert.equal(tp.get('mode'), 'payment');
+  assert.equal(tp.get('line_items[0][price]'), 'price_1UdMVRFmsuhDzzf1DF7ZQszm');
+  const done = { type: 'checkout.session.completed', data: { object: { id: 'cs_top', mode: 'payment', payment_status: 'paid', customer, client_reference_id: t.id, metadata: { kind: 'topup', user_id: t.id } } } };
+  await sendEvent({ id: 'evt_4', ...done });
+  await sendEvent({ id: 'evt_5', ...done }); // a different event for the same checkout still adds the replies only once
+  st = (await t.get('/api/billing')).body;
+  assert.equal(st.topup_replies, 500);
+
+  // A failed renewal keeps the plan while Stripe retries (past_due), and is shown.
+  subs.set('sub_2', sub('sub_2', customer, 'price_1UdMUzFmsuhDzzf1kE6xOWbN', 'past_due', { cancel_at_period_end: true }));
+  await sendEvent({ id: 'evt_6', type: 'invoice.payment_failed', data: { object: { id: 'in_1', subscription: 'sub_2', customer } } });
+  st = (await t.get('/api/billing')).body;
+  assert.equal(st.plan, 'pro');
+  assert.equal(st.status, 'past_due');
+  assert.equal(st.cancels_at_end, true);
+});
+
+test('webhooks with a wrong, missing or old signature are refused and change nothing', async () => {
+  const ev = { id: 'evt_bad', type: 'customer.subscription.deleted', data: { object: sub('sub_2', 'cus_2', 'price_1UdMUzFmsuhDzzf1kE6xOWbN', 'canceled') } };
+  assert.equal((await sendEvent(ev, { secret: 'whsec_wrong' })).status, 400);
+  assert.equal((await sendEvent(ev, { t: Math.floor(Date.now() / 1000) - 3600 })).status, 400);
+  const res = await fetch(base + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) });
+  assert.equal(res.status, 400);
+  assert.equal(app.db.get("SELECT 1 FROM billing_events WHERE id = 'evt_bad'"), undefined);
+});

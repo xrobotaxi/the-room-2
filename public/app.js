@@ -914,66 +914,132 @@ async function deleteAccountDialog(back = '') {
 // Free can be chosen now. Plus and Pro show what is coming; nothing is charged anywhere in the app yet.
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
-  { id: 'free', name: 'Free', price: '$0', per: 'forever', sub: 'Try a room with your own AI assistants.',
+  { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
     items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'Up to 3 people and 3 of your AI assistants in your room', '30 days of chat history'] },
-  { id: 'plus', name: 'Plus', price: '$5', per: '/ month', firstFree: true, sub: 'For people who live in their rooms.', soon: true, popular: true,
+  { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
     items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Chat history kept forever, plus meeting summaries'] },
-  { id: 'pro', name: 'Pro', price: '$20', per: '/ month', sub: 'No AI subscriptions needed. We bring the AI assistants.', soon: true, dark: true,
+  { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
     items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own'] },
 ];
-function planCards(current, onPick, busy) {
+// o: { current, billing (from /api/billing, or null), period, onPick(id), busy }
+function planCards(o) {
+  const b = o.billing;
+  const open = Boolean(b?.available);
+  const subscribed = open && b.plan !== 'free';
   return h('div', { class: 'plans' }, PLANS.map((p) => {
-    const mine = p.id === current;
+    const mine = p.id === o.current;
+    const soon = p.id !== 'free' && !open;
+    const free1 = p.firstFree && (!b || b.free_first_month);
+    let label, disabled = Boolean(o.busy);
+    if (soon) { label = 'Coming soon'; disabled = true; }
+    else if (mine && !o.allowSame) { label = 'Current plan'; disabled = true; }
+    else if (subscribed && p.id !== b.plan) label = p.id === 'free' ? 'Cancel in billing' : 'Switch in billing';
+    else label = 'Choose ' + p.name;
     return h('section', { class: 'plancard' + (p.popular ? ' popular' : '') + (p.dark ? ' darkcard' : '') + (mine ? ' mine' : ''), 'aria-label': p.name + ' plan' },
       p.popular ? h('span', { class: 'planpop' }, 'MOST POPULAR') : null,
-      h('h3', {}, p.name, p.soon ? h('span', { class: 'plansoon' }, 'Coming soon') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
+      h('h3', {}, p.name, soon ? h('span', { class: 'plansoon' }, 'Coming soon') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
       h('p', { class: 'muted small' }, p.sub),
       h('div', { class: 'planprice' },
-        h('span', { class: 'amt' + (p.firstFree ? ' struck' : '') }, p.price), h('span', { class: 'per' + (p.firstFree ? ' struck' : '') }, p.per),
-        p.firstFree ? h('span', { class: 'first' }, 'Free for your first month') : null),
-      h('button', { type: 'button', class: p.id === 'free' ? 'primary wide' : 'wide', disabled: Boolean(p.soon) || (mine && !onPick.allowSame) || busy,
-        onclick: () => onPick(p.id) }, p.soon ? 'Coming soon' : mine && !onPick.allowSame ? 'Current plan' : 'Choose ' + p.name),
+        h('span', { class: 'amt' + (free1 ? ' struck' : '') }, p.price[o.period || 'month']), h('span', { class: 'per' + (free1 ? ' struck' : '') }, p.per[o.period || 'month']),
+        free1 ? h('span', { class: 'first' }, 'Free for your first month') : null),
+      h('button', { type: 'button', class: (p.id === 'free' && !open) || (open && !subscribed && p.id !== 'free') ? 'primary wide' : 'wide', disabled,
+        onclick: () => o.onPick(p.id) }, label),
       h('ul', { class: 'planlist' }, p.items.map((t) => h('li', {}, t))));
   }));
 }
 const planPost = async (plan) => { const r = await post('/api/plan', { plan }); state.user = { ...state.user, ...r.user }; };
+const getBilling = async () => { try { return await api('GET', '/api/billing'); } catch { return null; } };
+// Off to Stripe's checkout or billing page.
+const toStripe = async (path, body = {}) => { const r = await post(path, body); location.href = r.url; };
+const periodSwitch = (period, set) => h('div', { class: 'periodsw', role: 'group', 'aria-label': 'Billing period' },
+  ['month', 'year'].map((p) => h('button', { type: 'button', 'aria-pressed': String(period === p), onclick: () => set(p) }, p === 'month' ? 'Monthly' : 'Yearly · save up to 20%')));
+const testLine = (b) => (b?.test_mode ? h('p', { class: 'testline' }, 'Test mode: nothing is really charged. Pay with card 4242 4242 4242 4242, any future date and any 3 digits.') : null);
 
 // The first screen of a new account: pick a plan, then the rooms page with Create your first room (or the invite they came from).
-function renderPlanPicker(next) {
+async function renderPlanPicker(next) {
   document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   const err = h('p', { class: 'error', role: 'alert' });
+  const billing = await getBilling();
+  let period = 'month';
+  const cards = h('div');
   const pick = async (id) => {
     err.textContent = '';
     try {
-      await planPost(id);
+      await planPost('free'); // the plan screen is done either way
+      if (id !== 'free') return toStripe('/api/billing/checkout', { plan: id, period });
       if (/^\/join\//.test(next)) return go(next);
       history.replaceState(null, '', '/');
       await route(); // lands on the "Create your first room" page
     } catch (ex) { err.textContent = ex.message; }
   };
-  pick.allowSame = true;
+  const draw = () => fill(cards, billing?.available ? periodSwitch(period, (p) => { period = p; draw(); }) : null, planCards({ current: null, billing, period, onPick: pick, allowSame: true }));
+  draw();
   app.replaceChildren(h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('span', { class: 'brand' }, logo(), '2Bot2')), h('div', { class: 'row' }, themeToggle())),
     h('main', { class: 'planpage' },
       h('p', { class: 'label' }, 'WELCOME, ' + String(state.user.name || '').toUpperCase()),
       h('h1', {}, 'Choose your plan'),
-      h('p', { class: 'muted' }, 'Everything is free during launch. Plus and Pro are coming soon, and you can change your plan any time from your account menu.'),
-      planCards(null, pick), err));
+      h('p', { class: 'muted' }, billing?.available ? 'Start free, or pick Plus or Pro. You can change your plan any time from your account menu.'
+        : 'Everything is free during launch. Plus and Pro are coming soon, and you can change your plan any time from your account menu.'),
+      testLine(billing), cards, err));
 }
 
-// From the account menu: see your plan, switch plans, or top up AI replies.
-function planDialog() {
+// From the account menu: see your plan, switch plans, manage billing, or top up AI replies.
+// note: a line to show at the top (after coming back from Stripe).
+async function planDialog(note = '') {
   const err = h('p', { class: 'error', role: 'alert' });
-  const pick = async (id) => { err.textContent = ''; try { await planPost(id); planDialog(); } catch (ex) { err.textContent = ex.message; } };
-  dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg' },
-    h('h2', {}, 'Your plan: ' + (PLAN_NAMES[state.user.plan] || 'Free')),
-    h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
-    planCards(state.user.plan || 'free', pick),
-    h('div', { class: 'topup' },
-      h('div', {}, h('strong', {}, 'Top up AI replies'), h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.')),
-      h('button', { type: 'button', disabled: true }, 'Coming soon')),
-    err, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Loading...'));
+  dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg' }, body, err, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
+  const b = await getBilling();
+  let period = b?.period || 'month';
+  const run = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } };
+  const current = b?.available ? b.plan : (state.user.plan || 'free');
+  const pick = (id) => run(async () => {
+    if (!b?.available) return planPost(id).then(() => planDialog());
+    if (b.plan !== 'free') return toStripe('/api/billing/portal'); // switch or cancel on Stripe's billing page
+    if (id === 'free') return;
+    return toStripe('/api/billing/checkout', { plan: id, period });
+  })();
+  const draw = () => {
+    const when = b?.renews_at ? new Date(b.renews_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+    const status = !b?.available || b.plan === 'free' ? null
+      : b.status === 'past_due' ? h('p', { class: 'error' }, 'Your last payment did not go through. Stripe will try again; update your card in Manage billing to keep your plan.')
+      : b.cancels_at_end ? h('p', { class: 'muted small' }, `Your plan ends on ${when}. You will not be charged again.`)
+      : b.status === 'trialing' ? h('p', { class: 'muted small' }, `Free month: your first payment is on ${when}.`)
+      : h('p', { class: 'muted small' }, `Renews on ${when}.`);
+    fill(body,
+      h('h2', {}, 'Your plan: ' + (PLAN_NAMES[current] || 'Free') + (b?.available && b.period ? (b.period === 'year' ? ', yearly' : ', monthly') : '')),
+      note ? h('p', { class: 'okline' }, note) : null,
+      status,
+      b?.available ? null : h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
+      testLine(b),
+      b?.available && b.plan === 'free' ? periodSwitch(period, (p) => { period = p; draw(); }) : null,
+      planCards({ current, billing: b, period, onPick: pick }),
+      h('div', { class: 'topup' },
+        h('div', {}, h('strong', {}, 'Top up AI replies'),
+          h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.' + (b?.topup_replies ? ` You have bought ${b.topup_replies} extra replies.` : ''))),
+        b?.available && b.plan === 'pro' ? h('button', { type: 'button', class: 'primary', onclick: run(() => toStripe('/api/billing/topup')) }, 'Buy 500 replies')
+          : h('button', { type: 'button', disabled: true }, b?.available ? 'Pro only' : 'Coming soon')),
+      b?.can_manage && b.available ? h('div', { class: 'row' }, h('button', { type: 'button', onclick: run(() => toStripe('/api/billing/portal')) }, 'Manage billing'),
+        h('span', { class: 'muted small' }, 'Change card, see invoices, switch plans or cancel, on Stripe\'s secure page.')) : null);
+  };
+  draw();
+}
+
+// Coming back from Stripe: the webhook may take a moment, so check a few times before showing the result.
+async function afterStripe(kind) {
+  if (kind === 'cancelled') return planDialog('Nothing was charged.');
+  const before = state.user.plan;
+  for (let i = 0; i < 6; i++) {
+    const b = await getBilling();
+    if (b && (kind === 'topup' || b.plan !== 'free' || b.plan !== before)) {
+      try { state.user = (await api('GET', '/api/me')).user || state.user; } catch { /* keep what we have */ }
+      return planDialog(kind === 'topup' ? 'Thank you! Your 500 extra AI replies are added.' : `Thank you! You are on ${PLAN_NAMES[b.plan] || 'your new plan'}.`);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  planDialog('Payment received. Your plan updates in a minute; refresh if it still says Free.');
 }
 
 function accountMenu() {
@@ -1756,6 +1822,7 @@ if (/[?&]signup=1/.test(location.search) && !state.user) { history.replaceState(
 if (/[?&]signin=failed/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('login'); }, 0); }
 // Coming back from "Confirm with Google" on the delete-account box: open it again where it left off.
 const deleteBack = (location.search.match(/[?&]delete=(confirmed|wrong_google)/) || [])[1];
-if (deleteBack) history.replaceState(null, '', '/');
-route().then(() => { if (deleteBack && state.user) deleteAccountDialog(deleteBack); })
+const billingBack = (location.search.match(/[?&]billing=(done|topup|cancelled)/) || [])[1];
+if (deleteBack || billingBack) history.replaceState(null, '', '/');
+route().then(() => { if (deleteBack && state.user) deleteAccountDialog(deleteBack); if (billingBack && state.user) afterStripe(billingBack); })
   .catch((e) => { app.replaceChildren(h('main', { class: 'center' }, h('p', { class: 'error' }, e.message))); });

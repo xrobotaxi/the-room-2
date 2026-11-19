@@ -149,6 +149,18 @@ export function openDb(dataDir) {
   // 1 = the person chose this password (email sign-up or a reset); 0 = made by Google sign-in, so they never knew one.
   // NULL = an older account, where we cannot tell.
   addCol('users', 'pw_set', 'INTEGER');
+  // Billing (Stripe). Stripe is the record of truth; these are copies so pages load without calling Stripe.
+  addCol('users', 'stripe_customer', 'TEXT');
+  addCol('users', 'plan_period', 'TEXT');
+  addCol('users', 'sub_id', 'TEXT');
+  addCol('users', 'sub_status', 'TEXT');
+  addCol('users', 'sub_renews', 'INTEGER');
+  addCol('users', 'sub_cancel_at_end', 'INTEGER');
+  addCol('users', 'free_month_used', 'INTEGER');
+  addCol('users', 'topup_replies', 'INTEGER');
+  db.exec(`CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, type TEXT, at INTEGER NOT NULL);
+           CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
+           CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);
   addCol('presence', 'notes_seen', 'INTEGER');
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');

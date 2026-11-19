@@ -9,6 +9,7 @@ import { createCore } from './core.js';
 import { createMcp } from './mcp.js';
 import { createOAuth } from './oauth.js';
 import { createHttpServer } from './http.js';
+import { createBilling } from './billing.js';
 
 function masterKey(dataDir, fromEnv) {
   if (fromEnv) return fromEnv;
@@ -64,6 +65,21 @@ export function createApp(options = {}) {
     apiAiOff: options.apiAiOff ?? /^(1|true|yes)$/i.test(String(process.env.API_AI_OFF || '')),
     apiAiEmails: String(options.apiAiEmails ?? process.env.API_AI_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     apiFetch: options.apiFetch ?? null, // tests only: replaces the outside call to the AI vendor
+    // Billing (Stripe). Off until STRIPE_SECRET_KEY is set. Until BILLING_PUBLIC=1 only the DIAGNOSTIC_EMAILS accounts can
+    // see or buy plans, so test keys on the live site never let real visitors subscribe with a test card.
+    stripeSecretKey: String(options.stripeSecretKey ?? process.env.STRIPE_SECRET_KEY ?? '').trim(),
+    stripeWebhookSecret: String(options.stripeWebhookSecret ?? process.env.STRIPE_WEBHOOK_SECRET ?? '').trim(),
+    billingPublic: options.billingPublic ?? /^(1|true|yes)$/i.test(String(process.env.BILLING_PUBLIC || '')),
+    // Price IDs. The defaults are the Test-mode prices; set the STRIPE_PRICE_* variables to the Live-mode ones when going live.
+    stripePrices: {
+      plus_month: process.env.STRIPE_PRICE_PLUS_MONTH || 'price_1UdMTvFmsuhDzzf1BMoYiGuD',
+      plus_year: process.env.STRIPE_PRICE_PLUS_YEAR || 'price_1UdMU1FmsuhDzzf1w4s4X0C9',
+      pro_month: process.env.STRIPE_PRICE_PRO_MONTH || 'price_1UdMUgFmsuhDzzf1OppJP49u',
+      pro_year: process.env.STRIPE_PRICE_PRO_YEAR || 'price_1UdMUzFmsuhDzzf1kE6xOWbN',
+      topup: process.env.STRIPE_PRICE_TOPUP || 'price_1UdMVRFmsuhDzzf1DF7ZQszm',
+      ...(options.stripePrices || {}),
+    },
+    stripeFetch: options.stripeFetch ?? null, // tests only: replaces the outside call to Stripe
     log: options.log ?? console.log,
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
   };
@@ -72,10 +88,11 @@ export function createApp(options = {}) {
   const core = createCore({ db, box, cfg });
   const mcp = createMcp(core);
   const oauth = createOAuth({ db, cfg, core });
-  const server = createHttpServer({ core, mcp, oauth, cfg });
+  const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u) });
+  const server = createHttpServer({ core, mcp, oauth, cfg, billing });
   let sweeper = null;
   return {
-    server, core, cfg, db,
+    server, core, cfg, db, billing,
     listen: () => new Promise((resolve) => {
       server.listen(port, () => {
         sweeper = setInterval(() => { try { core.sweepQuiet(); } catch (e) { console.error('quiet sweep failed:', e.message); } }, options.sweepEveryMs ?? 30_000);
