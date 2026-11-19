@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.113
+
+- Fix: the typing row showed "[object HTMLSpanElement]" instead of the colored dots.
+
 ## 2.0.0-alpha.112
 
 - Typing dots now use the typing assistant's own chat color (the same color as its messages). With more than one assistant typing, each gets its own set of dots. With colors turned off they stay plain.
