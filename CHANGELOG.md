@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.105
+
+- Billing in Test mode: when Stripe refuses a request, the message now includes Stripe's own reason (for example a price ID that does not exist), and the server log records it. Live mode keeps the plain message.
+
 ## 2.0.0-alpha.104
 
 - Privacy page (approved by Edward on November 19): Services we rely on now covers payments through Stripe and the AI assistants included with Pro. Last updated set to November 19, 2026.

@@ -53,8 +53,10 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
     let data = {};
     try { data = JSON.parse(res.text || '{}'); } catch { /* keep {} */ }
     if (res.status < 200 || res.status >= 300) {
-      try { (cfg.log || console.log)(JSON.stringify({ stripe_error: path, status: res.status, type: data?.error?.type, code: data?.error?.code })); } catch { /* never break a call */ }
-      throw new BillingError(502, 'stripe_error', 'The payment service said no. Nothing was charged. Try again, or write to support@2bot2.com.');
+      try { (cfg.log || console.log)(JSON.stringify({ stripe_error: path, status: res.status, type: data?.error?.type, code: data?.error?.code, param: data?.error?.param, message: String(data?.error?.message || '').slice(0, 200) })); } catch { /* never break a call */ }
+      // In Test mode, show Stripe's own reason so a setup problem (like a mistyped price ID) is easy to spot.
+      const why = /^(sk|rk)_test_/.test(cfg.stripeSecretKey) && data?.error?.message ? ` (Stripe test mode: ${String(data.error.message).replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9]+/g, '...').slice(0, 200)})` : '';
+      throw new BillingError(502, 'stripe_error', 'The payment service said no. Nothing was charged. Try again, or write to support@2bot2.com.' + why);
     }
     return data;
   }
