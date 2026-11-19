@@ -162,6 +162,12 @@ export function openDb(dataDir) {
   // have already been given as free Plus time.
   addCol('users', 'referred_by', 'TEXT');
   addCol('users', 'ref_months_given', 'INTEGER');
+  // Pro: AI assistants that run on 2Bot2's own API keys ("supplied"), and the replies they use.
+  addCol('users', 'sub_period_start', 'INTEGER');
+  addCol('users', 'topup_used', 'INTEGER');
+  addCol('api_keys', 'supplied', 'INTEGER');
+  db.exec(`CREATE TABLE IF NOT EXISTS supplied_replies (user_id TEXT NOT NULL, connection_id TEXT, at INTEGER NOT NULL, weight INTEGER NOT NULL, from_topup INTEGER NOT NULL DEFAULT 0);
+           CREATE INDEX IF NOT EXISTS supplied_replies_user ON supplied_replies (user_id, at);`);
   db.exec(`CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, type TEXT, at INTEGER NOT NULL);
            CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
            CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);

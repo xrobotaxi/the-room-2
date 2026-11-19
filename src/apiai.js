@@ -84,7 +84,7 @@ export function buildMessages(history, label, system) {
 }
 
 // The request for one vendor: where to send it, the headers, and the body.
-export function chatRequest(vendor, key, model, messages) {
+export function chatRequest(vendor, key, model, messages, extra = {}) {
   const max = 600;
   if (vendor.style === 'anthropic') {
     // Anthropic takes the system text separately, wants the first turn from the user, and turns that alternate.
@@ -97,10 +97,10 @@ export function chatRequest(vendor, key, model, messages) {
     }
     while (turns.length && turns[0].role !== 'user') turns.shift();
     return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
-      body: JSON.stringify({ model, max_tokens: max, system, messages: turns }) };
+      body: JSON.stringify({ model, max_tokens: max, system, messages: turns, ...extra }) };
   }
   return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
-    body: JSON.stringify({ model, messages, [vendor.maxParam]: max }) };
+    body: JSON.stringify({ model, messages, [vendor.maxParam]: max, ...extra }) };
 }
 
 export function parseChat(vendor, text) {

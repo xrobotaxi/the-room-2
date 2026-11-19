@@ -6,6 +6,13 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.102
+
+- Free plan limits: 1 room of your own, 3 people per room you own, 3 of your AI assistants in a room at once, 30 days of history shown (older messages kept and shown again with Plus). On together with BILLING_PUBLIC, or with PLAN_LIMITS=1/0. Nothing is deleted; people already in a room are never removed.
+- Invite months: a new account (first week) that joins its first room through someone's invite link counts as that person's invite. Each one adds a free month of Plus, up to 3 months free in all: added to the first Plus checkout, or, for someone already on Plus, their next payment moves back a month.
+- Pro AI assistants: ChatGPT, Claude, Gemini and Grok can run on 2Bot2's own API keys (PRO_OPENAI_KEY, PRO_ANTHROPIC_KEY, PRO_GOOGLE_KEY, PRO_XAI_KEY; models in PRO_MODEL_*). "Use Pro" on the API assistant setup screen. 1,000 replies a month (from the billing period start), 100 a day, top-ups used after the month's replies, thinking switched off on OpenAI and Gemini, 600-token replies. A vendor without a key is not offered, and Pro shows Coming soon until at least one key is set. When Pro ends, the assistant stays quiet.
+- Pricing page: when billing is public, Plus and Pro buttons become Start Plus free / Start Pro and the Coming soon labels go away.
+
 ## 2.0.0-alpha.101
 
 - Terms page: new "Paid plans and billing" section (approved by Edward on November 18): plans, payment through Stripe, automatic renewal with 30 days' notice of price changes, free first month of Plus, cancelling, refunds, AI replies on Pro, top-ups, failed payments, changes to plans, taxes. Last updated date set to November 18, 2026.

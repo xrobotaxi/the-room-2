@@ -30,7 +30,7 @@ export class BillingError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 
-export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.now() }) {
+export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => null, proOffered = () => [], now = () => Date.now() }) {
   const P = cfg.stripePrices;
   // Which plan and period each price is.
   const priceInfo = {
@@ -82,6 +82,10 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
       invite_months_earned: earnedMonths(user.id),
       topup_replies: r.topup_replies || 0,
       can_manage: Boolean(r.stripe_customer),
+      // Pro: the AI replies used this billing month and today, and which AI assistants are included right now.
+      ai: paid && r.plan === 'pro' ? proUsage(user.id) : null,
+      pro_ready: proOffered().length > 0,
+      pro_vendors: proOffered(),
     };
   }
 
@@ -173,6 +177,7 @@ export function createBilling({ db, cfg, diagnosticsEnabled, now = () => Date.no
       sub.current_period_end || sub.items?.data?.[0]?.current_period_end || null, sub.cancel_at_period_end ? 1 : 0,
       sub.status === 'trialing' || (info?.plan === 'plus' && live) ? 1 : 0, userId);
     // The months earned before the first Plus checkout were included in its free time.
+    db.run('UPDATE users SET sub_period_start = ? WHERE id = ?', sub.current_period_start || sub.items?.data?.[0]?.current_period_start || null, userId);
     if (sub.status === 'trialing' || (info?.plan === 'plus' && live)) {
       db.run('UPDATE users SET ref_months_given = MAX(COALESCE(ref_months_given, 0), ?) WHERE id = ? AND ref_months_given IS NULL', earnedMonths(userId), userId);
     }

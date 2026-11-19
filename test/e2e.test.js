@@ -1586,6 +1586,66 @@ test('API assistants: every vendor card pairs with an existing assistant card; C
   app.cfg.apiFetch = null;
 });
 
+test('Pro: AI assistants on 2Bot2\'s own key, thinking off, counted per reply; daily limit and top-ups; not for non-Pro', async () => {
+  const ed = await newPerson('ProEd');
+  const me = (await ed.get('/api/me')).body.user;
+  const OKEY = 'sk-proj-2bot2-' + 'Z'.repeat(40);
+  app.cfg.proKeys = { openai: OKEY, anthropic: '', google: '', xai: '' };
+  app.cfg.proDaily = 2;
+  const seen = [];
+  app.cfg.apiFetch = async (url, o) => {
+    seen.push({ url, headers: o.headers, body: o.body ? JSON.parse(o.body) : null });
+    if (o.headers.authorization !== 'Bearer ' + OKEY) return { status: 401, text: '{}' };
+    return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'Pro reply ' + seen.length } }] }) };
+  };
+  const made = await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'Pro GPT' });
+  const id = made.body.agent.id;
+  // Not on Pro yet: refused.
+  assert.equal((await ed.put(`/api/connections/${id}/use-2bot2`, {})).body.error.code, 'pro_only');
+  app.db.run("UPDATE users SET plan = 'pro', sub_status = 'active', sub_period_start = ? WHERE id = ?", Math.floor(Date.now() / 1000) - 3600, me.id);
+  { const u = await ed.put(`/api/connections/${id}/use-2bot2`, {}); assert.equal(u.status, 200, JSON.stringify(u.body)); }
+  // Claude has no 2Bot2 key yet: not offered.
+  const c2 = (await ed.post('/api/connections', { provider: 'api_claude', label: 'Pro Claude' })).body.agent.id;
+  assert.equal((await ed.put(`/api/connections/${c2}/use-2bot2`, {})).body.error.code, 'not_ready');
+
+  const room = (await ed.post('/api/rooms', { name: 'Pro room' })).body.room;
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 'p1', stay: '10' });
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  const texts = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.map((m) => `${m.from}: ${m.text}`);
+  assert.ok(await waitFor(async () => (await texts()).some((t) => t.includes('Pro GPT joined'))));
+  for (const q of ['one', 'two', 'three']) { await ed.post(`/api/rooms/${room.id}/messages`, { text: q }); await new Promise((r) => setTimeout(r, 400)); }
+  assert.ok(await waitFor(async () => (await texts()).some((t) => /today's 2 AI replies/.test(t))), 'daily limit note posted');
+  const chats = seen.filter((c) => c.url.endsWith('/chat/completions'));
+  assert.equal(chats.length, 2, 'the third question was not sent to OpenAI');
+  assert.equal(chats[0].body.model, 'gpt-5.4-mini');
+  assert.equal(chats[0].body.reasoning_effort, 'minimal');
+  assert.equal(chats[0].body.max_completion_tokens, 600);
+  let st = (await ed.get('/api/connections')).body;
+  const mine = (st.agents || st.connections || st).find?.((a) => a.id === id);
+  if (mine?.api) { assert.equal(mine.api.supplied, true); assert.equal(mine.api.pro.used_today, 2); }
+  assert.ok(!JSON.stringify(st).includes(OKEY), '2Bot2 key never shown');
+
+  // Monthly allowance used up: a top-up carries on; without one it stops.
+  app.cfg.proDaily = 100; app.cfg.proMonthly = 2;
+  app.db.run('UPDATE users SET topup_replies = 1, topup_used = 0 WHERE id = ?', me.id);
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'four' });
+  assert.ok(await waitFor(async () => app.db.get('SELECT topup_used FROM users WHERE id = ?', me.id).topup_used === 1), 'top-up reply used');
+  await new Promise((r) => setTimeout(r, 400));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'five' });
+  assert.ok(await waitFor(async () => (await texts()).some((t) => /this month's 2 AI replies/.test(t))), 'monthly limit note posted');
+
+  // Pro ends: the assistant stays quiet.
+  app.db.run("UPDATE users SET sub_status = 'canceled', plan = 'free' WHERE id = ?", me.id);
+  app.cfg.proMonthly = 1000;
+  const before = seen.length;
+  await new Promise((r) => setTimeout(r, 400));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'six' });
+  assert.ok(await waitFor(async () => (await texts()).some((t) => /Pro plan has ended/.test(t))));
+  assert.equal(seen.filter((c, i) => i >= before && c.url.endsWith('/chat/completions')).length, 0);
+  await ed.post(`/api/connections/${id}/remove`, {});
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' }; app.cfg.proDaily = 100;
+});
+
 test('Company logo images are served as PNG, and nothing outside the logos folder is', async () => {
   for (const n of ['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'googleg']) {
     const r = await fetch(`${base}/logos/${n}.png`);

@@ -928,7 +928,7 @@ function planCards(o) {
   const subscribed = open && b.plan !== 'free';
   return h('div', { class: 'plans' }, PLANS.map((p) => {
     const mine = p.id === o.current;
-    const soon = p.id !== 'free' && !open;
+    const soon = p.id !== 'free' && (!open || (p.id === 'pro' && !b.pro_ready));
     const free1 = p.firstFree && (!b || b.free_first_month);
     let label, disabled = Boolean(o.busy);
     if (soon) { label = 'Coming soon'; disabled = true; }
@@ -1013,6 +1013,7 @@ async function planDialog(note = '') {
       note ? h('p', { class: 'okline' }, note) : null,
       status,
       b?.available ? null : h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
+      b?.ai ? h('p', { class: 'small' }, `AI replies this month: ${b.ai.used_month} of ${b.ai.allowance}` + (b.ai.topup_left ? `, plus ${b.ai.topup_left} from top-ups` : '') + `. Today: ${b.ai.used_today} of ${b.ai.daily}.`) : null,
       testLine(b),
       b?.available && b.plan === 'free' ? periodSwitch(period, (p) => { period = p; draw(); }) : null,
       planCards({ current, billing: b, period, onPick: pick }),
@@ -1682,6 +1683,25 @@ async function openSetup({ agent = null, refresh }) {
     const perMonth = h('input', { 'aria-label': 'Replies per month', type: 'number', min: 1, max: 5000, value: 300, name: 'api-per-month' });
     const msg = h('p', { class: 'error', role: 'alert' });
     const live = h('div', { class: 'live', role: 'status' });
+    // Pro: run this AI assistant on 2Bot2's own key instead (no key of your own, replies come out of the Pro allowance).
+    const proBox = h('div');
+    getBilling().then((b) => {
+      const v = chosen?.api?.vendor;
+      if (!b?.available || !v || !(b.pro_vendors || []).includes(v)) return;
+      const ready = b.plan === 'pro';
+      fill(proBox, h('div', { class: 'topup' },
+        h('div', {}, h('strong', {}, `Use 2Bot2's ${chosen.api.vendor_name} (Pro)`),
+          h('p', { class: 'muted small' }, ready ? 'No API key needed: replies come out of your Pro plan\'s 1,000 a month.' : 'Included with Pro: no API key needed. Open Plan in your account menu to upgrade.')),
+        h('button', { type: 'button', class: ready ? 'primary' : '', disabled: !ready, onclick: async () => {
+          msg.textContent = '';
+          try {
+            await api('PUT', `/api/connections/${a.id}/use-2bot2`, {});
+            live.className = 'live ok'; live.textContent = `${a.label} is ready on Pro. Press Summon in a room.`;
+            fill(next, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'));
+          } catch (ex) { msg.textContent = ex.message; }
+        } }, ready ? 'Use Pro' : 'Pro only')),
+        h('p', { class: 'small muted' }, 'Or use your own API key:'));
+    });
     return h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
       try {
@@ -1690,6 +1710,7 @@ async function openSetup({ agent = null, refresh }) {
         fill(next, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'), signupLink());
       } catch (ex) { msg.textContent = ex.message; }
     } },
+      proBox,
       h('p', { class: 'small muted' }, 'Your key is stored encrypted and never shown again. Each reply is one call on your account, so the vendor bills you. This AI only answers when you name it, or when it is the only AI in the room.' + (chosen?.api?.note ? ' ' + chosen.api.note : '')),
       key,
       h('div', {}, h('label', { for: 'api-model' }, 'Model'), model),
@@ -1823,6 +1844,7 @@ function askConfirm(title, detail, yesLabel, onYes, onNo) {
   if (!dialog.open) dialog.showModal();
 }
 
+if (/[?&]upgrade=(plus|pro)/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(() => { if (state.user) planDialog(); else openAuth('signup'); }, 300); }
 if (/[?&]signup=1/.test(location.search) && !state.user) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('signup'); }, 0); }
 if (/[?&]signin=failed/.test(location.search)) { history.replaceState(null, '', '/'); setTimeout(() => { openAuth('login'); }, 0); }
 // Coming back from "Confirm with Google" on the delete-account box: open it again where it left off.

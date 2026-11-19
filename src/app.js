@@ -83,6 +83,23 @@ export function createApp(options = {}) {
       ...(options.stripePrices || {}),
     },
     stripeFetch: options.stripeFetch ?? null, // tests only: replaces the outside call to Stripe
+    // Pro: 2Bot2's own API keys for the AI assistants included in Pro. A vendor without a key is simply not offered.
+    proKeys: {
+      openai: String(options.proKeys?.openai ?? process.env.PRO_OPENAI_KEY ?? '').trim(),
+      anthropic: String(options.proKeys?.anthropic ?? process.env.PRO_ANTHROPIC_KEY ?? '').trim(),
+      google: String(options.proKeys?.google ?? process.env.PRO_GOOGLE_KEY ?? '').trim(),
+      xai: String(options.proKeys?.xai ?? process.env.PRO_XAI_KEY ?? '').trim(),
+    },
+    // The fast models included in Pro (change with PRO_MODEL_* when vendors rename them).
+    proModels: {
+      openai: process.env.PRO_MODEL_OPENAI || 'gpt-5.4-mini',
+      anthropic: process.env.PRO_MODEL_ANTHROPIC || 'claude-haiku-4-5',
+      google: process.env.PRO_MODEL_GOOGLE || 'gemini-3.8-flash',
+      xai: process.env.PRO_MODEL_XAI || 'grok-4.7',
+      ...(options.proModels || {}),
+    },
+    proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 1000),
+    proDaily: Number(options.proDaily ?? process.env.PRO_REPLIES_DAY ?? 100),
     log: options.log ?? console.log,
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
   };
@@ -91,7 +108,7 @@ export function createApp(options = {}) {
   const core = createCore({ db, box, cfg });
   const mcp = createMcp(core);
   const oauth = createOAuth({ db, cfg, core });
-  const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u) });
+  const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u), proUsage: (id) => core.proUsage(id), proOffered: () => core.proOffered() });
   core.hooks.referral = (userId) => { billing.referral(userId).catch(() => {}); };
   const server = createHttpServer({ core, mcp, oauth, cfg, billing });
   let sweeper = null;

@@ -814,10 +814,40 @@ export function createCore({ db, box, cfg }) {
     month: db.get('SELECT COUNT(*) AS n FROM api_calls WHERE connection_id = ? AND at > ?', connId, now() - 30 * 86_400_000).n,
   });
   function apiFor(conn) {
-    const row = db.get('SELECT vendor, model, per_hour, per_month FROM api_keys WHERE connection_id = ?', conn.id);
+    const row = db.get('SELECT vendor, model, per_hour, per_month, supplied FROM api_keys WHERE connection_id = ?', conn.id);
     if (!row) return { has_key: false };
+    if (row.supplied) return { has_key: true, supplied: true, vendor: row.vendor, model: row.model, pro: proUsage(conn.user_id) };
     const c = apiCounts(conn.id);
     return { has_key: true, vendor: row.vendor, model: row.model, per_hour: row.per_hour, per_month: row.per_month, used_hour: c.hour, used_month: c.month };
+  }
+
+  // ---------- Pro: AI assistants on 2Bot2's own keys ----------
+  const PRO_VENDORS = ['openai', 'anthropic', 'google', 'xai'];
+  // Thinking is switched off on the included models, so a reply never bills hidden thinking tokens.
+  const NO_THINKING = { openai: { reasoning_effort: 'minimal' }, google: { reasoning_effort: 'none' }, anthropic: {}, xai: {} };
+  const proOffered = () => PRO_VENDORS.filter((v) => cfg.proKeys?.[v]);
+  function proUsage(userId) {
+    const u = db.get('SELECT sub_period_start, topup_replies, topup_used FROM users WHERE id = ?', userId) || {};
+    const start = (u.sub_period_start ? u.sub_period_start * 1000 : now() - 30 * 86_400_000);
+    const month = db.get('SELECT COALESCE(SUM(weight), 0) AS n FROM supplied_replies WHERE user_id = ? AND at >= ? AND from_topup = 0', userId, start).n;
+    const day = db.get('SELECT COALESCE(SUM(weight), 0) AS n FROM supplied_replies WHERE user_id = ? AND at >= ?', userId, now() - 86_400_000).n;
+    const topupLeft = Math.max(0, (u.topup_replies || 0) - (u.topup_used || 0));
+    return { used_month: month, allowance: cfg.proMonthly, used_today: day, daily: cfg.proDaily, topup_left: topupLeft,
+      left: Math.max(0, cfg.proMonthly - month) + topupLeft, period_start: new Date(start).toISOString() };
+  }
+  function useSupplied(user, id) {
+    const conn = ownConnection(user, id);
+    const p = PROVIDERS[conn.provider];
+    const vendor = p?.api?.vendor;
+    if (!vendor || !PRO_VENDORS.includes(vendor)) throw new AppError(400, 'not_included', 'Pro includes ChatGPT, Claude, Gemini and Grok.');
+    if (planOf(user.id) !== 'pro') throw new AppError(403, 'pro_only', 'AI assistants on 2Bot2 are part of the Pro plan. Open Plan in your account menu to upgrade.');
+    if (!cfg.proKeys?.[vendor]) throw new AppError(409, 'not_ready', `${API_VENDORS[vendor].name} is not available on Pro yet.`);
+    db.run(`INSERT INTO api_keys (connection_id, vendor, key_enc, model, per_hour, per_month, created, supplied) VALUES (?, ?, '', ?, ?, ?, ?, 1)
+            ON CONFLICT(connection_id) DO UPDATE SET key_enc = '', model = excluded.model, per_hour = excluded.per_hour, per_month = excluded.per_month, supplied = 1`,
+      conn.id, vendor, cfg.proModels[vendor], cfg.proDaily, cfg.proMonthly, now());
+    db.run('UPDATE connections SET first_seen = COALESCE(first_seen, ?), last_seen = ? WHERE id = ?', now(), now(), conn.id);
+    notifyUser(user.id);
+    return { agent: agentState(db.get('SELECT * FROM connections WHERE id = ?', conn.id)) };
   }
 
   async function setApiKey(user, id, { key, model, per_hour, per_month } = {}) {
@@ -866,9 +896,19 @@ export function createCore({ db, box, cfg }) {
   async function apiAnswer(conn, roomId, history, m) {
     const row = db.get('SELECT * FROM api_keys WHERE connection_id = ?', conn.id);
     if (!row) return;
+    // Pro: runs on 2Bot2's key, counted against the owner's monthly replies, daily limit and top-ups.
+    let useTopup = false;
+    if (row.supplied) {
+      if (planOf(conn.user_id) !== 'pro') return apiNote(conn, roomId, 'nopro', 'My owner\'s Pro plan has ended, so I am staying quiet. Pro includes AI assistants like me.', 86_400_000);
+      if (!cfg.proKeys?.[row.vendor]) return apiNote(conn, roomId, 'nokey', 'I am not available right now. Try again later.', 3_600_000);
+      const u = proUsage(conn.user_id);
+      if (u.used_today >= u.daily) return apiNote(conn, roomId, 'pday', `My owner has used today's ${u.daily} AI replies, so I am staying quiet until tomorrow.`, 3_600_000);
+      if (u.used_month >= u.allowance && u.topup_left <= 0) return apiNote(conn, roomId, 'pmonth', `My owner has used this month's ${u.allowance} AI replies. A top-up adds 500 more (Plan, in the account menu).`, 86_400_000);
+      useTopup = u.used_month >= u.allowance;
+    }
     const c = apiCounts(conn.id);
-    if (c.hour >= row.per_hour) return apiNote(conn, roomId, 'hour', `I have used my ${row.per_hour} replies for this hour, so I am staying quiet until it passes. My owner can raise the limit.`, 3_600_000);
-    if (c.month >= row.per_month) return apiNote(conn, roomId, 'month', `I have used my ${row.per_month} replies for the month, so I am staying quiet. My owner can raise the limit.`, 86_400_000);
+    if (!row.supplied && c.hour >= row.per_hour) return apiNote(conn, roomId, 'hour', `I have used my ${row.per_hour} replies for this hour, so I am staying quiet until it passes. My owner can raise the limit.`, 3_600_000);
+    if (!row.supplied && c.month >= row.per_month) return apiNote(conn, roomId, 'month', `I have used my ${row.per_month} replies for the month, so I am staying quiet. My owner can raise the limit.`, 86_400_000);
     const vendor = API_VENDORS[row.vendor];
     const people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', roomId).map((u) => u.name);
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomId, conn.id).map((x) => x.label);
@@ -877,11 +917,17 @@ export function createCore({ db, box, cfg }) {
     db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', conn.id, now());
     let res;
     try {
-      const rq = chatRequest(vendor, box.open(row.key_enc).key, row.model, messages);
+      const rq = row.supplied ? chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages, NO_THINKING[row.vendor] || {})
+        : chatRequest(vendor, box.open(row.key_enc).key, row.model, messages);
       res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
     } catch { return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
     const reply = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
-    if (!reply) return apiNote(conn, roomId, 'err' + res.status, errorNote(vendor, res.status, res.text), 600_000);
+    if (!reply) return row.supplied ? apiNote(conn, roomId, 'err' + res.status, 'I could not answer just now. Try again in a minute.', 600_000)
+      : apiNote(conn, roomId, 'err' + res.status, errorNote(vendor, res.status, res.text), 600_000);
+    if (row.supplied) {
+      db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, ?, ?, 1, ?)', conn.user_id, conn.id, now(), useTopup ? 1 : 0);
+      if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', conn.user_id);
+    }
     for (let tries = 0; tries < 2; tries++) {
       try { agentPost(conn, { room: roomId, text: reply, in_reply_to: m.id }); history.push({ from: conn.label, kind: 'agent', text: reply }); return; }
       catch (e) {
@@ -1814,7 +1860,7 @@ export function createCore({ db, box, cfg }) {
 
   return {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

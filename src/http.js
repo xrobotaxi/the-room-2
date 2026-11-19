@@ -294,6 +294,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
     if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled() });
+    // For the public pricing page: are paid plans open to everyone yet?
+    if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });
     if (is('POST', 'password', 'forgot')) return send(res, 200, await core.requestPasswordReset(await readJson(req)));
     if (is('POST', 'password', 'reset')) return send(res, 200, await core.resetPassword(await readJson(req)));
     if (is('POST', 'logout')) {
@@ -374,6 +376,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user) });
     if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
     if (is('PUT', 'connections', '*', 'api-key')) return send(res, 200, await core.setApiKey(user, parts[1], await readJson(req)));
+    if (is('PUT', 'connections', '*', 'use-2bot2')) { await readJson(req); return send(res, 200, core.useSupplied(user, parts[1])); }
     if (is('POST', 'connections', '*', 'rename')) return send(res, 200, core.renameConnection(user, parts[1], (await readJson(req)).label));
     if (is('POST', 'connections', '*', 'new-link')) { await readJson(req); return send(res, 200, core.rotateConnection(user, parts[1])); }
     if (is('POST', 'connections', '*', 'remove')) { await readJson(req); return send(res, 200, core.revokeConnection(user, parts[1])); }
