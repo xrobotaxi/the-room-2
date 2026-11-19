@@ -168,9 +168,24 @@ export function createCore({ db, box, cfg }) {
   const logout = (token) => token && db.run('DELETE FROM sessions WHERE token_hash = ?', sha(token));
 
   // ---------- rooms ----------
+  // ---------- plans ----------
+  // Free: 1 room of your own, 3 people per room you own, 3 of your AI assistants in a room at once, 30 days of history.
+  // Plus and Pro: no limits. Nothing is ever deleted: older history is only hidden while the room's owner is on Free.
+  const FREE = { rooms: 1, people: 3, ais: 3, historyDays: 30 };
+  const limitsOn = () => (cfg.planLimits === null || cfg.planLimits === undefined ? Boolean(cfg.billingPublic) : Boolean(cfg.planLimits));
+  function planOf(userId) {
+    const u = db.get('SELECT plan, sub_status FROM users WHERE id = ?', userId);
+    return u && ['active', 'trialing', 'past_due'].includes(u.sub_status) && (u.plan === 'plus' || u.plan === 'pro') ? u.plan : 'free';
+  }
+  const onFree = (userId) => limitsOn() && planOf(userId) === 'free';
+  const UPGRADE = 'Open Plan in your account menu to upgrade to Plus.';
+
   function createRoom(user, name) {
     name = String(name || '').trim().slice(0, 80);
     if (!name) throw new AppError(400, 'bad_name', 'Give the room a name.');
+    if (onFree(user.id) && db.get("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role = 'owner'", user.id).n >= FREE.rooms) {
+      throw new AppError(403, 'plan_limit', `The Free plan includes ${FREE.rooms} room of your own. ${UPGRADE} You can still join other people's rooms.`);
+    }
     const id = rid('r_', 8);
     db.run('INSERT INTO rooms (id, owner_id, name, created) VALUES (?, ?, ?, ?)', id, user.id, name, now());
     db.run('INSERT INTO room_members VALUES (?, ?, ?, ?)', id, user.id, 'owner', now());
@@ -198,6 +213,11 @@ export function createCore({ db, box, cfg }) {
   function joinByCode(user, code) {
     const link = db.get('SELECT room_id, expires FROM room_invite_links WHERE code_hash = ?', sha(String(code || '')));
     if (!link || link.expires < now()) throw new AppError(404, 'bad_invite', 'That invite link is not valid any more.');
+    const ownerId = db.get('SELECT owner_id FROM rooms WHERE id = ?', link.room_id)?.owner_id;
+    if (ownerId && onFree(ownerId) && !db.get('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?', link.room_id, user.id)
+      && db.get('SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?', link.room_id).n >= FREE.people) {
+      throw new AppError(403, 'plan_limit', `This room is full: rooms on the Free plan hold ${FREE.people} people. Ask the room's owner to upgrade to Plus.`);
+    }
     const added = db.run('INSERT OR IGNORE INTO room_members VALUES (?, ?, ?, ?)', link.room_id, user.id, 'member', now());
     if (added.changes) systemMessage(link.room_id, `${user.name} joined the room.`);
     return requireMember(user, link.room_id);
@@ -945,7 +965,16 @@ export function createCore({ db, box, cfg }) {
         state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(),
         readiness: readinessOf(room.id, a.id, a, now() - a.last_seen < PRESENCE_FRESH_MS) }));
     const st = roomSettings(room.id);
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st) }, members, messages: recentMessages(room.id), my_agents: listAgents(user, room), other_agents: others };
+    // Rooms whose owner is on Free show the last 30 days; older messages stay saved and come back with Plus.
+    const ownerId = db.get('SELECT owner_id FROM rooms WHERE id = ?', room.id)?.owner_id;
+    let messages = recentMessages(room.id), historyHidden = false;
+    if (ownerId && onFree(ownerId)) {
+      const cut = now() - FREE.historyDays * 86_400_000;
+      const kept = messages.filter((m) => Date.parse(m.at) >= cut);
+      historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
+      messages = kept;
+    }
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), history_hidden: historyHidden }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -1126,6 +1155,10 @@ export function createCore({ db, box, cfg }) {
     if (!conn.first_seen) throw new AppError(409, 'not_connected', `${conn.label} has not connected yet. Finish setting it up first.`);
     const pres = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id);
     if (pres && now() - pres.last_seen < PRESENCE_FRESH_MS) throw new AppError(409, 'already_here', `${conn.label} is already in the room.`);
+    if (onFree(user.id) && db.get(`SELECT COUNT(*) AS n FROM presence p JOIN connections c ON c.id = p.connection_id
+        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id = ? AND c.id != ? AND p.last_seen > ?`, room.id, user.id, conn.id, now() - PRESENCE_FRESH_MS).n >= FREE.ais) {
+      throw new AppError(403, 'plan_limit', `The Free plan allows ${FREE.ais} of your AI assistants in a room at once. Dismiss one first, or ${UPGRADE.charAt(0).toLowerCase() + UPGRADE.slice(1)}`);
+    }
 
     // Duplicate summons are merged: a second Summon for the same assistant in the same room that arrives while the first
     // one is still being delivered, or within a few seconds of it, is the same summon. It gets the first invitation back

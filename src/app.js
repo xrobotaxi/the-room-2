@@ -70,6 +70,9 @@ export function createApp(options = {}) {
     stripeSecretKey: String(options.stripeSecretKey ?? process.env.STRIPE_SECRET_KEY ?? '').trim(),
     stripeWebhookSecret: String(options.stripeWebhookSecret ?? process.env.STRIPE_WEBHOOK_SECRET ?? '').trim(),
     billingPublic: options.billingPublic ?? /^(1|true|yes)$/i.test(String(process.env.BILLING_PUBLIC || '')),
+    // Free-plan limits. On by default together with BILLING_PUBLIC (people must be able to upgrade before limits bite);
+    // PLAN_LIMITS=1 or =0 overrides that.
+    planLimits: options.planLimits ?? (process.env.PLAN_LIMITS !== undefined && process.env.PLAN_LIMITS !== '' ? /^(1|true|yes)$/i.test(process.env.PLAN_LIMITS) : null),
     // Price IDs. The defaults are the Test-mode prices; set the STRIPE_PRICE_* variables to the Live-mode ones when going live.
     stripePrices: {
       plus_month: process.env.STRIPE_PRICE_PLUS_MONTH || 'price_1UdMTvFmsuhDzzf1BMoYiGuD',

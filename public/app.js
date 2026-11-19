@@ -1161,6 +1161,8 @@ async function renderRoom(roomId, rooms, notice) {
 
   const seen = new Set();
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages' });
+  // Rooms on the Free plan show the last 30 days; say so at the top instead of letting older messages silently vanish.
+  if (view?.room?.history_hidden) list.append(h('p', { class: 'histnote muted small' }, 'Messages older than 30 days are hidden on the Free plan. They are kept safe and come back with Plus.'));
   // "Grok is typing" with three moving dots, always the last line of the chat. An AI assistant counts as typing from the
   // moment it has been handed a message to answer until it posts (or 90 seconds pass).
   const typingEl = h('div', { class: 'typingrow', 'aria-live': 'polite', hidden: true });
