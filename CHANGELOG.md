@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.111
+
+- The Test mode line with the 4242 test card now shows only to accounts that can buy before launch (DIAGNOSTIC_EMAILS), not to everyone.
+
 ## 2.0.0-alpha.110
 
 - Owner-only Accounts page (account menu, Accounts (owner); only emails in ADMIN_EMAILS see it): totals (accounts, Free, Plus, Pro, paying, new and active this week) and every account with sign-up date and method, last active, rooms, AI assistants, invites and what they pay for.

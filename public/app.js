@@ -990,7 +990,7 @@ const getBilling = async () => { try { return await api('GET', '/api/billing'); 
 const toStripe = async (path, body = {}) => { const r = await post(path, body); location.href = r.url; };
 const periodSwitch = (period, set) => h('div', { class: 'periodsw', role: 'group', 'aria-label': 'Billing period' },
   ['month', 'year'].map((p) => h('button', { type: 'button', 'aria-pressed': String(period === p), onclick: () => set(p) }, p === 'month' ? 'Monthly' : 'Yearly · save up to 20%')));
-const testLine = (b) => (b?.test_mode ? h('p', { class: 'testline' }, 'Test mode: nothing is really charged. Pay with card 4242 4242 4242 4242, any future date and any 3 digits.') : null);
+const testLine = (b) => (b?.test_mode && b.available ? h('p', { class: 'testline' }, 'Test mode: nothing is really charged. Pay with card 4242 4242 4242 4242, any future date and any 3 digits.') : null);
 
 // The first screen of a new account: pick a plan, then the rooms page with Create your first room (or the invite they came from).
 async function renderPlanPicker(next) {
