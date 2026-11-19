@@ -24,7 +24,7 @@ function person() {
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), put: (u, b = {}) => call('PUT', u, b) };
 }
 let n = 0;
 async function newPerson(name) {
@@ -123,4 +123,39 @@ test('owner Accounts page: only owner emails can open it; a given plan lifts the
   await owner.post(`/api/admin/accounts/${fam.id}/plan`, { plan: 'free' });
   assert.equal((await fam.get('/api/me')).body.user.plan, 'free');
   app.cfg.adminEmails = [];
+});
+
+test('API keys: Free gets one of its own, Plus any number; extra Free keys are turned off, not deleted', async () => {
+  app.cfg.apiFetch = async (url) => (url.includes('models') ? { status: 200, text: '{"data":[]}' } : { status: 200, text: '{}' });
+  const k = (c) => 'sk-test-' + c.repeat(30);
+  const a = await newPerson('Kay');
+  const mk = async (provider) => (await a.post('/api/connections', { provider, label: provider })).body.agent.id;
+  const one = await mk('api_claude'), two = await mk('api_chatgpt');
+  assert.equal((await a.put(`/api/connections/${one}/api-key`, { key: k('a') })).status, 200);
+  let r = await a.get('/api/connections');
+  assert.deepEqual([r.body.keys.used, r.body.keys.limit, r.body.keys.full], [1, 1, true]);
+  // A second key on another AI is refused by the server, with the Plus note.
+  const second = await a.put(`/api/connections/${two}/api-key`, { key: k('b') });
+  assert.equal(second.status, 403); assert.equal(second.body.error.code, 'key_limit'); assert.match(second.body.error.message, /Add more API keys with Plus/);
+  // Replacing the saved key on the same AI is fine.
+  assert.equal((await a.put(`/api/connections/${one}/api-key`, { key: k('c') })).status, 200);
+  // Removing the saved key frees the spot.
+  await a.post(`/api/connections/${one}/remove`);
+  assert.equal((await a.put(`/api/connections/${two}/api-key`, { key: k('b') })).status, 200);
+  // Plus: more keys. Back on Free: the first saved stays on, the rest are turned off (kept), and cannot be summoned.
+  makePlus(a.id);
+  const three = await mk('api_gemini');
+  assert.equal((await a.put(`/api/connections/${three}/api-key`, { key: k('d') })).status, 200);
+  assert.equal((await a.get('/api/connections')).body.keys.limit, null);
+  app.db.run("UPDATE users SET plan = 'free', sub_status = NULL WHERE id = ?", a.id);
+  r = await a.get('/api/connections');
+  const byId = Object.fromEntries(r.body.agents.map((x) => [x.id, x]));
+  assert.equal(byId[two].api.locked, false); assert.equal(byId[three].api.locked, true); assert.equal(byId[three].api.has_key, true);
+  const room = (await a.post('/api/rooms', { name: 'Keys' })).body.room;
+  const s = await a.post(`/api/rooms/${room.id}/summon`, { connection_id: three, request_id: 'k1', stay: '10' });
+  assert.equal(s.status, 403); assert.equal(s.body.error.code, 'key_limit');
+  // A given (complimentary) Plus counts as Plus.
+  app.db.run("UPDATE users SET plan_comp = 'plus' WHERE id = ?", a.id);
+  assert.equal((await a.get('/api/connections')).body.agents.find((x) => x.id === three).api.locked, false);
+  app.cfg.apiFetch = null;
 });

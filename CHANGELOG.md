@@ -6,7 +6,13 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.113
+## 2.0.0-alpha.114
+
+- Bring-your-own API keys by plan. Free: one API key of your own in total, on any AI. Once it is saved, the "API key, no memory" option on every other AI card shows a lock; tapping it opens "Add more API keys with Plus" with an Upgrade button to /pricing. Removing the saved key frees the spot. The server enforces the limit too (403 key_limit). Plus: own keys on any AI. Pro: unchanged, keys included (2Bot2's included keys never count). Given plans count as their tier.
+- A Free account that already has more than one own key keeps the first one saved; the rest stay saved but are turned off (no Summon, no replies) with the Plus note, and come back on with Plus.
+- The key limits are listed on the Pricing page and the in-app plan cards.
+- Pro assistants on 2Bot2's keys now read "On 2Bot2 (Pro), no memory" under their name.
+
 
 - Fix: the typing row showed "[object HTMLSpanElement]" instead of the colored dots.
 

@@ -607,3 +607,8 @@ body.appview.nocolors .dots i { background: currentColor; }
 .adminlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .admincard { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; background: var(--card); }
 .admincard select { margin-left: auto; min-height: 40px; }
+
+/* Free plan: locked API-key option */
+.choices button.locked { opacity: .85; border-style: dashed; }
+.lockline { display: inline-flex; align-items: center; gap: 6px; }
+.lockic { display: inline-flex; color: var(--accent); }
