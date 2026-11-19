@@ -929,7 +929,9 @@ function planCards(o) {
   return h('div', { class: 'plans' }, PLANS.map((p) => {
     const mine = p.id === o.current;
     const soon = p.id !== 'free' && (!open || (p.id === 'pro' && !b.pro_ready));
-    const free1 = p.firstFree && (!b || b.free_first_month);
+    // Free Plus months waiting: the first month and/or months earned by inviting friends.
+    const freeN = b ? (b.free_months ?? (b.free_first_month ? 1 : 0)) : 1;
+    const free1 = p.firstFree && freeN > 0;
     let label, disabled = Boolean(o.busy);
     if (soon) { label = 'Coming soon'; disabled = true; }
     else if (mine && !o.allowSame) { label = 'Current plan'; disabled = true; }
@@ -941,7 +943,7 @@ function planCards(o) {
       h('p', { class: 'muted small' }, p.sub),
       h('div', { class: 'planprice' },
         h('span', { class: 'amt' + (free1 ? ' struck' : '') }, p.price[o.period || 'month']), h('span', { class: 'per' + (free1 ? ' struck' : '') }, p.per[o.period || 'month']),
-        free1 ? h('span', { class: 'first' }, b?.free_months > 1 ? `Free for your first ${b.free_months} months` : 'Free for your first month') : null),
+        free1 ? h('span', { class: 'first' }, !b || b.free_first_month ? (freeN > 1 ? `Free for your first ${freeN} months` : 'Free for your first month') : (freeN > 1 ? `${freeN} months free` : '1 month free')) : null),
       h('button', { type: 'button', class: (p.id === 'free' && !open) || (open && !subscribed && p.id !== 'free') ? 'primary wide' : 'wide', disabled,
         onclick: () => o.onPick(p.id) }, label),
       h('ul', { class: 'planlist' }, p.items.map((t) => h('li', {}, t))));
@@ -1019,7 +1021,7 @@ async function planDialog(note = '') {
       planCards({ current, billing: b, period, onPick: pick }),
       b?.available ? h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, 'Invite friends, get Plus free'),
-          h('p', { class: 'muted small' }, `Each friend who signs up through one of your room invite links adds a free month of Plus, up to 2 more months. ${b.invites ? `Friends who joined so far: ${b.invites}.` : 'Make an invite link from Share room link in any of your rooms.'}`))) : null,
+          h('p', { class: 'muted small' }, `Each friend who signs up through one of your room invite links adds a free month of Plus, up to 2 more months. ${b.invites ? `Friends who joined so far: ${b.invites}. Free months earned: ${b.invite_months_earned} of 2${b.invite_months_earned >= 2 ? ' (the most you can earn; thank you for spreading the word!)' : ''}.` : 'Make an invite link from Share room link in any of your rooms.'}`))) : null,
       h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, 'Top up AI replies'),
           h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.' + (b?.topup_replies ? ` You have bought ${b.topup_replies} extra replies.` : ''))),

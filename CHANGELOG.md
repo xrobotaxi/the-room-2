@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.107
+
+- Plan box: the Plus card shows free months earned by invites even after the first free month was used ("1 month free" / "2 months free"), and the invite box shows "Free months earned: X of 2" next to the number of friends, so it is clear the friends keep counting but the free months stop at 2.
+
 ## 2.0.0-alpha.106
 
 - Invite months: months earned by someone who already used their free Plus month (or whose earlier Plus ended) are now added at their next Plus checkout instead of being lost. Each earned month is still given only once.
