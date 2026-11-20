@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.173
+
+- New hidden Neon Coast trophy, Filthy Words: send any one of George Carlin's seven words in a room. Nothing is blocked or saved; it only unlocks the trophy.
+
 ## 2.0.0-alpha.172
 
 - The Neon Coast dice no longer gets stuck in the top left when you switch to another theme. It tumbles once and settles into that theme's normal logo (white in the plain theme, blue in Future). It does the same when you switch rooms.

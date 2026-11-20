@@ -1287,6 +1287,7 @@ const TROPHIES = [
   { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
   { id: 'sonar', name: 'Sonar', hint: 'Touch the radar.', secret: true },
   { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
+  { id: 'seven_words', name: 'Filthy Words', hint: 'George Carlin would be proud.', secret: true },
   { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
   { id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
 ];
@@ -1314,7 +1315,10 @@ function trophiesDialog() {
 }
 // Phrases you can send: "welcome to miami", "golden hour", "turn it up".
 let skyForce = null, heatBoost = 0, heatRedraw = null;
+// Carlin's seven words (the 1972 routine): sending any one earns a hidden trophy. It only checks your own message, nothing is blocked or stored.
+const CARLIN = /\b(shit|piss|fuck(?:ing|er|ed)?|cunt|cocksucker|motherfucker|tits?)\b/i;
 function phraseEgg(text) {
+  if (CARLIN.test(text || '')) unlock('seven_words');
   const t = String(text).toLowerCase();
   if (t.includes('welcome to miami')) { unlock('magic_words'); neonBanner('WELCOME TO MIAMI', 'POPULATION: YOU', true); fireworks(); }
   else if (t.includes('golden hour')) { unlock('magic_words'); skyForce = 'dusk'; paintSky(); neonBanner('GOLDEN HOUR', 'ENJOY THE VIEW'); setTimeout(() => { skyForce = null; paintSky(); }, 25_000); }
