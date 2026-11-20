@@ -1440,17 +1440,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
-    h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')),
-    // Future mode: a radar of your rooms. Each room is a blip (the open one is brighter); click a blip to warp there.
-    h('div', { class: 'radar', 'aria-hidden': 'true' }, h('span', { class: 'r-sweep' }), h('span', { class: 'r-ring r1' }), h('span', { class: 'r-ring r2' }), h('span', { class: 'r-cross' }),
-      rooms.slice(0, 24).map((r) => {
-        let x = 7; for (const c of r.id) x = (x * 31 + c.charCodeAt(0)) >>> 0;
-        const ang = (x % 360) * Math.PI / 180, rad = 14 + ((x >>> 9) % 30);
-        const blip = h('button', { type: 'button', class: 'r-blip' + (r.id === roomId ? ' on' : ''), title: r.name, tabindex: '-1', onclick: () => { if (r.id !== roomId) go('/room/' + r.id); } });
-        blip.style.left = 50 + Math.cos(ang) * rad + '%'; blip.style.top = 50 + Math.sin(ang) * rad + '%';
-        blip.style.animationDelay = -(6 - ((((x % 360) + 90) % 360) / 360) * 6) + 's'; // flares as the sweep passes over it
-        return blip;
-      })));
+    h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
 
   if (!view) {
     app.replaceChildren(header, h('div', { class: 'shell' }, left,
@@ -1517,21 +1507,6 @@ async function renderRoom(roomId, rooms, notice) {
   // Draw a message again after it was edited.
   const showMessage = (m) => { const old = els.get(m.id); if (!old) return; const el = elFor(m); old.replaceWith(el); els.set(m.id, el); };
   const hud = h('p', { class: 'hud', 'aria-hidden': 'true' });
-  // Future mode: a small orbit at the right of the room header. You are the center; each AI in the room is a moon in its own
-  // color, and a moon flares while its AI is writing a reply.
-  const orbit = h('div', { class: 'orbit', 'aria-hidden': 'true' });
-  const drawOrbit = () => {
-    const ais = [...(view?.my_agents || []), ...(view?.other_agents || [])].filter((a) => a.state === 'in_room').slice(0, 8);
-    fill(orbit, h('span', { class: 'o-core' }), ...ais.flatMap((a, i) => {
-      const ringR = 15 + (i % 3) * 9, dur = 9 + (i % 3) * 5 + i;
-      const ring = h('span', { class: 'o-ring' }); ring.style.setProperty('--r', ringR + 'px');
-      const moon = h('span', { class: 'o-moon' + (a.activity === 'replying' ? ' hot' : ''), title: a.label });
-      moon.style.setProperty('--r', ringR + 'px'); moon.style.setProperty('--a0', (i * 137) % 360 + 'deg');
-      moon.style.setProperty('--pc', speakerColor({ kind: 'agent', sender_id: a.id }));
-      moon.style.animationDuration = dur + 's'; moon.style.animationDelay = -((Date.now() / 1000) % dur) + 's'; // keeps its place when redrawn
-      return [i < 3 ? ring : null, moon];
-    }));
-  };
   let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
@@ -1541,7 +1516,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (m.kind !== 'system') els.set(m.id, el);
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
-    if (liveNow && m.kind === 'agent' && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
+    if (liveNow && m.kind !== 'system' && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }
@@ -2002,7 +1977,6 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     drawTyping();
-    drawOrbit();
     fill(quietSlot, quietLine());
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
@@ -2042,7 +2016,7 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
-        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud, orbit),
+        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));

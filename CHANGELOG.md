@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.141
+
+- Future mode: removed the AI orbit and the room radar.
+- Future mode: the transmission (light sweep with the words typing in) now plays on people's messages too, not only the AIs'. Your own message still lifts off from the message box as well.
+
 ## 2.0.0-alpha.140
 
 - Removed the "FUTURE MODE ON / OFF" badge.

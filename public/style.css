@@ -738,27 +738,4 @@ body.future .chathead h1 { transition: color .5s, text-shadow .5s; }
 
 
 body.future .chathead h1 { cursor: default; }
-
-/* ---------- Future mode: orbit (right of the room header) and room radar (left panel) ---------- */
 .chathead { position: relative; }
-.orbit, .radar { display: none; }
-body.future .orbit { display: block; position: absolute; right: 26px; top: 50%; width: 84px; height: 84px; margin-top: -42px; }
-.orbit .o-core { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: #c21d2d; box-shadow: 0 0 10px rgba(194, 29, 45, .8); }
-.orbit .o-ring { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1); border-radius: 50%; border: 1px solid rgba(96, 165, 250, .16); }
-.orbit .o-moon { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--pc, #60a5fa); box-shadow: 0 0 6px var(--pc, #60a5fa);
-  animation: orbitSpin 12s linear infinite; }
-.orbit .o-moon.hot { width: 9px; height: 9px; margin: -4.5px; box-shadow: 0 0 14px 3px var(--pc, #60a5fa); }
-@keyframes orbitSpin { from { transform: rotate(var(--a0, 0deg)) translateX(var(--r, 20px)); } to { transform: rotate(calc(var(--a0, 0deg) + 360deg)) translateX(var(--r, 20px)); } }
-@media (max-width: 560px) { body.future .orbit { right: 8px; transform: scale(.7); } }
-
-body.future .radar { display: block; position: relative; width: 150px; height: 150px; margin: 18px auto 6px; border-radius: 50%; border: 1px solid rgba(59, 130, 246, .35); overflow: hidden;
-  background: radial-gradient(circle, rgba(59, 130, 246, .10), rgba(59, 130, 246, .02) 70%); }
-.radar .r-sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, rgba(59, 130, 246, .38) 360deg); animation: radarSweep 6s linear infinite; }
-.radar .r-ring { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 1px solid rgba(59, 130, 246, .18); }
-.radar .r1 { width: 50%; height: 50%; margin: -25%; } .radar .r2 { width: 84%; height: 84%; margin: -42%; }
-.radar .r-cross { position: absolute; inset: 0; background: linear-gradient(rgba(59, 130, 246, .14), rgba(59, 130, 246, .14)) 50% 0 / 1px 100% no-repeat, linear-gradient(rgba(59, 130, 246, .14), rgba(59, 130, 246, .14)) 0 50% / 100% 1px no-repeat; }
-.radar .r-blip { position: absolute; width: 8px; height: 8px; min-width: 0; padding: 0; margin: -4px; border: 0; border-radius: 50%; background: #60a5fa; cursor: pointer; animation: blipPing 6s linear infinite; }
-.radar .r-blip.on { background: #fff; box-shadow: 0 0 10px 2px #60a5fa; }
-.radar .r-blip:hover { transform: scale(1.6); }
-@keyframes radarSweep { to { transform: rotate(360deg); } }
-@keyframes blipPing { 0% { opacity: 1; box-shadow: 0 0 9px 2px rgba(96, 165, 250, .9); } 35% { opacity: .45; box-shadow: none; } 100% { opacity: .45; } }
