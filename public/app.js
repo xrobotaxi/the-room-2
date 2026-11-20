@@ -959,14 +959,6 @@ const stars = (() => {
     ctx.clearRect(0, 0, w, hgt);
     scrollOff += (scrollPush - scrollOff) * Math.min(1, dt * 8); scrollPush *= 1 - Math.min(1, dt * 3);
     cruise += ((document.body.classList.contains('cruise') ? 1 : 0) - cruise) * Math.min(1, dt * 0.8);
-    // A faint haze of color drifts behind the stars and slowly changes hue.
-    { const tt = t / 1000, R = Math.max(w, hgt) * 0.62;
-      for (const [ph, hue] of [[0, 215 + 30 * Math.sin(tt * 0.021)], [2.4, 265 + 35 * Math.sin(tt * 0.017 + 1)]]) {
-        const x = w * (0.5 + 0.36 * Math.sin(tt * 0.043 + ph)), y = hgt * (0.5 + 0.34 * Math.cos(tt * 0.031 + ph * 1.7));
-        const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-        g.addColorStop(0, `hsla(${hue},85%,${dark ? 60 : 55}%,${(dark ? 0.085 : 0.05) * (1 + cruise * 0.8)})`); g.addColorStop(1, `hsla(${hue},85%,60%,0)`);
-        ctx.fillStyle = g; ctx.fillRect(0, 0, w, hgt);
-      } }
     for (const s of field) {
       s.pz = s.z;
       s.z -= speed * dt;
@@ -1527,7 +1519,6 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }
-    if (liveNow && m.kind !== 'system') { el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 1600); }
     // Future: your own message lifts off from the message box.
     if (liveNow && m.kind === 'human' && m.sender_id === state.user.id && document.body.classList.contains('future')) {
       el.classList.add('liftoff'); setTimeout(() => el.classList.remove('liftoff'), 900);
@@ -1763,7 +1754,7 @@ async function renderRoom(roomId, rooms, notice) {
   const refreshSide = async () => {
     try { view = await api('GET', '/api/rooms/' + roomId); } catch { return; }
     notePhotos(view);
-    if (titleEl.textContent !== view.room.name) showRoomName(view.room.name);
+    if (titleEl.textContent !== view.room.name && !titleEl.classList.contains('decoding')) showRoomName(view.room.name);
     view.messages.forEach(addMessage);
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
@@ -1867,6 +1858,22 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.showModal(); name.focus(); name.select();
   }
   const titleEl = h('h1', {}, view.room.name);
+  // Future: the room name decodes into place when you arrive (scrambled letters settle left to right).
+  const decodeTitle = () => {
+    if (!futureOn()) return;
+    const glyphs = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&/<>*+=';
+    const start = performance.now(), ms = Math.min(1100, 350 + view.room.name.length * 45);
+    titleEl.classList.add('decoding');
+    const step = (now) => {
+      const full = view.room.name, k = Math.min(1, (now - start) / ms), done = Math.floor(full.length * k);
+      if (k >= 1 || !titleEl.isConnected) { titleEl.textContent = full; titleEl.classList.remove('decoding'); return; }
+      let out = full.slice(0, done);
+      for (let i = done; i < full.length; i++) out += full[i] === ' ' ? ' ' : glyphs[Math.floor(Math.random() * glyphs.length)];
+      titleEl.textContent = out;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
   const showRoomName = (n) => {
     view.room.name = n; titleEl.textContent = n;
     const link = left.querySelector(`[data-room="${roomId}"]`);
@@ -2004,6 +2011,7 @@ async function renderRoom(roomId, rooms, notice) {
   liveNow = true;
   list.scrollTop = list.scrollHeight;
   if (list.parentElement) stars.mount(list.parentElement, list);
+  decodeTitle();
   drawSide();
   loadPro();
 

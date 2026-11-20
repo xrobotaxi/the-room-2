@@ -714,10 +714,6 @@ body.future form.composer button.send.charged { box-shadow: 0 0 14px 2px rgba(59
 @keyframes chargedPulse { 50% { box-shadow: 0 0 22px 5px rgba(59, 130, 246, .9); } }
 
 /* ---------- Future, round four (16-20) ---------- */
-/* 17. Each picture in the chat wears a thin halo in its speaker's color; a new message makes it pulse once */
-body.future:not(.nocolors) .messages .msg:not(.system) .av { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pc, #3b82f6) 75%, transparent), 0 0 10px color-mix(in srgb, var(--pc, #3b82f6) 35%, transparent); }
-body.future .messages .msg.fresh .av { animation: haloPulse 1.5s ease-out; }
-@keyframes haloPulse { 0% { box-shadow: 0 0 0 1.5px var(--pc, #3b82f6), 0 0 0 0 color-mix(in srgb, var(--pc, #3b82f6) 80%, transparent); } 100% { box-shadow: 0 0 0 1.5px var(--pc, #3b82f6), 0 0 0 16px transparent; } }
 /* 18. Status line under the room name */
 .hud { display: none; }
 body.future .chathead .tagline { display: none; }
@@ -730,3 +726,12 @@ body.future .chathead .hud { display: flex; align-items: center; gap: 8px; margi
 body.future .shell > nav, body.future .shell > aside, body.future .topbar { transition: opacity 2.5s ease; }
 body.future.cruise .shell > nav, body.future.cruise .shell > aside { opacity: .35; }
 body.future.cruise .topbar { opacity: .6; }
+
+/* Future: messages fly past as they scroll off the top of the chat (CSS scroll-driven animation, where the browser has it) */
+@supports (animation-timeline: view()) {
+  body.future .messages .msg:not(.liftoff):not(.arrive) { transform-origin: 50% 0; animation: flyPast linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+  @keyframes flyPast { to { opacity: .08; transform: scale(.9) translateY(-10px); filter: blur(2px); } }
+}
+/* Future: the room name decodes into place */
+body.future .chathead h1.decoding { color: #60a5fa; text-shadow: 0 0 12px rgba(59, 130, 246, .6); font-variant-numeric: tabular-nums; }
+body.future .chathead h1 { transition: color .5s, text-shadow .5s; }
