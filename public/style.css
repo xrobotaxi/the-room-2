@@ -868,7 +868,7 @@ body.appview.neon .chathead h1 { font-style: italic; font-weight: 800; letter-sp
   background: linear-gradient(90deg, #ffd36b, #ff5aa8 55%, #cf9bff); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 12px rgba(255, 46, 147, .55)); }
 body.appview.neon .chathead .label, body.appview.neon .label { color: #22e1ff; text-shadow: 0 0 10px rgba(34, 225, 255, .7); }
 body.appview.neon .chathead .tagline { font-size: 0; }
-body.appview.neon .chathead .tagline::after { content: '\266A  NEON COAST FM  \00B7  98.7  \00B7  YOUR AIS ARE ON AIR'; font-size: .8rem; letter-spacing: .16em; color: #ffb347; text-shadow: 0 0 10px rgba(255, 154, 61, .65); }
+body.appview.neon .chathead .tagline::after { content: '\266A  NEON COAST FM  \00B7  TAP TO TUNE IN'; font-size: .8rem; letter-spacing: .16em; color: #ffb347; text-shadow: 0 0 10px rgba(255, 154, 61, .65); }
 body.appview.neon .motto { color: #ff5aa8; border-left-color: rgba(255, 90, 170, .5); text-shadow: 0 0 10px rgba(255, 46, 147, .9); animation: nsFlicker 6s infinite; }
 @keyframes nsFlicker { 0%, 18%, 22%, 62%, 66%, 100% { opacity: 1; } 20%, 64% { opacity: .45; } 21% { opacity: .9; } }
 body.appview.neon button.primary, body.appview.neon button.summon { background: linear-gradient(90deg, #ff2e93, #ff7a3c); border-color: transparent; color: #fff; box-shadow: 0 0 16px rgba(255, 46, 147, .5); }
@@ -999,6 +999,7 @@ body.appview.light .dg-lbg { fill: rgba(255, 255, 255, .85); }
 .mmping { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #19e3ff; animation: mmPing 1.2s ease-out forwards; }
 @keyframes mmPing { to { transform: scale(12); opacity: 0; } } .mmblip.ping { animation: mmPulse .4s ease-in-out 3; background: #19e3ff; box-shadow: 0 0 10px #19e3ff; }
 body.appview.neon .chathead .tagline { cursor: pointer; }
+body.appview.neon .chathead .tagline[data-fm="0"]::after { content: '\266A  NEON COAST FM  \00B7  98.7  \00B7  NEON HITS  \00B7  ON AIR'; }
 body.appview.neon .chathead .tagline[data-fm="1"]::after { content: '\266A  NEON COAST FM  \00B7  101.1  \00B7  NIGHT DRIVE'; }
 body.appview.neon .chathead .tagline[data-fm="2"]::after { content: '\266A  NEON COAST FM  \00B7  104.5  \00B7  SUNSET CLASSICS'; }
 .searchrooms { display: grid; gap: 4px; max-height: 18vh; overflow: auto; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, .3); border-radius: 10px; }

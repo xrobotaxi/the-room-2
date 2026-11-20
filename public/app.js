@@ -1359,6 +1359,54 @@ function neonTune() {
     s.connect(f).connect(g).connect(ac.destination); s.start(t); s.stop(t + 0.25);
   } catch { /* optional */ }
 }
+// Neon Coast FM: three stations of original synthwave, made on the spot with the browser's own sound (no recordings).
+// Tap the line under the room name to tune in, tap again to change station, and once more to switch off.
+const mtof = (n) => 440 * 2 ** ((n - 69) / 12);
+const STATIONS = [
+  { name: 'NEON HITS', bpm: 112, prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], kick: [0, 4, 8, 12], hat: [2, 6, 10, 14], clap: [4, 12], bass: [0, 3, 6, 8, 11, 14], arp: [0, 2, 4, 6, 8, 10, 12, 14], lead: 'sawtooth' },
+  { name: 'NIGHT DRIVE', bpm: 92, prog: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 55, 59]], kick: [0, 7, 10], hat: [4, 12], clap: [8], bass: [0, 6, 8, 14], arp: [0, 3, 6, 9, 12, 14], lead: 'square' },
+  { name: 'SUNSET CLASSICS', bpm: 120, prog: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]], kick: [0, 8], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [4, 12], bass: [0, 2, 4, 6, 8, 10, 12, 14], arp: [1, 3, 5, 7, 9, 11, 13, 15], lead: 'triangle' },
+];
+let radioPlayer = null;
+const fmHeard = new Set();
+function radioOff() {
+  if (!radioPlayer) return;
+  const { timer, master, ac } = radioPlayer; radioPlayer = null; clearInterval(timer);
+  try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); setTimeout(() => master.disconnect(), 600); } catch { /* ignore */ }
+}
+function radioOn(idx) {
+  radioOff();
+  if (!soundOn()) return false;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, st = STATIONS[idx], step = 60 / st.bpm / 4;
+    const master = ac.createGain(); master.gain.value = 0.0001; master.gain.setTargetAtTime(0.5, ac.currentTime, 0.1);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; master.connect(lp).connect(ac.destination);
+    const delay = ac.createDelay(1); delay.delayTime.value = step * 3; const fb = ac.createGain(); fb.gain.value = 0.32; const wet = ac.createGain(); wet.gain.value = 0.35;
+    delay.connect(fb).connect(delay); delay.connect(wet).connect(master);
+    const nbuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), nd = nbuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const tone = (type, f, t, dur, vol, dest, lpf) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      let node = o; if (lpf) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lpf; o.connect(fl); node = fl; } node.connect(g).connect(dest || master); o.start(t); o.stop(t + dur + 0.05); };
+    const noise = (t, dur, vol, type, freq) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nbuf; f.type = type; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02); };
+    const kick = (t) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28); o.connect(g).connect(master); o.start(t); o.stop(t + 0.3); };
+    let n = 0, next = ac.currentTime + 0.1;
+    const play = (k, t) => {
+      const bar = Math.floor(k / 16) % 4, s = k % 16, chord = st.prog[bar];
+      if (st.kick.includes(s)) kick(t);
+      if (st.hat.includes(s)) noise(t, 0.05, 0.12, 'highpass', 7000);
+      if (st.clap.includes(s)) noise(t, 0.16, 0.3, 'bandpass', 1800);
+      if (st.bass.includes(s)) tone('sawtooth', mtof(chord[0] - 24), t, step * 1.6, 0.22, master, 420);
+      if (st.arp.includes(s)) { const nn = chord[(Math.floor(s / 2) + bar) % 3] + 12, o = tone; o(st.lead, mtof(nn), t, step * 1.8, 0.1, master, 3200); o('sine', mtof(nn), t, step * 2.5, 0.05, delay); }
+      if (s === 0) chord.forEach((nt) => tone('triangle', mtof(nt), t, step * 15, 0.05, master, 1400));
+    };
+    const timer = setInterval(() => {
+      if (!soundOn()) return radioOff();
+      while (next < ac.currentTime + 0.3) { play(n++, next); next += step; }
+    }, 90);
+    radioPlayer = { timer, master, ac, idx }; return true;
+  } catch { return false; }
+}
 function minimapPing(map) {
   unlock('sonar'); neonTune();
   const ring = h('span', { class: 'mmping' }); map.append(ring); setTimeout(() => ring.remove(), 1300);
@@ -1517,7 +1565,7 @@ function cityLight(n = 1) {
   }, 12_000);
 }
 function neonAllOn() { paintNight(); applyShades(); stringLights(); weatherLoop(); clearInterval(nightTimer); nightTimer = setInterval(paintNight, 60_000); n2mount(); }
-function neonAllOff() { clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.missions')?.remove(); document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight', 'shades'); }
+function neonAllOff() { radioOff(); clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.missions')?.remove(); document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight', 'shades'); }
 
 function applyPack() {
   const on = packOn();
@@ -2395,8 +2443,15 @@ async function renderRoom(roomId, rooms, notice) {
   const stamps = []; // when each message was sent, for the Neon Coast heat meter
   const heatEl = h('div', { class: 'heat', 'aria-hidden': 'true' }, h('span', { class: 'heatlab' }, 'HEAT'), h('span', { class: 'heatbar' }, Array.from({ length: 10 }, () => h('i'))), h('span', { class: 'heatname' }, 'QUIET NIGHT'));
   // Neon Coast: click the station line to tune the dial (98.7, 101.1, 104.5).
-  const fmSeen = new Set([0]); let fm = 0;
-  const taglineEl = h('p', { class: 'muted tagline', onclick: () => { if (!packOn()) return; fm = (fm + 1) % 3; taglineEl.dataset.fm = fm; fmSeen.add(fm); neonTune(); if (fmSeen.size === 3) unlock('dj'); } }, 'One space for the assistants you already know.');
+  const fmSeen = fmHeard; let fm = radioPlayer ? radioPlayer.idx : -1;
+  const taglineEl = h('p', { class: 'muted tagline', onclick: () => {
+    if (!packOn()) return;
+    fm = fm >= 2 ? -1 : fm + 1;
+    if (fm < 0) { delete taglineEl.dataset.fm; radioOff(); neonTune(); return; }
+    taglineEl.dataset.fm = fm; fmSeen.add(fm); neonTune(); setTimeout(() => { if (fm >= 0) radioOn(fm); }, 260);
+    if (fmSeen.size === 3) unlock('dj');
+  } }, 'One space for the assistants you already know.');
+  if (fm >= 0) taglineEl.dataset.fm = fm;
   const heatTick = setInterval(() => { if (!heatEl.isConnected) return clearInterval(heatTick); if (packOn()) drawHeat(heatEl, stamps); }, 15_000);
   heatRedraw = () => { if (heatEl.isConnected && packOn()) drawHeat(heatEl, stamps); };
   hypeListen(list);

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.178
+
+- Neon Coast FM now plays music. Tap the radio line under the room name to tune in: 98.7 Neon Hits, 101.1 Night Drive, 104.5 Sunset Classics, then off. Original synthwave made in the browser (no recordings). It follows the sound button and keeps playing when you switch rooms.
+
 ## 2.0.0-alpha.177
 
 Neon Coast, round two (all Neon Coast only, progress kept in the browser):
