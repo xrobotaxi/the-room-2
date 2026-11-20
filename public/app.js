@@ -1516,7 +1516,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (m.kind !== 'system') els.set(m.id, el);
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
-    if (liveNow && m.kind !== 'system' && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
+    if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }

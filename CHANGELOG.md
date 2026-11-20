@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.142
+
+- Future mode: the transmission plays on the AIs' messages and your own only; other people's messages appear normally.
+
 ## 2.0.0-alpha.141
 
 - Future mode: removed the AI orbit and the room radar.
