@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.130
+
+- Future: AI messages that arrive while you are watching come in like a transmission: a soft blue light sweeps across the message and the words type in with a blinking cursor (about a second at most). Older messages and your own are shown as usual.
+
 ## 2.0.0-alpha.129
 
 - Delete room moved from the bottom of the right panel to the left panel, under your rooms. It opens a checklist of the rooms you made (one room is pre-checked), then asks once to confirm ("Delete 2 rooms? … This cannot be undone."). Rooms shared with you are not listed; Leave room stays next to your name in the room.

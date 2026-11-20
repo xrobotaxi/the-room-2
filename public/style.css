@@ -649,3 +649,12 @@ button.danger { background: #c21d2d; border-color: #c21d2d; color: #fff; font-we
 button.danger:disabled { opacity: .7; }
 .rooms .delrooms { margin-top: 6px; color: var(--muted); }
 .rooms .delrooms:hover { color: #c21d2d; }
+
+/* Future: AI messages arrive like a transmission (a light sweeps across, the words type in, a blinking cursor) */
+body.future .msg.beam { position: relative; overflow: hidden; }
+body.future .msg.beam::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, rgba(59, 130, 246, 0) 35%, rgba(59, 130, 246, .16) 50%, rgba(59, 130, 246, 0) 65%, transparent 100%);
+  transform: translateX(-100%); animation: beamSweep 1.1s ease-out forwards; }
+@keyframes beamSweep { to { transform: translateX(100%); } }
+body.future .msg .text.typing::after { content: '▍'; margin-left: 1px; color: #3b82f6; animation: caretBlink .7s steps(1) infinite; }
+@keyframes caretBlink { 50% { opacity: 0; } }

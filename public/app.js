@@ -1410,6 +1410,7 @@ async function renderRoom(roomId, rooms, notice) {
   const elFor = (m) => messageEl(m, m.kind === 'human' && m.sender_id === state.user.id ? tools : null);
   // Draw a message again after it was edited.
   const showMessage = (m) => { const old = els.get(m.id); if (!old) return; const el = elFor(m); old.replaceWith(el); els.set(m.id, el); };
+  let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
     seen.add(m.id);
@@ -1418,7 +1419,25 @@ async function renderRoom(roomId, rooms, notice) {
     if (m.kind !== 'system') els.set(m.id, el);
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
+    if (liveNow && m.kind === 'agent' && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
   };
+  // Future: an AI's message arrives like a transmission on a ship's console: a light sweeps across it and the words type in.
+  function beamIn(el, onGrow) {
+    const t = el.querySelector('.text');
+    if (!t) return;
+    const full = t.textContent;
+    const ms = Math.max(400, Math.min(1600, full.length * 12));
+    el.classList.add('beam');
+    t.textContent = ''; t.classList.add('typing');
+    const start = performance.now();
+    const step = (now) => {
+      const n = Math.min(full.length, Math.ceil(full.length * Math.min(1, (now - start) / ms)));
+      t.textContent = full.slice(0, n); onGrow();
+      if (n < full.length) requestAnimationFrame(step);
+      else { t.classList.remove('typing'); setTimeout(() => el.classList.remove('beam'), 900); }
+    };
+    requestAnimationFrame(step);
+  }
   const side = h('aside', { class: 'side' });
   const err = h('p', { class: 'error', role: 'alert' });
   const box = h('textarea', { 'aria-label': 'Message', maxlength: 8000 });
@@ -1853,6 +1872,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   view.messages.forEach(addMessage);
+  liveNow = true;
   list.scrollTop = list.scrollHeight;
   if (list.parentElement) stars.mount(list.parentElement, list);
   drawSide();
