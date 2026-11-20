@@ -1565,6 +1565,27 @@ function cityLight(n = 1) {
 function neonAllOn() { paintNight(); stringLights(); weatherLoop(); clearInterval(nightTimer); nightTimer = setInterval(paintNight, 60_000); }
 function neonAllOff() { radioOff(); clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight'); }
 
+// Wallpaper picker (owner only, for choosing a background): the original drawn scene, or a picture.
+const WALLPAPERS = [
+  { id: 'classic', name: 'Original sunset' },
+  { id: 'bay', name: 'Purple bay', file: 'bay' },
+  { id: 'pastel', name: 'Pastel Miami', file: 'pastel' },
+];
+const wallpaperId = () => { try { const v = localStorage.getItem('wallpaper'); return WALLPAPERS.some((w) => w.id === v) && state.user?.admin ? v : 'classic'; } catch { return 'classic'; } };
+function applyWallpaper() {
+  const scene = document.querySelector('.neonscene'); if (!scene) return;
+  const w = WALLPAPERS.find((x) => x.id === wallpaperId());
+  scene.classList.toggle('wp', Boolean(w.file));
+  if (w.file) scene.style.setProperty('--wp', `url(/wallpapers/${w.file}.webp)`); else scene.style.removeProperty('--wp');
+}
+function wallpaperDialog() {
+  const cur = wallpaperId();
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Wallpaper'), h('p', { class: 'muted small' }, 'Only you see this picker. Pick one and it stays on this browser.'),
+    h('div', { class: 'wpgrid' }, WALLPAPERS.map((w) => h('button', { type: 'button', class: 'wpcard' + (w.id === cur ? ' on' : ''), onclick: () => { try { localStorage.setItem('wallpaper', w.id); } catch { /* storage unavailable */ } applyWallpaper(); wallpaperDialog(); } },
+      w.file ? h('img', { src: `/wallpapers/${w.file}-thumb.webp`, alt: '' }) : h('span', { class: 'wpclassic', 'aria-hidden': 'true' }), h('span', {}, w.name)))),
+    h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+}
 function applyPack() {
   const on = packOn();
   const was = document.body.classList.contains('neon');
@@ -1573,7 +1594,7 @@ function applyPack() {
   let scene = document.querySelector('.neonscene');
   if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
   if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
-  if (on) neonAllOn(); else neonAllOff();
+  if (on) { neonAllOn(); applyWallpaper(); } else neonAllOff();
   if (!on) { for (const s of ['.minimap', '.nbanner', '.phonestack', '.hypepick']) document.querySelector(s)?.remove(); document.body.style.removeProperty('--heat'); }
 }
 // Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
@@ -2138,6 +2159,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
+    packOn() && state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); wallpaperDialog(); } }, h('span', {}, 'Wallpaper'), h('span', { class: 'planbadge' }, (WALLPAPERS.find((w) => w.id === wallpaperId()) || WALLPAPERS[0]).name)) : null,
     packOn() ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}`)) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),

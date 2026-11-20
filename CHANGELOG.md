@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.182
+
+- Wallpaper picker for the owner (profile menu, Neon Coast only): the original drawn sunset, Purple bay and Pastel Miami. Other people do not see it. For choosing a background; the others will be removed once one is picked.
+
 ## 2.0.0-alpha.181
 
 - Owner switch on the Accounts page: "Pro AIs and recap off" for one account. The Pro AIs button stays (same look) but does nothing for that person, and the server refuses Pro AI and recap requests. Everything else in Pro, their own bots and their own API keys keep working.

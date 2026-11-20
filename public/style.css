@@ -1083,3 +1083,13 @@ body.appview.neon .roomlink.on .av { box-shadow: 0 0 14px var(--rc, #ff4fa8), 0 
 body.appview.neon .roomlink .rname { color: #ffe9f6; }
 body.appview.neon .roomlink .dot.here { border-color: var(--rc, #ff4fa8); }
 body.appview.neon .roomlink .dot.here.on { background: var(--rc, #ff4fa8); border-color: var(--rc, #ff4fa8); box-shadow: 0 0 8px var(--rc, #ff4fa8); }
+/* Wallpaper pictures (picker is owner only while we choose) */
+.neonscene.wp { background: var(--wp) center bottom / cover no-repeat, #12041f; }
+.neonscene.wp svg, .neonscene.wp .nsgrid { display: none; }
+.neonscene.wp::after { content: ''; position: absolute; inset: 0; background: rgba(12, 3, 30, .28); }
+.wpgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.wpcard { display: grid; gap: 6px; padding: 6px; text-align: center; border-radius: 10px; font-size: .78rem; border: 2px solid transparent; }
+.wpcard.on { border-color: #ff4fa8; box-shadow: 0 0 10px rgba(255, 79, 168, .5); }
+.wpcard img, .wpcard .wpclassic { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; display: block; }
+.wpcard .wpclassic { background: linear-gradient(180deg, #3a0a63 0%, #c11e78 60%, #ffb25e 100%); }
+@media (max-width: 560px) { .wpgrid { grid-template-columns: 1fr; } }
