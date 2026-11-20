@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.163
+
+- Neon Coast: the "Welcome to Miami" voice now unlocks speech inside the tap (phones block it otherwise) and picks a real installed voice.
+
 ## 2.0.0-alpha.162
 
 - Neon Coast: the top-left logo is now a neon dice. It tumbles when the page draws, lands on the 2Bot2 mark, and tumbles again when clicked.

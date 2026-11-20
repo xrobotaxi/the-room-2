@@ -1146,12 +1146,22 @@ function neonRadio() {
     }
     master.gain.setValueAtTime(0.9, t0 + T + 4.2); master.gain.linearRampToValueAtTime(0.0001, t0 + T + 5.6);
     // The voice.
+    // Phones only let speech start from a tap, so a silent word is spoken right now (inside the tap) to unlock it,
+    // and the real line follows when the dial lands. The utterance is kept in a variable so the browser does not drop it.
     let spoke = false;
+    if (window.speechSynthesis) {
+      try { const prime = new SpeechSynthesisUtterance(' '); prime.volume = 0; speechSynthesis.cancel(); speechSynthesis.speak(prime); speechSynthesis.getVoices(); } catch { /* optional */ }
+    }
     const speak = () => {
       if (spoke || !window.speechSynthesis) return; spoke = true;
       const u = new SpeechSynthesisUtterance('Welcome to Miami');
+      const vs = speechSynthesis.getVoices();
+      const v = vs.find((x) => /^en[-_]US/i.test(x.lang) && /male|david|alex|fred|daniel|google us/i.test(x.name)) || vs.find((x) => /^en/i.test(x.lang));
+      if (v) u.voice = v;
       u.lang = 'en-US'; u.pitch = 0.1; u.rate = 0.72; u.volume = 1;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      window.__miami = u;
+      try { speechSynthesis.resume(); } catch { /* optional */ }
+      speechSynthesis.speak(u);
     };
     const timer = setTimeout(speak, (T + 0.2) * 1000);
     radioStop = () => { clearTimeout(timer); nodes.forEach((n) => { try { n.stop(); } catch { /* already stopped */ } }); try { master.disconnect(); } catch { /* gone */ } if (window.speechSynthesis) speechSynthesis.cancel(); radioStop = null; };
