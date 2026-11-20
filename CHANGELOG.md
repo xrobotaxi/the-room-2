@@ -6,7 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.132
+## 2.0.0-alpha.133
+
+- Future, five more: (1) a slow band of light travels around the edge of the chat window; (2) stars near the pointer link into constellations and the starfield leans with the pointer; (3) Future sounds, made in the browser and following the sound button: a whoosh on send, a three-note signal for an AI's message, a sweep on room warp; (4) switching rooms is a short warp (View Transitions API, where supported); (5) an AI that is writing a reply gets a light orbiting its picture in the side panel.
+
 
 - Future launch on send made bolder: the arrow dips, then shoots up about 90px with a blue glow trail; a brighter, wider ring of light; your message rises from further down.
 

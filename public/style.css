@@ -670,3 +670,26 @@ body.future .msg.liftoff { animation: liftOff .7s cubic-bezier(.2, .8, .2, 1); }
 body.future .msg.liftoff .text { animation: liftGlow .9s ease-out; }
 @keyframes liftOff { from { transform: translateY(90px); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
 @keyframes liftGlow { 0% { text-shadow: 0 0 12px rgba(59, 130, 246, .9); } 100% { text-shadow: none; } }
+
+/* ---------- Future, round two ---------- */
+/* 1. A slow band of light travels around the edge of the chat window */
+@property --fang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+body.future .panel.chat::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 2;
+  background: conic-gradient(from var(--fang), transparent 0deg, transparent 250deg, rgba(59, 130, 246, .15) 285deg, #3b82f6 325deg, #7dd3fc 345deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: edgeLight 9s linear infinite; }
+@keyframes edgeLight { to { --fang: 360deg; } }
+
+/* 4. Warp between rooms (View Transitions) */
+html.warping::view-transition-old(root) { animation: warpOut .32s cubic-bezier(.5, 0, 1, .6) both; }
+html.warping::view-transition-new(root) { animation: warpIn .45s cubic-bezier(.1, .7, .2, 1) both; }
+@keyframes warpOut { to { transform: scale(1.35); filter: blur(10px) brightness(1.6); opacity: 0; } }
+@keyframes warpIn { from { transform: scale(.82); filter: blur(8px); opacity: 0; } }
+
+/* 5. An AI that is writing a reply gets a light orbiting its picture */
+body.future .side .who.thinking .av { position: relative; overflow: visible; }
+body.future .side .who.thinking .av::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from var(--fang), transparent 0deg, transparent 200deg, #3b82f6 320deg, #bfdbfe 355deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  animation: edgeLight 1.3s linear infinite; }
+body.future .side .who.thinking .av { box-shadow: 0 0 12px rgba(59, 130, 246, .55); }

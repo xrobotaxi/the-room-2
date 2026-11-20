@@ -33,7 +33,18 @@ async function api(method, url, body) {
 }
 const post = (url, body = {}) => api('POST', url, body);
 
-function go(path) { history.pushState(null, '', path); route(); }
+function go(path) {
+  history.pushState(null, '', path);
+  // Future: moving between rooms is a short warp (View Transitions API, where the browser has it).
+  if (document.body.classList.contains('future') && document.startViewTransition && /^\/room\//.test(path)) {
+    document.documentElement.classList.add('warping');
+    const vt = document.startViewTransition(() => route());
+    vt.finished.finally(() => document.documentElement.classList.remove('warping'));
+    if (typeof futureSound === 'function') futureSound('warp');
+    return;
+  }
+  route();
+}
 window.addEventListener('popstate', route);
 
 function copyBox(text, label = 'Copy') {
@@ -894,6 +905,7 @@ function futureToggle() {
 // Stars drifting toward you behind the messages: slow and faint, never behind the message box. A canvas, paused when the tab is hidden.
 const stars = (() => {
   let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, shoot = null, nextShoot = 0, ro = null;
+  const ptr = { x: 0, y: 0, on: false, px: 0, py: 0, glow: 0 }; // pointer over the chat: stars lean away a little and link into constellations
   const rnd = (a, b) => a + Math.random() * (b - a);
   const newStar = (far) => ({ x: rnd(-1, 1), y: rnd(-1, 1), z: far ? rnd(0.75, 1) : rnd(0.08, 1), pz: 0 });
   function place() {
@@ -911,7 +923,11 @@ const stars = (() => {
     if (!canvas?.isConnected || !futureOn()) return;
     const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016); last = t;
     const w = canvas.width / (Math.min(2, window.devicePixelRatio || 1)), hgt = canvas.height / (Math.min(2, window.devicePixelRatio || 1));
-    const cx = w / 2, cy = hgt / 2, fov = Math.max(w, hgt) * 0.5;
+    ptr.px += ((ptr.on ? (ptr.x - w / 2) / w : 0) - ptr.px) * Math.min(1, dt * 3);
+    ptr.py += ((ptr.on ? (ptr.y - hgt / 2) / hgt : 0) - ptr.py) * Math.min(1, dt * 3);
+    ptr.glow += ((ptr.on ? 1 : 0) - ptr.glow) * Math.min(1, dt * 4);
+    const cx = w / 2 - ptr.px * 46, cy = hgt / 2 - ptr.py * 46, fov = Math.max(w, hgt) * 0.5;
+    const near = [];
     const dark = currentTheme() === 'dark';
     const tint = dark ? '235,240,255' : '40,70,140';
     const peak = dark ? 0.6 : 0.42;
@@ -925,12 +941,25 @@ const stars = (() => {
       if (s.z <= 0.03) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
       const sx = cx + (s.x / s.z) * fov, sy = cy + (s.y / s.z) * fov;
       if (sx < -10 || sx > w + 10 || sy < -10 || sy > hgt + 10) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
+      if (ptr.glow > 0.02 && warp < 0.05) { const dx = sx - ptr.x, dy = sy - ptr.y, d2 = dx * dx + dy * dy; if (d2 < 150 * 150) near.push({ x: sx, y: sy, d: Math.sqrt(d2) }); }
       const a = peak * Math.min(1, 0.22 + (1 - s.z) * 1.1);
       const r = Math.max(0.5, (1 - s.z) * 1.7);
       if (warp > 0.05) {
         const px = cx + (s.x / s.pz) * fov, py = cy + (s.y / s.pz) * fov;
         ctx.strokeStyle = `rgba(${tint},${a})`; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
       } else { ctx.fillStyle = `rgba(${tint},${a})`; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // Stars near the pointer join up into a constellation.
+    if (near.length > 1) {
+      const line = dark ? '120,170,255' : '40,90,200';
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < near.length && i < 14; i++) for (let j = i + 1; j < near.length && j < 14; j++) {
+        const A = near[i], B = near[j], d = Math.hypot(A.x - B.x, A.y - B.y);
+        if (d > 110) continue;
+        const al = ptr.glow * (dark ? 0.55 : 0.4) * (1 - d / 110) * (1 - Math.max(A.d, B.d) / 150);
+        ctx.strokeStyle = `rgba(${line},${al})`; ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+      }
+      for (const A of near.slice(0, 14)) { ctx.fillStyle = `rgba(${line},${ptr.glow * 0.5 * (1 - A.d / 150)})`; ctx.beginPath(); ctx.arc(A.x, A.y, 1.8, 0, Math.PI * 2); ctx.fill(); }
     }
     // Now and then, a shooting star.
     if (!still) {
@@ -954,6 +983,8 @@ const stars = (() => {
       ro?.disconnect();
       canvas = h('canvas', { class: 'stars', 'aria-hidden': 'true' }); ctx = canvas.getContext('2d'); list = messages;
       section.prepend(canvas);
+      section.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); ptr.x = e.clientX - r.left; ptr.y = e.clientY - r.top; ptr.on = ptr.y >= 0 && ptr.y <= r.height; });
+      section.addEventListener('pointerleave', () => { ptr.on = false; });
       ro = new ResizeObserver(() => { place(); if (calmMotion()) { cancelAnimationFrame(raf); raf = 0; start(); } }); ro.observe(messages);
       place(); this.refresh();
     },
@@ -1291,6 +1322,35 @@ function ding() {
     });
   } catch { /* sound is optional */ }
 }
+// Future sounds, made on the spot (no files): a rising whoosh for send, a soft three-note signal for an AI's message, a low sweep for a room warp.
+function futureSound(kind) {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, t = ac.currentTime;
+    if (kind === 'send' || kind === 'warp') {
+      const len = kind === 'send' ? 0.45 : 0.6;
+      const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const src = ac.createBufferSource(); src.buffer = buf;
+      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = kind === 'send' ? 5 : 2.5;
+      if (kind === 'send') { f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(5200, t + len); }
+      else { f.frequency.setValueAtTime(180, t); f.frequency.exponentialRampToValueAtTime(1400, t + len * 0.5); f.frequency.exponentialRampToValueAtTime(220, t + len); }
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(kind === 'send' ? 0.16 : 0.12, t + len * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      src.connect(f).connect(g).connect(ac.destination); src.start(t); src.stop(t + len);
+    } else {
+      [[659.25, 0], [987.77, 0.09], [1318.5, 0.18]].forEach(([freq, at]) => {
+        [0, 4].forEach((detune) => {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.type = 'triangle'; o.frequency.value = freq; o.detune.value = detune * 3;
+          g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.05, t + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.55);
+          o.connect(g).connect(ac.destination); o.start(t + at); o.stop(t + at + 0.6);
+        });
+      });
+    }
+  } catch { /* sound is optional */ }
+}
 function soundToggle() {
   const btn = iconButton('Message sound on or off');
   const draw = () => { btn.setIcon('volume', !soundOn()); btn.title = soundOn() ? 'Sound on' : 'Sound off'; };
@@ -1428,6 +1488,7 @@ async function renderRoom(roomId, rooms, notice) {
   // Future: pressing send launches the arrow like a rocket, with a ring of light where it took off.
   function launchFx() {
     const btn = document.querySelector('form.composer button.send');
+    futureSound('send');
     if (!btn) return;
     btn.classList.remove('launch'); void btn.offsetWidth; btn.classList.add('launch');
     setTimeout(() => btn.classList.remove('launch'), 900);
@@ -1848,7 +1909,7 @@ async function renderRoom(roomId, rooms, notice) {
       : view.room.role !== 'owner' && m.id === state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
         'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
         act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
-    const agent = (a) => h('div', { class: 'who' },
+    const agent = (a) => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
       h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a), usageBars(a));
     const mine = listed();
@@ -1896,7 +1957,9 @@ async function renderRoom(roomId, rooms, notice) {
     if (event.type === 'message') {
       const fresh = !seen.has(event.message.id);
       addMessage(event.message);
-      if (fresh && event.message.kind !== 'system') ding();
+      if (fresh && event.message.kind !== 'system') {
+        if (document.body.classList.contains('future') && event.message.kind === 'agent') futureSound('signal'); else ding();
+      }
     } else if (event.type === 'message_edited') showMessage(event.message);
     else if (event.type === 'message_deleted') removeMessage(event.id);
     else if (event.type === 'room') showRoomName(event.name);
