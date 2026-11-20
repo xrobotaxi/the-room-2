@@ -826,7 +826,9 @@ function iconButton(label) {
 // ---------- Future: a Pro look (blue logo and motto, drifting stars behind the chat, and a few surprises) ----------
 const isPro = () => state.user?.plan === 'pro';
 const futureOn = () => { if (!isPro()) return false; try { return localStorage.getItem('future') !== 'off'; } catch { return true; } };
-const calmMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Future is something a Pro member turns on themselves, and its motion is slow and gentle, so it plays even when the computer
+// asks for reduced motion (Windows often has that on by default, which left the stars and logo still).
+const calmMotion = () => false;
 let logoTimer = null;
 function logoMoment() {
   if (!futureOn() || calmMotion()) return;
