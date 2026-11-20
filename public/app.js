@@ -1175,7 +1175,7 @@ const PLANS = [
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
     items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever, plus meeting summaries'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
-    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own'] },
+    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own', 'Future mode: a starry, glowing look'] },
 ];
 // o: { current, billing (from /api/billing, or null), period, onPick(id), busy }
 function planCards(o) {
