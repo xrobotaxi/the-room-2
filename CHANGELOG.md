@@ -6,6 +6,13 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.180
+
+Neon Coast:
+- The postcard intro shows once per room (first time you enter it), not on every visit.
+- Removed the sunglasses button and its trophy, and the missions box in the bottom left (mission banners and respect stay).
+- Random rain and lightning are off. Weather will come from real local weather once that is added.
+
 ## 2.0.0-alpha.179
 
 - Neon Coast: the room buttons in the Your rooms list glow in neon. Each room gets its own colour (pink, cyan, orange, violet or lime) that stays the same every time.

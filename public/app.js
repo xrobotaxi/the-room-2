@@ -1291,7 +1291,6 @@ const TROPHIES = [
   { id: 'hype_man', name: 'Hype Man', hint: 'Use all four reactions on messages.' },
   { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
   { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
-  { id: 'too_cool', name: 'Too Cool', hint: 'Put on the shades.', secret: true },
   { id: 'boss', name: 'Boss', hint: 'Earn enough respect.', secret: true },
   { id: 'mission_ctrl', name: 'Mission Complete', hint: 'Pass every mission.', secret: true },
   { id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
@@ -1490,6 +1489,10 @@ const plateEl = (name) => h('span', { class: 'plate', 'aria-hidden': 'true' }, h
 // A two-second "cruise ship" postcard when you step into a room.
 function cruiseIntro(view) {
   if (!packOn() || !view) return;
+  // Only the first time you enter each room.
+  let seen = []; try { seen = JSON.parse(localStorage.getItem('cruiseSeen') || '[]'); } catch { seen = []; }
+  if (seen.includes(view.room.id)) return;
+  try { localStorage.setItem('cruiseSeen', JSON.stringify([...seen, view.room.id].slice(-300))); } catch { /* storage unavailable */ }
   document.querySelector('.cruise')?.remove();
   const ais = [...(view.my_agents || []), ...(view.other_agents || [])].slice(0, 4);
   const faces = [avatar(state.user.name, '', '', state.user.id), ...ais.map((a) => avatar(a.label, 'ai', a.provider))];
@@ -1516,14 +1519,6 @@ function stringLights() {
     for (let i = 0; i <= n; i++) { const pt = p.getPointAtLength((len * i) / n), c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', pt.x.toFixed(1)); c.setAttribute('cy', (pt.y + 6).toFixed(1)); c.setAttribute('r', '5'); c.setAttribute('fill', cols[i % 4]); c.style.setProperty('animation-delay', (i % 5) * 0.4 + 's'); g.append(c); }
   });
   svg.append(g);
-}
-// Sunglasses mode: shades drop onto every avatar.
-const shadesOn = () => { try { return localStorage.getItem('shades') === '1'; } catch { return false; } };
-const applyShades = () => document.body.classList.toggle('shades', packOn() && shadesOn());
-function shadesToggle() {
-  const btn = h('button', { type: 'button', class: 'iconbtn shadesbtn', title: 'Sunglasses', 'aria-label': 'Sunglasses', 'aria-pressed': String(shadesOn()),
-    onclick: () => { const on = !shadesOn(); try { localStorage.setItem('shades', on ? '1' : '0'); } catch { /* ignore */ } btn.setAttribute('aria-pressed', String(on)); applyShades(); if (on) { neonSting('cool'); unlock('too_cool'); } } }, '\u{1F576}️');
-  return btn;
 }
 // Weather every couple of minutes: a short tropical rain, or a flash of lightning with distant thunder.
 let weatherTimer = null;
@@ -1554,7 +1549,7 @@ window.neonWeather = neonWeather; // lets you test it from the browser console: 
 function weatherLoop() {
   clearTimeout(weatherTimer);
   if (!packOn()) return;
-  weatherTimer = setTimeout(() => { if (!document.hidden) neonWeather(); weatherLoop(); }, 90_000 + Math.random() * 120_000);
+  // Random weather is off. Rain will only come from the real weather where the person is.
 }
 // The skyline: windows light up one at a time as messages arrive, and slowly go dark again.
 let cityTimer = null;
@@ -1567,8 +1562,8 @@ function cityLight(n = 1) {
     on[Math.floor(Math.random() * on.length)].classList.remove('on');
   }, 12_000);
 }
-function neonAllOn() { paintNight(); applyShades(); stringLights(); weatherLoop(); clearInterval(nightTimer); nightTimer = setInterval(paintNight, 60_000); n2mount(); }
-function neonAllOff() { radioOff(); clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.missions')?.remove(); document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight', 'shades'); }
+function neonAllOn() { paintNight(); stringLights(); weatherLoop(); clearInterval(nightTimer); nightTimer = setInterval(paintNight, 60_000); }
+function neonAllOff() { radioOff(); clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight'); }
 
 function applyPack() {
   const on = packOn();
@@ -2361,7 +2356,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), '2Bot2'), view ? plateEl(view.room.name) : null, h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
-    h('div', { class: 'row' }, futureToggle(), colorsToggle(), shadesToggle(), soundToggle(), themeToggle(), respectMeter(), accountMenu(),
+    h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), respectMeter(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
   const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
@@ -3021,7 +3016,7 @@ async function renderRoom(roomId, rooms, notice) {
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
-  if (packOn()) { n2mount(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
+  if (packOn()) { n2draw(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   view.messages.forEach(addMessage);
   liveNow = true;
   list.scrollTop = list.scrollHeight;
