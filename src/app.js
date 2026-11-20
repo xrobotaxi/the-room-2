@@ -3,6 +3,7 @@ import { createMailer } from './mailer.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { makeBox } from './crypto.js';
 import { createCore } from './core.js';
@@ -10,6 +11,7 @@ import { createMcp } from './mcp.js';
 import { createOAuth } from './oauth.js';
 import { createHttpServer } from './http.js';
 import { createBilling } from './billing.js';
+import { DEFAULT_INDEXNOW_KEY, pingIndexNow } from './indexnow.js';
 
 function masterKey(dataDir, fromEnv) {
   if (fromEnv) return fromEnv;
@@ -29,6 +31,7 @@ export function createApp(options = {}) {
   const dataDir = options.dataDir ?? './data';
   const cfg = {
     publicUrl: (options.publicUrl ?? `http://localhost:${port}`).replace(/\/+$/, ''),
+    indexNowKey: options.indexNowKey ?? process.env.INDEXNOW_KEY ?? DEFAULT_INDEXNOW_KEY, // public by design: served at /<key>.txt
     siteName: options.siteName ?? '2Bot2',   // shown on the sign-in screen; set SITE_NAME to rename
     allowPrivateCallbacks: options.allowPrivateCallbacks ?? false, // tests only
     agentStreakMax: options.agentStreakMax ?? 8,
@@ -122,6 +125,11 @@ export function createApp(options = {}) {
         sweeper.unref();
         // API and Pro AIs that were in a room before a restart start listening again.
         try { core.resumeApiSeats(); } catch (e) { console.error('resume API AIs failed:', e.message); }
+        // Tell Bing (IndexNow) when a public page changed. Only on the real https site, and only when a page's text is new.
+        if (/^https:\/\//.test(cfg.publicUrl) && options.indexNow !== false) {
+          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public') }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
+          t.unref();
+        }
         resolve(server.address().port);
       });
     }),

@@ -1918,7 +1918,7 @@ test('SEO content: the home page carries its title, description, canonical, shar
   assert.ok(html.includes('summary_large_image') && !html.includes('{{SITE}}'));
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
   assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['Organization', 'WebSite', 'SoftwareApplication']);
-  assert.match(html, /<noscript>\s*<h1>One group chat for you and all your AIs\.<\/h1>/);
+  assert.match(html, /<article class="seo">\s*<h1>One group chat for you and all your AIs\.<\/h1>/);
   const img = await fetch(`${base}/logos/share.png`);
   assert.equal(img.status, 200);
   const sm = await (await fetch(`${base}/sitemap.xml`)).text();

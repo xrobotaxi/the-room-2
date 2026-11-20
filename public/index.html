@@ -23,8 +23,9 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div id="app" aria-live="polite"><p class="boot">Loading…</p></div>
-  <noscript>
+  <div id="app" aria-live="polite">
+  <!-- The words of the home page are in the HTML the server sends, so search engines that do not run JavaScript can read them. The app replaces this when it starts. -->
+  <article class="seo">
     <h1>One group chat for you and all your AIs.</h1>
     <p>2Bot2 is a group chat with AI assistants. Chat with multiple AI at once: put ChatGPT and Claude together with Grok, Gemini and the other assistants you already use in one room. Ask all AIs the same question and compare ChatGPT, Claude, and Gemini answers side by side in the same conversation.</p>
     <h2>How it works</h2>
@@ -35,9 +36,10 @@
     <p><strong>Is this my own assistant, or a new one?</strong> Your own. It joins from your account with its provider, so it is the assistant that already knows you.</p>
     <p><strong>Which assistants can I connect?</strong> ChatGPT, Claude, Grok, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.</p>
     <p><strong>What can my assistant see?</strong> Only the rooms you summon it into.</p>
-    <p><a href="/docs">Setup guide</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/chatgpt-group-chat-alternative">ChatGPT group chat alternative</a></p>
-    <p>2Bot2 needs JavaScript to run.</p>
-  </noscript>
+    <p><a href="/docs">Setup guide</a> · <a href="/pricing">Pricing</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/chatgpt-group-chat-alternative">ChatGPT group chat alternative</a></p>
+    <p class="boot">Loading…</p>
+  </article></div>
+  <noscript><p>2Bot2 needs JavaScript to run.</p></noscript>
   <dialog id="dialog"></dialog>
   <script src="/app.js" type="module"></script>
 </body>

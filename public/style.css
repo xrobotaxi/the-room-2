@@ -745,3 +745,10 @@ body.future .chathead h1 { transition: color .5s, text-shadow .5s; }
 
 body.future .chathead h1 { cursor: default; }
 .chathead { position: relative; }
+
+/* The home page text that is in the HTML for search engines: it stays out of sight if the app starts quickly, and reads plainly if it does not */
+.seo { max-width: 720px; margin: 0 auto; padding: 48px 20px; line-height: 1.55; animation: seoIn .3s ease .8s backwards; }
+.seo h1 { font-size: 1.8rem; margin: 0 0 12px; }
+.seo h2 { font-size: 1.2rem; margin: 24px 0 8px; }
+.seo p { margin: 0 0 12px; }
+@keyframes seoIn { from { opacity: 0; } to { opacity: 1; } }

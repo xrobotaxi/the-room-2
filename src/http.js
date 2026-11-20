@@ -445,6 +445,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       }
       if (p === '/pages.css' || p === '/pricing.css' || p === '/pricing.js' || p === '/icon.svg' || p === '/favicon.svg' || p === '/favicon.ico' || p === '/icon-192.png' || p === '/apple-touch-icon.png') return serveStatic(res, p.slice(1));
       // Files for search engines and AI crawlers.
+      if (p === `/${cfg.indexNowKey}.txt`) { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' }); return res.end(cfg.indexNowKey); }
       if (p === '/robots.txt' || p === '/sitemap.xml' || p === '/llms.txt') {
         const body = p === '/robots.txt' ? robotsTxt() : p === '/sitemap.xml' ? sitemapXml() : llmsTxt();
         res.writeHead(200, { 'content-type': p === '/sitemap.xml' ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
