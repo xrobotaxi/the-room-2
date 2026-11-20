@@ -6,7 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.124
+## 2.0.0-alpha.125
+
+- Future (Pro): a rocket button in the top bar. On Pro it is on by default: the logo and the "Think together further" motto turn blue, faint stars drift toward you behind the chat messages (soft white in dark mode, faint blue-gray in light mode, still for people who reduce motion), and every few minutes the logo spins once with a soft glow. Plus a couple of things to discover. On other plans the button is dimmed and offers Pro.
+
 
 - Turning Quiet room on puts an @ in the message box and opens the @ picker, since in a quiet room only @mentions get answers.
 

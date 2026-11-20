@@ -806,6 +806,7 @@ function micAnimator(svg, light) {
 // Each person's words get their own color. You are red; the others take the next colors
 // in the order they first spoke. Turning colors off makes everyone plain text.
 const TB_ICONS = {
+  rocket: '<path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3 -5a9 9 0 0 0 6 -8a3 3 0 0 0 -3 -3a9 9 0 0 0 -8 6a6 6 0 0 0 -5 3"/><path d="M7 14a6 6 0 0 0 -3 6a6 6 0 0 0 6 -3"/><circle cx="15" cy="9" r="1"/>',
   palette: '<path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><circle cx="8.5" cy="10.5" r="1"/><circle cx="12.5" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>',
   volume: '<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>',
   moon: '<path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/>',
@@ -821,6 +822,126 @@ function iconButton(label) {
   };
   return btn;
 }
+
+// ---------- Future: a Pro look (blue logo and motto, drifting stars behind the chat, and a few surprises) ----------
+const isPro = () => state.user?.plan === 'pro';
+const futureOn = () => { if (!isPro()) return false; try { return localStorage.getItem('future') !== 'off'; } catch { return true; } };
+const calmMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+let logoTimer = null;
+function logoMoment() {
+  if (!futureOn() || calmMotion()) return;
+  for (const el of document.querySelectorAll('.topbar .brand .logo, .topbar .motto')) {
+    el.classList.remove('moment'); void el.offsetWidth; el.classList.add('moment');
+    setTimeout(() => el.classList.remove('moment'), 2200);
+  }
+}
+function applyFuture() {
+  const on = futureOn();
+  document.body.classList.toggle('future', on);
+  clearInterval(logoTimer); logoTimer = null;
+  if (on) logoTimer = setInterval(() => { if (!document.hidden) logoMoment(); }, 150_000);
+  stars.refresh();
+}
+function futureToggle() {
+  const btn = iconButton('Future');
+  btn.classList.add('futurebtn');
+  const draw = () => {
+    btn.setIcon('rocket', isPro() && !futureOn());
+    btn.classList.toggle('locked', !isPro());
+    btn.title = !isPro() ? 'Future: comes with Pro' : futureOn() ? 'Future on' : 'Future off';
+  };
+  btn.onclick = () => {
+    if (!isPro()) {
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future comes with Pro'),
+        h('p', { class: 'muted' }, 'A Pro look for 2Bot2: a blue logo, stars drifting behind your chat, and a few things you have to see for yourself.'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+    const turningOn = !futureOn();
+    try { localStorage.setItem('future', turningOn ? 'on' : 'off'); } catch { /* storage unavailable */ }
+    applyFuture(); draw();
+    if (turningOn) { stars.jump(); setTimeout(logoMoment, 900); }
+  };
+  draw();
+  setTimeout(applyFuture, 0);
+  return btn;
+}
+
+// Stars drifting toward you behind the messages: slow and faint, never behind the message box. A canvas, paused when the tab is hidden.
+const stars = (() => {
+  let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, shoot = null, nextShoot = 0, ro = null;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const newStar = (far) => ({ x: rnd(-1, 1), y: rnd(-1, 1), z: far ? rnd(0.75, 1) : rnd(0.08, 1), pz: 0 });
+  function place() {
+    if (!canvas || !list) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.style.top = list.offsetTop + 'px'; canvas.style.height = list.offsetHeight + 'px'; canvas.style.width = list.offsetWidth + 'px'; canvas.style.left = list.offsetLeft + 'px';
+    canvas.width = Math.max(1, Math.round(list.offsetWidth * dpr)); canvas.height = Math.max(1, Math.round(list.offsetHeight * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const want = Math.round(Math.min(220, Math.max(60, (list.offsetWidth * list.offsetHeight) / 2600)));
+    while (field.length < want) field.push(newStar(false));
+    field.length = want;
+  }
+  function frame(t) {
+    raf = 0;
+    if (!canvas?.isConnected || !futureOn()) return;
+    const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016); last = t;
+    const w = canvas.width / (Math.min(2, window.devicePixelRatio || 1)), hgt = canvas.height / (Math.min(2, window.devicePixelRatio || 1));
+    const cx = w / 2, cy = hgt / 2, fov = Math.max(w, hgt) * 0.5;
+    const dark = currentTheme() === 'dark';
+    const tint = dark ? '235,240,255' : '40,70,140';
+    const peak = dark ? 0.6 : 0.42;
+    const still = calmMotion();
+    warp = Math.max(0, warp - dt / 1.6);
+    const speed = still ? 0 : 0.035 + 1.6 * Math.pow(warp, 2);
+    ctx.clearRect(0, 0, w, hgt);
+    for (const s of field) {
+      s.pz = s.z;
+      s.z -= speed * dt;
+      if (s.z <= 0.03) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
+      const sx = cx + (s.x / s.z) * fov, sy = cy + (s.y / s.z) * fov;
+      if (sx < -10 || sx > w + 10 || sy < -10 || sy > hgt + 10) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
+      const a = peak * Math.min(1, 0.22 + (1 - s.z) * 1.1);
+      const r = Math.max(0.5, (1 - s.z) * 1.7);
+      if (warp > 0.05) {
+        const px = cx + (s.x / s.pz) * fov, py = cy + (s.y / s.pz) * fov;
+        ctx.strokeStyle = `rgba(${tint},${a})`; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
+      } else { ctx.fillStyle = `rgba(${tint},${a})`; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // Now and then, a shooting star.
+    if (!still) {
+      if (!nextShoot) nextShoot = t + rnd(25_000, 60_000);
+      if (!shoot && t > nextShoot) { const fromLeft = Math.random() < 0.5; shoot = { x: fromLeft ? rnd(0, w * 0.4) : rnd(w * 0.6, w), y: rnd(0, hgt * 0.45), vx: (fromLeft ? 1 : -1) * rnd(380, 560), vy: rnd(120, 220), life: 0 }; nextShoot = t + rnd(40_000, 90_000); }
+      if (shoot) {
+        shoot.life += dt; shoot.x += shoot.vx * dt; shoot.y += shoot.vy * dt;
+        const fade = Math.max(0, 1 - shoot.life / 0.9);
+        const g = ctx.createLinearGradient(shoot.x, shoot.y, shoot.x - shoot.vx * 0.18, shoot.y - shoot.vy * 0.18);
+        g.addColorStop(0, `rgba(${tint},${(dark ? 0.8 : 0.5) * fade})`); g.addColorStop(1, `rgba(${tint},0)`);
+        ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(shoot.x - shoot.vx * 0.18, shoot.y - shoot.vy * 0.18); ctx.stroke();
+        if (fade <= 0) shoot = null;
+      }
+    }
+    if (!still || warp > 0) raf = requestAnimationFrame(frame);
+  }
+  const start = () => { if (!raf && canvas && futureOn() && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  return {
+    mount(section, messages) {
+      ro?.disconnect();
+      canvas = h('canvas', { class: 'stars', 'aria-hidden': 'true' }); ctx = canvas.getContext('2d'); list = messages;
+      section.prepend(canvas);
+      ro = new ResizeObserver(() => { place(); if (calmMotion()) { cancelAnimationFrame(raf); raf = 0; start(); } }); ro.observe(messages);
+      place(); this.refresh();
+    },
+    refresh() {
+      if (!canvas) return;
+      canvas.hidden = !futureOn();
+      if (futureOn()) start(); else { cancelAnimationFrame(raf); raf = 0; }
+    },
+    jump() { if (!calmMotion()) { warp = 1; start(); } },
+  };
+})();
 
 const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
 // Apps that signed in with OAuth (Claude, ChatGPT, ...): when each connected, what it can do, and a button to disconnect it.
@@ -1189,7 +1310,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2'), h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
-    h('div', { class: 'row' }, colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
+    h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
@@ -1703,6 +1824,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;
+  if (list.parentElement) stars.mount(list.parentElement, list);
   drawSide();
   loadPro();
 
