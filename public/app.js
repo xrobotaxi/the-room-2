@@ -825,7 +825,14 @@ function iconButton(label) {
 
 // ---------- Future: a Pro look (blue logo and motto, drifting stars behind the chat, and a few surprises) ----------
 const isPro = () => state.user?.plan === 'pro';
-const futureOn = () => { if (!isPro()) return false; try { return localStorage.getItem('future') !== 'off'; } catch { return true; } };
+// A device set to reduce motion starts with Future off; the first time its owner turns Future on, they are asked once.
+const deviceCalm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const futureOn = () => {
+  if (!isPro()) return false;
+  let saved = null;
+  try { saved = localStorage.getItem('future'); } catch { /* storage unavailable */ }
+  return saved === 'on' ? true : saved === 'off' ? false : !deviceCalm();
+};
 // Future is something a Pro member turns on themselves, and its motion is slow and gentle, so it plays even when the computer
 // asks for reduced motion (Windows often has that on by default, which left the stars and logo still).
 const calmMotion = () => false;
@@ -861,9 +868,23 @@ function futureToggle() {
       return;
     }
     const turningOn = !futureOn();
-    try { localStorage.setItem('future', turningOn ? 'on' : 'off'); } catch { /* storage unavailable */ }
-    applyFuture(); draw();
-    if (turningOn) { stars.jump(); setTimeout(logoMoment, 900); }
+    const set = (on) => {
+      try { localStorage.setItem('future', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
+      applyFuture(); draw();
+      if (on) { stars.jump(); setTimeout(logoMoment, 900); }
+    };
+    let askedBefore = false;
+    try { askedBefore = localStorage.getItem('future_motion_ok') === '1'; } catch { /* storage unavailable */ }
+    if (turningOn && deviceCalm() && !askedBefore) {
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future has motion'),
+        h('p', { class: 'muted' }, 'Stars drift behind your chat, and the logo spins now and then. Your device is set to reduce motion. Turn Future on anyway?'),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary', onclick: () => { try { localStorage.setItem('future_motion_ok', '1'); } catch { /* storage unavailable */ } dialog.close(); set(true); } }, 'Turn it on'),
+          h('button', { onclick: () => dialog.close() }, 'Keep it off'))));
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+    set(turningOn);
   };
   draw();
   setTimeout(applyFuture, 0);

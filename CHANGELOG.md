@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.127
+
+- Future on a device set to reduce motion: it starts off, and the first time the member turns it on they are asked once ("Future has motion … Turn Future on anyway?"). After a yes it plays fully and is remembered in that browser. Everyone else is unchanged (on by default for Pro, no question).
+
 ## 2.0.0-alpha.126
 
 - Fix: Future was completely still on computers set to reduce motion (Windows often has it on), so the stars did not drift and the logo never animated. Future is turned on by the member and its motion is gentle, so it now plays either way.
