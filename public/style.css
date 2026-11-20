@@ -752,3 +752,14 @@ body.future .chathead h1 { cursor: default; }
 .seo h2 { font-size: 1.2rem; margin: 24px 0 8px; }
 .seo p { margin: 0 0 12px; }
 @keyframes seoIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* Future: the lurch when the hyperspace jump brakes, like a car stopping short at speed */
+#app.jolt { animation: brakeJolt .62s cubic-bezier(.2, .7, .3, 1) both; transform-origin: 50% 0; }
+@keyframes brakeJolt {
+  0% { transform: translateY(0) scale(1); }
+  12% { transform: translateY(18px) scale(1.012); }
+  34% { transform: translateY(-8px) scale(.997); }
+  54% { transform: translateY(5px) scale(1.002); }
+  76% { transform: translateY(-2px); }
+  100% { transform: translateY(0) scale(1); }
+}

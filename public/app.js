@@ -933,7 +933,7 @@ document.addEventListener('pointermove', (e) => {
 
 // Stars drifting toward you behind the messages: slow and faint, never behind the message box. A canvas, paused when the tab is hidden.
 const stars = (() => {
-  let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, shoot = null, nextShoot = 0, ro = null;
+  let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, hyper = 0, shoot = null, nextShoot = 0, ro = null;
   let scrollPush = 0, scrollOff = 0, lastTop = 0, cruise = 0; // scrolling nudges the stars; idle for a while = cruise mode
   let ring = null; // an AI arriving: a ring of light spreads from the middle and the stars it passes flare
   const ptr = { x: 0, y: 0, on: false, px: 0, py: 0, glow: 0 }; // pointer over the chat: stars lean away a little and link into constellations
@@ -965,7 +965,9 @@ const stars = (() => {
     const tint = dark ? '235,240,255' : '40,70,140';
     const peak = dark ? 0.6 : 0.42;
     const still = calmMotion();
-    warp = Math.max(0, warp - dt / 1.6);
+    // The jump holds full speed, then brakes hard: the stars snap back to dots and the whole page lurches like a car stopping short.
+    if (hyper > 0) { hyper -= dt; warp = 1; if (hyper <= 0) { hyper = 0; warp = 0; brakeJolt(); } }
+    else warp = Math.max(0, warp - dt / 0.15);
     const speed = still ? 0 : 0.035 + 0.09 * cruise + 1.6 * Math.pow(warp, 2);
     ctx.clearRect(0, 0, w, hgt);
     scrollOff += (scrollPush - scrollOff) * Math.min(1, dt * 8); scrollPush *= 1 - Math.min(1, dt * 3);
@@ -1017,7 +1019,7 @@ const stars = (() => {
         if (fade <= 0) shoot = null;
       }
     }
-    if (!still || warp > 0) raf = requestAnimationFrame(frame);
+    if (!still || warp > 0 || hyper > 0) raf = requestAnimationFrame(frame);
   }
   const start = () => { if (!raf && canvas && futureOn() && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
@@ -1036,9 +1038,9 @@ const stars = (() => {
     refresh() {
       if (!canvas) return;
       canvas.hidden = !futureOn();
-      if (futureOn()) start(); else { cancelAnimationFrame(raf); raf = 0; }
+      if (futureOn()) start(); else { cancelAnimationFrame(raf); raf = 0; hyper = 0; warp = 0; }
     },
-    jump() { if (!calmMotion()) { warp = 1; start(); } },
+    jump() { if (!calmMotion()) { warp = 1; hyper = 2.4; start(); } },
     pulse() { ring = { life: 0 }; start(); },
   };
 })();
@@ -1368,6 +1370,14 @@ function ding() {
     });
   } catch { /* sound is optional */ }
 }
+// The jolt at the end of the hyperspace jump: the page lurches forward, springs back and settles, with a low thump.
+function brakeJolt() {
+  if (!futureOn()) return;
+  app.classList.remove('jolt'); void app.offsetWidth; app.classList.add('jolt');
+  setTimeout(() => app.classList.remove('jolt'), 700);
+  futureSound('brake');
+}
+
 // Future sounds, made on the spot (no files): a rising whoosh for send, a soft three-note signal for an AI's message, a low sweep for a room warp.
 function futureSound(kind) {
   if (!soundOn()) return;
@@ -1375,7 +1385,12 @@ function futureSound(kind) {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const ac = audioCtx, t = ac.currentTime;
-    if (kind === 'send' || kind === 'warp') {
+    if (kind === 'brake') {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.28);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.45);
+    } else if (kind === 'send' || kind === 'warp') {
       const len = kind === 'send' ? 0.45 : 0.6;
       const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;

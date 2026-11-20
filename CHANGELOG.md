@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.153
+
+- Future mode: the hyperspace jump holds full speed about a second longer (2.4 s), then brakes hard: the stars snap back to dots, the page lurches forward and springs back like a car stopping short, with a low thump (follows the sound button).
+
 ## 2.0.0-alpha.152
 
 - Legal pages (approved by Edward): the Terms now say paid plans can be bought only once they are open for sale, and the Privacy policy says plainly that on Free, messages older than 30 days are hidden, not deleted. Both pages are dated November 20, 2026.
