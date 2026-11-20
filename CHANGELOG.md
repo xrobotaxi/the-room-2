@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.135
+
+- Future is now off by default for everyone on Pro. The first time a member turns it on they are asked once to accept the motion ("Future has motion … Turn Future on?"); after a yes it is remembered in that browser.
+
 ## 2.0.0-alpha.134
 
 - Scrollbars are thin and muted so they blend into the room (all plans); bluish in the chat when Future is on.

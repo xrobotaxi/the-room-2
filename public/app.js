@@ -842,7 +842,7 @@ const futureOn = () => {
   if (!isPro()) return false;
   let saved = null;
   try { saved = localStorage.getItem('future'); } catch { /* storage unavailable */ }
-  return saved === 'on' ? true : saved === 'off' ? false : !deviceCalm();
+  return saved === 'on'; // off until the member turns it on
 };
 // Future is something a Pro member turns on themselves, and its motion is slow and gentle, so it plays even when the computer
 // asks for reduced motion (Windows often has that on by default, which left the stars and logo still).
@@ -886,9 +886,9 @@ function futureToggle() {
     };
     let askedBefore = false;
     try { askedBefore = localStorage.getItem('future_motion_ok') === '1'; } catch { /* storage unavailable */ }
-    if (turningOn && deviceCalm() && !askedBefore) {
+    if (turningOn && !askedBefore) {
       dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future has motion'),
-        h('p', { class: 'muted' }, 'Stars drift behind your chat, and the logo spins now and then. Your device is set to reduce motion. Turn Future on anyway?'),
+        h('p', { class: 'muted' }, 'Future adds motion and effects: stars drift behind your chat, messages animate, and the logo spins now and then.' + (deviceCalm() ? ' Your device is set to reduce motion.' : '') + ' Turn Future on?'),
         h('div', { class: 'row' },
           h('button', { class: 'primary', onclick: () => { try { localStorage.setItem('future_motion_ok', '1'); } catch { /* storage unavailable */ } dialog.close(); set(true); } }, 'Turn it on'),
           h('button', { onclick: () => dialog.close() }, 'Keep it off'))));
