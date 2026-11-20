@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.167
+
+- Neon Coast: removed the cruising car.
+
 ## 2.0.0-alpha.166
 
 - Neon Coast: gold mission banners (room created, assistant joined, reply received) with a short sting; a round minimap with a blip for every assistant in the room (it pulses while one replies); the sky now follows the clock (dawn, day, dusk, night) and a convertible cruises across the bottom now and then; click the dice six times for fireworks and "Welcome back".

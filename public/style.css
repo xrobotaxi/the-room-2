@@ -925,8 +925,4 @@ body.appview.neon .acctmenu { background: #1a0630; border-color: rgba(255, 90, 1
 .mmblip.hot { background: #ffe27a; box-shadow: 0 0 8px #ffe27a; animation: mmPulse .8s ease-in-out infinite; }
 @keyframes mmSpin { to { transform: rotate(360deg); } } @keyframes mmPulse { 50% { transform: scale(1.9); opacity: .5; } }
 @media (max-width: 900px) { .minimap { display: none; } }
-.nscar { position: fixed; bottom: 6px; left: 0; z-index: 24; pointer-events: none; width: 130px; opacity: 0; animation: nsCruise 46s linear infinite 6s; filter: drop-shadow(0 0 10px rgba(255, 46, 90, .6)); }
-.nscar svg { display: block; width: 100%; }
-.nsbeam { position: absolute; left: 100%; top: 52%; width: 70px; height: 10px; background: linear-gradient(90deg, rgba(255, 226, 122, .55), rgba(255, 226, 122, 0)); border-radius: 0 50% 50% 0; }
-@keyframes nsCruise { 0% { transform: translateX(-200px); opacity: 1; } 32% { transform: translateX(calc(100vw + 100px)); opacity: 1; } 32.1%, 100% { transform: translateX(calc(100vw + 100px)); opacity: 0; } }
 .neonscene[data-sky="night"] .nssun { opacity: .85; }

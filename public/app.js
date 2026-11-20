@@ -1144,7 +1144,6 @@ const SKIES = {
 function skyNow() { const hr = new Date().getHours(); return hr >= 5 && hr < 8 ? 'dawn' : hr >= 8 && hr < 17 ? 'day' : hr >= 17 && hr < 21 ? 'dusk' : 'night'; }
 let skyTimer = null;
 function paintSky() {
-  document.querySelector('.nscar')?.setAttribute('data-sky', skyNow());
   const scene = document.querySelector('.neonscene'); if (!scene) return;
   const k = skyNow(), s = SKIES[k], offs = [0, .42, .68, .84, 1];
   scene.dataset.sky = k;
@@ -1152,8 +1151,6 @@ function paintSky() {
   scene.querySelectorAll('#nsSun stop').forEach((st, i) => st.setAttribute('stop-color', s.sun[i]));
   void offs;
 }
-// A low convertible cruises along the road now and then (plain shapes, nothing borrowed).
-const neonCar = () => `<div class="nscar"><svg viewBox="0 0 200 60" xmlns="http://www.w3.org/2000/svg"><path d="M8 40 L22 30 Q60 24 92 26 L112 14 Q128 10 142 18 L152 28 Q182 30 192 40 L192 46 L8 46 Z" fill="#07010f"/><path d="M96 27 L112 17 Q126 13 138 20 L146 28 Z" fill="#3a0a63"/><circle cx="44" cy="46" r="10" fill="#07010f" stroke="#ff4fa8" stroke-width="2"/><circle cx="156" cy="46" r="10" fill="#07010f" stroke="#ff4fa8" stroke-width="2"/><rect x="2" y="34" width="10" height="5" rx="2" fill="#ff2e5a"/><rect x="186" y="35" width="10" height="4" rx="2" fill="#ffe27a"/></svg><span class="nsbeam"></span></div>`;
 // Secret: click the dice six times quickly for fireworks and a big welcome.
 let diceClicks = [];
 function diceSecret() {
@@ -1187,9 +1184,8 @@ function applyPack() {
   const on = packOn();
   document.body.classList.toggle('neon', on);
   let scene = document.querySelector('.neonscene');
-  if (on && !scene) { scene = neonScene(); document.body.prepend(scene); document.body.insertAdjacentHTML('beforeend', neonCar()); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
+  if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
   if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
-  if (!on) document.querySelector('.nscar')?.remove();
   if (!on) { document.querySelector('.minimap')?.remove(); document.querySelector('.nbanner')?.remove(); }
 }
 // Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
