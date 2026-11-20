@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.168
+
+- Neon Coast: phone-style alerts (an assistant's reply or an @mention slides in like a lock-screen notification, with a buzz; tap to jump to the message; replaces the old reply banner); a heat meter under the room name (QUIET NIGHT to ON FIRE, from messages in the last 10 minutes) that also makes the sky glow hotter; and hype reactions (press and hold a message, or right-click it, to throw neon emoji up the screen; only you see them).
+
 ## 2.0.0-alpha.167
 
 - Neon Coast: removed the cruising car.

@@ -926,3 +926,30 @@ body.appview.neon .acctmenu { background: #1a0630; border-color: rgba(255, 90, 1
 @keyframes mmSpin { to { transform: rotate(360deg); } } @keyframes mmPulse { 50% { transform: scale(1.9); opacity: .5; } }
 @media (max-width: 900px) { .minimap { display: none; } }
 .neonscene[data-sky="night"] .nssun { opacity: .85; }
+
+/* Neon Coast: phone alerts, heat meter, hype reactions */
+.phonestack { position: fixed; right: 14px; top: 78px; z-index: 80; display: grid; gap: 8px; width: min(330px, calc(100vw - 28px)); pointer-events: none; }
+.phonenote { pointer-events: auto; display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, .22); color: #fff; font: inherit; cursor: pointer; background: linear-gradient(160deg, rgba(40, 14, 72, .92), rgba(14, 4, 30, .92)); backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 0 16px rgba(255, 79, 168, .35); animation: pnIn .45s cubic-bezier(.2, 1.3, .3, 1) both, pnBuzz .5s .45s; }
+.phonenote.out { animation: pnOut .4s ease-in both; }
+.pnicon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; grid-template: repeat(2, 1fr) / repeat(2, 1fr); place-items: center; padding: 8px; background: linear-gradient(145deg, #ff4fa8, #7a2cff); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.pnicon i { width: 5px; height: 5px; border-radius: 50%; background: #fff; }
+.pnbody { min-width: 0; display: grid; gap: 2px; flex: 1; }
+.pnhead { display: flex; justify-content: space-between; gap: 8px; font-size: .78rem; } .pnhead em { font-style: normal; opacity: .6; }
+.pntext { font-size: .86rem; opacity: .92; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@keyframes pnIn { from { opacity: 0; transform: translateY(-24px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes pnBuzz { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px) rotate(-1deg); } 40% { transform: translateX(5px) rotate(1deg); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+@keyframes pnOut { to { opacity: 0; transform: translateX(40px); } }
+.msg.pnflash { animation: pnFlash 1.6s ease-out; } @keyframes pnFlash { 0% { box-shadow: 0 0 0 3px #19e3ff, 0 0 24px #19e3ff; } 100% { box-shadow: 0 0 0 0 rgba(25, 227, 255, 0); } }
+.heat { display: none; }
+body.appview.neon .heat { display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 800 .68rem/1 system-ui, sans-serif; letter-spacing: .2em; }
+.heatlab { color: #19e3ff; text-shadow: 0 0 6px #19e3ff; }
+.heatbar { display: flex; gap: 3px; } .heatbar i { width: 12px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .12); transition: background .4s, box-shadow .4s; }
+.heatbar i.on { background: #ffd23a; box-shadow: 0 0 6px #ffb02e; } .heatbar i.on:nth-child(n+5) { background: #ff8a2a; box-shadow: 0 0 6px #ff6a2a; } .heatbar i.on:nth-child(n+8) { background: #ff3a6a; box-shadow: 0 0 8px #ff2e5a; }
+.heatname { color: #ffd6ec; text-shadow: 0 0 6px #ff4fa8; }
+.heat[data-level="4"] .heatname { animation: nsFlicker 1.2s infinite; }
+body.appview.neon .neonscene::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; background: radial-gradient(ellipse at 50% 100%, rgba(255, 80, 40, .55), rgba(255, 46, 147, .25) 45%, transparent 70%); opacity: calc(var(--heat, 0) * .9); transition: opacity 2s; pointer-events: none; }
+.hypepick { position: fixed; z-index: 95; display: flex; gap: 4px; padding: 6px 8px; border-radius: 999px; background: rgba(20, 6, 40, .94); border: 1px solid #ff4fa8; box-shadow: 0 0 16px rgba(255, 79, 168, .5); animation: pnIn .25s ease-out both; }
+.hypepick button { font-size: 1.5rem; line-height: 1; padding: 6px 8px; border: 0; background: transparent; border-radius: 50%; cursor: pointer; transition: transform .12s; } .hypepick button:hover { transform: scale(1.3); background: rgba(255, 79, 168, .2); }
+.hypefly { position: fixed; z-index: 96; left: var(--x); top: var(--y); font-size: calc(1.4rem * var(--s)); pointer-events: none; filter: drop-shadow(0 0 8px #ff4fa8); animation: hypeUp var(--d) ease-out forwards; }
+@keyframes hypeUp { from { opacity: 1; transform: translate(0, 0) scale(.6); } 15% { transform: translate(0, -30px) scale(1.15); } to { opacity: 0; transform: translate(var(--dx), -62vh) scale(1); } }
+@media (max-width: 700px) { .phonestack { top: 64px; } }

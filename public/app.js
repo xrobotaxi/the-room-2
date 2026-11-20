@@ -1151,6 +1151,80 @@ function paintSky() {
   scene.querySelectorAll('#nsSun stop').forEach((st, i) => st.setAttribute('stop-color', s.sun[i]));
   void offs;
 }
+// Phone-style alerts: an assistant's reply or an @mention slides in like a lock-screen notification (buzz, tap to jump to it).
+function neonPhone(m, jump) {
+  if (!packOn()) return;
+  let stack = document.querySelector('.phonestack');
+  if (!stack) { stack = h('div', { class: 'phonestack', 'aria-live': 'polite' }); document.body.append(stack); }
+  while (stack.children.length >= 3) stack.firstChild.remove();
+  const preview = String(m.text || ((m.attachments || []).length ? 'Sent a file' : '')).replace(/\s+/g, ' ').slice(0, 90);
+  const el = h('button', { type: 'button', class: 'phonenote', onclick: () => { el.remove(); jump && jump(); } },
+    h('span', { class: 'pnicon' }, h('i'), h('i'), h('i'), h('i')),
+    h('span', { class: 'pnbody' }, h('span', { class: 'pnhead' }, h('strong', {}, m.from || '2Bot2'), h('em', {}, 'now')), h('span', { class: 'pntext' }, preview)));
+  stack.append(el);
+  try { if (navigator.vibrate) navigator.vibrate([60, 40, 60]); } catch { /* optional */ }
+  neonBuzz();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 5200);
+}
+function neonBuzz() {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, t = ac.currentTime + 0.02;
+    [0, 0.13].forEach((d) => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 95;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.07, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.1);
+      o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + 0.12);
+    });
+    const o2 = ac.createOscillator(), g2 = ac.createGain(); o2.type = 'sine'; o2.frequency.setValueAtTime(1200, t + 0.32); o2.frequency.setValueAtTime(1600, t + 0.4);
+    g2.gain.setValueAtTime(0.0001, t + 0.32); g2.gain.exponentialRampToValueAtTime(0.05, t + 0.34); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+    o2.connect(g2).connect(ac.destination); o2.start(t + 0.32); o2.stop(t + 0.65);
+  } catch { /* optional */ }
+}
+// Heat meter: how busy the room is (messages in the last 10 minutes) as a label and a bar; the sky glows hotter with it.
+const HEAT = [['QUIET NIGHT', 0], ['WARMING UP', 1], ['BLOCK PARTY', 4], ['CITYWIDE', 8], ['ON FIRE', 13]];
+function heatLevel(n) { let k = 0; HEAT.forEach(([, min], i) => { if (n >= min) k = i; }); return k; }
+function drawHeat(el, stamps) {
+  const now = Date.now(), n = stamps.filter((t) => now - t < 600_000).length, k = heatLevel(n), pct = Math.min(1, n / 14);
+  el.dataset.level = k;
+  el.querySelector('.heatname').textContent = HEAT[k][0];
+  el.querySelectorAll('.heatbar i').forEach((s, i) => s.classList.toggle('on', i < Math.ceil(pct * 10)));
+  document.body.style.setProperty('--heat', pct.toFixed(2));
+}
+// Hype reactions: press and hold a message (or right-click it) to throw neon emoji up the screen. Only you see these.
+const HYPE = ['🌴', '🔥', '🎲', '😎'];
+function hypeThrow(emoji, from) {
+  neonSting('pop');
+  const r = from.getBoundingClientRect();
+  for (let i = 0; i < 9; i++) {
+    const s = h('span', { class: 'hypefly', 'aria-hidden': 'true' }, emoji);
+    s.style.setProperty('--x', (r.left + r.width * (0.15 + Math.random() * 0.7)).toFixed(0) + 'px');
+    s.style.setProperty('--y', Math.min(innerHeight - 40, r.bottom).toFixed(0) + 'px');
+    s.style.setProperty('--dx', ((Math.random() - 0.5) * 120).toFixed(0) + 'px');
+    s.style.setProperty('--d', (0.9 + Math.random() * 0.9).toFixed(2) + 's');
+    s.style.setProperty('--s', (1 + Math.random() * 1.1).toFixed(2));
+    setTimeout(() => { document.body.append(s); setTimeout(() => s.remove(), 2200); }, i * 70);
+  }
+}
+function hypePicker(msgEl, x, y) {
+  document.querySelector('.hypepick')?.remove();
+  const pick = h('div', { class: 'hypepick', role: 'menu' }, HYPE.map((e) => h('button', { type: 'button', 'aria-label': 'React ' + e, onclick: () => { pick.remove(); hypeThrow(e, msgEl); } }, e)));
+  pick.style.setProperty('left', Math.max(8, Math.min(innerWidth - 190, x - 90)) + 'px'); pick.style.setProperty('top', Math.max(70, y - 56) + 'px');
+  document.body.append(pick);
+  const off = (ev) => { if (!pick.contains(ev.target)) { pick.remove(); document.removeEventListener('pointerdown', off, true); } };
+  setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+  setTimeout(() => pick.remove(), 6000);
+}
+function hypeListen(list) {
+  let timer = null, sx = 0, sy = 0;
+  const msgOf = (e) => e.target.closest && e.target.closest('.msg:not(.system)');
+  list.addEventListener('pointerdown', (e) => { if (!packOn() || e.button > 0) return; const m = msgOf(e); if (!m || e.target.closest('button, a, input, textarea')) return; sx = e.clientX; sy = e.clientY; clearTimeout(timer); timer = setTimeout(() => hypePicker(m, sx, sy), 550); });
+  list.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) { clearTimeout(timer); timer = null; } });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => list.addEventListener(t, () => { clearTimeout(timer); timer = null; }));
+  list.addEventListener('contextmenu', (e) => { if (!packOn()) return; const m = msgOf(e); if (!m) return; e.preventDefault(); hypePicker(m, e.clientX, e.clientY); });
+}
+
 // Secret: click the dice six times quickly for fireworks and a big welcome.
 let diceClicks = [];
 function diceSecret() {
@@ -1186,7 +1260,7 @@ function applyPack() {
   let scene = document.querySelector('.neonscene');
   if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
   if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
-  if (!on) { document.querySelector('.minimap')?.remove(); document.querySelector('.nbanner')?.remove(); }
+  if (!on) { for (const s of ['.minimap', '.nbanner', '.phonestack', '.hypepick']) document.querySelector(s)?.remove(); document.body.style.removeProperty('--heat'); }
 }
 // Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
 // lands on one with a synth beat, and a robotic voice says "Welcome to Miami". Made on the spot (no sound files) and
@@ -1878,13 +1952,17 @@ async function renderRoom(roomId, rooms, notice) {
   // Draw a message again after it was edited.
   const showMessage = (m) => { const old = els.get(m.id); if (!old) return; const el = elFor(m); old.replaceWith(el); els.set(m.id, el); };
   const hud = h('p', { class: 'hud', 'aria-hidden': 'true' });
+  const stamps = []; // when each message was sent, for the Neon Coast heat meter
+  const heatEl = h('div', { class: 'heat', 'aria-hidden': 'true' }, h('span', { class: 'heatlab' }, 'HEAT'), h('span', { class: 'heatbar' }, Array.from({ length: 10 }, () => h('i'))), h('span', { class: 'heatname' }, 'QUIET NIGHT'));
+  const heatTick = setInterval(() => { if (!heatEl.isConnected) return clearInterval(heatTick); if (packOn()) drawHeat(heatEl, stamps); }, 15_000);
+  hypeListen(list);
   let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
     seen.add(m.id);
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     const el = elFor(m);
-    if (m.kind !== 'system') els.set(m.id, el);
+    if (m.kind !== 'system') { els.set(m.id, el); const ts = new Date(m.at).getTime(); if (ts) stamps.push(ts); if (packOn()) drawHeat(heatEl, stamps); }
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
@@ -1894,7 +1972,9 @@ async function renderRoom(roomId, rooms, notice) {
     // Neon Coast: mission banners for an assistant joining and for a reply arriving (replies at most every 8 seconds).
     if (liveNow && packOn()) {
       if (m.kind === 'system' && /\bjoined\.?$/.test(m.text || '')) neonBanner('ASSISTANT JOINED', (m.text || '').replace(/\s*joined\.?$/, ''));
-      else if (m.kind === 'agent' && Date.now() - (addMessage.lastBanner || 0) > 8000) { addMessage.lastBanner = Date.now(); neonBanner('REPLY RECEIVED', m.from); }
+      else if (m.kind === 'agent' || (m.kind === 'human' && m.sender_id !== state.user.id && ((m.to || []).some((n) => String(n).toLowerCase() === String(state.user.name || '').toLowerCase()) || /(^|\s)@all\b/i.test(m.text || '')))) {
+        neonPhone(m, () => { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('pnflash'); setTimeout(() => el.classList.remove('pnflash'), 1600); });
+      }
     }
     // Future: other people's messages gather out of specks; a mention sends a comet to the AI it names.
     if (liveNow && m.kind === 'human' && m.sender_id !== state.user.id && futureNow()) materialize(el);
@@ -2398,7 +2478,7 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
-        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud),
+        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud, heatEl),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
