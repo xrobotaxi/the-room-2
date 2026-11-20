@@ -6,7 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.114
+## 2.0.0-alpha.115
+
+- Pro included AIs: thinking settings matched to the current models (gpt-5.4-mini 'none', gemini-3.8-flash 'low', grok-4.7 'low' instead of its default 'high'; Claude Haiku unchanged). The old OpenAI value 'minimal' is not accepted by gpt-5.4-mini.
+- If a vendor ever rejects the thinking setting, the reply is retried once without it instead of failing.
+
 
 - Bring-your-own API keys by plan. Free: one API key of your own in total, on any AI. Once it is saved, the "API key, no memory" option on every other AI card shows a lock; tapping it opens "Add more API keys with Plus" with an Upgrade button to /pricing. Removing the saved key frees the spot. The server enforces the limit too (403 key_limit). Plus: own keys on any AI. Pro: unchanged, keys included (2Bot2's included keys never count). Given plans count as their tier.
 - A Free account that already has more than one own key keeps the first one saved; the rest stay saved but are turned off (no Summon, no replies) with the Plus note, and come back on with Plus.

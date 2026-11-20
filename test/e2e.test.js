@@ -1618,7 +1618,7 @@ test('Pro: AI assistants on 2Bot2\'s own key, thinking off, counted per reply; d
   const chats = seen.filter((c) => c.url.endsWith('/chat/completions'));
   assert.equal(chats.length, 2, 'the third question was not sent to OpenAI');
   assert.equal(chats[0].body.model, 'gpt-5.4-mini');
-  assert.equal(chats[0].body.reasoning_effort, 'minimal');
+  assert.equal(chats[0].body.reasoning_effort, 'none');
   assert.equal(chats[0].body.max_completion_tokens, 600);
   let st = (await ed.get('/api/connections')).body;
   const mine = (st.agents || st.connections || st).find?.((a) => a.id === id);

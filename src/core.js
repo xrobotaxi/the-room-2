@@ -879,7 +879,9 @@ export function createCore({ db, box, cfg }) {
   // ---------- Pro: AI assistants on 2Bot2's own keys ----------
   const PRO_VENDORS = ['openai', 'anthropic', 'google', 'xai'];
   // Thinking is switched off on the included models, so a reply never bills hidden thinking tokens.
-  const NO_THINKING = { openai: { reasoning_effort: 'minimal' }, google: { reasoning_effort: 'none' }, anthropic: {}, xai: {} };
+  // Keep thinking as low as each included model allows (checked against vendor docs, Nov 19, 2026):
+  // gpt-5.4-mini accepts 'none'; gemini-3.8-flash's lowest level is 'low'; grok-4.7 defaults to 'high', so ask for 'low'; Claude Haiku only thinks when asked.
+  const NO_THINKING = { openai: { reasoning_effort: 'none' }, google: { reasoning_effort: 'low' }, anthropic: {}, xai: { reasoning_effort: 'low' } };
   const proOffered = () => PRO_VENDORS.filter((v) => cfg.proKeys?.[v]);
   function proUsage(userId) {
     const u = db.get('SELECT sub_period_start, topup_replies, topup_used FROM users WHERE id = ?', userId) || {};
@@ -980,6 +982,11 @@ export function createCore({ db, box, cfg }) {
       const rq = row.supplied ? chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages, NO_THINKING[row.vendor] || {})
         : chatRequest(vendor, box.open(row.key_enc).key, row.model, messages);
       res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
+      // If a vendor rejects the thinking setting (models change), answer once without it rather than going quiet.
+      if (row.supplied && res.status === 400 && Object.keys(NO_THINKING[row.vendor] || {}).length) {
+        const plain = chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages);
+        res = await apiPost(plain.url, { headers: plain.headers, body: plain.body, timeoutMs: 60_000 });
+      }
     } catch { return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
     const reply = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
     if (!reply) return row.supplied ? apiNote(conn, roomId, 'err' + res.status, 'I could not answer just now. Try again in a minute.', 600_000)
