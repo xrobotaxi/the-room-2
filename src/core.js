@@ -1047,6 +1047,11 @@ export function createCore({ db, box, cfg }) {
   async function runApiSeat(conn, data) {
     const joined = agentJoin(conn, { room: data.room, invitation_id: data.invitation_id });
     const roomId = joined.room.id;
+    // A short hello on joining. Written by 2Bot2, not the AI company, so it costs no reply.
+    try {
+      const posted = agentPost(conn, { room: roomId, text: `Hi everyone, ${conn.label} here. @mention me to ask me something, or write @all to ask every AI.` });
+      if (posted?.id) joined.last_id = Math.max(joined.last_id, posted.id);
+    } catch { /* paused or too fast: skip the hello */ }
     const history = [...joined.messages];
     let after = joined.last_id;
     for (;;) {

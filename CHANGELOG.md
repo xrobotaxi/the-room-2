@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.119
+
+- API and Pro AIs now say hello when they join a room ("Hi everyone, API Claude here. @mention me to ask me something, or write @all to ask every AI."). The line is written by 2Bot2, so it costs no reply and no AI call.
+
 ## 2.0.0-alpha.118
 
 - New "Pro AIs" button under Summon in every room. On Pro it is blue and opens a checklist of ChatGPT, Claude, Gemini and Grok on 2Bot2's keys: check the ones you want, press Done, and Summon brings them in. Unchecking one removes it (it leaves any room it is in). AIs whose key is not set yet show "Coming soon".

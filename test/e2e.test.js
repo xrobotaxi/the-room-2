@@ -1625,6 +1625,8 @@ test('Pro: AI assistants on 2Bot2\'s own key, thinking off, counted per reply; d
   const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
   const texts = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.map((m) => `${m.from}: ${m.text}`);
   assert.ok(await waitFor(async () => (await texts()).some((t) => t.includes('Pro GPT joined'))));
+  assert.ok(await waitFor(async () => (await texts()).some((t) => t.startsWith('Pro GPT: Hi everyone, Pro GPT here.'))), 'says hello on joining');
+  assert.equal(seen.filter((c) => c.url.endsWith('/chat/completions')).length, 0, 'the hello costs no AI call');
   for (const q of ['one', 'two', 'three']) { await ed.post(`/api/rooms/${room.id}/messages`, { text: q }); await new Promise((r) => setTimeout(r, 400)); }
   assert.ok(await waitFor(async () => (await texts()).some((t) => /today's 2 AI replies/.test(t))), 'daily limit note posted');
   const chats = seen.filter((c) => c.url.endsWith('/chat/completions'));
