@@ -6,7 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.133
+## 2.0.0-alpha.134
+
+- Scrollbars are thin and muted so they blend into the room (all plans); bluish in the chat when Future is on.
+- Future, three more (15 in all): a soft light follows the pointer across the side panels; when an AI joins, a ring of light spreads across the starfield and its "joined" line glows; the send button charges with a ring of light as you type and pulses when full.
+
 
 - Future, five more: (1) a slow band of light travels around the edge of the chat window; (2) stars near the pointer link into constellations and the starfield leans with the pointer; (3) Future sounds, made in the browser and following the sound button: a whoosh on send, a three-note signal for an AI's message, a sweep on room warp; (4) switching rooms is a short warp (View Transitions API, where supported); (5) an AI that is writing a reply gets a light orbiting its picture in the side panel.
 

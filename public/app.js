@@ -902,9 +902,22 @@ function futureToggle() {
   return btn;
 }
 
+// A soft light follows the pointer across the panels (CSS reads --mx / --my; only shown in Future).
+let lit = null;
+document.addEventListener('pointermove', (e) => {
+  if (!document.body.classList.contains('future')) return;
+  const p = e.target.closest?.('.panel:not(.chat)');
+  if (lit && lit !== p) { lit.style.removeProperty('--mx'); lit.style.removeProperty('--my'); }
+  lit = p || null;
+  if (!p) return;
+  const r = p.getBoundingClientRect();
+  p.style.setProperty('--mx', (e.clientX - r.left) + 'px'); p.style.setProperty('--my', (e.clientY - r.top) + 'px');
+}, { passive: true });
+
 // Stars drifting toward you behind the messages: slow and faint, never behind the message box. A canvas, paused when the tab is hidden.
 const stars = (() => {
   let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, shoot = null, nextShoot = 0, ro = null;
+  let ring = null; // an AI arriving: a ring of light spreads from the middle and the stars it passes flare
   const ptr = { x: 0, y: 0, on: false, px: 0, py: 0, glow: 0 }; // pointer over the chat: stars lean away a little and link into constellations
   const rnd = (a, b) => a + Math.random() * (b - a);
   const newStar = (far) => ({ x: rnd(-1, 1), y: rnd(-1, 1), z: far ? rnd(0.75, 1) : rnd(0.08, 1), pz: 0 });
@@ -928,6 +941,8 @@ const stars = (() => {
     ptr.glow += ((ptr.on ? 1 : 0) - ptr.glow) * Math.min(1, dt * 4);
     const cx = w / 2 - ptr.px * 46, cy = hgt / 2 - ptr.py * 46, fov = Math.max(w, hgt) * 0.5;
     const near = [];
+    let ringR = -1, ringA = 0;
+    if (ring) { ring.life += dt; const k = ring.life / 1.5; if (k >= 1) ring = null; else { ringR = (1 - Math.pow(1 - k, 2.2)) * Math.hypot(w, hgt) * 0.6; ringA = 1 - k; } }
     const dark = currentTheme() === 'dark';
     const tint = dark ? '235,240,255' : '40,70,140';
     const peak = dark ? 0.6 : 0.42;
@@ -942,12 +957,20 @@ const stars = (() => {
       const sx = cx + (s.x / s.z) * fov, sy = cy + (s.y / s.z) * fov;
       if (sx < -10 || sx > w + 10 || sy < -10 || sy > hgt + 10) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
       if (ptr.glow > 0.02 && warp < 0.05) { const dx = sx - ptr.x, dy = sy - ptr.y, d2 = dx * dx + dy * dy; if (d2 < 150 * 150) near.push({ x: sx, y: sy, d: Math.sqrt(d2) }); }
-      const a = peak * Math.min(1, 0.22 + (1 - s.z) * 1.1);
-      const r = Math.max(0.5, (1 - s.z) * 1.7);
+      let a = peak * Math.min(1, 0.22 + (1 - s.z) * 1.1);
+      let r = Math.max(0.5, (1 - s.z) * 1.7);
+      if (ringR >= 0) { const off = Math.abs(Math.hypot(sx - w / 2, sy - hgt / 2) - ringR); if (off < 36) { const b = (1 - off / 36) * ringA; a = Math.min(1, a + b * 0.8); r += b * 1.6; } }
       if (warp > 0.05) {
         const px = cx + (s.x / s.pz) * fov, py = cy + (s.y / s.pz) * fov;
         ctx.strokeStyle = `rgba(${tint},${a})`; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
       } else { ctx.fillStyle = `rgba(${tint},${a})`; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (ringR >= 0) {
+      const col = dark ? '96,165,250' : '37,99,235';
+      ctx.lineWidth = 2; ctx.strokeStyle = `rgba(${col},${0.55 * ringA})`; ctx.shadowColor = `rgba(${col},${ringA})`; ctx.shadowBlur = 18;
+      ctx.beginPath(); ctx.arc(w / 2, hgt / 2, ringR, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${col},${0.25 * ringA})`;
+      ctx.beginPath(); ctx.arc(w / 2, hgt / 2, ringR * 0.82, 0, Math.PI * 2); ctx.stroke();
     }
     // Stars near the pointer join up into a constellation.
     if (near.length > 1) {
@@ -994,6 +1017,7 @@ const stars = (() => {
       if (futureOn()) start(); else { cancelAnimationFrame(raf); raf = 0; }
     },
     jump() { if (!calmMotion()) { warp = 1; start(); } },
+    pulse() { ring = { life: 0 }; start(); },
   };
 })();
 
@@ -1480,6 +1504,9 @@ async function renderRoom(roomId, rooms, notice) {
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
     if (liveNow && m.kind === 'agent' && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
+    if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
+      stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
+    }
     // Future: your own message lifts off from the message box.
     if (liveNow && m.kind === 'human' && m.sender_id === state.user.id && document.body.classList.contains('future')) {
       el.classList.add('liftoff'); setTimeout(() => el.classList.remove('liftoff'), 900);
@@ -1518,7 +1545,15 @@ async function renderRoom(roomId, rooms, notice) {
   const setHint = () => { box.placeholder = narrow.matches ? 'Message this room...' : 'Message this room... (type @ to pick an AI assistant)'; };
   setHint(); narrow.addEventListener?.('change', setHint);
   // The box grows with what you type (up to about 6 lines, then it scrolls), so the words never slide out of sight.
-  const grow = () => { if (!box.value) { box.style.height = ''; box.style.overflowY = ''; return; } box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 168) + 'px'; box.style.overflowY = box.scrollHeight > 166 ? 'auto' : 'hidden'; };
+  // Future: the send button charges as you type (a ring fills around it; full at about 60 characters).
+  const charge = () => {
+    const btn = document.querySelector('form.composer button.send');
+    if (!btn) return;
+    const c = Math.min(1, box.value.trim().length / 60);
+    btn.style.setProperty('--charge', String(c));
+    btn.classList.toggle('charged', c >= 1);
+  };
+  const grow = () => { charge(); if (!box.value) { box.style.height = ''; box.style.overflowY = ''; return; } box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 168) + 'px'; box.style.overflowY = box.scrollHeight > 166 ? 'auto' : 'hidden'; };
   box.addEventListener('input', grow);
   let stopDictation = () => {};
   const sendMessage = async () => {

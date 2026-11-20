@@ -693,3 +693,22 @@ body.future .side .who.thinking .av::after { content: ''; position: absolute; in
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   animation: edgeLight 1.3s linear infinite; }
 body.future .side .who.thinking .av { box-shadow: 0 0 12px rgba(59, 130, 246, .55); }
+
+/* Scrollbars: thin and quiet, so they blend into the room (all plans) */
+* { scrollbar-width: thin; }
+html { scrollbar-color: rgba(128, 130, 145, .32) transparent; }
+body.future .messages { scrollbar-color: rgba(59, 130, 246, .35) transparent; }
+
+/* ---------- Future, round three ---------- */
+/* 13. A soft light follows the pointer across the panels */
+body.future .panel:not(.chat) { background-image: radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), rgba(59, 130, 246, .13), transparent 70%); }
+/* 14. An AI arriving: its "joined" line glows while the ring crosses the stars */
+body.future .msg.system.arrive { animation: arriveGlow 1.8s ease-out; }
+@keyframes arriveGlow { 0% { color: #93c5fd; text-shadow: 0 0 14px rgba(59, 130, 246, .9); letter-spacing: .08em; } 100% { text-shadow: none; letter-spacing: normal; } }
+/* 15. The send button charges as you type */
+body.future form.composer button.send::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#60a5fa calc(var(--charge, 0) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  transition: opacity .3s; }
+body.future form.composer button.send.charged { box-shadow: 0 0 14px 2px rgba(59, 130, 246, .7); animation: chargedPulse 1.2s ease-in-out infinite; }
+@keyframes chargedPulse { 50% { box-shadow: 0 0 22px 5px rgba(59, 130, 246, .9); } }
