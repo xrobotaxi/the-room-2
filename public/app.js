@@ -902,6 +902,12 @@ function futureToggle() {
   return btn;
 }
 
+// Cruise mode (Future): after 90 seconds without touching anything the side panels dim and the stars brighten and pick up speed.
+let lastInput = Date.now();
+const wake = () => { lastInput = Date.now(); if (document.body.classList.contains('cruise')) document.body.classList.remove('cruise'); };
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, wake, { passive: true, capture: true });
+setInterval(() => { document.body.classList.toggle('cruise', document.body.classList.contains('future') && !document.hidden && Date.now() - lastInput > 90_000); }, 5000);
+
 // A soft light follows the pointer across the panels (CSS reads --mx / --my; only shown in Future).
 let lit = null;
 document.addEventListener('pointermove', (e) => {
@@ -917,6 +923,7 @@ document.addEventListener('pointermove', (e) => {
 // Stars drifting toward you behind the messages: slow and faint, never behind the message box. A canvas, paused when the tab is hidden.
 const stars = (() => {
   let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, shoot = null, nextShoot = 0, ro = null;
+  let scrollPush = 0, scrollOff = 0, lastTop = 0, cruise = 0; // scrolling nudges the stars; idle for a while = cruise mode
   let ring = null; // an AI arriving: a ring of light spreads from the middle and the stars it passes flare
   const ptr = { x: 0, y: 0, on: false, px: 0, py: 0, glow: 0 }; // pointer over the chat: stars lean away a little and link into constellations
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -948,16 +955,26 @@ const stars = (() => {
     const peak = dark ? 0.6 : 0.42;
     const still = calmMotion();
     warp = Math.max(0, warp - dt / 1.6);
-    const speed = still ? 0 : 0.035 + 1.6 * Math.pow(warp, 2);
+    const speed = still ? 0 : 0.035 + 0.09 * cruise + 1.6 * Math.pow(warp, 2);
     ctx.clearRect(0, 0, w, hgt);
+    scrollOff += (scrollPush - scrollOff) * Math.min(1, dt * 8); scrollPush *= 1 - Math.min(1, dt * 3);
+    cruise += ((document.body.classList.contains('cruise') ? 1 : 0) - cruise) * Math.min(1, dt * 0.8);
+    // A faint haze of color drifts behind the stars and slowly changes hue.
+    { const tt = t / 1000, R = Math.max(w, hgt) * 0.62;
+      for (const [ph, hue] of [[0, 215 + 30 * Math.sin(tt * 0.021)], [2.4, 265 + 35 * Math.sin(tt * 0.017 + 1)]]) {
+        const x = w * (0.5 + 0.36 * Math.sin(tt * 0.043 + ph)), y = hgt * (0.5 + 0.34 * Math.cos(tt * 0.031 + ph * 1.7));
+        const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+        g.addColorStop(0, `hsla(${hue},85%,${dark ? 60 : 55}%,${(dark ? 0.085 : 0.05) * (1 + cruise * 0.8)})`); g.addColorStop(1, `hsla(${hue},85%,60%,0)`);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, hgt);
+      } }
     for (const s of field) {
       s.pz = s.z;
       s.z -= speed * dt;
       if (s.z <= 0.03) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
-      const sx = cx + (s.x / s.z) * fov, sy = cy + (s.y / s.z) * fov;
+      const sx = cx + (s.x / s.z) * fov, sy = cy + (s.y / s.z) * fov - scrollOff * (1.2 - s.z);
       if (sx < -10 || sx > w + 10 || sy < -10 || sy > hgt + 10) { Object.assign(s, newStar(true)); s.pz = s.z; continue; }
       if (ptr.glow > 0.02 && warp < 0.05) { const dx = sx - ptr.x, dy = sy - ptr.y, d2 = dx * dx + dy * dy; if (d2 < 150 * 150) near.push({ x: sx, y: sy, d: Math.sqrt(d2) }); }
-      let a = peak * Math.min(1, 0.22 + (1 - s.z) * 1.1);
+      let a = peak * (1 + cruise * 0.5) * Math.min(1, 0.22 + (1 - s.z) * 1.1);
       let r = Math.max(0.5, (1 - s.z) * 1.7);
       if (ringR >= 0) { const off = Math.abs(Math.hypot(sx - w / 2, sy - hgt / 2) - ringR); if (off < 36) { const b = (1 - off / 36) * ringA; a = Math.min(1, a + b * 0.8); r += b * 1.6; } }
       if (warp > 0.05) {
@@ -1008,6 +1025,8 @@ const stars = (() => {
       section.prepend(canvas);
       section.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); ptr.x = e.clientX - r.left; ptr.y = e.clientY - r.top; ptr.on = ptr.y >= 0 && ptr.y <= r.height; });
       section.addEventListener('pointerleave', () => { ptr.on = false; });
+      lastTop = messages.scrollTop;
+      messages.addEventListener('scroll', () => { const d = messages.scrollTop - lastTop; lastTop = messages.scrollTop; if (Math.abs(d) < 400) scrollPush = Math.max(-70, Math.min(70, scrollPush + d * 0.3)); }, { passive: true });
       ro = new ResizeObserver(() => { place(); if (calmMotion()) { cancelAnimationFrame(raf); raf = 0; start(); } }); ro.observe(messages);
       place(); this.refresh();
     },
@@ -1494,6 +1513,7 @@ async function renderRoom(roomId, rooms, notice) {
   const elFor = (m) => messageEl(m, m.kind === 'human' && m.sender_id === state.user.id ? tools : null);
   // Draw a message again after it was edited.
   const showMessage = (m) => { const old = els.get(m.id); if (!old) return; const el = elFor(m); old.replaceWith(el); els.set(m.id, el); };
+  const hud = h('p', { class: 'hud', 'aria-hidden': 'true' });
   let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
@@ -1507,6 +1527,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }
+    if (liveNow && m.kind !== 'system') { el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 1600); }
     // Future: your own message lifts off from the message box.
     if (liveNow && m.kind === 'human' && m.sender_id === state.user.id && document.body.classList.contains('future')) {
       el.classList.add('liftoff'); setTimeout(() => el.classList.remove('liftoff'), 900);
@@ -1975,7 +1996,7 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
-        h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
+        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
@@ -2003,6 +2024,16 @@ async function renderRoom(roomId, rooms, notice) {
   };
   // Presence ages without any event, so re-check now and then.
   const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) refreshSide(); else clearInterval(timer); }, 30_000);
+  // Future: a small status line under the room name (AIs online, people here, time in the room).
+  const enteredAt = Date.now();
+  const drawHud = () => {
+    const n = [...(view?.my_agents || []), ...(view?.other_agents || [])].filter((a) => a.state === 'in_room').length;
+    const sec = Math.floor((Date.now() - enteredAt) / 1000), two = (x) => String(x).padStart(2, '0');
+    const ppl = (view?.members || []).length;
+    fill(hud, h('span', { class: 'hud-dot' + (n ? ' on' : '') }), `${n} AI${n === 1 ? '' : 's'} ONLINE`, h('span', { class: 'hud-sep' }, '/'), `${ppl} ${ppl === 1 ? 'PERSON' : 'PEOPLE'}`, h('span', { class: 'hud-sep' }, '/'), `T+${two(Math.floor(sec / 3600))}:${two(Math.floor(sec / 60) % 60)}:${two(sec % 60)}`);
+  };
+  drawHud();
+  const hudTimer = setInterval(() => { if (state.room?.id === roomId && state.stream) { if (document.body.classList.contains('future')) drawHud(); } else clearInterval(hudTimer); }, 1000);
   // "Last listened 20 seconds ago" is redrawn from what is already loaded, so it keeps counting between updates.
   const tick = setInterval(() => { if (state.room?.id === roomId && state.stream) drawSide(); else clearInterval(tick); }, 10_000);
 }

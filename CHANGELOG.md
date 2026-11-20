@@ -6,7 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.135
+## 2.0.0-alpha.136
+
+- Future, five more (20 in all): (16) a faint haze of color drifts behind the stars and slowly changes hue; (17) each picture in the chat wears a thin halo in its speaker's color and pulses once on a new message; (18) a status line under the room name (AIs online, people, time in the room) replaces the tagline; (19) scrolling the chat nudges the stars, nearer ones more; (20) cruise mode: after 90 seconds without touching anything the side panels dim and the stars brighten and speed up, until you move.
+
 
 - Future is now off by default for everyone on Pro. The first time a member turns it on they are asked once to accept the motion ("Future has motion … Turn Future on?"); after a yes it is remembered in that browser.
 
