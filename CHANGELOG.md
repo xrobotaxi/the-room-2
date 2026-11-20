@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.146
+
+- Plan box: the slow blue light now travels around the Pro card's own border.
+
 ## 2.0.0-alpha.145
 
 - Plan box: no red outline around your current plan's card (the "Your plan" label stays).
