@@ -1165,9 +1165,7 @@ body.neonnight .neonscene.wpstagebg::after { background: rgba(6, 0, 28, .4); }
 .wpf-ray { opacity: 0; animation: wpfRay 7s ease-in-out infinite; animation-delay: var(--d); }
 @keyframes wpfRay { 0%, 100% { opacity: 0; } 50% { opacity: .045; } }
 /* Cyber Tokyo Rain theme */
-.sw-tokyo { background: linear-gradient(180deg, #03041a, #3a0f55 60%, #19e3ff 62%, #ff2e93 100%); }
-body.appview.tokyo .neonscene { background: #03041a; }
-.tokyoscene > .nsgrid { display: none; }
+.sw-tokyo { background: linear-gradient(180deg, #01040a, #0b2c36 62%, #ffb347 64%, #14525a 100%); }
 .tk-flick { animation: tkFlick 5s infinite; animation-delay: var(--d); }
 @keyframes tkFlick { 0%, 8%, 12%, 55%, 58%, 100% { opacity: 1; } 9%, 11% { opacity: .25; } 56% { opacity: .5; } 57% { opacity: 1; } }
 .tk-win { animation: tkWin 7s ease-in-out infinite; animation-delay: var(--d); }
@@ -1188,4 +1186,39 @@ body.appview.tokyo .neonscene { background: #03041a; }
 @keyframes tkSteam { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: .25; } 100% { opacity: 0; transform: translateY(-150px) scale(2.4); } }
 .tk-refl { opacity: .18; mask-image: linear-gradient(#000, transparent); -webkit-mask-image: linear-gradient(#000, transparent); animation: tkRefl 3.4s ease-in-out infinite alternate; animation-delay: var(--d); }
 @keyframes tkRefl { from { opacity: .08; transform: scaleX(.96); } to { opacity: .3; transform: scaleX(1.03); } }
-body.appview.tokyo .neonscene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 100%, rgba(25, 227, 255, .12), transparent 60%); }
+
+.tokyoscene { display: none; }
+body.appview.tokyo .tokyoscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #01040a; }
+.tokyoscene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tkdrop { position: absolute; top: -80px; left: var(--l); width: 2px; height: var(--h); border-radius: 2px; background: linear-gradient(transparent, rgba(220, 240, 255, .55)); animation: tkDrop var(--dur) cubic-bezier(.5, 0, .9, .6) infinite; animation-delay: var(--d); }
+@keyframes tkDrop { to { transform: translateY(110vh); } }
+/* Interface: dark slate rain-glass, amber accents, flat square panels (nothing like Neon Coast's pink glow) */
+body.appview.tokyo, body.appview.tokyo.light {
+  --paper: #04090f; --card: rgba(8, 18, 28, .62); --ink: #e8f1f5; --muted: #8aa3ad; --line: rgba(190, 225, 240, .16);
+  --accent: #ffb347; --accent-text: #ffc977; --accent-ink: #1a1004; --good: #2fe0c4; --warn: #ffb347; --bad: #ff6b5a; --radius: 4px;
+  --c0: #2fe0c4; --c1: #ffb347; --c2: #e8f6ff; --c3: #ff8a4c; --c4: #9fd8ff; --c5: #ffd9a0;
+  background: #04090f; color: var(--ink); }
+body.appview.tokyo #app { position: relative; z-index: 1; }
+body.appview.tokyo .topbar { position: relative; z-index: 30; background: rgba(4, 9, 15, .72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255, 179, 71, .5); }
+body.appview.tokyo .panel { background: rgba(8, 18, 28, .55); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border: 1px solid rgba(190, 225, 240, .18); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+body.appview.tokyo .panel.chat { border-top: 2px solid #ffb347; }
+body.appview.tokyo .chathead h1 { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #ffc977; }
+body.appview.tokyo .chathead .label, body.appview.tokyo .label { color: #2fe0c4; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .18em; }
+body.appview.tokyo .chathead .tagline { font-size: 0; }
+body.appview.tokyo .chathead .tagline::after { content: '\96E8  \00B7  RAIN  \00B7  NEON DISTRICT  \00B7  23:40'; font: .75rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: .22em; color: #8aa3ad; }
+body.appview.tokyo .motto { color: #ffb347; border-left-color: rgba(255, 179, 71, .5); }
+body.appview.tokyo button { border-radius: 3px; border-color: rgba(190, 225, 240, .25); }
+body.appview.tokyo button:hover:not(:disabled) { border-color: #ffb347; background: rgba(255, 179, 71, .08); }
+body.appview.tokyo button.primary, body.appview.tokyo button.summon { background: #ffb347; color: #1a1004; border-color: #ffb347; }
+body.appview.tokyo button.primary:hover:not(:disabled), body.appview.tokyo button.summon:hover:not(:disabled) { background: #ffc977; }
+body.appview.tokyo button.send { border-radius: 3px; background: #ffb347; color: #1a1004; }
+body.appview.tokyo .proais-btn { background: #2fe0c4; border-color: #2fe0c4; color: #03140f; }
+body.appview.tokyo input, body.appview.tokyo textarea, body.appview.tokyo select { background: rgba(2, 8, 14, .7); border-color: rgba(190, 225, 240, .22); border-radius: 3px; }
+body.appview.tokyo input:focus, body.appview.tokyo textarea:focus { outline: none; border-color: #ffb347; box-shadow: 0 0 0 2px rgba(255, 179, 71, .25); }
+body.appview.tokyo .roomlink { border: 1px solid transparent; border-radius: 3px; }
+body.appview.tokyo .roomlink:hover { background: rgba(255, 179, 71, .07); }
+body.appview.tokyo .roomlink.on { border-color: #ffb347; background: rgba(255, 179, 71, .1); }
+body.appview.tokyo .msg { border-color: rgba(190, 225, 240, .14); border-radius: 3px; }
+body.appview.tokyo dialog, body.appview.tokyo .acctmenu { background: #07121c; border: 1px solid rgba(255, 179, 71, .45); color: var(--ink); border-radius: 4px; }
+body.appview.tokyo dialog::backdrop { background: rgba(2, 6, 10, .75); backdrop-filter: blur(4px); }
+body.appview.tokyo .messages { scrollbar-color: rgba(255, 179, 71, .5) transparent; }

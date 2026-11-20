@@ -8,7 +8,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 
 ## 2.0.0-alpha.187
 
-- New theme: Cyber Tokyo Rain. A rainy neon city at night with flickering vertical signs, flying cars, a sweeping searchlight, a hologram billboard, steam and wet-street reflections. It keeps the Neon Coast extras (radio, room buttons, trophies, dice logo).
+- New theme: Cyber Tokyo Rain. A rainy city at night with its own look (slate rain-glass panels, amber and teal accents, square corners, mono headings): flickering signs, flying cars, searchlight, hologram billboard, steam, rain and drops on the glass. It shares nothing with Neon Coast (no radio, missions, plate or dice logo).
 
 ## 2.0.0-alpha.186
 
