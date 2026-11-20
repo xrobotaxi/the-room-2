@@ -1287,7 +1287,7 @@ const TROPHIES = [
   { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
   { id: 'sonar', name: 'Sonar', hint: 'Touch the radar.', secret: true },
   { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
-  { id: 'seven_words', name: 'Filthy Words', hint: 'George Carlin would be proud.', secret: true },
+  { id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
   { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
   { id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
 ];

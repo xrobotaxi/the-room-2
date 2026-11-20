@@ -6,9 +6,13 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.174
+
+- Renamed the hidden Carlin trophy to George Carlin.
+
 ## 2.0.0-alpha.173
 
-- New hidden Neon Coast trophy, Filthy Words: send any one of George Carlin's seven words in a room. Nothing is blocked or saved; it only unlocks the trophy.
+- New hidden Neon Coast trophy, George Carlin: send any one of George Carlin's seven words in a room. Nothing is blocked or saved; it only unlocks the trophy.
 
 ## 2.0.0-alpha.172
 
