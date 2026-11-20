@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.152
+
+- Legal pages (approved by Edward): the Terms now say paid plans can be bought only once they are open for sale, and the Privacy policy says plainly that on Free, messages older than 30 days are hidden, not deleted. Both pages are dated November 20, 2026.
+
 ## 2.0.0-alpha.151
 
 - Wording (from Astra's walkthrough): the invite-link answer says people sign up, join, and then read earlier messages; the home page says API-key assistants start fresh and that a few, like Gemini, need one pasted line; Free's history line says older messages are hidden, not deleted; the sign-up box links to the Terms and Privacy policy.
