@@ -1084,7 +1084,50 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const packOn = () => { try { return localStorage.getItem('pack') === 'neon'; } catch { return false; } };
+const packName = () => { try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' ? v : ''; } catch { return ''; } };
+const packOn = () => Boolean(packName());
+// Cyber Tokyo Rain: a rainy neon city at night, all drawn here as plain shapes (original artwork). Always dark.
+function tokyoScene() {
+  const R = wpRng(1989), pick = (a) => a[Math.floor(R() * a.length)];
+  const NEON = ['#ff2e93', '#19e3ff', '#ffb347', '#b36bff', '#3dffb5'];
+  const far = Array.from({ length: 26 }, (_, i) => { const w = 40 + R() * 50, hgt = 120 + R() * 230; return `<rect x="${(i * 64 - 20 + R() * 20).toFixed(0)}" y="${(620 - hgt).toFixed(0)}" width="${w.toFixed(0)}" height="${hgt.toFixed(0)}" fill="#160b3a"/>`; }).join('');
+  const sign = (x, y, hgt, col, d) => {
+    let bits = '', yy = y + 6;
+    while (yy < y + hgt - 10) { const seg = 10 + R() * 16; bits += R() < 0.65 ? `<rect x="${x + 4}" y="${yy.toFixed(0)}" width="${(10 + R() * 10).toFixed(0)}" height="4" fill="#fff"/>` : `<rect x="${x + 4}" y="${yy.toFixed(0)}" width="4" height="${seg.toFixed(0)}" fill="#fff"/>`; yy += seg + 6; }
+    return `<g class="tk-flick" data-v="--d:${d}s"><rect x="${x - 2}" y="${y}" width="30" height="${hgt}" rx="4" fill="${col}" opacity=".35"/><rect x="${x}" y="${y}" width="26" height="${hgt}" rx="3" fill="#0b0820" stroke="${col}" stroke-width="3"/>${bits}</g>`;
+  };
+  const specs = [[10, 150, 230], [190, 110, 300], [330, 170, 380], [560, 120, 260], [1000, 130, 300], [1160, 180, 420], [1380, 120, 340], [1500, 130, 250]];
+  const towers = specs.map(([x, w, hgt], i) => {
+    const top = 700 - hgt; let win = '', signs = '';
+    for (let wy = top + 14; wy < 690; wy += 18) for (let wx = x + 10; wx < x + w - 12; wx += 16) if (R() < 0.45) win += `<rect class="tk-win" x="${wx}" y="${wy}" width="7" height="9" fill="${pick(['#ffd9a0', '#9fe9ff', '#ff9ad0'])}" data-v="--d:${(R() * 8).toFixed(1)}s"/>`;
+    const n = 1 + (i % 2);
+    for (let k = 0; k < n; k++) signs += sign(x + 14 + k * 46 + R() * 10, top + 30 + R() * 40, 90 + R() * Math.min(150, hgt - 110), pick(NEON), (R() * 6).toFixed(1));
+    return `<g><rect x="${x}" y="${top}" width="${w}" height="${hgt}" fill="#0b0820"/><rect x="${x}" y="${top}" width="${w}" height="3" fill="#19e3ff" opacity=".5"/><rect x="${x + w * 0.5 - 1}" y="${top - 26}" width="2" height="26" fill="#0b0820"/><circle class="tk-beacon" cx="${x + w * 0.5}" cy="${top - 28}" r="3" fill="#ff2e53" data-v="--d:${(i * 0.7).toFixed(1)}s"/>${win}${signs}</g>`;
+  }).join('');
+  const board = `<g class="tk-holo"><rect x="680" y="290" width="240" height="140" rx="8" fill="#19e3ff" opacity=".12"/><rect x="680" y="290" width="240" height="140" rx="8" fill="none" stroke="#19e3ff" stroke-width="3"/><circle cx="800" cy="345" r="26" fill="none" stroke="#ff2e93" stroke-width="5"/><rect x="706" y="388" width="188" height="6" fill="#ff2e93"/><rect x="706" y="402" width="120" height="6" fill="#ffb347"/></g>`;
+  const ship = (y, dur, dl, s, col, rev) => `<g transform="translate(0 ${y})"><g class="tk-ship ${rev ? 'rev' : ''}" data-v="--dur:${dur}s;--dl:${dl}s"><g transform="scale(${s})"><ellipse cx="0" cy="0" rx="26" ry="6" fill="#1a1040"/><rect x="-14" y="-8" width="28" height="6" rx="3" fill="#2a1a60"/><circle cx="${rev ? 22 : -22}" cy="0" r="3.2" fill="${col}"/><ellipse cx="${rev ? 70 : -70}" cy="1" rx="46" ry="4" fill="${col}" opacity=".35"/></g></g></g>`;
+  const rain = Array.from({ length: 110 }, () => `<line class="tk-rain" x1="0" y1="0" x2="-6" y2="26" stroke="#bfe9ff" stroke-width="1.2" data-v="--x:${(R() * 1700 - 50).toFixed(0)}px;--d:${(-R() * 2).toFixed(2)}s;--dur:${(0.55 + R() * 0.5).toFixed(2)}s"/>`).join('');
+  const steam = [180, 640, 1010, 1420].map((x, i) => `<ellipse class="tk-steam" cx="${x}" cy="800" rx="26" ry="14" fill="#cfd8ff" data-v="--d:${i * 2.1}s"/>`).join('');
+  const refl = specs.map(([x, w], i) => `<rect class="tk-refl" x="${x + 6}" y="705" width="${w - 12}" height="190" fill="${NEON[i % 5]}" data-v="--d:${(i * 0.9).toFixed(1)}s"/>`).join('');
+  const el = document.createElement('div');
+  el.className = 'neonscene tokyoscene'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg"><defs>
+    <linearGradient id="tkSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03041a"/><stop offset=".55" stop-color="#1b0b45"/><stop offset=".8" stop-color="#5a1360"/><stop offset="1" stop-color="#b3206f"/></linearGradient>
+    <linearGradient id="tkRoad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#150a33"/><stop offset="1" stop-color="#05030f"/></linearGradient>
+    <linearGradient id="tkBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#bfe9ff" stop-opacity=".35"/><stop offset="1" stop-color="#bfe9ff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="tkRefl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="tkGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff4fa8" stop-opacity=".5"/><stop offset="1" stop-color="#ff4fa8" stop-opacity="0"/></radialGradient></defs>
+    <rect width="1600" height="900" fill="url(#tkSky)"/><ellipse cx="800" cy="640" rx="760" ry="260" fill="url(#tkGlow)"/>
+    <g>${far}</g>
+    <polygon class="tk-beam" points="1180,700 1120,-200 1260,-200" fill="url(#tkBeam)"/>
+    ${ship(170, 38, -4, 1.1, '#ff2e93', false)}${ship(250, 52, -30, 0.8, '#19e3ff', true)}${ship(120, 66, -18, 0.6, '#ffb347', false)}${ship(330, 44, -22, 1.4, '#ff4fa8', true)}
+    <g>${towers}</g>${board}
+    <rect y="700" width="1600" height="200" fill="url(#tkRoad)"/><rect y="698" width="1600" height="3" fill="#19e3ff" opacity=".7"/>
+    <g class="tk-reflgrp">${refl}</g>
+    ${steam}<g>${rain}</g></svg>`;
+  el.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+  return el;
+}
 function neonScene() {
   // Original artwork: a striped sun sinking behind a skyline, palms in front, all drawn here as plain shapes.
   const bars = [[742, 7], [768, 10], [796, 13], [826, 17], [858, 21]].map(([y, hgt]) => `<rect x="560" y="${y}" width="480" height="${hgt}" fill="#000"/>`).join('');
@@ -1513,9 +1556,9 @@ function cruiseIntro(view) {
 // After 9 PM the room name and the sidebar glow like shop signs and the palms get string lights.
 const nightNow = () => { try { if (localStorage.getItem('nightForce') === '1') return true; } catch { /* ignore */ } const hr = new Date().getHours(); return hr >= 21 || hr < 5; };
 let nightTimer = null;
-function paintNight() { document.body.classList.toggle('neonnight', packOn() && nightNow()); }
+function paintNight() { document.body.classList.toggle('neonnight', packOn() && (packName() === 'tokyo' || nightNow())); }
 function stringLights() {
-  const svg = document.querySelector('.neonscene svg'); if (!svg || svg.querySelector('.nslights')) return;
+  const svg = document.querySelector('.neonscene:not(.tokyoscene) svg'); if (!svg || svg.querySelector('.nslights')) return;
   const ns = 'http://www.w3.org/2000/svg', g = document.createElementNS(ns, 'g'); g.setAttribute('class', 'nslights');
   const cols = ['#ff4fa8', '#19e3ff', '#ffd36b', '#9dff6b'];
   [['M96 510 Q 210 640 336 560', 9], ['M1456 490 Q 1330 650 1180 570', 9], ['M336 560 Q 740 760 1180 570', 22]].forEach(([d, n]) => {
@@ -1721,7 +1764,7 @@ const WALLPAPERS = [
 ];
 const wallpaperId = () => { try { const v = localStorage.getItem('wallpaper'); return WALLPAPERS.some((w) => w.id === v) && state.user?.admin ? v : 'classic'; } catch { return 'classic'; } };
 function applyWallpaper() {
-  const scene = document.querySelector('.neonscene'); if (!scene) return;
+  const scene = document.querySelector('.neonscene:not(.tokyoscene)'); if (!scene) return;
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
   scene.classList.toggle('wp', Boolean(w.file));
   scene.classList.toggle('wpsvg', Boolean(w.art));
@@ -1763,9 +1806,11 @@ function applyPack() {
   const on = packOn();
   const was = document.body.classList.contains('neon');
   document.body.classList.toggle('neon', on);
+  document.body.classList.toggle('tokyo', packName() === 'tokyo');
   if (was !== on) for (const el of document.querySelectorAll('.topbar .brand .logo')) el.replaceWith(logo(true));
   let scene = document.querySelector('.neonscene');
-  if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
+  if (scene && on && scene.classList.contains('tokyoscene') !== (packName() === 'tokyo')) { scene.remove(); scene = null; }
+  if (on && !scene) { scene = packName() === 'tokyo' ? tokyoScene() : neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
   if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
   if (on) { neonAllOn(); applyWallpaper(); } else neonAllOff();
   if (!on) { for (const s of ['.minimap', '.nbanner', '.phonestack', '.hypepick']) document.querySelector(s)?.remove(); document.body.style.removeProperty('--heat'); }
@@ -1858,8 +1903,8 @@ function neonRadio() {
 }
 
 function setPack(name) {
-  try { localStorage.setItem('pack', name || ''); if (name === 'neon') localStorage.setItem('future', 'off'); } catch { /* storage unavailable */ }
-  if (name === 'neon') applyFuture();
+  try { localStorage.setItem('pack', name || ''); if (name) localStorage.setItem('future', 'off'); } catch { /* storage unavailable */ }
+  if (name) applyFuture();
   applyPack();
   if (name === 'neon') neonRadio(); else if (radioStop) radioStop();
   document.dispatchEvent(new Event('future-switch'));
@@ -2033,7 +2078,7 @@ function textWithDiagrams(text) {
 }
 
 function themesDialog() {
-  const current = packOn() ? 'neon' : futureOn() ? 'future' : 'standard';
+  const current = packName() || (futureOn() ? 'future' : 'standard');
   const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); onpick(); } },
     h('span', { class: 'swatch ' + swatch }), h('span', { class: 'grow' }, h('strong', {}, title, locked ? h('span', { class: 'muted small' }, '  (Pro)') : null, current === id ? h('span', { class: 'planbadge' }, 'On') : null), h('span', { class: 'muted small' }, sub)));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Themes'),
@@ -2041,6 +2086,7 @@ function themesDialog() {
     card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packOn()) setPack(''); }),
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packOn()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
+    card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }

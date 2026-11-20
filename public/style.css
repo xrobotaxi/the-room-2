@@ -1164,3 +1164,28 @@ body.neonnight .neonscene.wpstagebg::after { background: rgba(6, 0, 28, .4); }
 @keyframes wpfMist { from { transform: translateX(-90px); } to { transform: translateX(90px); } }
 .wpf-ray { opacity: 0; animation: wpfRay 7s ease-in-out infinite; animation-delay: var(--d); }
 @keyframes wpfRay { 0%, 100% { opacity: 0; } 50% { opacity: .045; } }
+/* Cyber Tokyo Rain theme */
+.sw-tokyo { background: linear-gradient(180deg, #03041a, #3a0f55 60%, #19e3ff 62%, #ff2e93 100%); }
+body.appview.tokyo .neonscene { background: #03041a; }
+.tokyoscene > .nsgrid { display: none; }
+.tk-flick { animation: tkFlick 5s infinite; animation-delay: var(--d); }
+@keyframes tkFlick { 0%, 8%, 12%, 55%, 58%, 100% { opacity: 1; } 9%, 11% { opacity: .25; } 56% { opacity: .5; } 57% { opacity: 1; } }
+.tk-win { animation: tkWin 7s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes tkWin { 0%, 100% { opacity: .9; } 45%, 55% { opacity: .15; } }
+.tk-beacon { animation: tkBeacon 2.2s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes tkBeacon { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.tk-holo { animation: tkHolo 3.5s ease-in-out infinite alternate; }
+@keyframes tkHolo { from { opacity: .55; } to { opacity: 1; } }
+.tk-beam { transform-origin: 1180px 700px; animation: tkBeam 14s ease-in-out infinite alternate; }
+@keyframes tkBeam { from { transform: rotate(-38deg); } to { transform: rotate(28deg); } }
+.tk-ship { animation: tkShip var(--dur) linear infinite; animation-delay: var(--dl); }
+.tk-ship.rev { animation-name: tkShipRev; }
+@keyframes tkShip { from { transform: translateX(-200px); } to { transform: translateX(1800px); } }
+@keyframes tkShipRev { from { transform: translateX(1800px); } to { transform: translateX(-200px); } }
+.tk-rain { transform: translate(var(--x), -40px); animation: tkRain var(--dur) linear infinite; animation-delay: var(--d); opacity: .5; }
+@keyframes tkRain { from { transform: translate(var(--x), -40px); } to { transform: translate(calc(var(--x) - 80px), 940px); } }
+.tk-steam { opacity: 0; animation: tkSteam 6s ease-out infinite; animation-delay: var(--d); transform-box: fill-box; transform-origin: center; }
+@keyframes tkSteam { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: .25; } 100% { opacity: 0; transform: translateY(-150px) scale(2.4); } }
+.tk-refl { opacity: .18; mask-image: linear-gradient(#000, transparent); -webkit-mask-image: linear-gradient(#000, transparent); animation: tkRefl 3.4s ease-in-out infinite alternate; animation-delay: var(--d); }
+@keyframes tkRefl { from { opacity: .08; transform: scaleX(.96); } to { opacity: .3; transform: scaleX(1.03); } }
+body.appview.tokyo .neonscene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 100%, rgba(25, 227, 255, .12), transparent 60%); }
