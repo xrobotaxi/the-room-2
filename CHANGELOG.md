@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.155
+
+- Future mode: the chat words start dim during the hyperspace jump and come up bright as they glitch out of it.
+
 ## 2.0.0-alpha.154
 
 - Future mode: the chat text glitches (red and cyan colour split, torn slices, jitter, each message a little out of step) as the ship drops out of hyperspace, just before and after the brake jolt.

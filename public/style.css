@@ -781,3 +781,7 @@ body.future .chathead h1 { cursor: default; }
   84% { transform: translate(-1px, 0); text-shadow: 1px 0 rgba(0, 220, 255, .5); clip-path: none; }
   100% { transform: translate(0); text-shadow: none; clip-path: none; }
 }
+
+/* Future: the chat words start dim while the ship is in hyperspace, then come up bright as they glitch out of it */
+#app .msg .text, #app .msg .who { transition: opacity .45s ease-out; }
+#app.hyperdim .msg .text, #app.hyperdim .msg .who { opacity: .18; }

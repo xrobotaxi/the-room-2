@@ -1038,9 +1038,9 @@ const stars = (() => {
     refresh() {
       if (!canvas) return;
       canvas.hidden = !futureOn();
-      if (futureOn()) start(); else { cancelAnimationFrame(raf); raf = 0; hyper = 0; warp = 0; }
+      if (futureOn()) start(); else { cancelAnimationFrame(raf); raf = 0; hyper = 0; warp = 0; app.classList.remove('hyperdim'); }
     },
-    jump() { if (!calmMotion()) { warp = 1; hyper = 2.4; start(); } },
+    jump() { if (!calmMotion()) { warp = 1; hyper = 2.4; app.classList.add('hyperdim'); start(); } },
     pulse() { ring = { life: 0 }; start(); },
   };
 })();
@@ -1374,6 +1374,7 @@ function ding() {
 let glitchTimer = 0;
 function glitchOn() {
   if (!futureOn()) return;
+  app.classList.remove('hyperdim'); // the words come back up from dim as they glitch
   app.classList.add('glitching');
   clearTimeout(glitchTimer); glitchTimer = setTimeout(() => app.classList.remove('glitching'), 1100);
 }
