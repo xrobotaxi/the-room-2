@@ -1107,3 +1107,38 @@ body.neonnight .wpstar { opacity: .9; animation: wpTwinkle 3s ease-in-out infini
 .wpglow { position: absolute; left: 50%; bottom: 20%; width: 60%; height: 30%; transform: translateX(-50%); background: radial-gradient(ellipse, rgba(255, 220, 160, .35), transparent 70%); animation: wpGlow 6s ease-in-out infinite alternate; }
 @keyframes wpGlow { from { opacity: .35; } to { opacity: .8; } }
 @media (prefers-reduced-motion: reduce) { .neonscene.wp::before, .wpcloud { animation-duration: 240s; } }
+/* Wallpapers drawn in code */
+.neonscene.wpsvg > svg:not(.wpart), .neonscene.wpsvg .nsgrid { display: none; }
+.neonscene.wpsvg .wpart { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wpart .wpa-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: wpaSway 7s ease-in-out infinite alternate; }
+.wpart .wpa-sway.a1, .wpart .wpa-sway.a5, .wpart .wpa-sway.b3 { animation-delay: -2s; animation-duration: 8.5s; } .wpart .wpa-sway.b1, .wpart .wpa-sway.a2 { animation-delay: -4s; animation-duration: 6.2s; }
+@keyframes wpaSway { from { transform: rotate(-2.2deg); } to { transform: rotate(2.4deg); } }
+.wpart .wpa-win { animation: wpaWin 5s steps(1) infinite; animation-delay: var(--d); }
+@keyframes wpaWin { 0%, 40% { opacity: .95; } 41%, 70% { opacity: .15; } 71%, 100% { opacity: .95; } }
+.wpart .wpa-sign { animation: wpaSign 4.5s ease-in-out infinite; animation-delay: var(--d); filter: drop-shadow(0 0 5px currentColor); }
+@keyframes wpaSign { 0%, 100% { opacity: 1; } 47% { opacity: 1; } 50% { opacity: .2; } 53% { opacity: 1; } 78% { opacity: .55; } }
+.wpart .wpa-blink { animation: wpaBlink 1.6s steps(1) infinite; animation-delay: var(--d); }
+@keyframes wpaBlink { 0% { opacity: 1; } 50% { opacity: .1; } }
+.wpart .wpa-star { animation: wpTwinkle 3.4s ease-in-out infinite; animation-delay: var(--d); }
+.wpart .wpa-edge { animation: wpaSign 6s ease-in-out infinite; filter: drop-shadow(0 0 6px currentColor); }
+.wpart .wpa-beam { animation: wpaBeam 9s ease-in-out infinite alternate; } .wpart .wpa-beam.r { animation-duration: 11s; animation-direction: alternate-reverse; }
+@keyframes wpaBeam { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+.wpart .wpa-car { animation: wpaCar var(--dur) cubic-bezier(.55, 0, .9, .6) infinite; animation-delay: var(--dl); transform: translate(800px, 540px) scale(.03); opacity: 0; }
+.wpart .wpa-car.away { animation-direction: reverse; animation-timing-function: cubic-bezier(.1, .4, .45, 1); }
+@keyframes wpaCar { 0% { transform: translate(800px, 540px) scale(.03); opacity: 0; } 6% { opacity: 1; } 100% { transform: translate(calc(800px + var(--dx)), 940px) scale(1); opacity: 1; } }
+.wpart .wpa-shim { transform-box: fill-box; transform-origin: center; animation: wpaShim 3.2s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes wpaShim { 0%, 100% { transform: scaleX(.35); opacity: .15; } 50% { transform: scaleX(1); opacity: .85; } }
+.wpart .wpa-bob { animation: wpaBob 4.5s ease-in-out infinite alternate; animation-delay: var(--d); transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes wpaBob { from { transform: translateY(-2px) rotate(-1.2deg); } to { transform: translateY(3px) rotate(1.2deg); } }
+.wpart .wpa-bulb { animation: wpaBulb 2.4s ease-in-out infinite alternate; animation-delay: var(--d); filter: drop-shadow(0 0 5px #ffd36b); }
+@keyframes wpaBulb { from { opacity: .45; } to { opacity: 1; } }
+.wpart .wpa-bird { animation: wpaBird var(--dur) linear infinite; animation-delay: var(--dl); transform: translate(-60px, var(--y)) scale(var(--sc)); }
+.wpart .wpa-bird .flap { transform-box: fill-box; transform-origin: 50% 100%; animation: wpaFlap .9s ease-in-out infinite alternate; }
+@keyframes wpaBird { from { transform: translate(-60px, var(--y)) scale(var(--sc)); } to { transform: translate(1660px, calc(var(--y) - 40px)) scale(var(--sc)); } }
+@keyframes wpaFlap { from { transform: scaleY(1); } to { transform: scaleY(-.6); } }
+.wpart .wpa-cloud { animation: wpaCloud var(--dur) linear infinite; animation-delay: var(--dl); transform: translate(-400px, var(--y)); }
+@keyframes wpaCloud { from { transform: translate(-400px, var(--y)); } to { transform: translate(2000px, var(--y)); } }
+.wpart .wpa-plane { animation: wpaPlane var(--dur) linear infinite; transform: translate(-300px, 120px); }
+@keyframes wpaPlane { from { transform: translate(-300px, 130px); } to { transform: translate(1900px, 70px); } }
+.wpart .wpa-rays { transform-box: view-box; transform-origin: 980px 600px; animation: wpaRays 120s linear infinite; }
+@keyframes wpaRays { to { transform: rotate(360deg); } }

@@ -1565,17 +1565,123 @@ function cityLight(n = 1) {
 function neonAllOn() { paintNight(); stringLights(); weatherLoop(); clearInterval(nightTimer); nightTimer = setInterval(paintNight, 60_000); }
 function neonAllOff() { radioOff(); clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight'); }
 
+// ---- Wallpapers drawn in code, with things moving in them ----
+function wpRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const wpPalm = (x, y, s, flip, fill, cls = '') => {
+  const leaf = (ang, len, bend) => `<path d="M0 0 Q ${len * 0.5} ${-len * (0.34 + bend)} ${len} ${len * 0.1} Q ${len * 0.5} ${len * 0.02 - len * bend * 0.4} 0 0Z" transform="rotate(${ang})" fill="${fill}"/>`;
+  const leaves = [-175, -150, -122, -95, -65, -35, -8, 18, 42, 160].map((a, i) => leaf(a, 150 + ((i * 37) % 5) * 18, (i % 3) * 0.06)).join('');
+  return `<g transform="translate(${x} ${y}) scale(${flip * s} ${s})"><g class="wpa-sway ${cls}"><path d="M0 0 C 14 -140 6 -270 -30 -400" stroke="${fill}" stroke-width="13" fill="none" stroke-linecap="round"/><g transform="translate(-30 -400)">${leaves}</g></g></g>`;
+};
+const wpQuad = (q, u, v) => { const [A, B, C, D] = q, t = [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u], b = [D[0] + (C[0] - D[0]) * u, D[1] + (C[1] - D[1]) * u]; return [t[0] + (b[0] - t[0]) * v, t[1] + (b[1] - t[1]) * v]; };
+const wpPoly = (q, u0, v0, u1, v1) => [wpQuad(q, u0, v0), wpQuad(q, u1, v0), wpQuad(q, u1, v1), wpQuad(q, u0, v1)].map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+// Neon Boulevard: a palm-lined avenue running into the skyline at night, with cars, searchlights and flickering windows.
+function wpBoulevard() {
+  const R = wpRng(20261120), VX = 800, VY = 540, cols = ['#ffd36b', '#19e3ff', '#ff9ad0', '#fff1b8'];
+  const ground = (x) => VY + (360 * (VX - x)) / 630;
+  const topAt = (x, x0, top0) => VY + ((top0 - VY) * (VX - x)) / (VX - x0);
+  let far = '', near = '', wins = '', signs = '', blink = '';
+  for (let i = 0; i < 26; i++) { const x = 330 + i * 40 + R() * 14, h = 40 + R() * 150; far += `<rect x="${x.toFixed(0)}" y="${(VY - h).toFixed(0)}" width="${(26 + R() * 24).toFixed(0)}" height="${h.toFixed(0)}" fill="#1b0838"/>`; }
+  const sides = [[-40, 170, -140], [170, 330, 10], [330, 450, 170], [450, 545, 320], [545, 620, 420]];
+  for (const side of [1, -1]) {
+    sides.slice().reverse().forEach(([a, b, top0], bi) => {
+      const mx = (x) => (side === 1 ? x : 1600 - x), x0 = a, x1 = b;
+      const q = [[mx(x0), topAt(x0, x0, top0)], [mx(x1), topAt(x1, x0, top0)], [mx(x1), ground(x1)], [mx(x0), ground(x0)]];
+      const shade = 0.0 + bi * 0.0;
+      near += `<polygon points="${q.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="url(#wbFac${side === 1 ? 'L' : 'R'})" opacity="${1 - shade}"/>`;
+      const cols_n = Math.max(2, Math.round((x1 - x0) / 36)), rows = 22;
+      for (let c = 0; c < cols_n; c++) for (let r = 0; r < rows; r++) {
+        const u0 = (c + 0.2) / cols_n, u1 = (c + 0.78) / cols_n, v0 = (r + 0.25) / rows, v1 = (r + 0.7) / rows, p = R();
+        if (p < 0.5) continue;
+        const lit = p > 0.8, f = lit && R() < 0.22;
+        wins += `<polygon points="${wpPoly(q, u0, v0, u1, v1)}" fill="${lit ? cols[Math.floor(R() * 4)] : '#4a1f7a'}" opacity="${lit ? 0.9 : 0.5}"${f ? ` class="wpa-win" data-v="--d:${(R() * 6).toFixed(1)}s"` : ''}/>`;
+      }
+      if (bi % 2 === 0) { const col = side === 1 ? '#ff4fa8' : '#19e3ff', u = 0.18, v = 0.28 + R() * 0.3; signs += `<polygon points="${wpPoly(q, u, v, u + 0.5, v + 0.06)}" fill="none" stroke="${col}" stroke-width="3" class="wpa-sign" data-v="--d:${(R() * 5).toFixed(1)}s"/>`; }
+      const tp = wpQuad(q, 0.5, 0); if (tp[1] > 30 && tp[1] < 520) blink += `<circle cx="${tp[0].toFixed(0)}" cy="${(tp[1] - 4).toFixed(0)}" r="3" fill="#ff3b5c" class="wpa-blink" data-v="--d:${(R() * 2).toFixed(1)}s"/>`;
+    });
+  }
+  const stars = Array.from({ length: 44 }, () => `<circle cx="${(R() * 1600).toFixed(0)}" cy="${(R() * 380).toFixed(0)}" r="${(0.8 + R() * 1.4).toFixed(1)}" fill="#fff" class="wpa-star" data-v="--d:${(R() * 4).toFixed(1)}s"/>`).join('');
+  const cars = [[-390, 9, 0, 'h'], [-390, 9, -4.5, 'h'], [-170, 7, -2, 'h'], [-170, 7, -5.5, 'h'], [170, 8, -1, 't'], [170, 8, -4, 't'], [390, 10, -3, 't'], [390, 10, -7, 't']].map(([dx, dur, dl, k]) => {
+    const c = k === 'h' ? '#e8fbff' : '#ff3b5c', g = k === 'h' ? 'url(#wbHead)' : 'url(#wbTail)';
+    return `<g class="wpa-car ${k === 't' ? 'away' : ''}" data-v="--dx:${dx}px;--dur:${dur}s;--dl:${dl}s"><ellipse cx="0" cy="6" rx="62" ry="18" fill="${g}"/><circle cx="-22" cy="0" r="7" fill="${c}"/><circle cx="22" cy="0" r="7" fill="${c}"/></g>`;
+  }).join('');
+  const palms = [1, 0.62, 0.38, 0.22].map((t) => [wpPalm(800 - 630 * t, VY + 360 * t, 0.85 * t + 0.08, 1, '#12052b', 'a' + Math.round(t * 10)), wpPalm(800 + 630 * t, VY + 360 * t, 0.85 * t + 0.08, -1, '#12052b', 'b' + Math.round(t * 10))].join('')).join('');
+  return `<svg class="wpart" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg"><defs>
+    <linearGradient id="wbSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07011a"/><stop offset=".45" stop-color="#32095e"/><stop offset=".62" stop-color="#b3187a"/><stop offset=".72" stop-color="#ff6a4d"/></linearGradient>
+    <linearGradient id="wbFacL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#14052d"/><stop offset="1" stop-color="#2f0f5c"/></linearGradient>
+    <linearGradient id="wbFacR" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#0f0426"/><stop offset="1" stop-color="#27124f"/></linearGradient>
+    <linearGradient id="wbRoad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a1a7a"/><stop offset=".35" stop-color="#1f0a3d"/><stop offset="1" stop-color="#0a0218"/></linearGradient>
+    <radialGradient id="wbMoon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff4f9"/><stop offset=".6" stop-color="#ffc1e1"/><stop offset="1" stop-color="#ff7ac2" stop-opacity="0"/></radialGradient>
+    <radialGradient id="wbHead" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#9ff0ff" stop-opacity=".85"/><stop offset="1" stop-color="#19e3ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="wbTail" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff5a7a" stop-opacity=".85"/><stop offset="1" stop-color="#ff2e93" stop-opacity="0"/></radialGradient>
+    <linearGradient id="wbBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="wbGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff7ac2" stop-opacity=".7"/><stop offset="1" stop-color="#ff7ac2" stop-opacity="0"/></radialGradient></defs>
+    <rect width="1600" height="900" fill="url(#wbSky)"/>${stars}
+    <circle cx="800" cy="360" r="240" fill="url(#wbMoon)" opacity=".55"/><circle cx="800" cy="360" r="120" fill="url(#wbMoon)"/>
+    <g transform="translate(330 540)"><polygon class="wpa-beam" points="-10,0 10,0 70,-560 -70,-560" fill="url(#wbBeam)"/></g><g transform="translate(1270 540)"><polygon class="wpa-beam r" points="-10,0 10,0 70,-560 -70,-560" fill="url(#wbBeam)"/></g>
+    ${far}<ellipse cx="800" cy="548" rx="520" ry="60" fill="url(#wbGlow)"/>
+    <polygon points="800,540 170,900 1430,900" fill="url(#wbRoad)"/>
+    <polyline points="800,540 170,900" stroke="#ff4fa8" stroke-width="3" fill="none" class="wpa-edge"/><polyline points="800,540 1430,900" stroke="#19e3ff" stroke-width="3" fill="none" class="wpa-edge"/>
+    <polyline points="800,540 800,900" stroke="#ffd36b" stroke-width="2" stroke-dasharray="6 14" fill="none" opacity=".6"/>
+    ${near}${wins}${signs}${blink}${cars}${palms}
+    <rect y="0" width="1600" height="900" fill="none"/></svg>`;
+}
+// Marina Dusk: a low sun over a harbour, yachts bobbing, string lights, birds and a plane crossing the sky.
+function wpMarina() {
+  const R = wpRng(777), HZ = 600;
+  const rays = Array.from({ length: 10 }, (_, i) => `<polygon points="980,${HZ} ${980 + Math.cos((i / 10) * Math.PI * 2) * 1500},${HZ + Math.sin((i / 10) * Math.PI * 2) * 1500} ${980 + Math.cos(((i + 0.35) / 10) * Math.PI * 2) * 1500},${HZ + Math.sin(((i + 0.35) / 10) * Math.PI * 2) * 1500}" fill="#fff"/>`).join('');
+  const towers = [[1090, 190, 70, 0], [1170, 300, 80, 1], [1260, 150, 60, 0], [1330, 360, 95, 1], [1440, 230, 70, 0], [1520, 330, 110, 1]].map(([x, h, w, slant]) => {
+    const top = slant ? `${x},${HZ - h} ${x + w},${HZ - h + 40} ${x + w},${HZ} ${x},${HZ}` : `${x},${HZ - h} ${x + w},${HZ - h} ${x + w},${HZ} ${x},${HZ}`;
+    let wn = ''; for (let r = 0; r < Math.floor(h / 16); r++) for (let c = 0; c < Math.floor(w / 14); c++) if (R() > 0.45) wn += `<rect x="${x + 5 + c * 14}" y="${HZ - h + 14 + r * 16 + (slant ? c * 1.6 : 0)}" width="7" height="8" fill="${R() > 0.7 ? '#ffe3a0' : '#b69ae6'}" opacity="${R() > 0.7 ? 0.95 : 0.45}"${R() > 0.93 ? ` class="wpa-win" data-v="--d:${(R() * 6).toFixed(1)}s"` : ''}/>`;
+    return `<polygon points="${top}" fill="url(#wmTower)"/>${wn}<rect x="${x + w / 2 - 1}" y="${HZ - h - 26}" width="2" height="26" fill="#4a3a8c"/><circle cx="${x + w / 2}" cy="${HZ - h - 28}" r="3" fill="#ff3b5c" class="wpa-blink" data-v="--d:${(R() * 2).toFixed(1)}s"/>`;
+  }).join('');
+  const bridge = `<rect x="0" y="${HZ - 20}" width="780" height="8" fill="#3a2a78"/>` + [150, 520].map((x) => `<rect x="${x}" y="${HZ - 190}" width="9" height="180" fill="#3a2a78"/>` + Array.from({ length: 9 }, (_, i) => `<line x1="${x + 4}" y1="${HZ - 185}" x2="${x + 4 + (i - 4) * 36}" y2="${HZ - 20}" stroke="#4d3b96" stroke-width="1.5"/>`).join('')).join('') + Array.from({ length: 20 }, (_, i) => `<circle cx="${20 + i * 38}" cy="${HZ - 24}" r="2.5" fill="#ffd9a0"/>`).join('');
+  const shim = Array.from({ length: 16 }, (_, i) => { const y = HZ + 14 + i * 17, w = 60 + i * 24; return `<rect x="${980 - w / 2}" y="${y}" width="${w}" height="3" rx="1.5" fill="#ffe3b0" class="wpa-shim" data-v="--d:${(R() * 3).toFixed(1)}s"/>`; }).join('');
+  const yacht = (x, y, s, d) => `<g transform="translate(${x} ${y}) scale(${s})"><g class="wpa-bob" data-v="--d:${d}s"><path d="M-70 0 L70 0 L52 22 L-56 22Z" fill="#241562"/><path d="M-40 0 L-30 -22 L28 -22 L44 0Z" fill="#33207a"/><rect x="-22" y="-16" width="36" height="8" fill="#ffd9a0" opacity=".75"/><rect x="2" y="-70" width="3" height="48" fill="#241562"/><path d="M5 -68 L5 -28 L42 -28Z" fill="#f4d6ff" opacity=".85"/></g></g>`;
+  const bulbs = Array.from({ length: 22 }, (_, i) => { const t = i / 21, x = 40 + t * 1520, sag = 36 * Math.sin(((t * 4) % 1) * Math.PI); return `<circle cx="${x.toFixed(0)}" cy="${(690 + sag).toFixed(0)}" r="5" fill="${['#ffd36b', '#ff9ad0', '#9ff0ff'][i % 3]}" class="wpa-bulb" data-v="--d:${(i * 0.23).toFixed(2)}s"/>`; }).join('');
+  const bird = (y, dur, dl, s) => `<g class="wpa-bird" data-v="--y:${y}px;--dur:${dur}s;--dl:${dl}s;--sc:${s}"><path class="flap" d="M-9 0 Q-4.5 -7 0 0 Q4.5 -7 9 0" stroke="#3a2a78" stroke-width="2" fill="none" stroke-linecap="round"/></g>`;
+  const cloud = (y, w, dur, dl, o) => `<ellipse class="wpa-cloud" cx="0" cy="0" rx="${w}" ry="${w * 0.12}" fill="url(#wmCloud)" opacity="${o}" data-v="--y:${y}px;--dur:${dur}s;--dl:${dl}s"/>`;
+  return `<svg class="wpart" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg"><defs>
+    <linearGradient id="wmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f86"/><stop offset=".3" stop-color="#7a5bc0"/><stop offset=".55" stop-color="#f58fb4"/><stop offset=".72" stop-color="#ffb27a"/><stop offset="1" stop-color="#ffdca2"/></linearGradient>
+    <radialGradient id="wmSun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d4"/><stop offset=".7" stop-color="#ffc47a"/><stop offset="1" stop-color="#ff9a6a"/></radialGradient>
+    <linearGradient id="wmWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a3f9c"/><stop offset="1" stop-color="#150f40"/></linearGradient>
+    <linearGradient id="wmTower" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9c83d9"/><stop offset="1" stop-color="#5a3f9c"/></linearGradient>
+    <linearGradient id="wmCloud" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#ffe9f5" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="wmRefl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".32"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></linearGradient>
+    <linearGradient id="wmDeck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2670"/><stop offset="1" stop-color="#0f0a2e"/></linearGradient></defs>
+    <rect width="1600" height="900" fill="url(#wmSky)"/>
+    <g class="wpa-rays" opacity=".04">${rays}</g>
+    <circle cx="980" cy="${HZ}" r="260" fill="#ffd9a0" opacity=".12"/><circle cx="980" cy="${HZ}" r="190" fill="#ffd9a0" opacity=".14"/><circle cx="980" cy="${HZ}" r="112" fill="url(#wmSun)"/>
+    ${cloud(150, 260, 140, -20, 0.8)}${cloud(260, 340, 190, -90, 0.6)}${cloud(380, 220, 160, -60, 0.7)}
+    <g class="wpa-plane" data-v="--dur:95s"><rect x="-16" y="-2" width="32" height="4" rx="2" fill="#fff" opacity=".9"/><rect x="-5" y="-9" width="3" height="18" fill="#fff" opacity=".8"/><circle cx="-17" cy="0" r="2.4" fill="#ff3b5c" class="wpa-blink"/><rect x="-260" y="-0.5" width="240" height="1.5" fill="url(#wmCloud)"/></g>
+    ${bird(210, 46, -8, 1.9)}${bird(250, 58, -30, 1.5)}${bird(180, 70, -50, 1.2)}${bird(300, 52, -22, 1.7)}
+    ${towers}${bridge}
+    <rect y="${HZ}" width="1600" height="300" fill="url(#wmWater)"/>
+    <polygon points="900,${HZ} 1060,${HZ} 1240,900 700,900" fill="url(#wmRefl)"/>${shim}
+    ${yacht(260, 660, 1.1, 0)}${yacht(520, 700, 0.85, 1.3)}${yacht(1240, 650, 0.7, 2.1)}
+    <polygon points="0,830 1600,830 1600,900 0,900" fill="url(#wmDeck)"/><rect y="826" width="1600" height="6" fill="#4a3490"/>
+    ${Array.from({ length: 14 }, (_, i) => `<rect x="${i * 120}" y="832" width="2" height="68" fill="#0a0620" opacity=".5"/>`).join('')}
+    ${bulbs}${wpPalm(70, 900, 1.25, 1, '#150a3a', 'a1')}${wpPalm(1530, 900, 1.35, -1, '#150a3a', 'b1')}${wpPalm(250, 900, 0.7, 1, '#1d1050', 'a2')}</svg>`;
+}
 // Wallpaper picker (owner only, for choosing a background): the original drawn scene, or a picture.
 const WALLPAPERS = [
   { id: 'classic', name: 'Original sunset' },
   { id: 'bay', name: 'Purple bay', file: 'bay' },
   { id: 'pastel', name: 'Pastel Miami', file: 'pastel' },
+  { id: 'boulevard', name: 'Neon Boulevard', art: wpBoulevard, thumb: 'boulevard' },
+  { id: 'marina', name: 'Marina Dusk', art: wpMarina, thumb: 'marina' },
 ];
 const wallpaperId = () => { try { const v = localStorage.getItem('wallpaper'); return WALLPAPERS.some((w) => w.id === v) && state.user?.admin ? v : 'classic'; } catch { return 'classic'; } };
 function applyWallpaper() {
   const scene = document.querySelector('.neonscene'); if (!scene) return;
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
   scene.classList.toggle('wp', Boolean(w.file));
+  scene.classList.toggle('wpsvg', Boolean(w.art));
+  scene.querySelector('.wpart')?.remove();
+  if (w.art) {
+    const holder = document.createElement('div'); holder.innerHTML = w.art();
+    const svg = holder.firstElementChild; scene.prepend(svg);
+    svg.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+  }
   if (w.file) scene.style.setProperty('--wp', `url(/wallpapers/${w.file}.webp)`); else scene.style.removeProperty('--wp');
   scene.querySelector('.wpfx')?.remove();
   if (!w.file) return;
@@ -1593,7 +1699,7 @@ function wallpaperDialog() {
   const cur = wallpaperId();
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Wallpaper'), h('p', { class: 'muted small' }, 'Only you see this picker. Pick one and it stays on this browser.'),
     h('div', { class: 'wpgrid' }, WALLPAPERS.map((w) => h('button', { type: 'button', class: 'wpcard' + (w.id === cur ? ' on' : ''), onclick: () => { try { localStorage.setItem('wallpaper', w.id); } catch { /* storage unavailable */ } applyWallpaper(); wallpaperDialog(); } },
-      w.file ? h('img', { src: `/wallpapers/${w.file}-thumb.webp`, alt: '' }) : h('span', { class: 'wpclassic', 'aria-hidden': 'true' }), h('span', {}, w.name)))),
+      w.file || w.thumb ? h('img', { src: `/wallpapers/${w.file || w.thumb}-thumb.webp`, alt: '' }) : h('span', { class: 'wpclassic', 'aria-hidden': 'true' }), h('span', {}, w.name)))),
     h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }

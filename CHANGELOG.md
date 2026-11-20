@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.184
+
+- Two new animated wallpapers in the owner's picker: Neon Boulevard (palm-lined night avenue with cars, searchlights, flickering windows and neon signs) and Marina Dusk (harbour sunset with bobbing yachts, string lights, birds, a plane, drifting clouds and shimmering water).
+
 ## 2.0.0-alpha.183
 
 - The picture wallpapers now move: a slow drift, soft clouds sliding across, glints on the water, a glow at the horizon, and stars that come out at night (the picture also darkens at night).
