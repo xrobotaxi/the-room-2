@@ -6,7 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.139
+## 2.0.0-alpha.140
+
+- Removed the "FUTURE MODE ON / OFF" badge.
+- Future mode: an orbit at the right of the room header (you are the center; each AI in the room is a moon in its own color, and its moon flares while it writes a reply).
+- Future mode: a room radar at the bottom of the left panel (each of your rooms is a blip that flares as the sweep passes; the open room is brighter; click a blip to warp to that room).
+
 
 - Future mode: the room name now also decodes when the mode is switched on or off, and hovering the name turns it into that room's "mission code" (for example ZCV-N7U3-JX#, made from the room's id); it decodes back to the name when the pointer leaves.
 
