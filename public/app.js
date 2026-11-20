@@ -1342,6 +1342,7 @@ async function renderRoom(roomId, rooms, notice) {
     rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
+    rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
     h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
 
@@ -1669,20 +1670,40 @@ async function renderRoom(roomId, rooms, notice) {
   }
 
   // Deleting erases the room for everyone, so the owner types its name first.
-  function deleteRoomDialog() {
+  // Delete rooms, from the left panel: check the rooms (of your own) to delete, then confirm once.
+  function deleteRoomsDialog() {
+    const mineRooms = rooms.filter((r) => r.role === 'owner');
     const msg = h('p', { class: 'error', role: 'alert' });
-    const typed = h('input', { id: 'confirmname', autocomplete: 'off', spellcheck: 'false' });
-    const yes = h('button', { class: 'primary', type: 'submit', disabled: true }, 'Delete room');
-    typed.addEventListener('input', () => { yes.disabled = typed.value.trim() !== view.room.name.trim(); });
-    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
-      e.preventDefault(); msg.textContent = '';
-      try { await post(`/api/rooms/${roomId}/delete`, { name: typed.value }); dialog.close(); go('/'); } catch (ex) { msg.textContent = ex.message; }
-    } }, h('h2', {}, `Delete "${view.room.name}"?`),
-    h('p', { class: 'muted' }, 'The room, every message and file in it are erased for everyone, and your assistants leave. This cannot be undone.'),
-    h('div', {}, h('label', { for: 'confirmname' }, `Type the room name to confirm: ${view.room.name}`), typed), msg,
-    h('div', { class: 'row' }, yes, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
-    if (!dialog.open) dialog.showModal();
-    typed.focus();
+    const boxes = mineRooms.map((r) => ({ r, cb: h('input', { type: 'checkbox', value: r.id, ...(mineRooms.length === 1 ? { checked: true } : {}) }) }));
+    const pick = () => {
+      const del = h('button', { class: 'danger', type: 'button', onclick: () => {
+        const chosen = boxes.filter((b) => b.cb.checked).map((b) => b.r);
+        if (!chosen.length) { msg.textContent = 'Check at least one room.'; return; }
+        confirm(chosen);
+      } }, 'Delete');
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, mineRooms.length === 1 ? 'Delete room' : 'Delete rooms'),
+        h('p', { class: 'muted' }, mineRooms.length === 1 ? 'This is the room you made:' : 'Check the rooms you want to delete.'),
+        h('div', { class: 'stack proais' }, boxes.map((b) => h('label', { class: 'proai' }, b.cb, avatar(b.r.name, 'shape'), h('span', { class: 'grow' }, b.r.name)))),
+        rooms.some((r) => r.role !== 'owner') ? h('p', { class: 'muted small' }, 'Rooms shared with you are not listed: only the person who made a room can delete it. To leave one, open it and press Leave room next to your name.') : null,
+        msg, h('div', { class: 'row' }, del, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+      if (!dialog.open) dialog.showModal();
+    };
+    const confirm = (chosen) => {
+      const yes = h('button', { class: 'danger', type: 'button', onclick: async () => {
+        yes.disabled = true; msg.textContent = '';
+        for (const r of chosen) {
+          try { await post(`/api/rooms/${r.id}/delete`, { name: r.name }); } catch (ex) { msg.textContent = `${r.name}: ${ex.message}`; }
+        }
+        if (msg.textContent) { yes.disabled = false; return; }
+        dialog.close();
+        go(chosen.some((r) => r.id === roomId) ? '/' : location.pathname);
+      } }, chosen.length === 1 ? 'Yes, delete it' : `Yes, delete ${chosen.length} rooms`);
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, chosen.length === 1 ? `Delete "${chosen[0].name}"?` : `Delete ${chosen.length} rooms?`),
+        chosen.length > 1 ? h('p', {}, chosen.map((r) => r.name).join(', ')) : null,
+        h('p', { class: 'muted' }, 'Every message and file in ' + (chosen.length === 1 ? 'it is' : 'them is') + ' erased for everyone, and the assistants leave. This cannot be undone.'),
+        msg, h('div', { class: 'row' }, yes, h('button', { type: 'button', onclick: pick }, 'Back'))));
+    };
+    pick();
   }
 
   // The owner can rename the room.
@@ -1817,16 +1838,6 @@ async function renderRoom(roomId, rooms, notice) {
           btnIcon(proInfo?.pro ? 'spark' : 'lock'), 'Pro AIs'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
         h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),
-        h('button', { class: 'quiet wide', onclick: () => {
-          const owner = view.room.role === 'owner';
-          if (owner) return deleteRoomDialog();
-          askConfirm(owner ? `Delete "${view.room.name}"?` : `Leave "${view.room.name}"?`,
-            owner ? 'The room, every message and file in it are erased for everyone, and your assistants leave. This cannot be undone.'
-              : 'You stop seeing this room. Your past messages stay for the others. You can join again with a new invite link.',
-            owner ? 'Delete room' : 'Leave room',
-            async () => { try { await post(`/api/rooms/${roomId}/${owner ? 'delete' : 'leave'}`); dialog.close(); go('/'); } catch (ex) { dialog.close(); err.textContent = ex.message; } },
-            () => dialog.close());
-        } }, view.room.role === 'owner' ? 'Delete this room' : 'Leave this room'),
         waiting.filter((a) => a.invitation.status !== 'delivered').map((a) => h('div', { class: 'stack' },
           h('p', { class: 'small' }, a.invitation.detail === 'no_doorbell' ? `Paste this line to ${a.label}:` : `${a.label}'s doorbell did not answer (${a.invitation.detail}). Paste this line instead:`),
           copyBox(a.invitation.manual_line))),

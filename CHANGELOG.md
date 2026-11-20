@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.129
+
+- Delete room moved from the bottom of the right panel to the left panel, under your rooms. It opens a checklist of the rooms you made (one room is pre-checked), then asks once to confirm ("Delete 2 rooms? … This cannot be undone."). Rooms shared with you are not listed; Leave room stays next to your name in the room.
+
 ## 2.0.0-alpha.128
 
 - Removed the status count line ("4 here", "1 ready", "No assistants connected yet") under Share room link. Who is in the room is shown at the top of the panel.
