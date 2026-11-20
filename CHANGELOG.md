@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.138
+
+- The look is now called "Future mode". Pro members see a "FUTURE MODE ON / OFF" badge at the right of the room header; it glows blue and flickers on like a sign when the mode is on, and clicking it switches the mode (same as the rocket).
+
 ## 2.0.0-alpha.137
 
 - Future: removed the color haze and the halos around pictures.

@@ -863,16 +863,16 @@ function applyFuture() {
   stars.refresh();
 }
 function futureToggle() {
-  const btn = iconButton('Future');
+  const btn = iconButton('Future mode');
   btn.classList.add('futurebtn');
   const draw = () => {
     btn.setIcon('rocket', isPro() && !futureOn());
     btn.classList.toggle('locked', !isPro());
-    btn.title = !isPro() ? 'Future: comes with Pro' : futureOn() ? 'Future on' : 'Future off';
+    btn.title = !isPro() ? 'Future mode: comes with Pro' : futureOn() ? 'Future mode on' : 'Future mode off';
   };
   btn.onclick = () => {
     if (!isPro()) {
-      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future comes with Pro'),
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future mode comes with Pro'),
         h('p', { class: 'muted' }, 'A Pro look for 2Bot2: a blue logo, stars drifting behind your chat, and a few things you have to see for yourself.'),
         h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
       if (!dialog.open) dialog.showModal();
@@ -887,8 +887,8 @@ function futureToggle() {
     let askedBefore = false;
     try { askedBefore = localStorage.getItem('future_motion_ok') === '1'; } catch { /* storage unavailable */ }
     if (turningOn && !askedBefore) {
-      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future has motion'),
-        h('p', { class: 'muted' }, 'Future adds motion and effects: stars drift behind your chat, messages animate, and the logo spins now and then.' + (deviceCalm() ? ' Your device is set to reduce motion.' : '') + ' Turn Future on?'),
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future mode has motion'),
+        h('p', { class: 'muted' }, 'Future mode adds motion and effects: stars drift behind your chat, messages animate, and the logo spins now and then.' + (deviceCalm() ? ' Your device is set to reduce motion.' : '') + ' Turn Future mode on?'),
         h('div', { class: 'row' },
           h('button', { class: 'primary', onclick: () => { try { localStorage.setItem('future_motion_ok', '1'); } catch { /* storage unavailable */ } dialog.close(); set(true); } }, 'Turn it on'),
           h('button', { onclick: () => dialog.close() }, 'Keep it off'))));
@@ -2003,7 +2003,9 @@ async function renderRoom(roomId, rooms, notice) {
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
-        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud),
+        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud,
+        isPro() ? h('button', { type: 'button', class: 'fmode', title: 'Turn Future mode on or off', onclick: () => document.querySelector('.topbar .futurebtn')?.click() },
+          h('span', { class: 'fm-on' }, h('span', { class: 'fm-dot' }), 'FUTURE MODE ', h('b', {}, 'ON')), h('span', { class: 'fm-off' }, h('span', { class: 'fm-dot' }), 'FUTURE MODE ', h('b', {}, 'OFF'))) : null),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
