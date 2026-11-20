@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.157
+
+- Future mode, five more touches: (6) gravity pull: scrolling fast stretches the stars into streaks; (7) a faint scanner line sweeps down the chat about once a minute; (8) coming back after cruise mode gives a power-up flash and ring; (9) pressing Summon throws a burst of sparks (reactions do not exist yet, so this stands in for them); (10) switching rooms goes through a wormhole of rushing rings with the next room's name in the middle.
+
 ## 2.0.0-alpha.156
 
 - Future mode, five new touches: (1) other people's messages gather out of drifting specks; (2) the stars drift faster while an AI is writing a reply; (3) an @mention sends a small comet from the message to that AI's picture; (4) turning Future on starts with a boot readout (SYSTEMS ONLINE, LINK ESTABLISHED, NAV COMPUTER LOCKED, ENGAGING HYPERSPACE); (5) the typing dots become a small signal waveform.

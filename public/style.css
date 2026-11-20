@@ -813,3 +813,18 @@ body.future .dots i:nth-child(3) { animation-delay: .3s; }
 body.future .dots i:nth-child(4) { animation-delay: .45s; }
 body.future .dots i:nth-child(5) { animation-delay: .6s; }
 @keyframes wave { 0%, 100% { transform: scaleY(.25); } 30% { transform: scaleY(1); } 55% { transform: scaleY(.45); } 75% { transform: scaleY(.85); } }
+
+/* ---------- Future, round four ---------- */
+/* 7. Scanner sweep */
+.scansweep { position: fixed; top: 0; height: 80px; pointer-events: none; z-index: 40; border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, transparent, rgba(59, 130, 246, .07) 70%, rgba(125, 211, 252, .28)); border-bottom: 1px solid rgba(125, 211, 252, .55); box-shadow: 0 6px 18px rgba(59, 130, 246, .25); }
+/* 8. Power-up flash */
+.powerup { position: fixed; inset: 0; pointer-events: none; z-index: 70; background: radial-gradient(circle at 50% 45%, rgba(125, 211, 252, .28), rgba(59, 130, 246, .1) 40%, transparent 70%); }
+/* 9. Sparks */
+.spark { position: fixed; left: 0; top: 0; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; pointer-events: none; z-index: 80; background: #bfdbfe; box-shadow: 0 0 8px 2px rgba(96, 165, 250, .9); }
+/* 10. Wormhole */
+.wormhole { position: fixed; inset: 0; z-index: 85; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.wormhole .wring { position: absolute; width: 140px; height: 140px; border-radius: 50%; border: 2px solid rgba(125, 211, 252, .8); box-shadow: 0 0 24px rgba(59, 130, 246, .7), inset 0 0 24px rgba(59, 130, 246, .35); opacity: 0; animation: wormRing .9s cubic-bezier(.2, .6, .3, 1) forwards; }
+@keyframes wormRing { 0% { transform: scale(.15); opacity: 0; } 20% { opacity: 1; } 100% { transform: scale(9); opacity: 0; } }
+.wormhole .wname { position: relative; font: 700 1.5rem/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .2em; text-transform: uppercase; color: #e0f2fe; text-shadow: 0 0 14px rgba(59, 130, 246, .95); animation: wormName 1.1s ease-out forwards; }
+@keyframes wormName { 0% { opacity: 0; transform: scale(.7); letter-spacing: .6em; } 30% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(1.08); letter-spacing: .2em; } }

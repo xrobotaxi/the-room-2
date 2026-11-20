@@ -41,6 +41,7 @@ function go(path) {
     const vt = document.startViewTransition(() => route());
     vt.finished.finally(() => document.documentElement.classList.remove('warping'));
     if (typeof futureSound === 'function') futureSound('warp');
+    wormhole((path.match(/^\/room\/([\w-]+)/) || [])[1]);
     return;
   }
   route();
@@ -915,7 +916,7 @@ function futureToggle() {
 
 // Cruise mode (Future): after 90 seconds without touching anything the side panels dim and the stars brighten and pick up speed.
 let lastInput = Date.now();
-const wake = () => { lastInput = Date.now(); if (document.body.classList.contains('cruise')) document.body.classList.remove('cruise'); };
+const wake = () => { lastInput = Date.now(); if (document.body.classList.contains('cruise')) { document.body.classList.remove('cruise'); powerUp(); } };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, wake, { passive: true, capture: true });
 setInterval(() => { document.body.classList.toggle('cruise', document.body.classList.contains('future') && !document.hidden && Date.now() - lastInput > 90_000); }, 5000);
 
@@ -975,6 +976,7 @@ const stars = (() => {
     ctx.clearRect(0, 0, w, hgt);
     scrollOff += (scrollPush - scrollOff) * Math.min(1, dt * 8); scrollPush *= 1 - Math.min(1, dt * 3);
     cruise += ((document.body.classList.contains('cruise') ? 1 : 0) - cruise) * Math.min(1, dt * 0.8);
+    const stretch = Math.min(1, Math.abs(scrollOff) / 30);
     for (const s of field) {
       s.pz = s.z;
       s.z -= speed * dt;
@@ -988,6 +990,9 @@ const stars = (() => {
       if (warp > 0.05) {
         const px = cx + (s.x / s.pz) * fov, py = cy + (s.y / s.pz) * fov;
         ctx.strokeStyle = `rgba(${tint},${a})`; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sx, sy); ctx.stroke();
+      } else if (stretch > 0.12) {
+        // Gravity pull: scrolling fast stretches the stars into short streaks, longer for the near ones.
+        ctx.strokeStyle = `rgba(${tint},${a})`; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + Math.sign(scrollOff) * stretch * 38 * (1.15 - s.z)); ctx.stroke();
       } else { ctx.fillStyle = `rgba(${tint},${a})`; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); }
     }
     if (ringR >= 0) {
@@ -1422,6 +1427,44 @@ function bootSequence() {
   const lines = ['SYSTEMS ONLINE', 'LINK ESTABLISHED', 'NAV COMPUTER LOCKED', 'ENGAGING HYPERSPACE'];
   const box = h('div', { class: 'bootseq', 'aria-hidden': 'true' }, lines.map((t, i) => { const l = h('div', { class: 'bl' }, h('span', {}, t), h('b', {}, ' ..... OK')); l.style.setProperty('animation-delay', (i * 0.5) + 's'); return l; }));
   document.body.append(box); setTimeout(() => box.remove(), 3200);
+}
+
+// 7. Now and then a faint line of light sweeps down the chat window, like a scanner.
+function scanSweep() {
+  const chat = document.querySelector('.panel.chat'); if (!chat || !futureNow() || document.hidden) return;
+  const r = chat.getBoundingClientRect();
+  const s = h('div', { class: 'scansweep', 'aria-hidden': 'true' }); s.style.setProperty('left', r.left + 'px'); s.style.setProperty('width', r.width + 'px');
+  document.body.append(s);
+  const a = s.animate([{ transform: `translateY(${r.top - 80}px)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.85 }, { transform: `translateY(${r.bottom}px)`, opacity: 0 }], { duration: 2600, easing: 'ease-in-out' });
+  a.onfinish = () => s.remove();
+}
+(function scanLoop() { setTimeout(() => { scanSweep(); scanLoop(); }, 50_000 + Math.random() * 30_000); })();
+
+// 8. Coming back after cruise mode: a quick power-up flash and ring.
+function powerUp() {
+  if (!futureNow()) return;
+  const f = h('div', { class: 'powerup', 'aria-hidden': 'true' }); document.body.append(f);
+  f.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' }).onfinish = () => f.remove();
+  stars.pulse(); futureSound('warp');
+}
+
+// 9. Pressing Summon throws a small burst of sparks from the button.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button');
+  if (!b || !futureNow() || !/Summon assistants/.test(b.textContent || '')) return;
+  const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < 18; i++) {
+    const sp = h('i', { class: 'spark', 'aria-hidden': 'true' }); document.body.append(sp);
+    const ang = Math.random() * Math.PI * 2, dist = 40 + Math.random() * 70;
+    sp.animate([{ transform: `translate(${cx}px, ${cy}px) scale(1)`, opacity: 1 }, { transform: `translate(${cx + Math.cos(ang) * dist}px, ${cy + Math.sin(ang) * dist}px) scale(.2)`, opacity: 0 }], { duration: 600 + Math.random() * 300, easing: 'cubic-bezier(.1, .7, .3, 1)' }).onfinish = () => sp.remove();
+  }
+}, true);
+
+// 10. Moving between rooms goes through a short wormhole: rings rush outward and the next room's name shows in the middle.
+function wormhole(roomId) {
+  const name = roomId ? document.querySelector(`.roomlink[data-room="${roomId}"] .rname`)?.textContent : '';
+  const box = h('div', { class: 'wormhole', 'aria-hidden': 'true' }, [0, 1, 2, 3].map((i) => { const r = h('i', { class: 'wring' }); r.style.setProperty('animation-delay', (i * 0.13) + 's'); return r; }), name ? h('div', { class: 'wname' }, name) : null);
+  document.body.append(box); setTimeout(() => box.remove(), 1300);
 }
 
 // The words in the chat glitch (colour-split, torn, jittering) as the ship drops out of hyperspace, a moment before the jolt and a moment after.
