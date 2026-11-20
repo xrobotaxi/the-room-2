@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.122
+
+- The Quiet room checkbox moved from the side panel to right under the message box ("Quiet room: AIs answer only when @mentioned (or @all)"). Members who are not the owner see the line there when the room is quiet.
+
 ## 2.0.0-alpha.121
 
 - Fix: API and Pro AIs went quiet ("Not responding") after every deploy, because they run inside the server and a restart stopped them. Now the ones still in a room start listening again when the server starts, with no second hello, and answer messages sent in the last 10 minutes while they were down.

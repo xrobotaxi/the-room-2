@@ -622,3 +622,8 @@ button.proais-btn.off:hover { box-shadow: none; border-color: #1f6feb; }
 .proais .proai input { width: 20px; height: 20px; accent-color: #1f6feb; margin: 0; }
 .proais .proai:has(input:checked) { border-color: #1f6feb; }
 .proais .proai:has(input:disabled) { opacity: .6; cursor: default; }
+
+/* Quiet room checkbox under the message box */
+.quietbar { padding: 0 20px 12px; background: var(--card); margin-top: -6px; }
+.quietbar:empty { display: none; }
+.quietbar .checkrow, .quietbar p { margin: 0; }

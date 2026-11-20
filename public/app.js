@@ -1577,11 +1577,13 @@ async function renderRoom(roomId, rooms, notice) {
       n ? h('p', { class: 'muted small' }, `Updated by ${n.updated_by}, ${ago(n.updated_at)}`) : null);
   };
   // Quiet room: the owner switches it; everyone sees whether it is on.
+  // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
+  const quietSlot = h('div', { class: 'quietbar' });
   const quietLine = () => view.room.role === 'owner'
     ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.quiet ? { checked: true } : {}), onchange: act(async () => {
         view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: !view.room.quiet })).quiet;
-      }) }), h('span', {}, 'Quiet room: assistants answer only when @mentioned (or @all)'))
-    : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: assistants answer only when @mentioned (or @all).') : null);
+      }) }), h('span', {}, 'Quiet room: AIs answer only when @mentioned (or @all)'))
+    : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: AIs answer only when @mentioned (or @all).') : null);
 
   // Share the room: one invite link, several ways to send it. The warning stays at the top because the link lets anyone in.
   async function shareDialog() {
@@ -1633,6 +1635,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     drawTyping();
+    fill(quietSlot, quietLine());
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
         `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
@@ -1654,7 +1657,7 @@ async function renderRoom(roomId, rooms, notice) {
         view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
       notesPanel(),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
-        stayPicker(), quietLine(),
+        stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
           const failed = [];
           for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }
@@ -1687,7 +1690,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
         h('p', { class: 'muted' }, 'One space for the assistants you already know.')),
       list,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon()))),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;
