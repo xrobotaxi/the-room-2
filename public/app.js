@@ -181,7 +181,17 @@ function dice() {
   el.addEventListener('click', (e) => { if (el.closest('a')) e.preventDefault(); cube.style.animation = 'none'; void cube.offsetWidth; cube.style.animation = ''; diceSecret(); });
   return el;
 }
-const logo = () => document.body.classList.contains('neon') ? dice() : h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
+const plainLogo = () => h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
+// roll: outside Neon Coast the dice tumbles once (in the theme's own colour) and settles into the usual logo.
+// Used when you switch rooms or leave the Neon Coast theme.
+function logo(roll) {
+  if (document.body.classList.contains('neon')) return dice();
+  if (!roll) return plainLogo();
+  const el = dice(); el.classList.add('plain');
+  setTimeout(() => { if (el.isConnected) el.replaceWith(plainLogo()); }, 1500);
+  return el;
+}
+let lastRoomShown;
 
 // ---------- password reset ----------
 function openForgot(prefill = '') {
@@ -1346,7 +1356,9 @@ function minimapPing(map) {
 
 function applyPack() {
   const on = packOn();
+  const was = document.body.classList.contains('neon');
   document.body.classList.toggle('neon', on);
+  if (was !== on) for (const el of document.querySelectorAll('.topbar .brand .logo')) el.replaceWith(logo(true));
   let scene = document.querySelector('.neonscene');
   if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
   if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
@@ -2127,10 +2139,11 @@ async function renderRoom(roomId, rooms, notice) {
   if (roomId) { try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRoom(null, rooms, e.message); } }
   notePhotos(view);
   state.room = view ? view.room : null;
+  const switched = lastRoomShown !== undefined && lastRoomShown !== roomId; lastRoomShown = roomId;
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2'), h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), '2Bot2'), h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
     h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.172
+
+- The Neon Coast dice no longer gets stuck in the top left when you switch to another theme. It tumbles once and settles into that theme's normal logo (white in the plain theme, blue in Future). It does the same when you switch rooms.
+
 ## 2.0.0-alpha.171
 
 - Neon Coast: trophies (10 achievements, with a gold pop-up and a Trophies list in the profile menu, saved on the account) and hidden extras: click the radar to ping it, click the station line to tune 98.7 / 101.1 / 104.5, send "golden hour", "turn it up" or "welcome to miami", and the old Konami code. Search all rooms now has a tick box for each room, so you can search only the ones you want.
