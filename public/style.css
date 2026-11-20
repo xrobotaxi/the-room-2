@@ -612,3 +612,13 @@ body.appview.nocolors .dots i { background: currentColor; }
 .choices button.locked { opacity: .85; border-style: dashed; }
 .lockline { display: inline-flex; align-items: center; gap: 6px; }
 .lockic { display: inline-flex; color: var(--accent); }
+
+/* Pro AIs: blue button under Summon (dimmed with a lock on other plans), and its checklist */
+button.proais-btn { background: #1f6feb; border-color: #1f6feb; color: #fff; font-weight: 600; }
+button.proais-btn:hover { box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.3); }
+button.proais-btn.off { background: transparent; border-color: rgba(31, 111, 235, 0.45); color: #6b9cf0; font-weight: 500; }
+button.proais-btn.off:hover { box-shadow: none; border-color: #1f6feb; }
+.proais .proai { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.proais .proai input { width: 20px; height: 20px; accent-color: #1f6feb; margin: 0; }
+.proais .proai:has(input:checked) { border-color: #1f6feb; }
+.proais .proai:has(input:disabled) { opacity: .6; cursor: default; }

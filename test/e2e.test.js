@@ -1663,6 +1663,38 @@ test('Pro: AI assistants on 2Bot2\'s own key, thinking off, counted per reply; d
   app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' }; app.cfg.proDaily = 100;
 });
 
+test('Pro AIs: one checklist adds and removes the included AIs; other plans are offered Pro', async () => {
+  const ed = await newPerson('ChecklistEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: 'sk-x' };
+  let r = await ed.get('/api/pro-ais');
+  assert.equal(r.body.pro, false);
+  assert.deepEqual(r.body.ais.map((x) => [x.name, x.offered]), [['ChatGPT', true], ['Claude', true], ['Gemini', false], ['Grok', true]]);
+  assert.equal((await ed.post('/api/pro-ais', { vendors: ['openai'] })).body.error.code, 'pro_only');
+  app.db.run("UPDATE users SET plan_comp = 'pro' WHERE id = ?", me.id);
+  // An own-key AI already called "API ChatGPT": the Pro one gets a different name.
+  await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'API ChatGPT' });
+  r = await ed.post('/api/pro-ais', { vendors: ['openai', 'xai'] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.ais.filter((x) => x.on).map((x) => x.vendor), ['openai', 'xai']);
+  let agents = (await ed.get('/api/connections')).body.agents;
+  const sup = agents.filter((a) => a.api?.supplied);
+  assert.deepEqual(sup.map((a) => a.label).sort(), ['API Grok', 'Pro ChatGPT']);
+  assert.ok(sup.every((a) => a.state === 'available'), 'ready to summon');
+  // Gemini has no 2Bot2 key yet: refused, nothing else changes.
+  assert.equal((await ed.post('/api/pro-ais', { vendors: ['openai', 'xai', 'google'] })).body.error.code, 'not_ready');
+  // Uncheck ChatGPT, add Claude.
+  r = await ed.post('/api/pro-ais', { vendors: ['xai', 'anthropic'] });
+  assert.deepEqual(r.body.ais.filter((x) => x.on).map((x) => x.vendor), ['anthropic', 'xai']);
+  agents = (await ed.get('/api/connections')).body.agents;
+  assert.deepEqual(agents.filter((a) => a.api?.supplied).map((a) => a.label).sort(), ['API Claude', 'API Grok']);
+  assert.ok(agents.some((a) => a.label === 'API ChatGPT' && !a.api?.supplied), 'the own-key one is untouched');
+  // The same list again changes nothing.
+  r = await ed.post('/api/pro-ais', { vendors: ['xai', 'anthropic'] });
+  assert.equal((await ed.get('/api/connections')).body.agents.filter((a) => a.api?.supplied).length, 2);
+  app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('Company logo images are served as PNG, and nothing outside the logos folder is', async () => {
   for (const n of ['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'googleg']) {
     const r = await fetch(`${base}/logos/${n}.png`);

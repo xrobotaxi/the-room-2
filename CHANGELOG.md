@@ -6,7 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.117
+## 2.0.0-alpha.118
+
+- New "Pro AIs" button under Summon in every room. On Pro it is blue and opens a checklist of ChatGPT, Claude, Gemini and Grok on 2Bot2's keys: check the ones you want, press Done, and Summon brings them in. Unchecking one removes it (it leaves any room it is in). AIs whose key is not set yet show "Coming soon".
+- On other plans the button is dimmed with a lock and offers Pro ("Get ChatGPT, Claude, Gemini and Grok with Pro", Upgrade).
+- New GET/POST /api/pro-ais. If an own-key AI already has the name (for example "API ChatGPT"), the Pro one is named "Pro ChatGPT".
+
 
 - Fix: accounts on a given Pro plan did not see "Use 2Bot2's … (Pro)" when adding an API AI before launch (it was shown only to testing accounts). Anyone on Pro now sees it.
 

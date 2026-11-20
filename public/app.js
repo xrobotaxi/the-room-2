@@ -492,6 +492,8 @@ const BTN_ICONS = {
   folder: '<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2"/>',
   bell: '<path d="M5 18a7 7 0 0 1 14 0z"/><path d="M3.5 20.5h17"/><path d="M12 11V9.5M10.5 9.5h3"/><path d="M12 3.5v2M6 5.5l1.2 1.4M18 5.5l-1.2 1.4"/>',
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+  spark: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   link: '<path d="M9 15l6-6"/><path d="M11 6l.463-.536a5 5 0 0 1 7.071 7.072l-.534.464"/><path d="M13 18l-.397.534a5.068 5.068 0 0 1-7.127 0 4.972 4.972 0 0 1 0-7.071l.524-.463"/>',
 };
 const btnIcon = (name) => {
@@ -1426,6 +1428,37 @@ async function renderRoom(roomId, rooms, notice) {
   }
 
   let chooserOpen = false;
+  // Pro AIs: the AIs included with Pro, picked with checkboxes. Everyone sees the button; on other plans it is dimmed and offers Pro.
+  let proInfo = null;
+  const loadPro = () => api('GET', '/api/pro-ais').then((r) => { proInfo = r; drawSide(); }).catch(() => {});
+  function proAisDialog() {
+    if (!proInfo?.pro) {
+      dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Get ChatGPT, Claude, Gemini and Grok with Pro'),
+        h('p', { class: 'muted' }, 'Included with Pro, no API key needed. Check the ones you want and summon them into any room.'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const boxes = proInfo.ais.map((x) => {
+      const cb = h('input', { type: 'checkbox', value: x.vendor, ...(x.on ? { checked: true } : {}), ...(x.offered || x.on ? {} : { disabled: true }) });
+      return { x, cb, row: h('label', { class: 'proai' }, cb, avatar(x.name, 'ai', x.provider), h('span', { class: 'grow' }, x.name), x.offered ? null : h('span', { class: 'muted small' }, 'Coming soon')) };
+    });
+    const done = h('button', { class: 'primary', onclick: async () => {
+      msg.textContent = ''; done.disabled = true;
+      try {
+        proInfo = await post('/api/pro-ais', { vendors: boxes.filter((b) => b.cb.checked).map((b) => b.x.vendor) });
+        dialog.close();
+        await refreshSide();
+      } catch (ex) { msg.textContent = ex.message; done.disabled = false; }
+    } }, 'Done');
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Pro AIs'),
+      h('p', { class: 'muted' }, 'Included with Pro: no API key needed. Check the ones you want, then press Done. Summon brings in the ones you checked.'),
+      h('div', { class: 'stack proais' }, boxes.map((b) => b.row)),
+      h('p', { class: 'muted small' }, 'Replies come out of your Pro plan\'s 1,000 a month. Unchecking one removes it, and it leaves any room it is in.'),
+      msg, h('div', { class: 'row' }, done, h('button', { onclick: () => dialog.close() }, 'Cancel'))));
+    if (!dialog.open) dialog.showModal();
+  }
   const refreshSide = async () => {
     try { view = await api('GET', '/api/rooms/' + roomId); } catch { return; }
     notePhotos(view);
@@ -1627,6 +1660,8 @@ async function renderRoom(roomId, rooms, notice) {
           for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }
           if (failed.length) throw new Error(failed.join(' '));
         }) }, btnIcon('bell'), 'Summon assistants'),
+        h('button', { class: 'wide proais-btn' + (proInfo?.pro ? '' : ' off'), onclick: proAisDialog, 'aria-label': proInfo?.pro ? 'Pro AIs' : 'Pro AIs: included with Pro' },
+          btnIcon(proInfo?.pro ? 'spark' : 'lock'), 'Pro AIs'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
         h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),
         h('p', { class: 'muted small center-text' }, mine.length ? counts.join('  •  ') : 'No assistants connected yet'),
@@ -1657,6 +1692,7 @@ async function renderRoom(roomId, rooms, notice) {
   view.messages.forEach(addMessage);
   list.scrollTop = list.scrollHeight;
   drawSide();
+  loadPro();
 
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {

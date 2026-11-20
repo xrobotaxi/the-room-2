@@ -914,6 +914,39 @@ export function createCore({ db, box, cfg }) {
     return { agent: agentState(db.get('SELECT * FROM connections WHERE id = ?', conn.id)) };
   }
 
+  // ---------- Pro AIs: one checklist for the AIs included with Pro ----------
+  // Checking one adds it to the person's assistants on 2Bot2's key, ready to summon; unchecking removes it (it leaves any room).
+  const PRO_PROVIDER = { openai: 'api_chatgpt', anthropic: 'api_claude', google: 'api_gemini', xai: 'api_grok' };
+  const proOn = (userId) => {
+    const on = {};
+    for (const r of db.all(`SELECT c.id, k.vendor FROM connections c JOIN api_keys k ON k.connection_id = c.id
+        WHERE c.user_id = ? AND c.revoked IS NULL AND COALESCE(k.supplied, 0) = 1`, userId)) (on[r.vendor] ||= []).push(r.id);
+    return on;
+  };
+  function proAis(user) {
+    const on = proOn(user.id);
+    return { pro: planOf(user.id) === 'pro', ais: PRO_VENDORS.map((v) => ({ vendor: v, name: PROVIDERS[PRO_PROVIDER[v]].agent.replace(/^API /, ''),
+      provider: PRO_PROVIDER[v], offered: Boolean(cfg.proKeys?.[v]), on: Boolean(on[v]) })) };
+  }
+  function setProAis(user, { vendors } = {}) {
+    if (planOf(user.id) !== 'pro') throw new AppError(403, 'pro_only', 'Pro AIs are part of the Pro plan. Open Plan in your account menu to upgrade.');
+    const want = new Set((Array.isArray(vendors) ? vendors : []).filter((v) => PRO_VENDORS.includes(v)));
+    const on = proOn(user.id);
+    for (const v of PRO_VENDORS) {
+      if (want.has(v) && !on[v]) {
+        if (!cfg.proKeys?.[v]) throw new AppError(409, 'not_ready', `${API_VENDORS[v].name} is not available on Pro yet.`);
+        const provider = PRO_PROVIDER[v];
+        let label = PROVIDERS[provider].agent;
+        const taken = (l) => db.get('SELECT 1 FROM connections WHERE user_id = ? AND revoked IS NULL AND lower(label) = lower(?)', user.id, l);
+        if (taken(label)) label = 'Pro ' + label.replace(/^API /, '');
+        const { agent } = createConnection(user, { provider, label });
+        useSupplied(user, agent.id);
+      }
+      if (!want.has(v) && on[v]) for (const id of on[v]) revokeConnection(user, id);
+    }
+    return proAis(user);
+  }
+
   async function setApiKey(user, id, { key, model, per_hour, per_month } = {}) {
     const conn = ownConnection(user, id);
     const p = PROVIDERS[conn.provider];
@@ -1934,6 +1967,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   return {
+    proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
