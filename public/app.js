@@ -1152,8 +1152,19 @@ function neonRadio() {
     if (window.speechSynthesis) {
       try { const prime = new SpeechSynthesisUtterance(' '); prime.volume = 0; speechSynthesis.cancel(); speechSynthesis.speak(prime); speechSynthesis.getVoices(); } catch { /* optional */ }
     }
+    // If a recorded voice clip is on the site (/sounds/miami.mp3), that plays instead of the device voice. It is fetched
+    // now and played through the already-unlocked audio context, so phones allow it.
+    let clip = null;
+    fetch('/sounds/miami.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? ac.decodeAudioData(b) : null)).then((buf) => { clip = buf; }).catch(() => {});
     const speak = () => {
-      if (spoke || !window.speechSynthesis) return; spoke = true;
+      if (spoke) return; spoke = true;
+      if (clip) {
+        const s = ac.createBufferSource(); s.buffer = clip; const g = ac.createGain(); g.gain.value = 1.4;
+        s.connect(g).connect(master); s.start(); nodes.push(s);
+        if (window.speechSynthesis) speechSynthesis.cancel();
+        return;
+      }
+      if (!window.speechSynthesis) return;
       const u = new SpeechSynthesisUtterance('Welcome to Miami');
       const vs = speechSynthesis.getVoices();
       // A warm, low female voice: the best-sounding one the device has, spoken slowly with a soft, smoky pitch.

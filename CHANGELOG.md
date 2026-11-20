@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.165
+
+- Neon Coast: if a recorded clip exists at /sounds/miami.mp3 it plays for "Welcome to Miami" instead of the device voice (the device voice stays as the fallback).
+
 ## 2.0.0-alpha.164
 
 - Neon Coast: "Welcome to Miami" now uses the device's best female voice, spoken slowly with a low, smoky pitch, instead of the robotic one.
