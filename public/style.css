@@ -785,3 +785,31 @@ body.future .chathead h1 { cursor: default; }
 /* Future: the chat words start dim while the ship is in hyperspace, then come up bright as they glitch out of it */
 #app .msg .text, #app .msg .who { transition: opacity .45s ease-out; }
 #app.hyperdim .msg .text, #app.hyperdim .msg .who { opacity: .18; }
+
+/* ---------- Future, round three ---------- */
+/* 1. A message gathering out of specks */
+.msg { position: relative; }
+.matcanvas { position: absolute; pointer-events: none; z-index: 3; }
+.msg.materializing .text { animation: matText .9s ease-out both; }
+@keyframes matText { 0% { opacity: 0; filter: blur(7px); letter-spacing: .08em; } 45% { opacity: .25; filter: blur(4px); } 100% { opacity: 1; filter: blur(0); letter-spacing: normal; } }
+/* 3. The comet */
+.comet { position: fixed; left: 0; top: 0; width: 110px; height: 3px; margin: -1.5px 0 0 -110px; border-radius: 3px; pointer-events: none; z-index: 60; transform-origin: 100% 50%;
+  background: linear-gradient(90deg, transparent, rgba(96, 165, 250, .5), #bfdbfe); box-shadow: 0 0 10px 2px rgba(96, 165, 250, .7); }
+.av.cometHit { animation: cometHit .6s ease-out; }
+@keyframes cometHit { 0% { box-shadow: 0 0 0 0 rgba(125, 211, 252, .9); } 60% { box-shadow: 0 0 0 12px rgba(125, 211, 252, 0); } 100% { box-shadow: none; } }
+/* 4. The boot readout */
+.bootseq { position: fixed; left: 50%; top: 30vh; margin-left: -190px; z-index: 90; pointer-events: none; font: 600 .95rem/1.9 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .12em; color: #7dd3fc; text-shadow: 0 0 10px rgba(59, 130, 246, .9); animation: bootOut .5s ease-in 2.6s forwards; }
+.bootseq .bl { opacity: 0; animation: bootLine .35s ease-out forwards; }
+.bootseq .bl b { color: #34d399; font-weight: 700; }
+@keyframes bootLine { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes bootOut { to { opacity: 0; } }
+/* 5. While an AI writes, its dots become a little signal waveform */
+.dots i:nth-child(n+4) { display: none; }
+body.future .dots { gap: 3px; padding: 6px 12px; height: 26px; }
+body.future .dots i { display: block; width: 3px; height: 14px; border-radius: 2px; opacity: .9; background: var(--pc, #7dd3fc); box-shadow: 0 0 6px var(--pc, #7dd3fc); transform-origin: center; animation: wave .9s infinite ease-in-out; }
+body.future .dots i:nth-child(1) { animation-delay: 0s; }
+body.future .dots i:nth-child(2) { animation-delay: .15s; }
+body.future .dots i:nth-child(3) { animation-delay: .3s; }
+body.future .dots i:nth-child(4) { animation-delay: .45s; }
+body.future .dots i:nth-child(5) { animation-delay: .6s; }
+@keyframes wave { 0%, 100% { transform: scaleY(.25); } 30% { transform: scaleY(1); } 55% { transform: scaleY(.45); } 75% { transform: scaleY(.85); } }

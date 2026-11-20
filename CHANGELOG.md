@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.156
+
+- Future mode, five new touches: (1) other people's messages gather out of drifting specks; (2) the stars drift faster while an AI is writing a reply; (3) an @mention sends a small comet from the message to that AI's picture; (4) turning Future on starts with a boot readout (SYSTEMS ONLINE, LINK ESTABLISHED, NAV COMPUTER LOCKED, ENGAGING HYPERSPACE); (5) the typing dots become a small signal waveform.
+
 ## 2.0.0-alpha.155
 
 - Future mode: the chat words start dim during the hyperspace jump and come up bright as they glitch out of it.

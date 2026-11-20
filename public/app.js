@@ -893,7 +893,7 @@ function futureToggle() {
       try { localStorage.setItem('future', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
       applyFuture(); draw();
       document.dispatchEvent(new Event('future-switch'));
-      if (on) { stars.jump(); setTimeout(logoMoment, 900); }
+      if (on) { stars.jump(); bootSequence(); setTimeout(logoMoment, 900); }
     };
     let askedBefore = false;
     try { askedBefore = localStorage.getItem('future_motion_ok') === '1'; } catch { /* storage unavailable */ }
@@ -933,7 +933,7 @@ document.addEventListener('pointermove', (e) => {
 
 // Stars drifting toward you behind the messages: slow and faint, never behind the message box. A canvas, paused when the tab is hidden.
 const stars = (() => {
-  let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, hyper = 0, shoot = null, nextShoot = 0, ro = null;
+  let canvas = null, list = null, ctx = null, field = [], raf = 0, last = 0, warp = 0, hyper = 0, hum = 0, humAt = 0, busy = 0, shoot = null, nextShoot = 0, ro = null;
   let scrollPush = 0, scrollOff = 0, lastTop = 0, cruise = 0; // scrolling nudges the stars; idle for a while = cruise mode
   let ring = null; // an AI arriving: a ring of light spreads from the middle and the stars it passes flare
   const ptr = { x: 0, y: 0, on: false, px: 0, py: 0, glow: 0 }; // pointer over the chat: stars lean away a little and link into constellations
@@ -968,7 +968,10 @@ const stars = (() => {
     // The jump holds full speed, then brakes hard: the stars snap back to dots and the whole page lurches like a car stopping short.
     if (hyper > 0) { hyper -= dt; warp = 1; if (hyper < 0.35) glitchOn(); if (hyper <= 0) { hyper = 0; warp = 0; brakeJolt(); } }
     else warp = Math.max(0, warp - dt / 0.15);
-    const speed = still ? 0 : 0.035 + 0.09 * cruise + 1.6 * Math.pow(warp, 2);
+    // Engine hum: the stars drift faster while an AI is writing a reply, and ease back when the room is quiet.
+    if (t - humAt > 300) { humAt = t; busy = document.querySelector('.typingrow:not([hidden]), .side .who.thinking') ? 1 : 0; }
+    hum += (busy - hum) * Math.min(1, dt * 1.6);
+    const speed = still ? 0 : 0.035 + 0.09 * cruise + 0.075 * hum + 1.6 * Math.pow(warp, 2);
     ctx.clearRect(0, 0, w, hgt);
     scrollOff += (scrollPush - scrollOff) * Math.min(1, dt * 8); scrollPush *= 1 - Math.min(1, dt * 3);
     cruise += ((document.body.classList.contains('cruise') ? 1 : 0) - cruise) * Math.min(1, dt * 0.8);
@@ -1370,6 +1373,57 @@ function ding() {
     });
   } catch { /* sound is optional */ }
 }
+// ---------- Future, round three ----------
+const futureNow = () => document.body.classList.contains('future');
+
+// 1. A message from someone else gathers out of drifting specks.
+function materialize(el) {
+  const text = el.querySelector('.text'); if (!text || !el.isConnected) return;
+  const w = el.offsetWidth, hh = el.offsetHeight, padX = 70, padY = 46;
+  const cv = h('canvas', { class: 'matcanvas', 'aria-hidden': 'true', width: w + padX * 2, height: hh + padY * 2 });
+  cv.style.setProperty('left', -padX + 'px'); cv.style.setProperty('top', -padY + 'px');
+  el.classList.add('materializing'); el.append(cv);
+  const g = cv.getContext('2d'), col = getComputedStyle(el).getPropertyValue('--pc').trim() || '#7dd3fc';
+  const P = Array.from({ length: 56 }, () => ({ x0: Math.random() * cv.width, y0: Math.random() * cv.height, x1: padX + 50 + Math.random() * Math.max(20, w - 60), y1: padY + 24 + Math.random() * Math.max(10, hh - 40), r: 0.8 + Math.random() * 1.6, d: Math.random() * 0.25 }));
+  const t0 = performance.now(), len = 900;
+  const step = (now) => {
+    const k = (now - t0) / len;
+    g.clearRect(0, 0, cv.width, cv.height);
+    if (k >= 1 || !cv.isConnected) { cv.remove(); el.classList.remove('materializing'); return; }
+    for (const p of P) {
+      const e = Math.min(1, Math.max(0, (k - p.d) / (1 - p.d))), q = 1 - Math.pow(1 - e, 3);
+      g.globalAlpha = Math.min(1, e * 3) * (1 - Math.max(0, (k - 0.75) / 0.25));
+      g.fillStyle = col; g.beginPath(); g.arc(p.x0 + (p.x1 - p.x0) * q, p.y0 + (p.y1 - p.y0) * q, p.r, 0, Math.PI * 2); g.fill();
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// 3. A mention sends a small comet from the message to the AI's picture in the side panel.
+function comet(fromEl, name) {
+  const target = [...document.querySelectorAll('.side .who')].find((w) => w.querySelector('.namerow > span')?.textContent === name)?.querySelector('.av');
+  const from = fromEl?.querySelector('.av');
+  if (!target || !from) return;
+  const a = from.getBoundingClientRect(), b = target.getBoundingClientRect();
+  const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + b.width / 2, y1 = b.top + b.height / 2;
+  const ang = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+  const c = h('div', { class: 'comet', 'aria-hidden': 'true' }); document.body.append(c);
+  const anim = c.animate([
+    { transform: `translate(${x0}px, ${y0}px) rotate(${ang}deg)`, opacity: 0 },
+    { opacity: 1, offset: 0.12 },
+    { transform: `translate(${x1}px, ${y1}px) rotate(${ang}deg)`, opacity: 1 },
+  ], { duration: 750, easing: 'cubic-bezier(.5, 0, .7, 1)', fill: 'forwards' });
+  anim.onfinish = () => { c.remove(); target.classList.add('cometHit'); setTimeout(() => target.classList.remove('cometHit'), 600); };
+}
+
+// 4. Turning Future mode on starts with a short boot readout.
+function bootSequence() {
+  const lines = ['SYSTEMS ONLINE', 'LINK ESTABLISHED', 'NAV COMPUTER LOCKED', 'ENGAGING HYPERSPACE'];
+  const box = h('div', { class: 'bootseq', 'aria-hidden': 'true' }, lines.map((t, i) => { const l = h('div', { class: 'bl' }, h('span', {}, t), h('b', {}, ' ..... OK')); l.style.setProperty('animation-delay', (i * 0.5) + 's'); return l; }));
+  document.body.append(box); setTimeout(() => box.remove(), 3200);
+}
+
 // The words in the chat glitch (colour-split, torn, jittering) as the ship drops out of hyperspace, a moment before the jolt and a moment after.
 let glitchTimer = 0;
 function glitchOn() {
@@ -1511,7 +1565,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('span', { class: 'typingtext' }, who),
       ...typing.slice(0, 3).map((a) => {
         // Each assistant's dots use the same color as its words in the chat.
-        const d = h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+        const d = h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'));
         d.style.setProperty('--pc', speakerColor({ kind: 'agent', sender_id: a.id }));
         return d;
       }));
@@ -1554,6 +1608,9 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }
+    // Future: other people's messages gather out of specks; a mention sends a comet to the AI it names.
+    if (liveNow && m.kind === 'human' && m.sender_id !== state.user.id && futureNow()) materialize(el);
+    if (liveNow && m.kind === 'human' && (m.to || []).length && futureNow()) (m.to || []).forEach((n, i) => setTimeout(() => comet(el, n), 350 + i * 180));
     // Future: your own message lifts off from the message box.
     if (liveNow && m.kind === 'human' && m.sender_id === state.user.id && document.body.classList.contains('future')) {
       el.classList.add('liftoff'); setTimeout(() => el.classList.remove('liftoff'), 900);
