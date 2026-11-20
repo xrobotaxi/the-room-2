@@ -1718,6 +1718,23 @@ test('API AIs in a room: a free hello on joining; an unnamed message gets one an
   assert.equal(calls, 1, 'one answer for an unnamed message');
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'say hi everyone' });
   assert.ok(await waitFor(async () => calls === 3), '"everyone" wakes both');
+  // A short name: "Claude say hi" (the rest of "API Claude") is for that AI only.
+  await new Promise((r) => setTimeout(r, 300));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Claude say hi' });
+  assert.deepEqual((await msgs()).filter((m) => m.text === 'Claude say hi').at(-1).to, ['API Claude']);
+  assert.ok(await waitFor(async () => calls === 4));
+
+  // After a server restart the AIs still in a room listen again (no second hello), and answer what was said meanwhile.
+  const room2 = (await ed.post('/api/rooms', { name: 'Restart' })).body.room;
+  const inv = app.db.get("SELECT * FROM invitations WHERE connection_id = ? AND status = 'joined' LIMIT 1", ids[0]);
+  const cols = Object.keys(inv).filter((c) => !['id', 'room_id', 'request_id'].includes(c));
+  app.db.run(`INSERT INTO invitations (id, room_id, request_id, ${cols.join(', ')}) SELECT 'inv_restart', ?, 'restart', ${cols.join(', ')} FROM invitations WHERE id = ?`, room2.id, inv.id);
+  const lastId = app.db.get('SELECT COALESCE(MAX(id), 0) AS id FROM messages').id;
+  app.db.run('INSERT INTO presence (room_id, connection_id, joined, last_seen, cursor) VALUES (?, ?, ?, ?, ?)', room2.id, ids[0], Date.now(), Date.now(), lastId);
+  await ed.post(`/api/rooms/${room2.id}/messages`, { text: 'anyone there?' });
+  app.core.resumeApiSeats();
+  assert.ok(await waitFor(async () => calls === 5), 'answers the message sent while it was not listening');
+  assert.ok(!(await ed.get(`/api/rooms/${room2.id}`)).body.messages.some((m) => /^Hi everyone/.test(m.text)), 'no second hello');
   app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 

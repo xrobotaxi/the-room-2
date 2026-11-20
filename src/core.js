@@ -483,14 +483,15 @@ export function createCore({ db, box, cfg }) {
     const out = [];
     const rows = db.all('SELECT c.id, c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL', roomId);
     // A first word ("grok" for "Grok bot") is a short name only when no one else here shares it: "@API ChatGPT" must not wake API Claude too.
+    // Likewise the rest of the name ("grok" for "API Grok") when no one else here shares it.
+    const shorts = (label) => { const w = label.split(/\s+/); return [w[0], w.length > 1 ? w.slice(1).join(' ') : ''].filter((x) => x.length >= 3); };
     const firsts = {};
-    for (const c of rows) { const f = String(c.label || '').trim().toLowerCase().split(/\s+/)[0]; if (f) firsts[f] = (firsts[f] || 0) + 1; }
+    for (const c of rows) for (const f of new Set(shorts(String(c.label || '').trim().toLowerCase()))) firsts[f] = (firsts[f] || 0) + 1;
     for (const c of rows) {
       const label = String(c.label || '').trim().toLowerCase();
       if (!label) continue;
       const names = new Set([label, label.replace(/\s+/g, '')]);
-      const first = label.split(/\s+/)[0];
-      if (first.length >= 3 && firsts[first] === 1) names.add(first);
+      for (const f of shorts(label)) if (firsts[f] === 1) names.add(f);
       for (const n of names) out.push({ id: c.id, name: n });
     }
     return out.sort((a, b) => b.name.length - a.name.length);
@@ -1054,13 +1055,15 @@ export function createCore({ db, box, cfg }) {
   async function runApiSeat(conn, data) {
     const joined = agentJoin(conn, { room: data.room, invitation_id: data.invitation_id });
     const roomId = joined.room.id;
-    // A short hello on joining. Written by 2Bot2, not the AI company, so it costs no reply.
-    try {
+    // A short hello on joining. Written by 2Bot2, not the AI company, so it costs no reply. Not again after a server restart.
+    if (!data.resume) try {
       const posted = agentPost(conn, { room: roomId, text: `Hi everyone, ${conn.label} here. Just type to chat and one of us answers. @mention me to ask me directly, or say "everyone" to hear from all of us.` });
       if (posted?.id) joined.last_id = Math.max(joined.last_id, posted.id);
     } catch { /* paused or too fast: skip the hello */ }
-    const history = [...joined.messages];
-    let after = joined.last_id;
+    // After a restart, pick up from where this AI last listened, so messages sent while the server was down still get answered.
+    let after = data.resume && Number.isFinite(data.after) ? Math.min(joined.last_id, data.after) : joined.last_id;
+    const history = joined.messages.filter((m) => m.id <= after);
+    const startedAt = now();
     for (;;) {
       if (!db.get('SELECT 1 FROM api_keys WHERE connection_id = ?', conn.id)) break;
       const got = await agentWait(conn, { room: roomId, after_id: after, timeout_s: 45 });
@@ -1068,8 +1071,19 @@ export function createCore({ db, box, cfg }) {
       after = got.last_id;
       for (const m of got.messages) {
         history.push(m);
+        if (data.resume && Date.parse(m.at) < startedAt - 10 * 60_000) continue; // too old to answer now
         if (apiShouldReply(m, conn, roomId)) await apiAnswer(conn, roomId, history, m);
       }
+    }
+  }
+
+  // API and Pro AIs run inside this server. After a restart (every deploy), the ones still in a room start listening again.
+  function resumeApiSeats() {
+    for (const r of db.all(`SELECT p.room_id, p.cursor, p.connection_id FROM presence p JOIN connections c ON c.id = p.connection_id
+        JOIN api_keys k ON k.connection_id = c.id WHERE p.left_at IS NULL AND c.revoked IS NULL`)) {
+      const inv = db.get(`SELECT id FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, r.room_id, r.connection_id);
+      if (!inv) continue;
+      startApiSeat(db.get('SELECT * FROM connections WHERE id = ?', r.connection_id), { room: r.room_id, invitation_id: inv.id, resume: true, after: r.cursor });
     }
   }
 
@@ -1979,6 +1993,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   return {
+    resumeApiSeats,
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,

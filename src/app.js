@@ -120,6 +120,8 @@ export function createApp(options = {}) {
       server.listen(port, () => {
         sweeper = setInterval(() => { try { core.sweepQuiet(); } catch (e) { console.error('quiet sweep failed:', e.message); } }, options.sweepEveryMs ?? 30_000);
         sweeper.unref();
+        // API and Pro AIs that were in a room before a restart start listening again.
+        try { core.resumeApiSeats(); } catch (e) { console.error('resume API AIs failed:', e.message); }
         resolve(server.address().port);
       });
     }),

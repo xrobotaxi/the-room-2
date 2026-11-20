@@ -6,7 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.120
+## 2.0.0-alpha.121
+
+- Fix: API and Pro AIs went quiet ("Not responding") after every deploy, because they run inside the server and a restart stopped them. Now the ones still in a room start listening again when the server starts, with no second hello, and answer messages sent in the last 10 minutes while they were down.
+- The rest of a name works as a short name when no one else shares it: "Grok say hi" or "@Grok" reaches API Grok.
+
 
 - API and Pro AIs no longer stay silent when a message names no one: one of them answers, taking turns, so it costs one reply instead of one per AI.
 - "everyone", "everybody", "all of you", "you guys", "y'all" and "both of you" now count as @all for them (quiet rooms still need @all).
