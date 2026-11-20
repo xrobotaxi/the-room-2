@@ -1377,6 +1377,18 @@ test('mention routing: only the addressed assistants are woken; the rest get the
   assert.equal(g.data.timed_out, true, 'Grok bot is not woken');
   assert.ok(g.data.messages.some((x) => /what car/i.test(x.text) && x.for_you === false), 'when its wait ends it still gets the message, marked as not for it');
   assert.deepEqual((await last()).to, ['Dot'], 'the room shows who it was for');
+  // Assistants that share a first word ("API ChatGPT", "API Claude"): "@API ChatGPT" is for that one only.
+  {
+    const r2 = (await ed.post('/api/rooms', { name: 'Shared first word' })).body.room;
+    for (const label of ['API ChatGPT', 'API Claude']) {
+      const a = await connect(ed, 'other', label);
+      await a.bot.tool('rooms_hello');
+      const s2 = await ed.post(`/api/rooms/${r2.id}/summon`, { connection_id: a.id });
+      await a.bot.tool('rooms_join', { room: r2.id, invitation_id: s2.body.invitation.id });
+    }
+    await ed.post(`/api/rooms/${r2.id}/messages`, { text: '@API ChatGPT one fact about the Moon' });
+    assert.deepEqual((await ed.get(`/api/rooms/${r2.id}`)).body.messages.at(-1).to, ['API ChatGPT']);
+  }
 
   // Natural leading names, no @ needed: "Muse and dot ..." goes to both, not to Grok bot.
   await catchUp();
@@ -1622,7 +1634,12 @@ test('Pro: AI assistants on 2Bot2\'s own key, thinking off, counted per reply; d
   assert.equal(chats[0].body.max_completion_tokens, 600);
   let st = (await ed.get('/api/connections')).body;
   const mine = (st.agents || st.connections || st).find?.((a) => a.id === id);
-  if (mine?.api) { assert.equal(mine.api.supplied, true); assert.equal(mine.api.pro.used_today, 2); }
+  assert.ok(mine?.api?.pro, 'Pro usage is reported');
+  assert.equal(mine.api.supplied, true); assert.equal(mine.api.pro.used_today, 2); assert.equal(mine.api.pro.used_month, 2, 'the month counts the same replies');
+  // A billing period start in the future (Stripe test clock) must not hide the month's replies.
+  app.db.run('UPDATE users SET sub_period_start = ? WHERE id = ?', Math.floor(Date.now() / 1000) + 90 * 86400, me.id);
+  st = (await ed.get('/api/connections')).body;
+  assert.equal(st.agents.find((a) => a.id === id).api.pro.used_month, 2);
   assert.ok(!JSON.stringify(st).includes(OKEY), '2Bot2 key never shown');
 
   // Monthly allowance used up: a top-up carries on; without one it stops.

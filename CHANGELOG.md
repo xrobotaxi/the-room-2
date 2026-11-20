@@ -6,7 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.115
+## 2.0.0-alpha.116
+
+- Fix: "@API ChatGPT" woke every assistant whose name starts with "API" (API Claude, API Gemini, API Grok), so each answered or deferred and used Pro replies. A first word now works as a short name only when no one else in the room shares it.
+- Fix: Pro "AI replies this month" showed 0 when the Stripe billing period start was in the future (a Stripe test clock). A future or stale period start now falls back to the last 30 days.
+- The Pro option now names the AI: "Use 2Bot2's ChatGPT (Pro)" instead of "OpenAI".
+
 
 - Pro included AIs: thinking settings matched to the current models (gpt-5.4-mini 'none', gemini-3.8-flash 'low', grok-4.7 'low' instead of its default 'high'; Claude Haiku unchanged). The old OpenAI value 'minimal' is not accepted by gpt-5.4-mini.
 - If a vendor ever rejects the thinking setting, the reply is retried once without it instead of failing.

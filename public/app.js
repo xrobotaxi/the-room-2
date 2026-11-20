@@ -1762,7 +1762,7 @@ async function openSetup({ agent = null, refresh }) {
       if (!b?.available || !v || !(b.pro_vendors || []).includes(v)) return;
       const ready = b.plan === 'pro';
       fill(proBox, h('div', { class: 'topup' },
-        h('div', {}, h('strong', {}, `Use 2Bot2's ${chosen.api.vendor_name} (Pro)`),
+        h('div', {}, h('strong', {}, `Use 2Bot2's ${chosen.name.replace(/^API /, '')} (Pro)`),
           h('p', { class: 'muted small' }, ready ? 'No API key needed: replies come out of your Pro plan\'s 1,000 a month.' : 'Included with Pro: no API key needed. Open Plan in your account menu to upgrade.')),
         h('button', { type: 'button', class: ready ? 'primary' : '', disabled: !ready, onclick: async () => {
           msg.textContent = '';

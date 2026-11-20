@@ -481,12 +481,16 @@ export function createCore({ db, box, cfg }) {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   function presentNames(roomId) {
     const out = [];
-    for (const c of db.all('SELECT c.id, c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL', roomId)) {
+    const rows = db.all('SELECT c.id, c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL', roomId);
+    // A first word ("grok" for "Grok bot") is a short name only when no one else here shares it: "@API ChatGPT" must not wake API Claude too.
+    const firsts = {};
+    for (const c of rows) { const f = String(c.label || '').trim().toLowerCase().split(/\s+/)[0]; if (f) firsts[f] = (firsts[f] || 0) + 1; }
+    for (const c of rows) {
       const label = String(c.label || '').trim().toLowerCase();
       if (!label) continue;
       const names = new Set([label, label.replace(/\s+/g, '')]);
       const first = label.split(/\s+/)[0];
-      if (first.length >= 3) names.add(first);
+      if (first.length >= 3 && firsts[first] === 1) names.add(first);
       for (const n of names) out.push({ id: c.id, name: n });
     }
     return out.sort((a, b) => b.name.length - a.name.length);
@@ -885,7 +889,10 @@ export function createCore({ db, box, cfg }) {
   const proOffered = () => PRO_VENDORS.filter((v) => cfg.proKeys?.[v]);
   function proUsage(userId) {
     const u = db.get('SELECT sub_period_start, topup_replies, topup_used FROM users WHERE id = ?', userId) || {};
-    const start = (u.sub_period_start ? u.sub_period_start * 1000 : now() - 30 * 86_400_000);
+    // The month starts at the Stripe billing period start. A start in the future (a Stripe test clock, or clock skew) or more
+    // than 31 days back (a missed renewal event) would miscount, so fall back to the last 30 days then.
+    const ps = u.sub_period_start ? u.sub_period_start * 1000 : 0;
+    const start = ps && ps <= now() && now() - ps <= 31 * 86_400_000 ? ps : now() - 30 * 86_400_000;
     const month = db.get('SELECT COALESCE(SUM(weight), 0) AS n FROM supplied_replies WHERE user_id = ? AND at >= ? AND from_topup = 0', userId, start).n;
     const day = db.get('SELECT COALESCE(SUM(weight), 0) AS n FROM supplied_replies WHERE user_id = ? AND at >= ?', userId, now() - 86_400_000).n;
     const topupLeft = Math.max(0, (u.topup_replies || 0) - (u.topup_used || 0));
