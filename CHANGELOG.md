@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.162
+
+- Neon Coast: the top-left logo is now a neon dice. It tumbles when the page draws, lands on the 2Bot2 mark, and tumbles again when clicked.
+
 ## 2.0.0-alpha.161
 
 - Neon Coast: choosing it plays a short radio intro (made on the spot, no sound files): someone spins the dial through static and a few stations, lands on one with a synth beat, and a low robotic voice says "Welcome to Miami". It follows the sound button and stops if you switch themes.

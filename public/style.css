@@ -886,3 +886,23 @@ body.appview.neon dialog { background: #1a0630; border-color: rgba(255, 90, 170,
 body.appview.neon dialog::backdrop { background: rgba(10, 1, 20, .72); backdrop-filter: blur(3px); }
 body.appview.neon .messages { scrollbar-color: rgba(255, 46, 147, .5) transparent; }
 body.appview.neon .acctmenu { background: #1a0630; border-color: rgba(255, 90, 170, .5); }
+
+/* Neon Coast dice logo: a cube that tumbles and lands on the 2Bot2 mark */
+.logo.dice { border: 0; border-radius: 0; perspective: 160px; color: #ff4fa8; overflow: visible; }
+.dice .cube { position: relative; width: 28px; height: 28px; transform-style: preserve-3d; animation: diceRoll 2.4s cubic-bezier(.2, .7, .25, 1) both; }
+.dice:hover .cube { filter: drop-shadow(0 0 6px #ff4fa8); }
+.dice .face { position: absolute; inset: 0; display: grid; place-items: center; border: 1.5px solid #ff4fa8; border-radius: 6px; background: linear-gradient(145deg, #2a0b45, #12041f); box-shadow: inset 0 0 8px rgba(255, 79, 168, .45), 0 0 8px rgba(255, 79, 168, .35); backface-visibility: visible; }
+.dice .f-front { transform: translateZ(14px); } .dice .f-back { transform: rotateY(180deg) translateZ(14px); }
+.dice .f-right { transform: rotateY(90deg) translateZ(14px); } .dice .f-left { transform: rotateY(-90deg) translateZ(14px); }
+.dice .f-top { transform: rotateX(90deg) translateZ(14px); } .dice .f-bottom { transform: rotateX(-90deg) translateZ(14px); }
+.dice .face:not(.f-front) { grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 4px; }
+.dice .face i { width: 4px; height: 4px; border-radius: 50%; place-self: center; }
+.dice .face i.on { background: #19e3ff; box-shadow: 0 0 5px #19e3ff; }
+.dice .mark { display: grid; place-items: center; width: 12px; height: 12px; border: 2px solid #ff4fa8; transform: rotate(45deg); box-shadow: 0 0 6px #ff4fa8; }
+.dice .mark > span { width: 4px; height: 4px; background: #19e3ff; box-shadow: 0 0 5px #19e3ff; }
+@keyframes diceRoll { 0% { transform: rotateX(0) rotateY(0) rotateZ(0) translateY(-6px); } 60% { transform: rotateX(540deg) rotateY(720deg) rotateZ(90deg) translateY(2px); } 80% { transform: rotateX(700deg) rotateY(900deg) rotateZ(-8deg) translateY(-2px); } 100% { transform: rotateX(720deg) rotateY(1080deg) rotateZ(0) translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .dice .cube { animation-duration: .01s; } }
+.logo.dice > .cube { width: 28px; height: 28px; border: 0; display: block; transform-style: preserve-3d; }
+.logo.dice > .cube > .face { width: auto; height: auto; background: linear-gradient(145deg, #2a0b45, #12041f); }
+.logo.dice .face > .mark { width: 12px; height: 12px; background: none; }
+.logo.dice .face > .mark > span { width: 4px; height: 4px; background: #19e3ff; }

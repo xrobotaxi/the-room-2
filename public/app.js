@@ -171,7 +171,16 @@ async function renderAuthorize() {
 }
 
 // ---------- landing and sign in ----------
-const logo = () => h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
+// Neon Coast swaps the logo for a dice: it tumbles when the page draws, lands on the 2Bot2 mark, and tumbles again on a click.
+const PIPS = { 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function dice() {
+  const face = (cls, n) => h('span', { class: 'face ' + cls }, n ? Array.from({ length: 9 }, (_, i) => h('i', { class: PIPS[n].includes(i) ? 'on' : '' })) : h('span', { class: 'mark' }, h('span', {})));
+  const cube = h('span', { class: 'cube' }, face('f-front'), face('f-back', 6), face('f-right', 3), face('f-left', 4), face('f-top', 5), face('f-bottom', 2));
+  const el = h('span', { class: 'logo dice', 'aria-hidden': 'true' }, cube);
+  el.addEventListener('click', (e) => { if (el.closest('a')) e.preventDefault(); cube.style.animation = 'none'; void cube.offsetWidth; cube.style.animation = ''; });
+  return el;
+}
+const logo = () => document.body.classList.contains('neon') ? dice() : h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
 
 // ---------- password reset ----------
 function openForgot(prefill = '') {
