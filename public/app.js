@@ -758,12 +758,13 @@ async function briefingDialog() {
 function newRoomDialog() {
   const err = h('p', { class: 'error', role: 'alert' });
   const name = h('input', { id: 'roomname', placeholder: 'For example: Design studio', required: true, maxlength: 80 });
+  const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); }
-    catch (ex) { err.textContent = ex.message; }
+    catch (ex) { err.textContent = ex.message; up.hidden = ex.code !== 'plan_limit'; }
   } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
-    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+    h('div', { class: 'row' }, up, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
   dialog.showModal(); name.focus();
 }
 
@@ -1735,8 +1736,10 @@ async function renderRoom(roomId, rooms, notice) {
   function proAisDialog() {
     if (!proInfo?.pro) {
       dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Get ChatGPT, Claude, Gemini and Grok with Pro'),
-        h('p', { class: 'muted' }, 'Included with Pro, no API key needed. Check the ones you want and summon them into any room.'),
-        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
+        h('p', { class: 'muted' }, 'Included with Pro, no API key needed. With Pro you check the ones you want, then summon them into any room.'),
+        h('div', { class: 'stack proais' }, [['ChatGPT', 'openai'], ['Claude', 'anthropic'], ['Gemini', 'google'], ['Grok', 'xai']].map(([n, v]) =>
+          h('div', { class: 'proai' }, lockIcon(), avatar(n, 'ai', v), h('span', { class: 'grow' }, n)))),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade to Pro'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
       if (!dialog.open) dialog.showModal();
       return;
     }

@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.150
+
+- Pro AIs box on Free and Plus: shows the four AIs as a locked list (it said "check the ones you want" with no checkboxes) and the button now says "Upgrade to Pro".
+- New room on Free: when the plan limit blocks it, the box now has a "See plans" button next to the red note.
+
 ## 2.0.0-alpha.149
 
 - Home page: if the first check of who you are fails (the server restarting, or a crawler that cannot reach the API), it tries once more and then shows the signed-out home page instead of "Something went wrong."
