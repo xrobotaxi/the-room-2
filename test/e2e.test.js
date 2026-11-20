@@ -1697,6 +1697,30 @@ test('Pro AIs: one checklist adds and removes the included AIs; other plans are 
   app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
+test('API AIs in a room: a free hello on joining; an unnamed message gets one answer (taking turns); "everyone" gets all', async () => {
+  const ed = await newPerson('TurnsEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.db.run("UPDATE users SET plan_comp = 'pro' WHERE id = ?", me.id);
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' };
+  let calls = 0;
+  app.cfg.apiFetch = async () => { calls++; return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'reply ' + calls } }], content: [{ type: 'text', text: 'reply ' + calls }] }) }; };
+  await ed.post('/api/pro-ais', { vendors: ['openai', 'anthropic'] });
+  const ids = (await ed.get('/api/connections')).body.agents.filter((a) => a.api?.supplied).map((a) => a.id);
+  const room = (await ed.post('/api/rooms', { name: 'Turns' })).body.room;
+  for (const id of ids) await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 't' + id, stay: '10' });
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const msgs = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages;
+  assert.ok(await waitFor(async () => (await msgs()).filter((m) => /^Hi everyone, .* here\./.test(m.text)).length === 2), 'both say hello');
+  assert.equal(calls, 0, 'hellos cost nothing');
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'what is 2 plus 2' });
+  assert.ok(await waitFor(async () => calls === 1));
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(calls, 1, 'one answer for an unnamed message');
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'say hi everyone' });
+  assert.ok(await waitFor(async () => calls === 3), '"everyone" wakes both');
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('Company logo images are served as PNG, and nothing outside the logos folder is', async () => {
   for (const n of ['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'googleg']) {
     const r = await fetch(`${base}/logos/${n}.png`);

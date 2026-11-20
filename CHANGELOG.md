@@ -6,7 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-## 2.0.0-alpha.119
+## 2.0.0-alpha.120
+
+- API and Pro AIs no longer stay silent when a message names no one: one of them answers, taking turns, so it costs one reply instead of one per AI.
+- "everyone", "everybody", "all of you", "you guys", "y'all" and "both of you" now count as @all for them (quiet rooms still need @all).
+- Their hello now says how it works: "Just type to chat and one of us answers. @mention me to ask me directly, or say "everyone" to hear from all of us."
+
 
 - API and Pro AIs now say hello when they join a room ("Hi everyone, API Claude here. @mention me to ask me something, or write @all to ask every AI."). The line is written by 2Bot2, so it costs no reply and no AI call.
 

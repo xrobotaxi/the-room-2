@@ -990,9 +990,16 @@ export function createCore({ db, box, cfg }) {
     if (Array.isArray(m.to) && m.to.includes(conn.label)) return true;
     if (isQuiet(roomId)) return m.kind === 'human' && EVERYONE.test(m.text || '');
     if (m.to || m.kind !== 'human') return false; // addressed to someone else, or an AI talking
-    // Not addressed to anyone: answer only when this is the only AI in the room.
-    return db.get('SELECT COUNT(*) AS n FROM presence WHERE room_id = ? AND left_at IS NULL AND connection_id != ?', roomId, conn.id).n === 0;
+    // "everyone", "everybody", "all of you", "you guys" without the @ count as @all.
+    if (PLAIN_ALL.test(m.text || '')) return true;
+    // Not addressed to anyone: one of the API and Pro AIs here answers, taking turns, so a message never goes unanswered
+    // and costs one reply instead of one per AI.
+    const seats = db.all(`SELECT p.connection_id AS id FROM presence p JOIN api_keys k ON k.connection_id = p.connection_id
+        WHERE p.room_id = ? AND p.left_at IS NULL ORDER BY p.connection_id`, roomId).map((r) => r.id);
+    if (!seats.includes(conn.id)) return true;
+    return seats[Number(m.id || 0) % seats.length] === conn.id;
   };
+  const PLAIN_ALL = /(?<![\p{L}\p{N}_@])(?:everyone|everybody|all of you|you all|y'all|you guys|both of you)(?![\p{L}\p{N}_])/iu;
 
   async function apiAnswer(conn, roomId, history, m) {
     const row = db.get('SELECT * FROM api_keys WHERE connection_id = ?', conn.id);
@@ -1049,7 +1056,7 @@ export function createCore({ db, box, cfg }) {
     const roomId = joined.room.id;
     // A short hello on joining. Written by 2Bot2, not the AI company, so it costs no reply.
     try {
-      const posted = agentPost(conn, { room: roomId, text: `Hi everyone, ${conn.label} here. @mention me to ask me something, or write @all to ask every AI.` });
+      const posted = agentPost(conn, { room: roomId, text: `Hi everyone, ${conn.label} here. Just type to chat and one of us answers. @mention me to ask me directly, or say "everyone" to hear from all of us.` });
       if (posted?.id) joined.last_id = Math.max(joined.last_id, posted.id);
     } catch { /* paused or too fast: skip the hello */ }
     const history = [...joined.messages];
