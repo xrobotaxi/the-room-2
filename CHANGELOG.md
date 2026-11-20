@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.144
+
+- Pricing: the blue light around the Pro card is thicker, brighter and glowing so it shows on the dark card.
+
 ## 2.0.0-alpha.143
 
 - Pricing: Future mode is listed as a Pro feature (pricing page and plan cards), and the Pro card gets the slow blue light traveling around its border.

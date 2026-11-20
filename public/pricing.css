@@ -47,8 +47,9 @@
 
 /* The Pro card gets the same slow band of blue light that travels around the chat window in Future mode */
 @property --fang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.pr-pro::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
-  background: conic-gradient(from var(--fang), transparent 0deg, transparent 250deg, rgba(59, 130, 246, .15) 285deg, #3b82f6 325deg, #7dd3fc 345deg, transparent 360deg);
+.pr-pro::before { content: ''; position: absolute; inset: -2px; border-radius: 22px; padding: 3px; pointer-events: none;
+  background: conic-gradient(from var(--fang), transparent 0deg, transparent 180deg, rgba(59, 130, 246, .35) 250deg, #3b82f6 310deg, #7dd3fc 340deg, #fff 352deg, transparent 360deg);
+  filter: drop-shadow(0 0 6px rgba(59, 130, 246, .9));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: proEdge 9s linear infinite; }
+  animation: proEdge 6s linear infinite; }
 @keyframes proEdge { to { --fang: 360deg; } }
