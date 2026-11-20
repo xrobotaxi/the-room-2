@@ -982,3 +982,7 @@ body.fc-gold { --fc1: 245, 158, 11; --fcA: #f59e0b; --fcB: #fcd34d; --fcb: 252, 
 .dlg .stack > strong + span { display: block; }
 .diagram svg { color: #dfe2ec; } body.appview.light .diagram svg { color: #23242c; }
 body.appview.light .dg-lbg { fill: rgba(255, 255, 255, .85); }
+
+/* Notices (joined, dismissed, notes updated) fade away after a couple of seconds */
+.msg.system { max-height: 80px; overflow: hidden; transition: opacity .5s ease, max-height .5s ease, margin .5s ease, padding .5s ease; }
+.msg.system.sysfade { opacity: 0; max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.170
+
+- Room notices (summoned, joined, dismissed, notes updated and so on) now show for about 2 seconds and fade away instead of staying in the chat. Older ones are not shown when you open a room. All plans.
+
 ## 2.0.0-alpha.169
 
 - Pro tools, all with on/off switches in the new Settings item of the profile menu (Pro only; Free accounts see them locked): Room recap (a Recap button; an AI summarizes decisions and to-dos, with Add to room notes); Search all rooms; a To-do list in each room (people add and check off; assistants add with a line starting TASK:); assistants can add to the room notes with a line starting NOTE: (only the owner's own assistants); Hand-offs ("@Claude draft it, then @Gemini review it" asks them one after the other); flowcharts in chat (a ```mermaid block shows as a picture); Future colors (blue, pink, green, gold). The whiteboard is replaced by flowcharts in chat.

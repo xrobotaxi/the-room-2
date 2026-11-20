@@ -2129,11 +2129,15 @@ async function renderRoom(roomId, rooms, notice) {
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
     seen.add(m.id);
+    // Notices ("X joined", "Y was dismissed", notes updated) show for about 2 seconds and then fade away, so they never pile up.
+    // Ones that were already there when the page opened are not shown at all.
+    if (m.kind === 'system' && !liveNow) return;
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     const el = elFor(m);
     if (m.kind !== 'system') { els.set(m.id, el); const ts = new Date(m.at).getTime(); if (ts) stamps.push(ts); if (packOn()) drawHeat(heatEl, stamps); }
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
+    if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
