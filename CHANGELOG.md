@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.145
+
+- Plan box: no red outline around your current plan's card (the "Your plan" label stays).
+
 ## 2.0.0-alpha.144
 
 - Pricing: the blue light around the Pro card is thicker, brighter and glowing so it shows on the dark card.
