@@ -986,3 +986,20 @@ body.appview.light .dg-lbg { fill: rgba(255, 255, 255, .85); }
 /* Notices (joined, dismissed, notes updated) fade away after a couple of seconds */
 .msg.system { max-height: 80px; overflow: hidden; transition: opacity .5s ease, max-height .5s ease, margin .5s ease, padding .5s ease; }
 .msg.system.sysfade { opacity: 0; max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+
+/* Neon Coast trophies and hidden extras */
+.trophycard { position: fixed; left: 50%; bottom: 110px; z-index: 92; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 14px; pointer-events: none; color: #fff; background: linear-gradient(160deg, rgba(60, 30, 0, .95), rgba(24, 10, 4, .95)); border: 1px solid #ffc93a; box-shadow: 0 0 24px rgba(255, 190, 40, .55); animation: nbIn .5s cubic-bezier(.2, 1.2, .3, 1) both; }
+.trophycard.out { animation: nbOut .5s ease-in both; }
+.trophycard .tcicon { font-size: 2rem; filter: drop-shadow(0 0 8px #ffc93a); }
+.trophycard .tctext { display: grid; } .trophycard em { font: 700 .66rem/1 system-ui, sans-serif; letter-spacing: .24em; font-style: normal; color: #ffd98a; } .trophycard strong { font: italic 900 1.4rem/1.2 Impact, 'Arial Black', system-ui, sans-serif; letter-spacing: .04em; color: #ffe27a; text-shadow: 0 0 10px rgba(255, 170, 40, .7); }
+.trophylist { max-height: 56vh; overflow: auto; } .trophyrow { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, .3); border-radius: 12px; opacity: .65; }
+.trophyrow.got { opacity: 1; border-color: #ffc93a; box-shadow: 0 0 10px rgba(255, 190, 40, .25); } .trophyrow .tcicon { font-size: 1.5rem; } .trophyrow .grow { display: grid; gap: 2px; }
+.palmrain { position: fixed; z-index: 90; left: var(--x); top: -60px; font-size: calc(1.8rem * var(--s)); pointer-events: none; animation: palmFall var(--d) linear forwards; }
+@keyframes palmFall { to { transform: translateY(115vh) rotate(260deg); } }
+.minimap { pointer-events: auto; cursor: pointer; }
+.mmping { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #19e3ff; animation: mmPing 1.2s ease-out forwards; }
+@keyframes mmPing { to { transform: scale(12); opacity: 0; } } .mmblip.ping { animation: mmPulse .4s ease-in-out 3; background: #19e3ff; box-shadow: 0 0 10px #19e3ff; }
+body.appview.neon .chathead .tagline { cursor: pointer; }
+body.appview.neon .chathead .tagline[data-fm="1"]::after { content: '\266A  NEON COAST FM  \00B7  101.1  \00B7  NIGHT DRIVE'; }
+body.appview.neon .chathead .tagline[data-fm="2"]::after { content: '\266A  NEON COAST FM  \00B7  104.5  \00B7  SUNSET CLASSICS'; }
+.searchrooms { display: grid; gap: 4px; max-height: 18vh; overflow: auto; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, .3); border-radius: 10px; }

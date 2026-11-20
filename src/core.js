@@ -60,7 +60,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, ...rest } = u; return { ...rest, prefs: prefsOf(pj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
+  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs, trophies FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, trophies: tj, ...rest } = u; return { ...rest, prefs: prefsOf(pj), trophies: trophiesOf(tj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
 
   function newSession(userId) {
     const token = rid('', 32);
@@ -287,6 +287,16 @@ export function createCore({ db, box, cfg }) {
 
   // ---------- Pro tools: tasks, hand-offs, recap, search ----------
   const isPro = (userId) => planOf(userId) === 'pro';
+  // Neon Coast trophies (achievements), kept on the account so they follow the person between devices.
+  const TROPHY_IDS = ['first_contact', 'full_house', 'block_party', 'night_owl', 'secret_agent', 'hype_man', 'dj', 'sonar', 'magic_words', 'cheat_code'];
+  function trophiesOf(json) { let t = {}; try { t = json ? JSON.parse(json) : {}; } catch { t = {}; } const out = {}; for (const id of TROPHY_IDS) if (typeof t[id] === 'string') out[id] = t[id]; return out; }
+  function addTrophy(user, id) {
+    if (!TROPHY_IDS.includes(id)) throw new AppError(400, 'bad_trophy', 'Unknown trophy.');
+    const cur = trophiesOf(db.get('SELECT trophies FROM users WHERE id = ?', user.id)?.trophies);
+    const fresh = !cur[id];
+    if (fresh) { cur[id] = new Date().toISOString(); db.run('UPDATE users SET trophies = ? WHERE id = ?', JSON.stringify(cur), user.id); }
+    return { new: fresh, trophies: cur };
+  }
   // Settings switches for the Pro tools. Everything is on until a person turns it off.
   const PREF_KEYS = ['recap', 'search', 'tasks', 'handoffs', 'notes', 'diagrams'];
   function prefsOf(json) { let p = {}; try { p = json ? JSON.parse(json) : {}; } catch { p = {}; } const out = {}; for (const k of PREF_KEYS) out[k] = p[k] !== false; return out; }
@@ -381,14 +391,17 @@ export function createCore({ db, box, cfg }) {
     addMessage({ roomId, kind: 'human', senderId: hf.requester_id, senderName: hf.requester_name, body: `@${next.label} (hand-off from ${steps[hf.idx].label}) ${next.task || 'Please take it from here.'}` });
   }
   // Search every room you are in (Pro).
-  function searchRooms(user, q) {
+  function searchRooms(user, q, only) {
     requirePro(user);
     q = String(q || '').trim().slice(0, 100);
     if (q.length < 2) return { results: [] };
     const like = '%' + q.replace(/[%_\\]/g, '\\$&') + '%';
+    // Optionally only some rooms (the ones ticked in the search box); rooms you are not in never match.
+    const ids = Array.isArray(only) ? only.map(String).slice(0, 200) : null;
+    if (ids && !ids.length) return { results: [] };
     const rows = db.all(`SELECT m.id, m.room_id, r.name AS room, m.sender_name, m.body, m.created FROM messages m
       JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = ? JOIN rooms r ON r.id = m.room_id
-      WHERE m.sender_kind != 'system' AND m.body LIKE ? ESCAPE '\\' ORDER BY m.id DESC LIMIT 40`, user.id, like);
+      WHERE m.sender_kind != 'system' AND m.body LIKE ? ESCAPE '\\'${ids ? ` AND m.room_id IN (${ids.map(() => '?').join(',')})` : ''} ORDER BY m.id DESC LIMIT 40`, user.id, like, ...(ids || []));
     return { results: rows.map((r) => {
       const i = r.body.toLowerCase().indexOf(q.toLowerCase()), from = Math.max(0, i - 50);
       return { id: r.id, room_id: r.room_id, room: r.room, from: r.sender_name, at: new Date(r.created).toISOString(), snippet: (from ? '…' : '') + r.body.slice(from, from + 160).replace(/\s+/g, ' ') + (r.body.length > from + 160 ? '…' : '') };
@@ -2147,7 +2160,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

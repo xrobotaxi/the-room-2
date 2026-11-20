@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.171
+
+- Neon Coast: trophies (10 achievements, with a gold pop-up and a Trophies list in the profile menu, saved on the account) and hidden extras: click the radar to ping it, click the station line to tune 98.7 / 101.1 / 104.5, send "golden hour", "turn it up" or "welcome to miami", and the old Konami code. Search all rooms now has a tick box for each room, so you can search only the ones you want.
+
 ## 2.0.0-alpha.170
 
 - Room notices (summoned, joined, dismissed, notes updated and so on) now show for about 2 seconds and fade away instead of staying in the chat. Older ones are not shown when you open a room. All plans.

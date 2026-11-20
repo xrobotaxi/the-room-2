@@ -102,3 +102,21 @@ test('assistants add tasks and notes with TASK: and NOTE: lines, hand-offs run i
   assert.equal((await ed.post(`/api/rooms/${room2.id}/recap`)).status, 400, 'too little to summarize');
   app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
+
+test('trophies: saved once on the account, only known ones, shown in /api/me', async () => {
+  const p = await newPerson('Trophy');
+  let r = await p.post('/api/trophy', { id: 'dj' });
+  assert.equal(r.status, 200); assert.equal(r.body.new, true);
+  assert.equal((await p.post('/api/trophy', { id: 'dj' })).body.new, false, 'only the first time');
+  assert.equal((await p.post('/api/trophy', { id: 'nonsense' })).status, 400);
+  assert.deepEqual(Object.keys((await p.get('/api/me')).body.user.trophies), ['dj']);
+});
+
+test('search can be limited to the rooms you pick', async () => {
+  const ed = await newPerson('PickEd', true);
+  const a = (await ed.post('/api/rooms', { name: 'Alpha' })).body.room, b = (await ed.post('/api/rooms', { name: 'Beta' })).body.room;
+  await ed.post(`/api/rooms/${a.id}/messages`, { text: 'quokka in alpha' }); await ed.post(`/api/rooms/${b.id}/messages`, { text: 'quokka in beta' });
+  assert.equal((await ed.post('/api/search', { q: 'quokka' })).body.results.length, 2);
+  assert.deepEqual((await ed.post('/api/search', { q: 'quokka', rooms: [b.id] })).body.results.map((r) => r.room), ['Beta']);
+  assert.deepEqual((await ed.post('/api/search', { q: 'quokka', rooms: [] })).body.results, []);
+});

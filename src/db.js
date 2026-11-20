@@ -176,6 +176,7 @@ export function openDb(dataDir) {
            CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
            CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);
   addCol('presence', 'notes_seen', 'INTEGER');
+  addCol('users', 'trophies', 'TEXT'); // Neon Coast achievements: JSON {id: unlocked-at}
   addCol('users', 'prefs', 'TEXT'); // Pro tool switches (Settings), as JSON
   // Pro tools: a to-do list for each room, and hand-offs (assistants passing work along in order).
   db.exec(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, text TEXT NOT NULL, owner TEXT, done INTEGER NOT NULL DEFAULT 0, by_name TEXT, created INTEGER NOT NULL);

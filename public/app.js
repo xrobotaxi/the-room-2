@@ -1133,10 +1133,12 @@ function neonMap(view) {
   if (!packOn() || !view) { map?.remove(); return; }
   if (!map) {
     map = h('div', { class: 'minimap', 'aria-hidden': 'true' }, h('span', { class: 'mmsweep' }), h('span', { class: 'mmring r1' }), h('span', { class: 'mmring r2' }), h('span', { class: 'mmme' }), h('span', { class: 'mmblips' }));
+    map.addEventListener('click', () => minimapPing(map));
     document.body.append(map);
   }
   const ais = [...(view.my_agents || []), ...(view.other_agents || [])].filter((a) => a.state === 'in_room');
   const hash = (s) => { let x = 7; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
+  if (ais.length >= 3) unlock('full_house');
   map.querySelector('.mmblips').replaceChildren(...ais.map((a, i) => {
     const hv = hash(a.label + i), ang = (hv % 360) * Math.PI / 180, rad = 0.3 + ((hv >> 8) % 50) / 100 * 0.9;
     const b = h('i', { class: 'mmblip' + (a.activity === 'replying' ? ' hot' : ''), title: a.label });
@@ -1155,7 +1157,7 @@ function skyNow() { const hr = new Date().getHours(); return hr >= 5 && hr < 8 ?
 let skyTimer = null;
 function paintSky() {
   const scene = document.querySelector('.neonscene'); if (!scene) return;
-  const k = skyNow(), s = SKIES[k], offs = [0, .42, .68, .84, 1];
+  const k = skyForce || skyNow(), s = SKIES[k], offs = [0, .42, .68, .84, 1];
   scene.dataset.sky = k;
   scene.querySelectorAll('#nsSky stop').forEach((st, i) => st.setAttribute('stop-color', s.sky[i]));
   scene.querySelectorAll('#nsSun stop').forEach((st, i) => st.setAttribute('stop-color', s.sun[i]));
@@ -1196,7 +1198,7 @@ function neonBuzz() {
 const HEAT = [['QUIET NIGHT', 0], ['WARMING UP', 1], ['BLOCK PARTY', 4], ['CITYWIDE', 8], ['ON FIRE', 13]];
 function heatLevel(n) { let k = 0; HEAT.forEach(([, min], i) => { if (n >= min) k = i; }); return k; }
 function drawHeat(el, stamps) {
-  const now = Date.now(), n = stamps.filter((t) => now - t < 600_000).length, k = heatLevel(n), pct = Math.min(1, n / 14);
+  const now = Date.now(), boost = now < heatBoost, n = boost ? 99 : stamps.filter((t) => now - t < 600_000).length, k = heatLevel(n), pct = Math.min(1, n / 14);
   el.dataset.level = k;
   el.querySelector('.heatname').textContent = HEAT[k][0];
   el.querySelectorAll('.heatbar i').forEach((s, i) => s.classList.toggle('on', i < Math.ceil(pct * 10)));
@@ -1206,6 +1208,7 @@ function drawHeat(el, stamps) {
 const HYPE = ['🌴', '🔥', '🎲', '😎'];
 function hypeThrow(emoji, from) {
   neonSting('pop');
+  try { const used = new Set(JSON.parse(localStorage.getItem('hypeused') || '[]')); used.add(emoji); localStorage.setItem('hypeused', JSON.stringify([...used])); if (HYPE.every((e) => used.has(e))) unlock('hype_man'); } catch { /* storage unavailable */ }
   const r = from.getBoundingClientRect();
   for (let i = 0; i < 9; i++) {
     const s = h('span', { class: 'hypefly', 'aria-hidden': 'true' }, emoji);
@@ -1241,7 +1244,7 @@ function diceSecret() {
   const now = Date.now(); diceClicks = diceClicks.filter((t) => now - t < 3500); diceClicks.push(now);
   if (diceClicks.length < 6) return;
   diceClicks = [];
-  neonBanner('WELCOME BACK', 'THE CITY MISSED YOU', true); fireworks();
+  unlock('secret_agent'); neonBanner('WELCOME BACK', 'THE CITY MISSED YOU', true); fireworks();
 }
 function fireworks() {
   const cv = h('canvas', { class: 'fireworks', 'aria-hidden': 'true' }); document.body.append(cv);
@@ -1262,6 +1265,83 @@ function fireworks() {
     ctx.globalAlpha = 1;
     if (t < end) requestAnimationFrame(frame); else cv.remove();
   })(last);
+}
+
+// ---- Neon Coast trophies and hidden extras ----
+const TROPHIES = [
+  { id: 'first_contact', name: 'First Contact', hint: 'Get a reply from an assistant.' },
+  { id: 'full_house', name: 'Full House', hint: 'Have 3 assistants in one room.' },
+  { id: 'block_party', name: 'Block Party', hint: 'Get the heat meter up to BLOCK PARTY.' },
+  { id: 'night_owl', name: 'Night Owl', hint: 'Send a message after midnight.' },
+  { id: 'hype_man', name: 'Hype Man', hint: 'Use all four reactions on messages.' },
+  { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
+  { id: 'sonar', name: 'Sonar', hint: 'Touch the radar.', secret: true },
+  { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
+  { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
+  { id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
+];
+function unlock(id) {
+  if (!packOn() || !state.user) return;
+  const t = TROPHIES.find((x) => x.id === id); if (!t) return;
+  const mine = state.user.trophies || (state.user.trophies = {});
+  if (mine[id]) return;
+  mine[id] = new Date().toISOString();
+  post('/api/trophy', { id }).catch(() => {});
+  document.querySelector('.trophycard')?.remove();
+  const el = h('div', { class: 'trophycard', role: 'status' }, h('span', { class: 'tcicon', 'aria-hidden': 'true' }, '\u{1F3C6}'), h('span', { class: 'tctext' }, h('em', {}, 'ACHIEVEMENT UNLOCKED'), h('strong', {}, t.name)));
+  document.body.append(el); neonSting('big');
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 3800);
+}
+function trophiesDialog() {
+  const mine = state.user.trophies || {}, got = TROPHIES.filter((t) => mine[t.id]).length;
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `Trophies  ${got}/${TROPHIES.length}`),
+    h('p', { class: 'muted small' }, 'Earned in Neon Coast. Some are hidden.'),
+    h('div', { class: 'stack trophylist' }, TROPHIES.map((t) => h('div', { class: 'trophyrow' + (mine[t.id] ? ' got' : '') },
+      h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
+      h('span', { class: 'grow' }, h('strong', {}, mine[t.id] || !t.secret ? t.name : '???'), h('span', { class: 'muted small' }, mine[t.id] ? 'Unlocked ' + ago(mine[t.id]) : t.hint))))),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+}
+// Phrases you can send: "welcome to miami", "golden hour", "turn it up".
+let skyForce = null, heatBoost = 0, heatRedraw = null;
+function phraseEgg(text) {
+  const t = String(text).toLowerCase();
+  if (t.includes('welcome to miami')) { unlock('magic_words'); neonBanner('WELCOME TO MIAMI', 'POPULATION: YOU', true); fireworks(); }
+  else if (t.includes('golden hour')) { unlock('magic_words'); skyForce = 'dusk'; paintSky(); neonBanner('GOLDEN HOUR', 'ENJOY THE VIEW'); setTimeout(() => { skyForce = null; paintSky(); }, 25_000); }
+  else if (t.includes('turn it up')) { unlock('magic_words'); heatBoost = Date.now() + 15_000; neonBanner('TURN IT UP', 'HEAT AT MAX'); if (heatRedraw) { heatRedraw(); setTimeout(heatRedraw, 15_200); } }
+}
+function palmRain() {
+  unlock('cheat_code'); neonBanner('CHEAT ACTIVATED', 'INFINITE PALMS', true);
+  for (let i = 0; i < 40; i++) {
+    const s = h('span', { class: 'palmrain', 'aria-hidden': 'true' }, '\u{1F334}');
+    s.style.setProperty('--x', (Math.random() * 100).toFixed(1) + 'vw'); s.style.setProperty('--d', (2.2 + Math.random() * 2).toFixed(2) + 's'); s.style.setProperty('--s', (1 + Math.random() * 1.2).toFixed(2));
+    setTimeout(() => { document.body.append(s); setTimeout(() => s.remove(), 4600); }, i * 90);
+  }
+}
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let konamiAt = 0;
+document.addEventListener('keydown', (e) => {
+  if (!packOn()) return;
+  if (e.target.closest && e.target.closest('input, textarea, select')) { konamiAt = 0; return; }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === KONAMI[konamiAt]) { if (++konamiAt === KONAMI.length) { konamiAt = 0; palmRain(); } } else konamiAt = k === KONAMI[0] ? 1 : 0;
+});
+function neonTune() {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, t = ac.currentTime + 0.01, buf = ac.createBuffer(1, ac.sampleRate * 0.25, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = ac.createBufferSource(); s.buffer = buf; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3200, t + 0.2);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    s.connect(f).connect(g).connect(ac.destination); s.start(t); s.stop(t + 0.25);
+  } catch { /* optional */ }
+}
+function minimapPing(map) {
+  unlock('sonar'); neonTune();
+  const ring = h('span', { class: 'mmping' }); map.append(ring); setTimeout(() => ring.remove(), 1300);
+  map.querySelectorAll('.mmblip').forEach((b) => { b.classList.add('ping'); setTimeout(() => b.classList.remove('ping'), 1300); });
 }
 
 function applyPack() {
@@ -1421,6 +1501,15 @@ function searchDialog() {
   const input = h('input', { type: 'search', placeholder: 'Search every room you are in', 'aria-label': 'Search messages', maxlength: 100, autocomplete: 'off' });
   const list = h('div', { class: 'searchres stack' }, h('p', { class: 'muted small' }, 'Type at least 2 letters.'));
   let timer = null, seq = 0;
+  // Which rooms to look in: all ticked to start with. Untick the ones you do not want.
+  const picks = new Map(); // room id -> checkbox
+  const roomsBox = h('div', { class: 'searchrooms' }, h('span', { class: 'muted small' }, 'Loading your rooms…'));
+  const run = () => input.dispatchEvent(new Event('input'));
+  api('GET', '/api/rooms').then(({ rooms }) => {
+    const row = (r) => { const cb = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Search ' + r.name, onchange: run }); picks.set(r.id, cb); return h('label', { class: 'checkrow small' }, cb, h('span', {}, r.name)); };
+    const all = h('button', { type: 'button', class: 'quiet small', onclick: () => { const on = [...picks.values()].some((c) => !c.checked); picks.forEach((c) => { c.checked = on; }); run(); } }, 'All / none');
+    fill(roomsBox, h('div', { class: 'row spread' }, h('span', { class: 'muted small' }, 'Rooms to search'), rooms.length > 1 ? all : null), rooms.map(row));
+  }).catch(() => fill(roomsBox));
   const mark = (text, q) => { const out = [], low = text.toLowerCase(), ql = q.toLowerCase(); let i = 0; for (let j = low.indexOf(ql); j >= 0; j = low.indexOf(ql, i)) { out.push(text.slice(i, j), h('mark', {}, text.slice(j, j + q.length))); i = j + q.length; } out.push(text.slice(i)); return out; };
   input.addEventListener('input', () => {
     clearTimeout(timer); const q = input.value.trim();
@@ -1428,14 +1517,16 @@ function searchDialog() {
     timer = setTimeout(async () => {
       const mine = ++seq;
       try {
-        const { results } = await post('/api/search', { q }); if (mine !== seq) return;
+        const chosen = [...picks].filter(([, c]) => c.checked).map(([id]) => id);
+        if (picks.size && !chosen.length) { fill(list, h('p', { class: 'muted small' }, 'Tick at least one room to search.')); return; }
+        const { results } = await post('/api/search', { q, rooms: picks.size ? chosen : undefined }); if (mine !== seq) return;
         fill(list, results.length ? results.map((r) => h('a', { class: 'sres', href: '/room/' + r.room_id, onclick: (e) => { e.preventDefault(); dialog.close(); go('/room/' + r.room_id); } },
           h('span', { class: 'sresmeta' }, h('strong', {}, r.room), ' · ', r.from, ' · ', ago(r.at)), h('span', { class: 'sressnip' }, mark(r.snippet, q))))
           : h('p', { class: 'muted small' }, 'Nothing found.'));
       } catch (ex) { fill(list, h('p', { class: 'error' }, ex.message)); }
     }, 300);
   });
-  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Search all rooms'), input, list, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'))));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Search all rooms'), input, roomsBox, list, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
   input.focus();
 }
@@ -1819,6 +1910,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
+    packOn() ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}`)) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
@@ -2123,7 +2215,11 @@ async function renderRoom(roomId, rooms, notice) {
   const hud = h('p', { class: 'hud', 'aria-hidden': 'true' });
   const stamps = []; // when each message was sent, for the Neon Coast heat meter
   const heatEl = h('div', { class: 'heat', 'aria-hidden': 'true' }, h('span', { class: 'heatlab' }, 'HEAT'), h('span', { class: 'heatbar' }, Array.from({ length: 10 }, () => h('i'))), h('span', { class: 'heatname' }, 'QUIET NIGHT'));
+  // Neon Coast: click the station line to tune the dial (98.7, 101.1, 104.5).
+  const fmSeen = new Set([0]); let fm = 0;
+  const taglineEl = h('p', { class: 'muted tagline', onclick: () => { if (!packOn()) return; fm = (fm + 1) % 3; taglineEl.dataset.fm = fm; fmSeen.add(fm); neonTune(); if (fmSeen.size === 3) unlock('dj'); } }, 'One space for the assistants you already know.');
   const heatTick = setInterval(() => { if (!heatEl.isConnected) return clearInterval(heatTick); if (packOn()) drawHeat(heatEl, stamps); }, 15_000);
+  heatRedraw = () => { if (heatEl.isConnected && packOn()) drawHeat(heatEl, stamps); };
   hypeListen(list);
   let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
@@ -2143,6 +2239,11 @@ async function renderRoom(roomId, rooms, notice) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }
     // Neon Coast: mission banners for an assistant joining and for a reply arriving (replies at most every 8 seconds).
+    if (liveNow && packOn()) {
+      if (m.kind === 'agent') unlock('first_contact');
+      if (m.kind === 'human' && m.sender_id === state.user.id) { if (new Date().getHours() < 5) unlock('night_owl'); phraseEgg(m.text || ''); }
+      if (m.kind !== 'system' && stamps.filter((t) => Date.now() - t < 600_000).length >= 4) unlock('block_party');
+    }
     if (liveNow && packOn()) {
       if (m.kind === 'system' && /\bjoined\.?$/.test(m.text || '')) neonBanner('ASSISTANT JOINED', (m.text || '').replace(/\s*joined\.?$/, ''));
       else if (m.kind === 'agent' || (m.kind === 'human' && m.sender_id !== state.user.id && ((m.to || []).some((n) => String(n).toLowerCase() === String(state.user.name || '').toLowerCase()) || /(^|\s)@all\b/i.test(m.text || '')))) {
@@ -2676,7 +2777,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
           pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
-        h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud, heatEl),
+        taglineEl, hud, heatEl),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
