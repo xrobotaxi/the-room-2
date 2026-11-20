@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.149
+
+- Home page: if the first check of who you are fails (the server restarting, or a crawler that cannot reach the API), it tries once more and then shows the signed-out home page instead of "Something went wrong."
+
 ## 2.0.0-alpha.148
 
 - Search: the home page text, including the H1 "One group chat for you and all your AIs", is now in the HTML the server sends (it was only in a noscript block), so Bing can read it. Added a Pricing link to it.

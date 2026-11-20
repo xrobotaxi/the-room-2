@@ -93,7 +93,15 @@ async function route() {
     state.room = null;
   }
   if (!state.user) {
-    state.user = (await api('GET', '/api/me')).user;
+    // If the server is busy or restarting (a deploy), try once more; if it still does not answer, the home page shows the
+    // signed-out view instead of an error, so a visitor or a search crawler never lands on "Something went wrong."
+    let me;
+    for (let tries = 0; tries < 2; tries++) {
+      try { me = (await api('GET', '/api/me')).user; break; }
+      catch (e) { if (e.status && e.status < 500 && e.status !== 429) { me = undefined; break; } if (tries === 0) await new Promise((r) => setTimeout(r, 1200)); else me = undefined; }
+    }
+    if (me === undefined && path !== '/') throw new Error('We could not reach 2Bot2. Check your connection and refresh the page.');
+    state.user = me;
     if (!state.user) return known ? renderLanding() : renderNotFound();
   }
   if (!known) return renderNotFound();
