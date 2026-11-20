@@ -1719,18 +1719,21 @@ test('API AIs in a room: a free hello on joining; an unnamed message gets one an
   assert.equal(calls, 1, 'one answer for an unnamed message');
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'say hi everyone' });
   assert.ok(await waitFor(async () => calls === 3), '"everyone" wakes both');
+  await new Promise((r) => setTimeout(r, 300));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Morning all' });
+  assert.ok(await waitFor(async () => calls === 5), '"Morning all" wakes both');
   // A short name: "Claude say hi" (the rest of "API Claude") is for that AI only.
   await new Promise((r) => setTimeout(r, 300));
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Claude say hi' });
   assert.deepEqual((await msgs()).filter((m) => m.text === 'Claude say hi').at(-1).to, ['API Claude']);
-  assert.ok(await waitFor(async () => calls === 4));
+  assert.ok(await waitFor(async () => calls === 6));
   // The name anywhere in the message: "hey what's up Claude?" and "Hi claude" go to API Claude only.
   for (const text of ["hey what's up Claude?", 'Hi claude']) {
     await new Promise((r) => setTimeout(r, 300));
     await ed.post(`/api/rooms/${room.id}/messages`, { text });
     assert.deepEqual((await msgs()).filter((m) => m.text === text).at(-1).to, ['API Claude'], text);
   }
-  assert.ok(await waitFor(async () => calls === 6));
+  assert.ok(await waitFor(async () => calls === 8));
   calls = 4;
 
   // After a server restart the AIs still in a room listen again (no second hello), and answer what was said meanwhile.

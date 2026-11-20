@@ -994,7 +994,7 @@ export function createCore({ db, box, cfg }) {
     if (isQuiet(roomId)) return m.kind === 'human' && EVERYONE.test(m.text || '');
     if (m.to || m.kind !== 'human') return false; // addressed to someone else, or an AI talking
     // "everyone", "everybody", "all of you", "you guys" without the @ count as @all.
-    if (PLAIN_ALL.test(m.text || '')) return true;
+    if (PLAIN_ALL.test(m.text || '') || GREET_ALL.test(m.text || '')) return true;
     // Not addressed to anyone: one of the API and Pro AIs here answers, taking turns, so a message never goes unanswered
     // and costs one reply instead of one per AI.
     const seats = db.all(`SELECT p.connection_id AS id FROM presence p JOIN api_keys k ON k.connection_id = p.connection_id
@@ -1003,6 +1003,8 @@ export function createCore({ db, box, cfg }) {
     return seats[Number(m.id || 0) % seats.length] === conn.id;
   };
   const PLAIN_ALL = /(?<![\p{L}\p{N}_@])(?:everyone|everybody|all of you|you all|y'all|you guys|both of you)(?![\p{L}\p{N}_])/iu;
+  // "Morning all", "hi all", "thanks all", or a message that starts "All, ..." also means everyone.
+  const GREET_ALL = /(?<![\p{L}\p{N}_@])(?:(?:good\s+)?(?:morning|afternoon|evening|night)|hi|hello|hey|hiya|yo|sup|thanks|thank you|cheers|bye|goodbye)[,!]?\s+all(?![\p{L}\p{N}_'])|^\s*all\s*[,:!]/iu;
 
   async function apiAnswer(conn, roomId, history, m) {
     const row = db.get('SELECT * FROM api_keys WHERE connection_id = ?', conn.id);

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.147
+
+- API and Pro AIs: "Morning all", "hi all", "thanks all" (or a message starting "All, ...") now means everyone, so every AI answers instead of one taking a turn.
+
 ## 2.0.0-alpha.146
 
 - Plan box: the slow blue light now travels around the Pro card's own border.
