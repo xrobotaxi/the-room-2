@@ -6,6 +6,19 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.177
+
+Neon Coast, round two (all Neon Coast only, progress kept in the browser):
+- Missions checklist in the bottom left (starts folded, tap to open) with a gold MISSION PASSED banner.
+- Respect points by your avatar, a level bar, and ranks Tourist, Beach Bum, Local, Hustler, Boss, Legend.
+- A Florida-style license plate with the room's name beside the logo.
+- A 2-second postcard "cruise ship" intro when you enter a room.
+- After 9 PM: glowing neon signs, an occasional flicker, string lights on the palms.
+- Sunglasses button that drops shades on every avatar.
+- Light tropical rain or lightning every few minutes (soft sound follows the sound button).
+- Skyline windows light up as messages arrive.
+- Three new hidden trophies: Too Cool, Boss, Mission Complete.
+
 ## 2.0.0-alpha.176
 
 - Removed the radar from the bottom left of the Neon Coast theme, and its Sonar trophy with it.

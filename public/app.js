@@ -1091,7 +1091,11 @@ function neonScene() {
   const frond = (ang, len) => `<path d="M0 0 Q ${len * 0.5} ${-len * 0.42} ${len} ${len * 0.12} Q ${len * 0.5} ${-len * 0.12} 0 0" transform="rotate(${ang})" fill="#07010f"/>`;
   const palm = (cls, x, y, scale, flip) => `<g class="palm ${cls}" transform="translate(${x} ${y}) scale(${flip * scale} ${scale})"><path d="M0 0 C 18 -120 8 -260 -24 -380" stroke="#07010f" stroke-width="15" fill="none" stroke-linecap="round"/><g transform="translate(-24 -380)">${[-170, -135, -100, -60, -20, 20, 60, 150].map((a, i) => frond(a, 150 + (i % 3) * 22)).join('')}</g></g>`;
   const towers = [[40, 70, 70], [118, 110, 55], [182, 60, 85], [250, 140, 60], [320, 80, 75], [1190, 90, 70], [1266, 130, 60], [1334, 70, 80], [1410, 110, 65], [1482, 60, 90]]
-    .map(([x, hgt, w]) => `<rect x="${x}" y="${700 - hgt}" width="${w}" height="${hgt}" fill="#1d0636"/>`).join('');
+    .map(([x, hgt, w]) => {
+      let win = '';
+      for (let wy = 700 - hgt + 10; wy < 686; wy += 16) for (let wx = x + 8; wx < x + w - 8; wx += 14) win += `<rect class="nsw" x="${wx}" y="${wy}" width="7" height="9"/>`;
+      return `<rect x="${x}" y="${700 - hgt}" width="${w}" height="${hgt}" fill="#1d0636"/>` + win;
+    }).join('');
   const el = document.createElement('div');
   el.className = 'neonscene'; el.setAttribute('aria-hidden', 'true');
   el.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
@@ -1119,9 +1123,9 @@ function neonSting(kind) {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const ac = audioCtx, t = ac.currentTime + 0.02;
-    const notes = kind === 'pop' ? [[880, 0], [1320, 0.05]] : kind === 'big' ? [[392, 0], [523.25, 0.12], [659.25, 0.24], [783.99, 0.36], [1046.5, 0.5]] : [[523.25, 0], [783.99, 0.09]];
+    const notes = kind === 'cool' ? [[659.25, 0], [523.25, 0.12], [392, 0.24], [261.63, 0.4]] : kind === 'pop' ? [[880, 0], [1320, 0.05]] : kind === 'big' ? [[392, 0], [523.25, 0.12], [659.25, 0.24], [783.99, 0.36], [1046.5, 0.5]] : [[523.25, 0], [783.99, 0.09]];
     notes.forEach(([f, d]) => {
-      const o = ac.createOscillator(), g = ac.createGain(); o.type = kind === 'pop' ? 'sine' : 'triangle'; o.frequency.value = f;
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = kind === 'pop' || kind === 'cool' ? 'sine' : 'triangle'; o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(kind === 'pop' ? 0.05 : 0.09, t + d + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d + (kind === 'big' ? 0.5 : 0.35));
       o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + 0.6);
     });
@@ -1218,7 +1222,7 @@ function drawHeat(el, stamps) {
 // Hype reactions: press and hold a message (or right-click it) to throw neon emoji up the screen. Only you see these.
 const HYPE = ['🌴', '🔥', '🎲', '😎'];
 function hypeThrow(emoji, from) {
-  neonSting('pop');
+  neonSting('pop'); neonEvent('hype');
   try { const used = new Set(JSON.parse(localStorage.getItem('hypeused') || '[]')); used.add(emoji); localStorage.setItem('hypeused', JSON.stringify([...used])); if (HYPE.every((e) => used.has(e))) unlock('hype_man'); } catch { /* storage unavailable */ }
   const r = from.getBoundingClientRect();
   for (let i = 0; i < 9; i++) {
@@ -1287,6 +1291,9 @@ const TROPHIES = [
   { id: 'hype_man', name: 'Hype Man', hint: 'Use all four reactions on messages.' },
   { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
   { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
+  { id: 'too_cool', name: 'Too Cool', hint: 'Put on the shades.', secret: true },
+  { id: 'boss', name: 'Boss', hint: 'Earn enough respect.', secret: true },
+  { id: 'mission_ctrl', name: 'Mission Complete', hint: 'Pass every mission.', secret: true },
   { id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
   { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
   { id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
@@ -1358,6 +1365,160 @@ function minimapPing(map) {
   map.querySelectorAll('.mmblip').forEach((b) => { b.classList.add('ping'); setTimeout(() => b.classList.remove('ping'), 1300); });
 }
 
+// ---- Neon Coast, round two: missions, respect points, plate, cruise intro, night signs, sunglasses, weather, city lights ----
+// Progress is kept in this browser (per account), so it is quick and nothing about it is sent to the server.
+const N2KEY = 'neon2';
+const n2all = () => { try { return JSON.parse(localStorage.getItem(N2KEY) || '{}'); } catch { return {}; } };
+const n2load = () => { const d = (state.user && n2all()[state.user.id]) || {}; d.pts = d.pts || 0; d.done = d.done || {}; d.n = d.n || {}; return d; };
+const n2save = (d) => { try { const a = n2all(); a[state.user.id] = d; localStorage.setItem(N2KEY, JSON.stringify(a)); } catch { /* storage unavailable */ } };
+const MISSIONS = [
+  { id: 'summon', name: 'Summon an assistant', ev: 'summon', need: 1 },
+  { id: 'reply', name: 'Get a reply from an assistant', ev: 'reply', need: 1 },
+  { id: 'msg5', name: 'Send 5 messages', ev: 'msg', need: 5 },
+  { id: 'mention', name: '@mention an assistant', ev: 'mention', need: 1 },
+  { id: 'note', name: 'Add a room note', ev: 'note', need: 1 },
+  { id: 'hype', name: 'Throw a hype reaction', ev: 'hype', need: 1 },
+];
+const RANKS = [[0, 'Tourist'], [100, 'Beach Bum'], [300, 'Local'], [700, 'Hustler'], [1500, 'Boss'], [3000, 'Legend']];
+const rankOf = (pts) => { let i = 0; RANKS.forEach(([p], k) => { if (pts >= p) i = k; }); return i; };
+function n2draw() {
+  if (!state.user) return;
+  const d = n2load(), i = rankOf(d.pts), lo = RANKS[i][0], hi = RANKS[i + 1] ? RANKS[i + 1][0] : lo;
+  const pct = hi > lo ? Math.min(100, Math.round(((d.pts - lo) / (hi - lo)) * 100)) : 100;
+  document.querySelectorAll('.respect').forEach((el) => {
+    el.title = `Respect ${d.pts}${RANKS[i + 1] ? ' / next rank at ' + hi : ''}`;
+    el.querySelector('.rtitle').textContent = RANKS[i][1];
+    el.querySelector('.rpts').textContent = String(d.pts);
+    el.querySelector('.rbar > i').style.setProperty('width', pct + '%');
+  });
+  const box = document.querySelector('.missions'); if (!box) return;
+  const left = MISSIONS.filter((m) => !d.done[m.id]).length;
+  box.classList.toggle('alldone', !left);
+  box.querySelector('.mhead span').textContent = left ? `MISSIONS ${MISSIONS.length - left}/${MISSIONS.length}` : 'ALL MISSIONS PASSED';
+  box.querySelector('.mlist').replaceChildren(...MISSIONS.map((m) => {
+    const got = d.n[m.ev] || 0;
+    return h('li', { class: d.done[m.id] ? 'done' : '' }, h('b', { 'aria-hidden': 'true' }, d.done[m.id] ? '✔' : '▢'), m.name, m.need > 1 && !d.done[m.id] ? h('em', {}, ` ${Math.min(got, m.need)}/${m.need}`) : null);
+  }));
+}
+const respectMeter = () => h('span', { class: 'respect', 'aria-label': 'Respect points' }, h('span', { class: 'rtop' }, h('span', { class: 'rtitle' }), h('span', { class: 'rpts' })), h('span', { class: 'rbar' }, h('i', {})));
+function n2mount() {
+  document.querySelector('.missions')?.remove();
+  if (!state.user) return;
+  const box = h('aside', { class: 'missions', 'aria-label': 'Missions' }, h('button', { type: 'button', class: 'mhead', onclick: () => { const shut = box.classList.toggle('shut'); try { localStorage.setItem('missionsOpen', shut ? '0' : '1'); } catch { /* ignore */ } } }, h('span', {}), h('em', {}, '▾')), h('ul', { class: 'mlist' }));
+  try { if (localStorage.getItem('missionsOpen') !== '1') box.classList.add('shut'); } catch { box.classList.add('shut'); }
+  document.body.append(box); n2draw();
+}
+function addRespect(n) {
+  const d = n2load(), before = rankOf(d.pts); d.pts += n; n2save(d); n2draw();
+  const after = rankOf(d.pts);
+  if (after > before) { setTimeout(() => neonBanner('RESPECT UP', RANKS[after][1].toUpperCase()), 900); if (RANKS[after][1] === 'Boss') unlock('boss'); }
+}
+function neonEvent(ev) {
+  if (!packOn() || !state.user) return;
+  const d = n2load(); d.n[ev] = (d.n[ev] || 0) + 1;
+  const won = MISSIONS.filter((m) => m.ev === ev && !d.done[m.id] && d.n[ev] >= m.need);
+  won.forEach((m) => { d.done[m.id] = new Date().toISOString(); });
+  n2save(d); n2draw();
+  if (won.length) {
+    neonBanner('MISSION PASSED', 'RESPECT +50 · ' + won[0].name.toUpperCase(), true);
+    addRespect(50 * won.length);
+    if (MISSIONS.every((m) => d.done[m.id])) setTimeout(() => unlock('mission_ctrl'), 3800);
+  }
+}
+// A message in the room: you earn respect for yours, and a window in the skyline lights up for anyone's.
+function neonLive(m) {
+  if (m.kind === 'system') return;
+  cityLight();
+  if (m.kind === 'agent') neonEvent('reply');
+  if (m.kind === 'human' && m.sender_id === state.user.id) {
+    addRespect(10); neonEvent('msg'); if ((m.to || []).length) neonEvent('mention');
+  }
+}
+// License plate beside the logo: the room's name on a plate of its own.
+const plateEl = (name) => h('span', { class: 'plate', 'aria-hidden': 'true' }, h('span', { class: 'ptop' }, '★ SUNSHINE STATE ★'), h('span', { class: 'pname' }, name || ''));
+// A two-second "cruise ship" postcard when you step into a room.
+function cruiseIntro(view) {
+  if (!packOn() || !view) return;
+  document.querySelector('.cruise')?.remove();
+  const ais = [...(view.my_agents || []), ...(view.other_agents || [])].slice(0, 4);
+  const faces = [avatar(state.user.name, '', '', state.user.id), ...ais.map((a) => avatar(a.label, 'ai', a.provider))];
+  const tilt = [-9, 6, -4, 8, -7];
+  const el = h('div', { class: 'cruise', role: 'status', 'aria-label': 'Loading room', onclick: () => el.remove() },
+    h('div', { class: 'card' },
+      h('div', { class: 'ctitle' }, 'GREETINGS FROM'), h('div', { class: 'cname' }, view.room.name),
+      h('div', { class: 'cbeach' }, faces.map((f, i) => { const w = h('span', { class: 'cface' }, f); w.style.setProperty('--t', tilt[i % 5] + 'deg'); w.style.setProperty('--d', (i * 0.12) + 's'); return w; })),
+      h('div', { class: 'cbar' }, h('i', {})), h('div', { class: 'csub' }, 'BOARDING…')));
+  document.body.append(el);
+  setTimeout(() => el.classList.add('out'), 1700); setTimeout(() => el.remove(), 2200);
+}
+// After 9 PM the room name and the sidebar glow like shop signs and the palms get string lights.
+const nightNow = () => { try { if (localStorage.getItem('nightForce') === '1') return true; } catch { /* ignore */ } const hr = new Date().getHours(); return hr >= 21 || hr < 5; };
+let nightTimer = null;
+function paintNight() { document.body.classList.toggle('neonnight', packOn() && nightNow()); }
+function stringLights() {
+  const svg = document.querySelector('.neonscene svg'); if (!svg || svg.querySelector('.nslights')) return;
+  const ns = 'http://www.w3.org/2000/svg', g = document.createElementNS(ns, 'g'); g.setAttribute('class', 'nslights');
+  const cols = ['#ff4fa8', '#19e3ff', '#ffd36b', '#9dff6b'];
+  [['M96 510 Q 210 640 336 560', 9], ['M1456 490 Q 1330 650 1180 570', 9], ['M336 560 Q 740 760 1180 570', 22]].forEach(([d, n]) => {
+    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); p.setAttribute('class', 'nswire'); g.append(p);
+    const len = p.getTotalLength();
+    for (let i = 0; i <= n; i++) { const pt = p.getPointAtLength((len * i) / n), c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', pt.x.toFixed(1)); c.setAttribute('cy', (pt.y + 6).toFixed(1)); c.setAttribute('r', '5'); c.setAttribute('fill', cols[i % 4]); c.style.setProperty('animation-delay', (i % 5) * 0.4 + 's'); g.append(c); }
+  });
+  svg.append(g);
+}
+// Sunglasses mode: shades drop onto every avatar.
+const shadesOn = () => { try { return localStorage.getItem('shades') === '1'; } catch { return false; } };
+const applyShades = () => document.body.classList.toggle('shades', packOn() && shadesOn());
+function shadesToggle() {
+  const btn = h('button', { type: 'button', class: 'iconbtn shadesbtn', title: 'Sunglasses', 'aria-label': 'Sunglasses', 'aria-pressed': String(shadesOn()),
+    onclick: () => { const on = !shadesOn(); try { localStorage.setItem('shades', on ? '1' : '0'); } catch { /* ignore */ } btn.setAttribute('aria-pressed', String(on)); applyShades(); if (on) { neonSting('cool'); unlock('too_cool'); } } }, '\u{1F576}️');
+  return btn;
+}
+// Weather every couple of minutes: a short tropical rain, or a flash of lightning with distant thunder.
+let weatherTimer = null;
+function weatherSound(kind) {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, secs = kind === 'rain' ? 6 : 2.2, buf = ac.createBuffer(1, Math.floor(ac.sampleRate * secs), ac.sampleRate), data = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < data.length; i++) { const w = Math.random() * 2 - 1; last = kind === 'rain' ? w : (last + 0.02 * w) / 1.02; data[i] = kind === 'rain' ? w : last * 3.5; }
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const f = ac.createBiquadFilter(); f.type = kind === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = kind === 'rain' ? 2500 : 220;
+    const g = ac.createGain(), t = ac.currentTime, peak = kind === 'rain' ? 0.035 : 0.22;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + (kind === 'rain' ? 1 : 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + secs - 0.1);
+    src.connect(f).connect(g).connect(ac.destination); src.start(t + (kind === 'rain' ? 0 : 0.5));
+  } catch { /* sound is optional */ }
+}
+function neonWeather(kind) {
+  const scene = document.querySelector('.neonscene'); if (!scene || !packOn()) return;
+  kind = kind || (Math.random() < 0.6 ? 'rain' : 'storm');
+  scene.querySelector('.rainlayer')?.remove();
+  const layer = h('div', { class: 'rainlayer ' + kind, 'aria-hidden': 'true' });
+  if (kind === 'rain') for (let i = 0; i < 70; i++) { const d = h('i', {}); d.style.setProperty('--x', (Math.random() * 100).toFixed(1) + '%'); d.style.setProperty('--s', (0.5 + Math.random() * 0.5).toFixed(2) + 's'); d.style.setProperty('--w', (Math.random() * 3).toFixed(2) + 's'); layer.append(d); }
+  scene.append(layer); weatherSound(kind === 'rain' ? 'rain' : 'thunder');
+  setTimeout(() => layer.remove(), kind === 'rain' ? 7000 : 1800);
+}
+window.neonWeather = neonWeather; // lets you test it from the browser console: neonWeather('rain') or neonWeather('storm')
+function weatherLoop() {
+  clearTimeout(weatherTimer);
+  if (!packOn()) return;
+  weatherTimer = setTimeout(() => { if (!document.hidden) neonWeather(); weatherLoop(); }, 90_000 + Math.random() * 120_000);
+}
+// The skyline: windows light up one at a time as messages arrive, and slowly go dark again.
+let cityTimer = null;
+function cityLight(n = 1) {
+  const off = [...document.querySelectorAll('.neonscene .nsw:not(.on)')];
+  for (let i = 0; i < n && off.length; i++) { const w = off.splice(Math.floor(Math.random() * off.length), 1)[0]; w.classList.add('on'); w.style.setProperty('--wc', ['#ffd36b', '#19e3ff', '#ff9ad0', '#fff1b8'][Math.floor(Math.random() * 4)]); }
+  if (!cityTimer) cityTimer = setInterval(() => {
+    const on = [...document.querySelectorAll('.neonscene .nsw.on')];
+    if (!on.length || !packOn()) { clearInterval(cityTimer); cityTimer = null; return; }
+    on[Math.floor(Math.random() * on.length)].classList.remove('on');
+  }, 12_000);
+}
+function neonAllOn() { paintNight(); applyShades(); stringLights(); weatherLoop(); clearInterval(nightTimer); nightTimer = setInterval(paintNight, 60_000); n2mount(); }
+function neonAllOff() { clearTimeout(weatherTimer); clearInterval(nightTimer); clearInterval(cityTimer); cityTimer = null; document.querySelector('.missions')?.remove(); document.querySelector('.cruise')?.remove(); document.body.classList.remove('neonnight', 'shades'); }
+
 function applyPack() {
   const on = packOn();
   const was = document.body.classList.contains('neon');
@@ -1366,6 +1527,7 @@ function applyPack() {
   let scene = document.querySelector('.neonscene');
   if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
   if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
+  if (on) neonAllOn(); else neonAllOff();
   if (!on) { for (const s of ['.minimap', '.nbanner', '.phonestack', '.hypepick']) document.querySelector(s)?.remove(); document.body.style.removeProperty('--heat'); }
 }
 // Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
@@ -2143,12 +2305,12 @@ async function renderRoom(roomId, rooms, notice) {
   if (roomId) { try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRoom(null, rooms, e.message); } }
   notePhotos(view);
   state.room = view ? view.room : null;
-  const switched = lastRoomShown !== undefined && lastRoomShown !== roomId; lastRoomShown = roomId;
+  const switched = lastRoomShown !== undefined && lastRoomShown !== roomId, entered = !!view && lastRoomShown !== roomId; lastRoomShown = roomId;
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), '2Bot2'), h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
-    h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), '2Bot2'), view ? plateEl(view.room.name) : null, h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
+    h('div', { class: 'row' }, futureToggle(), colorsToggle(), shadesToggle(), soundToggle(), themeToggle(), respectMeter(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
   const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
@@ -2257,6 +2419,8 @@ async function renderRoom(roomId, rooms, notice) {
     }
     // Neon Coast: mission banners for an assistant joining and for a reply arriving (replies at most every 8 seconds).
     if (liveNow && packOn()) {
+      neonLive(m);
+      if (m.kind === 'system' && /\bjoined\.?$/.test(m.text || '')) neonEvent('summon');
       if (m.kind === 'agent') unlock('first_contact');
       if (m.kind === 'human' && m.sender_id === state.user.id) { if (new Date().getHours() < 5) unlock('night_owl'); phraseEgg(m.text || ''); }
       if (m.kind !== 'system' && stamps.filter((t) => Date.now() - t < 600_000).length >= 4) unlock('block_party');
@@ -2508,6 +2672,7 @@ async function renderRoom(roomId, rooms, notice) {
     try { view = await api('GET', '/api/rooms/' + roomId); } catch { return; }
     notePhotos(view);
     if (titleEl.textContent !== view.room.name && !titleEl.classList.contains('decoding')) showRoomName(view.room.name);
+    document.querySelectorAll('.plate .pname').forEach((e) => { e.textContent = view.room.name; });
     view.messages.forEach(addMessage);
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
@@ -2651,7 +2816,7 @@ async function renderRoom(roomId, rooms, notice) {
     const cur = view.room.notes?.text || '', stamp = new Date().toLocaleDateString([], { month: 'short', day: 'numeric' });
     const next = (cur ? cur + '\n\n' : '') + 'Recap, ' + stamp + '\n' + recap;
     if (next.length > 6000) throw new Error('The room notes are too long to add this. Make room first, or copy the recap instead.');
-    const r = await api('PUT', `/api/rooms/${roomId}/notes`, { text: next }); view.room.notes = r.notes; drawSide();
+    const r = await api('PUT', `/api/rooms/${roomId}/notes`, { text: next }); view.room.notes = r.notes; drawSide(); neonEvent('note');
   };
   function notesDialog() {
     const msg = h('p', { class: 'error', role: 'alert' });
@@ -2661,7 +2826,7 @@ async function renderRoom(roomId, rooms, notice) {
     area.addEventListener('input', () => { count.textContent = `${area.value.length} / 6000`; });
     dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
-      try { view.room.notes = (await api('PUT', `/api/rooms/${roomId}/notes`, { text: area.value })).notes; dialog.close(); drawSide(); }
+      try { view.room.notes = (await api('PUT', `/api/rooms/${roomId}/notes`, { text: area.value })).notes; dialog.close(); drawSide(); neonEvent('note'); }
       catch (ex) { msg.textContent = ex.message; }
     } }, h('h2', {}, 'Room notes'),
     h('p', { class: 'muted small' }, 'Shared with everyone in this room, people and assistants. Assistants read the notes when they join and follow them. Only people can edit them.'),
@@ -2798,6 +2963,7 @@ async function renderRoom(roomId, rooms, notice) {
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
+  if (packOn()) { n2mount(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   view.messages.forEach(addMessage);
   liveNow = true;
   list.scrollTop = list.scrollHeight;
