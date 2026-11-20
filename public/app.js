@@ -1764,7 +1764,7 @@ const WALLPAPERS = [
   { id: 'boulevard', name: 'Neon Boulevard', art: wpBoulevard, thumb: 'boulevard' },
   { id: 'marina', name: 'Marina Dusk', art: wpMarina, thumb: 'marina' },
 ];
-const wallpaperId = () => { try { const v = localStorage.getItem('wallpaper'); return WALLPAPERS.some((w) => w.id === v) && state.user?.admin ? v : 'classic'; } catch { return 'classic'; } };
+const wallpaperId = () => 'classic'; // the picker is removed; Neon Coast always uses its original scene
 function applyWallpaper() {
   const scene = document.querySelector('.neonscene:not(.tokyoscene)'); if (!scene) return;
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
@@ -2382,7 +2382,6 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
-    packOn() && state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); wallpaperDialog(); } }, h('span', {}, 'Wallpaper'), h('span', { class: 'planbadge' }, (WALLPAPERS.find((w) => w.id === wallpaperId()) || WALLPAPERS[0]).name)) : null,
     packOn() ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}`)) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),

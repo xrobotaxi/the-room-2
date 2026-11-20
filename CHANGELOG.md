@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.188
+
+- Removed the Wallpaper option from the profile menu. Neon Coast always shows its original scene.
+
 ## 2.0.0-alpha.187
 
 - New theme: Cyber Tokyo Rain. A rainy city at night with its own look (slate rain-glass panels, amber and teal accents, square corners, mono headings): flickering signs, flying cars, searchlight, hologram billboard, steam, rain and drops on the glass. It shares nothing with Neon Coast (no radio, missions, plate or dice logo).
