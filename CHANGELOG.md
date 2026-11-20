@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.185
+
+- Neon Coast: switching rooms now makes the new room's button and title flicker on like a neon sign, on computers as well as phones.
+
 ## 2.0.0-alpha.184
 
 - Two new animated wallpapers in the owner's picker: Neon Boulevard (palm-lined night avenue with cars, searchlights, flickering windows and neon signs) and Marina Dusk (harbour sunset with bobbing yachts, string lights, birds, a plane, drifting clouds and shimmering water).

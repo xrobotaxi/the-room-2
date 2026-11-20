@@ -1487,6 +1487,11 @@ const NEONHUES = ['#ff4fa8', '#19e3ff', '#ff9a3d', '#a678ff', '#9dff6b'];
 function withHue(el, id) { let x = 7; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) >>> 0; el.style.setProperty('--rc', NEONHUES[x % NEONHUES.length]); return el; }
 const plateEl = (name) => h('span', { class: 'plate', 'aria-hidden': 'true' }, h('span', { class: 'ptop' }, '★ SUNSHINE STATE ★'), h('span', { class: 'pname' }, name || ''));
 // A two-second "cruise ship" postcard when you step into a room.
+// Switching rooms: the new room's button and title light up like a neon sign switching on (a few stutters, then steady).
+function signOn() {
+  const els = [...document.querySelectorAll('.roomlink.on, .chathead h1')];
+  els.forEach((el) => { el.classList.remove('signon'); void el.offsetWidth; el.classList.add('signon'); setTimeout(() => el.classList.remove('signon'), 1400); });
+}
 function cruiseIntro(view) {
   if (!packOn() || !view) return;
   // Only the first time you enter each room.
@@ -3159,7 +3164,7 @@ async function renderRoom(roomId, rooms, notice) {
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
-  if (packOn()) { n2draw(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
+  if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   view.messages.forEach(addMessage);
   liveNow = true;
   list.scrollTop = list.scrollHeight;

@@ -1142,3 +1142,6 @@ body.neonnight .wpstar { opacity: .9; animation: wpTwinkle 3s ease-in-out infini
 @keyframes wpaPlane { from { transform: translate(-300px, 130px); } to { transform: translate(1900px, 70px); } }
 .wpart .wpa-rays { transform-box: view-box; transform-origin: 980px 600px; animation: wpaRays 120s linear infinite; }
 @keyframes wpaRays { to { transform: rotate(360deg); } }
+/* A room's button and title flicker on like a neon sign when you switch rooms */
+body.appview.neon .signon { animation: signOn 1.2s linear both; }
+@keyframes signOn { 0% { opacity: .15; filter: brightness(.6); } 8% { opacity: 1; filter: brightness(1.8) drop-shadow(0 0 14px #ff4fa8); } 14% { opacity: .2; } 22% { opacity: 1; filter: brightness(1.6) drop-shadow(0 0 12px #ff4fa8); } 30% { opacity: .35; } 38% { opacity: 1; } 46% { opacity: .6; } 54%, 100% { opacity: 1; filter: none; } }
