@@ -512,6 +512,8 @@ export function createCore({ db, box, cfg }) {
         hit.add(n.id);
         rest = rest.slice(n.name.length + (rest.startsWith('@') ? 1 : 0)).replace(/^\s*(?:,|&|\+|\/|and\b)?\s*/iu, '');
       }
+      // A name anywhere in a person's message counts too: "hey what's up Grok?", "Hi grok", "what does Claude think?".
+      if (!hit.size) for (const n of names) if (new RegExp('(?<![\\p{L}\\p{N}_@])' + esc(n.name) + '(?![\\p{L}\\p{N}_])', 'iu').test(text)) hit.add(n.id);
     }
     return hit.size ? [...hit] : null;
   }

@@ -1418,11 +1418,12 @@ test('mention routing: only the addressed assistants are woken; the rest get the
   await say('@Nobody are you there?');
   for (const r of await Promise.all(w)) assert.equal(r.data.timed_out, false);
 
-  // A name that is not at the start of the message and has no @ does not route.
+  // A name anywhere in the message routes too, without the @ ("hey what's up Dot?").
   await catchUp();
-  w = all.map((a) => wait(a, 5));
-  await say('Tell me what Dot said');
-  for (const r of await Promise.all(w)) assert.equal(r.data.timed_out, false);
+  w = [wait(dot, 5), wait(muse, 1), wait(grok, 1)];
+  await say("hey what's up Dot?");
+  [d, m, g] = await Promise.all(w);
+  assert.equal(d.data.timed_out, false); assert.equal(m.data.timed_out, true); assert.equal(g.data.timed_out, true);
 
   // An explicit @ anywhere in the text routes, to more than one.
   await catchUp();
@@ -1723,6 +1724,14 @@ test('API AIs in a room: a free hello on joining; an unnamed message gets one an
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Claude say hi' });
   assert.deepEqual((await msgs()).filter((m) => m.text === 'Claude say hi').at(-1).to, ['API Claude']);
   assert.ok(await waitFor(async () => calls === 4));
+  // The name anywhere in the message: "hey what's up Claude?" and "Hi claude" go to API Claude only.
+  for (const text of ["hey what's up Claude?", 'Hi claude']) {
+    await new Promise((r) => setTimeout(r, 300));
+    await ed.post(`/api/rooms/${room.id}/messages`, { text });
+    assert.deepEqual((await msgs()).filter((m) => m.text === text).at(-1).to, ['API Claude'], text);
+  }
+  assert.ok(await waitFor(async () => calls === 6));
+  calls = 4;
 
   // After a server restart the AIs still in a room listen again (no second hello), and answer what was said meanwhile.
   const room2 = (await ed.post('/api/rooms', { name: 'Restart' })).body.room;
