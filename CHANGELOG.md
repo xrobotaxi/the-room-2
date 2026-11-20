@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.139
+
+- Future mode: the room name now also decodes when the mode is switched on or off, and hovering the name turns it into that room's "mission code" (for example ZCV-N7U3-JX#, made from the room's id); it decodes back to the name when the pointer leaves.
+
 ## 2.0.0-alpha.138
 
 - The look is now called "Future mode". Pro members see a "FUTURE MODE ON / OFF" badge at the right of the room header; it glows blue and flickers on like a sign when the mode is on, and clicking it switches the mode (same as the rocket).

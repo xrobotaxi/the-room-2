@@ -733,7 +733,7 @@ body.future.cruise .topbar { opacity: .6; }
   @keyframes flyPast { to { opacity: .08; transform: scale(.9) translateY(-10px); filter: blur(2px); } }
 }
 /* Future: the room name decodes into place */
-body.future .chathead h1.decoding { color: #60a5fa; text-shadow: 0 0 12px rgba(59, 130, 246, .6); font-variant-numeric: tabular-nums; }
+.chathead h1.decoding { color: #60a5fa; text-shadow: 0 0 12px rgba(59, 130, 246, .6); font-variant-numeric: tabular-nums; }
 body.future .chathead h1 { transition: color .5s, text-shadow .5s; }
 
 /* "FUTURE MODE ON / OFF" at the right of the room header (Pro); click to switch */
@@ -748,3 +748,5 @@ body.future .fmode b { color: #bfdbfe; text-shadow: 0 0 8px rgba(96, 165, 250, .
 body.future .fmode .fm-dot { background: #3b82f6; box-shadow: 0 0 8px #3b82f6; animation: hudBlink 2.4s ease-in-out infinite; }
 @keyframes fmPowerOn { 0% { opacity: 0; } 8% { opacity: 1; } 14% { opacity: .2; } 22% { opacity: 1; } 30% { opacity: .4; } 38%, 100% { opacity: 1; } }
 @media (max-width: 560px) { .fmode { top: 10px; right: 10px; padding: 4px 9px; font-size: .56rem; } }
+
+body.future .chathead h1 { cursor: default; }

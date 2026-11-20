@@ -882,6 +882,7 @@ function futureToggle() {
     const set = (on) => {
       try { localStorage.setItem('future', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
       applyFuture(); draw();
+      document.dispatchEvent(new Event('future-switch'));
       if (on) { stars.jump(); setTimeout(logoMoment, 900); }
     };
     let askedBefore = false;
@@ -1858,22 +1859,34 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.showModal(); name.focus(); name.select();
   }
   const titleEl = h('h1', {}, view.room.name);
-  // Future: the room name decodes into place when you arrive (scrambled letters settle left to right).
-  const decodeTitle = () => {
-    if (!futureOn()) return;
-    const glyphs = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&/<>*+=';
-    const start = performance.now(), ms = Math.min(1100, 350 + view.room.name.length * 45);
+  // Future mode: the room name decodes into place when you arrive and when the mode is switched; hovering it turns it into the
+  // room's "mission code" (made from the room's id, so each room has its own), and it decodes back when the pointer leaves.
+  const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&/<>*+=';
+  const missionCode = (() => {
+    let x = 0; for (const c of roomId) x = (x * 31 + c.charCodeAt(0)) >>> 0;
+    const pick = () => { x = (x * 1664525 + 1013904223) >>> 0; return 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789'[x % 34]; };
+    return `${pick()}${pick()}${pick()}-${pick()}${pick()}${pick()}${pick()}-${pick()}${pick()}#`;
+  })();
+  let titleRun = 0;
+  const scrambleTo = (target, cls) => {
+    const run = ++titleRun, start = performance.now(), ms = Math.min(1100, 350 + target().length * 45);
     titleEl.classList.add('decoding');
     const step = (now) => {
-      const full = view.room.name, k = Math.min(1, (now - start) / ms), done = Math.floor(full.length * k);
-      if (k >= 1 || !titleEl.isConnected) { titleEl.textContent = full; titleEl.classList.remove('decoding'); return; }
+      if (run !== titleRun) return;
+      const full = target(), k = Math.min(1, (now - start) / ms), done = Math.floor(full.length * k);
+      if (k >= 1 || !titleEl.isConnected) { titleEl.textContent = full; if (!cls) titleEl.classList.remove('decoding'); return; }
       let out = full.slice(0, done);
-      for (let i = done; i < full.length; i++) out += full[i] === ' ' ? ' ' : glyphs[Math.floor(Math.random() * glyphs.length)];
+      for (let i = done; i < full.length; i++) out += full[i] === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
       titleEl.textContent = out;
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   };
+  const decodeTitle = (always) => { if (always || futureOn()) scrambleTo(() => view.room.name); };
+  titleEl.addEventListener('pointerenter', () => { if (futureOn()) scrambleTo(() => missionCode, true); });
+  titleEl.addEventListener('pointerleave', () => { if (titleEl.classList.contains('decoding')) scrambleTo(() => view.room.name); });
+  const onFutureSwitch = () => { if (!titleEl.isConnected) return document.removeEventListener('future-switch', onFutureSwitch); decodeTitle(true); };
+  document.addEventListener('future-switch', onFutureSwitch);
   const showRoomName = (n) => {
     view.room.name = n; titleEl.textContent = n;
     const link = left.querySelector(`[data-room="${roomId}"]`);
