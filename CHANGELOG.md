@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.131
+
+- Future: pressing send launches the arrow like a rocket (it flies up and comes back), a ring of blue light pulses where it took off, and your message lifts off into the chat with a brief glow.
+
 ## 2.0.0-alpha.130
 
 - Future: AI messages that arrive while you are watching come in like a transmission: a soft blue light sweeps across the message and the words type in with a blinking cursor (about a second at most). Older messages and your own are shown as usual.

@@ -1420,7 +1420,18 @@ async function renderRoom(roomId, rooms, notice) {
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
     if (liveNow && m.kind === 'agent' && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
+    // Future: your own message lifts off from the message box.
+    if (liveNow && m.kind === 'human' && m.sender_id === state.user.id && document.body.classList.contains('future')) {
+      el.classList.add('liftoff'); setTimeout(() => el.classList.remove('liftoff'), 900);
+    }
   };
+  // Future: pressing send launches the arrow like a rocket, with a ring of light where it took off.
+  function launchFx() {
+    const btn = document.querySelector('form.composer button.send');
+    if (!btn) return;
+    btn.classList.remove('launch'); void btn.offsetWidth; btn.classList.add('launch');
+    setTimeout(() => btn.classList.remove('launch'), 900);
+  }
   // Future: an AI's message arrives like a transmission on a ship's console: a light sweeps across it and the words type in.
   function beamIn(el, onGrow) {
     const t = el.querySelector('.text');
@@ -1454,6 +1465,7 @@ async function renderRoom(roomId, rooms, notice) {
     stopDictation(); // sending ends dictation, and late speech results must not refill the box
     if (!text) return;
     err.textContent = '';
+    if (document.body.classList.contains('future')) launchFx();
     try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); }
     catch (ex) { box.value = text; grow(); err.textContent = ex.message; }
   };
