@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.128
+
+- Removed the status count line ("4 here", "1 ready", "No assistants connected yet") under Share room link. Who is in the room is shown at the top of the panel.
+
 ## 2.0.0-alpha.127
 
 - Future on a device set to reduce motion: it starts off, and the first time the member turns it on they are asked once ("Future has motion … Turn Future on anyway?"). After a yes it plays fully and is remembered in that browser. Everyone else is unchanged (on by default for Pro, no question).

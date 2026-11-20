@@ -1801,10 +1801,7 @@ async function renderRoom(roomId, rooms, notice) {
       readinessStrip(a), usageBars(a));
     const mine = listed();
     const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
-    const needs = mine.filter((a) => a.state === 'awaiting_first_contact');
     const waiting = mine.filter((a) => a.state === 'summoned');
-    const here = mine.filter((a) => a.state === 'in_room');
-    const counts = [here.length && `${here.length} here`, ready.length && `${ready.length} ready`, waiting.length && `${waiting.length} summoned`, needs.length && `${needs.length} needs setup`].filter(Boolean);
     fill(side,
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
@@ -1820,7 +1817,6 @@ async function renderRoom(roomId, rooms, notice) {
           btnIcon(proInfo?.pro ? 'spark' : 'lock'), 'Pro AIs'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
         h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),
-        h('p', { class: 'muted small center-text' }, mine.length ? counts.join('  •  ') : 'No assistants connected yet'),
         h('button', { class: 'quiet wide', onclick: () => {
           const owner = view.room.role === 'owner';
           if (owner) return deleteRoomDialog();
