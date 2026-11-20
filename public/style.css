@@ -1084,12 +1084,26 @@ body.appview.neon .roomlink .rname { color: #ffe9f6; }
 body.appview.neon .roomlink .dot.here { border-color: var(--rc, #ff4fa8); }
 body.appview.neon .roomlink .dot.here.on { background: var(--rc, #ff4fa8); border-color: var(--rc, #ff4fa8); box-shadow: 0 0 8px var(--rc, #ff4fa8); }
 /* Wallpaper pictures (picker is owner only while we choose) */
-.neonscene.wp { background: var(--wp) center bottom / cover no-repeat, #12041f; }
+.neonscene.wp { background: #12041f; }
+.neonscene.wp::before { content: ''; position: absolute; inset: -3%; background: var(--wp) center bottom / cover no-repeat; animation: wpDrift 60s ease-in-out infinite alternate; }
 .neonscene.wp svg, .neonscene.wp .nsgrid { display: none; }
-.neonscene.wp::after { content: ''; position: absolute; inset: 0; background: rgba(12, 3, 30, .28); }
+.neonscene.wp::after { content: ''; position: absolute; inset: 0; background: rgba(12, 3, 30, .28); transition: background 2s; }
+body.neonnight .neonscene.wp::after { background: rgba(6, 0, 28, .6); }
 .wpgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .wpcard { display: grid; gap: 6px; padding: 6px; text-align: center; border-radius: 10px; font-size: .78rem; border: 2px solid transparent; }
 .wpcard.on { border-color: #ff4fa8; box-shadow: 0 0 10px rgba(255, 79, 168, .5); }
 .wpcard img, .wpcard .wpclassic { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; display: block; }
 .wpcard .wpclassic { background: linear-gradient(180deg, #3a0a63 0%, #c11e78 60%, #ffb25e 100%); }
 @media (max-width: 560px) { .wpgrid { grid-template-columns: 1fr; } }
+@keyframes wpDrift { from { transform: scale(1.02) translate(-1%, 0); } to { transform: scale(1.07) translate(1%, -1%); } }
+.wpfx { position: absolute; inset: 0; overflow: hidden; z-index: 1; pointer-events: none; }
+.wpcloud { position: absolute; left: -45%; top: var(--y); width: var(--w); height: 9%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(255, 255, 255, var(--o)) 0%, rgba(255, 255, 255, 0) 70%); filter: blur(6px); animation: wpCloud var(--t) linear infinite; animation-delay: var(--dl); }
+@keyframes wpCloud { to { transform: translateX(330%); } }
+.wpglint { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .8); box-shadow: 0 0 6px rgba(255, 240, 210, .8); opacity: 0; animation: wpGlint 3.6s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes wpGlint { 0%, 100% { opacity: 0; transform: scaleX(.3); } 50% { opacity: .85; transform: scaleX(1); } }
+.wpstar { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: 0; transition: opacity 2s; }
+body.neonnight .wpstar { opacity: .9; animation: wpTwinkle 3s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes wpTwinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.wpglow { position: absolute; left: 50%; bottom: 20%; width: 60%; height: 30%; transform: translateX(-50%); background: radial-gradient(ellipse, rgba(255, 220, 160, .35), transparent 70%); animation: wpGlow 6s ease-in-out infinite alternate; }
+@keyframes wpGlow { from { opacity: .35; } to { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .neonscene.wp::before, .wpcloud { animation-duration: 240s; } }

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.183
+
+- The picture wallpapers now move: a slow drift, soft clouds sliding across, glints on the water, a glow at the horizon, and stars that come out at night (the picture also darkens at night).
+
 ## 2.0.0-alpha.182
 
 - Wallpaper picker for the owner (profile menu, Neon Coast only): the original drawn sunset, Purple bay and Pastel Miami. Other people do not see it. For choosing a background; the others will be removed once one is picked.

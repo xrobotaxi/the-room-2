@@ -1577,6 +1577,17 @@ function applyWallpaper() {
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
   scene.classList.toggle('wp', Boolean(w.file));
   if (w.file) scene.style.setProperty('--wp', `url(/wallpapers/${w.file}.webp)`); else scene.style.removeProperty('--wp');
+  scene.querySelector('.wpfx')?.remove();
+  if (!w.file) return;
+  // Motion on top of the picture: slow drifting clouds, glints on the water, and stars that come out at night.
+  const dot = (cls, x, y, d, s) => { const i = h('i', { class: cls }); i.style.setProperty('--x', x.toFixed(1) + '%'); i.style.setProperty('--y', y.toFixed(1) + '%'); i.style.setProperty('--d', d.toFixed(2) + 's'); i.style.setProperty('--s', s.toFixed(1) + 'px'); return i; };
+  const r = (a, b) => a + Math.random() * (b - a);
+  const fx = h('div', { class: 'wpfx', 'aria-hidden': 'true' },
+    [0, 1, 2].map((k) => { const c = h('span', { class: 'wpcloud' }); c.style.setProperty('--y', (8 + k * 14) + '%'); c.style.setProperty('--t', (90 + k * 45) + 's'); c.style.setProperty('--w', (34 + k * 10) + '%'); c.style.setProperty('--o', String(0.5 - k * 0.12)); c.style.setProperty('--dl', (-k * 31) + 's'); return c; }),
+    Array.from({ length: 26 }, () => dot('wpglint', r(4, 96), r(66, 97), r(0, 4), r(8, 26))),
+    Array.from({ length: 36 }, () => dot('wpstar', r(0, 100), r(0, 48), r(0, 3), r(1.5, 3))),
+    h('span', { class: 'wpglow' }));
+  scene.prepend(fx);
 }
 function wallpaperDialog() {
   const cur = wallpaperId();
