@@ -80,6 +80,7 @@ function closeStream() { if (state.stream) { state.stream.close(); state.stream 
 // ---------- routing ----------
 async function route() {
   closeStream();
+  document.querySelector('.minimap')?.remove();
   if (dialog.open) dialog.close();
   const path = location.pathname;
   if (path === '/reset') return renderReset();
@@ -177,7 +178,7 @@ function dice() {
   const face = (cls, n) => h('span', { class: 'face ' + cls }, n ? Array.from({ length: 9 }, (_, i) => h('i', { class: PIPS[n].includes(i) ? 'on' : '' })) : h('span', { class: 'mark' }, h('span', {})));
   const cube = h('span', { class: 'cube' }, face('f-front'), face('f-back', 6), face('f-right', 3), face('f-left', 4), face('f-top', 5), face('f-bottom', 2));
   const el = h('span', { class: 'logo dice', 'aria-hidden': 'true' }, cube);
-  el.addEventListener('click', (e) => { if (el.closest('a')) e.preventDefault(); cube.style.animation = 'none'; void cube.offsetWidth; cube.style.animation = ''; });
+  el.addEventListener('click', (e) => { if (el.closest('a')) e.preventDefault(); cube.style.animation = 'none'; void cube.offsetWidth; cube.style.animation = ''; diceSecret(); });
   return el;
 }
 const logo = () => document.body.classList.contains('neon') ? dice() : h('span', { class: 'logo', 'aria-hidden': 'true' }, h('span', {}, h('span', {})));
@@ -771,7 +772,7 @@ function newRoomDialog() {
   const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); }
+    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); }
     catch (ex) { err.textContent = ex.message; up.hidden = ex.code !== 'plan_limit'; }
   } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
     h('div', { class: 'row' }, up, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
@@ -1091,12 +1092,105 @@ function neonScene() {
   </svg><div class="nsgrid"></div>`;
   return el;
 }
+// ---- Neon Coast extras: mission banners, minimap, live sky with a cruising car, and the dice secret ----
+function neonSting(kind) {
+  if (!soundOn()) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, t = ac.currentTime + 0.02;
+    const notes = kind === 'pop' ? [[880, 0], [1320, 0.05]] : kind === 'big' ? [[392, 0], [523.25, 0.12], [659.25, 0.24], [783.99, 0.36], [1046.5, 0.5]] : [[523.25, 0], [783.99, 0.09]];
+    notes.forEach(([f, d]) => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = kind === 'pop' ? 'sine' : 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(kind === 'pop' ? 0.05 : 0.09, t + d + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d + (kind === 'big' ? 0.5 : 0.35));
+      o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + 0.6);
+    });
+  } catch { /* sound is optional */ }
+}
+// A big gold "mission" banner that slides in, holds, and leaves.
+let bannerTimer = null;
+function neonBanner(title, sub, big) {
+  if (!packOn()) return;
+  document.querySelector('.nbanner')?.remove(); clearTimeout(bannerTimer);
+  const el = h('div', { class: 'nbanner' + (big ? ' big' : ''), role: 'status' }, h('span', { class: 'nbt' }, title), sub ? h('span', { class: 'nbs' }, sub) : null);
+  document.body.append(el);
+  neonSting(big ? 'big' : 'ding');
+  bannerTimer = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, big ? 3200 : 2200);
+}
+// The minimap: a round radar where every assistant in the room is a blip that pulses while it replies.
+function neonMap(view) {
+  let map = document.querySelector('.minimap');
+  if (!packOn() || !view) { map?.remove(); return; }
+  if (!map) {
+    map = h('div', { class: 'minimap', 'aria-hidden': 'true' }, h('span', { class: 'mmsweep' }), h('span', { class: 'mmring r1' }), h('span', { class: 'mmring r2' }), h('span', { class: 'mmme' }), h('span', { class: 'mmblips' }));
+    document.body.append(map);
+  }
+  const ais = [...(view.my_agents || []), ...(view.other_agents || [])].filter((a) => a.state === 'in_room');
+  const hash = (s) => { let x = 7; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
+  map.querySelector('.mmblips').replaceChildren(...ais.map((a, i) => {
+    const hv = hash(a.label + i), ang = (hv % 360) * Math.PI / 180, rad = 0.3 + ((hv >> 8) % 50) / 100 * 0.9;
+    const b = h('i', { class: 'mmblip' + (a.activity === 'replying' ? ' hot' : ''), title: a.label });
+    b.style.setProperty('--x', (50 + Math.cos(ang) * rad * 40).toFixed(1) + '%'); b.style.setProperty('--y', (50 + Math.sin(ang) * rad * 40).toFixed(1) + '%');
+    return b;
+  }));
+}
+// The sky follows the clock: dawn, day, dusk (the usual look) and night.
+const SKIES = {
+  dawn: { sky: ['#1a0838', '#6a2a8a', '#ff7aa0', '#ffb27a', '#ffe0a8'], sun: ['#fff0b0', '#ffa86a', '#ff6a9a'] },
+  day: { sky: ['#2a1f8a', '#4a5fe0', '#ff8fd0', '#ffc98a', '#fff0c8'], sun: ['#fffbe0', '#ffd66a', '#ff9a5a'] },
+  dusk: { sky: ['#0f0220', '#3a0a63', '#c11e78', '#ff6a3d', '#ffb25e'], sun: ['#ffe27a', '#ff7a4d', '#ff2e93'] },
+  night: { sky: ['#03010a', '#10032a', '#2c0a52', '#5a1170', '#8a1a80'], sun: ['#ffffff', '#cfd8ff', '#9aa8ff'] },
+};
+function skyNow() { const hr = new Date().getHours(); return hr >= 5 && hr < 8 ? 'dawn' : hr >= 8 && hr < 17 ? 'day' : hr >= 17 && hr < 21 ? 'dusk' : 'night'; }
+let skyTimer = null;
+function paintSky() {
+  document.querySelector('.nscar')?.setAttribute('data-sky', skyNow());
+  const scene = document.querySelector('.neonscene'); if (!scene) return;
+  const k = skyNow(), s = SKIES[k], offs = [0, .42, .68, .84, 1];
+  scene.dataset.sky = k;
+  scene.querySelectorAll('#nsSky stop').forEach((st, i) => st.setAttribute('stop-color', s.sky[i]));
+  scene.querySelectorAll('#nsSun stop').forEach((st, i) => st.setAttribute('stop-color', s.sun[i]));
+  void offs;
+}
+// A low convertible cruises along the road now and then (plain shapes, nothing borrowed).
+const neonCar = () => `<div class="nscar"><svg viewBox="0 0 200 60" xmlns="http://www.w3.org/2000/svg"><path d="M8 40 L22 30 Q60 24 92 26 L112 14 Q128 10 142 18 L152 28 Q182 30 192 40 L192 46 L8 46 Z" fill="#07010f"/><path d="M96 27 L112 17 Q126 13 138 20 L146 28 Z" fill="#3a0a63"/><circle cx="44" cy="46" r="10" fill="#07010f" stroke="#ff4fa8" stroke-width="2"/><circle cx="156" cy="46" r="10" fill="#07010f" stroke="#ff4fa8" stroke-width="2"/><rect x="2" y="34" width="10" height="5" rx="2" fill="#ff2e5a"/><rect x="186" y="35" width="10" height="4" rx="2" fill="#ffe27a"/></svg><span class="nsbeam"></span></div>`;
+// Secret: click the dice six times quickly for fireworks and a big welcome.
+let diceClicks = [];
+function diceSecret() {
+  const now = Date.now(); diceClicks = diceClicks.filter((t) => now - t < 3500); diceClicks.push(now);
+  if (diceClicks.length < 6) return;
+  diceClicks = [];
+  neonBanner('WELCOME BACK', 'THE CITY MISSED YOU', true); fireworks();
+}
+function fireworks() {
+  const cv = h('canvas', { class: 'fireworks', 'aria-hidden': 'true' }); document.body.append(cv);
+  const ctx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.scale(dpr, dpr);
+  const parts = [], cols = ['#ff4fa8', '#19e3ff', '#ffe27a', '#ff7a3d', '#b46bff'];
+  const burst = () => {
+    const x = innerWidth * (0.15 + Math.random() * 0.7), y = innerHeight * (0.12 + Math.random() * 0.4), c = cols[(Math.random() * cols.length) | 0];
+    for (let i = 0; i < 70; i++) { const a = Math.random() * 6.283, v = 1 + Math.random() * 4.2; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c }); }
+    if (soundOn()) neonSting('pop');
+  };
+  let n = 0; const iv = setInterval(() => { burst(); if (++n >= 7) clearInterval(iv); }, 380);
+  let last = performance.now(), end = last + 4800;
+  (function frame(t) {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(0, 0, innerWidth, innerHeight); ctx.globalCompositeOperation = 'lighter';
+    parts.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += 0.06; p.vx *= 0.985; p.life -= dt * 0.7; ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, p.life); ctx.fillRect(p.x, p.y, 2.4, 2.4); });
+    ctx.globalAlpha = 1;
+    if (t < end) requestAnimationFrame(frame); else cv.remove();
+  })(last);
+}
+
 function applyPack() {
   const on = packOn();
   document.body.classList.toggle('neon', on);
   let scene = document.querySelector('.neonscene');
-  if (on && !scene) { scene = neonScene(); document.body.prepend(scene); }
-  if (!on && scene) scene.remove();
+  if (on && !scene) { scene = neonScene(); document.body.prepend(scene); document.body.insertAdjacentHTML('beforeend', neonCar()); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
+  if (!on && scene) { scene.remove(); clearInterval(skyTimer); }
+  if (!on) document.querySelector('.nscar')?.remove();
+  if (!on) { document.querySelector('.minimap')?.remove(); document.querySelector('.nbanner')?.remove(); }
 }
 // Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
 // lands on one with a synth beat, and a robotic voice says "Welcome to Miami". Made on the spot (no sound files) and
@@ -1801,6 +1895,11 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
       stars.pulse(); el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 1800);
     }
+    // Neon Coast: mission banners for an assistant joining and for a reply arriving (replies at most every 8 seconds).
+    if (liveNow && packOn()) {
+      if (m.kind === 'system' && /\bjoined\.?$/.test(m.text || '')) neonBanner('ASSISTANT JOINED', (m.text || '').replace(/\s*joined\.?$/, ''));
+      else if (m.kind === 'agent' && Date.now() - (addMessage.lastBanner || 0) > 8000) { addMessage.lastBanner = Date.now(); neonBanner('REPLY RECEIVED', m.from); }
+    }
     // Future: other people's messages gather out of specks; a mention sends a comet to the AI it names.
     if (liveNow && m.kind === 'human' && m.sender_id !== state.user.id && futureNow()) materialize(el);
     if (liveNow && m.kind === 'human' && (m.to || []).length && futureNow()) (m.to || []).forEach((n, i) => setTimeout(() => comet(el, n), 350 + i * 180));
@@ -2263,6 +2362,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     drawTyping();
+    neonMap(view);
     fill(quietSlot, quietLine());
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
