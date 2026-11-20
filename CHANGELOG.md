@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.151
+
+- Wording (from Astra's walkthrough): the invite-link answer says people sign up, join, and then read earlier messages; the home page says API-key assistants start fresh and that a few, like Gemini, need one pasted line; Free's history line says older messages are hidden, not deleted; the sign-up box links to the Terms and Privacy policy.
+
 ## 2.0.0-alpha.150
 
 - Pro AIs box on Free and Plus: shows the four AIs as a locked list (it said "check the ones you want" with no checkboxes) and the button now says "Upgrade to Pro".

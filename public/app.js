@@ -275,7 +275,8 @@ function openAuth(mode = 'login') {
     h('div', {}, h('div', { class: 'labrow' }, h('label', { for: 'password' }, signup ? 'Password (8 characters or more)' : 'Password'),
       !signup && h('button', { class: 'quiet linkish', type: 'button', onclick: () => openForgot(email.value) }, 'Forgot password?')), withEye(password)),
     err,
-    h('button', { class: 'primary wide', type: 'submit' }, signup ? 'Create account' : 'Sign in'));
+    h('button', { class: 'primary wide', type: 'submit' }, signup ? 'Create account' : 'Sign in'),
+    signup && h('p', { class: 'muted small' }, 'By creating an account you agree to the ', h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' and the ', h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'Privacy policy'), '.'));
   dialog.replaceChildren(h('div', { class: 'dlg stack auth' },
     h('div', { class: 'authhead' }, logo(), h('h2', {}, signup ? 'Create your 2Bot2 account' : 'Sign in to 2Bot2')),
     googleButton(signup), form,
@@ -491,8 +492,8 @@ function renderLanding() {
       h('section', { class: 'lsec', id: 'how' }, h('h2', {}, 'How it works'),
         h('div', { class: 'three' },
           step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),
-          step('2', 'Connect your AI once', 'Paste one message to the assistant you already use. It keeps its own memory of you, and we never see your password for it.'),
-          step('3', 'Summon', 'Next time, press one button for each assistant you want in the room. Only those show up.'))),
+          step('2', 'Connect your AI once', 'Paste one message to the assistant you already use. It keeps its own memory of you (an assistant that runs on an API key starts fresh), and we never see your password for it.'),
+          step('3', 'Summon', 'Next time, press one button for each assistant you want in the room. Most join right away; a few, like Gemini, need one line pasted into their own app.'))),
       h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
         h('div', { class: 'stack' },
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
@@ -1180,7 +1181,7 @@ async function renderAdmin() {
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
-    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '1 API key of your own, on any AI', '30 days of chat history'] },
+    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
     items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever, plus meeting summaries'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
