@@ -1976,7 +1976,11 @@ async function renderAdmin() {
           h('div', { class: 'small' }, `Signed up ${day(a.created)} with ${a.sign_in} · last active ${day(a.last_active)}`),
           h('div', { class: 'small' }, `${a.rooms_owned} room${a.rooms_owned === 1 ? '' : 's'} of their own, in ${a.rooms_in} · ${a.assistants} AI assistant${a.assistants === 1 ? '' : 's'} · ${a.invites} friend${a.invites === 1 ? '' : 's'} invited`),
           h('div', { class: 'small' }, a.paid ? `Pays for: ${a.paid}` : 'Pays for: nothing'),
-          h('div', { class: 'row' }, h('label', { class: 'small muted' }, 'Given plan'), sel));
+          h('div', { class: 'row' }, h('label', { class: 'small muted' }, 'Given plan'), sel),
+          h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.pro_ais_off, 'aria-label': `Pro AIs off for ${a.email}`, onchange: async (e) => {
+            err.textContent = '';
+            try { draw(await post(`/api/admin/accounts/${a.id}/proais`, { off: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
+          } }), h('span', { class: 'muted' }, 'Pro AIs and recap off (button stays, does nothing)')));
       })));
   };
   app.replaceChildren(h('header', { class: 'topbar' },
@@ -2997,7 +3001,7 @@ async function renderRoom(roomId, rooms, notice) {
           for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }
           if (failed.length) throw new Error(failed.join(' '));
         }) }, btnIcon('bell'), 'Summon assistants'),
-        h('button', { class: 'wide proais-btn' + (proInfo?.pro ? '' : ' off'), onclick: proAisDialog, 'aria-label': proInfo?.pro ? 'Pro AIs' : 'Pro AIs: included with Pro' },
+        h('button', { class: 'wide proais-btn' + (proInfo?.pro ? '' : ' off'), onclick: proInfo?.off ? undefined : proAisDialog, 'aria-label': proInfo?.pro ? 'Pro AIs' : 'Pro AIs: included with Pro' },
           btnIcon(proInfo?.pro ? 'spark' : 'lock'), 'Pro AIs'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
         h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),

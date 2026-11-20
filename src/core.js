@@ -191,7 +191,7 @@ export function createCore({ db, box, cfg }) {
   function requireAdmin(user) { if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); }
   function adminAccounts(user) {
     requireAdmin(user);
-    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.sub_status, u.plan AS paid_plan, u.plan_period,
+    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.sub_status, u.plan AS paid_plan, u.plan_period,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id AND m.role = 'owner') AS rooms_owned,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id) AS rooms_in,
         (SELECT COUNT(*) FROM connections c WHERE c.user_id = u.id) AS assistants,
@@ -200,13 +200,27 @@ export function createCore({ db, box, cfg }) {
     const accounts = rows.map((r) => {
       const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status) && (r.paid_plan === 'plus' || r.paid_plan === 'pro') ? r.paid_plan : null;
       return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null,
-        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null,
+        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais),
         paid: paid ? `${paid} ${r.plan_period || ''}`.trim() + (r.sub_status === 'trialing' ? ' (free month)' : r.sub_status === 'past_due' ? ' (payment failed)' : '') : null,
         rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, admin: (cfg.adminEmails || []).includes(String(r.email).toLowerCase()) };
     });
     const count = (p) => accounts.filter((a) => a.plan === p).length;
     return { accounts, totals: { accounts: accounts.length, free: count('free'), plus: count('plus'), pro: count('pro'), paying: accounts.filter((a) => a.paid).length,
       new_7d: accounts.filter((a) => Date.parse(a.created) > now() - 7 * DAY).length, active_7d: accounts.filter((a) => a.last_active && Date.parse(a.last_active) > now() - 7 * DAY).length } };
+  }
+  // Owner switch: a Pro person whose Pro AIs (and recap) are off. They keep every other Pro feature and their own bots and keys.
+  const proAisOff = (userId) => Boolean(db.get('SELECT no_pro_ais FROM users WHERE id = ?', userId)?.no_pro_ais);
+  const PRO_AIS_OFF = () => new AppError(403, 'pro_ais_off', 'Pro AIs are not available on this account.');
+  function setProAisOff(user, id, off) {
+    requireAdmin(user);
+    if (!db.get('SELECT 1 FROM users WHERE id = ?', id)) throw new AppError(404, 'not_found', 'No such account.');
+    db.run('UPDATE users SET no_pro_ais = ? WHERE id = ?', off ? 1 : 0, id);
+    if (off) { // switch off any Pro AIs the person already had in rooms
+      const owner = { id, email: db.get('SELECT email FROM users WHERE id = ?', id)?.email };
+      for (const [, ids] of Object.entries(proOn(id))) for (const cid of ids) { try { revokeConnection(owner, cid); } catch { /* already gone */ } }
+    }
+    notifyUser(id);
+    return adminAccounts(user);
   }
   function setCompPlan(user, id, plan) {
     requireAdmin(user);
@@ -410,6 +424,7 @@ export function createCore({ db, box, cfg }) {
   // One button: an AI summarizes the room (Pro). Counts as one AI reply on the person's plan.
   async function recapRoom(user, roomId) {
     const room = requireMember(user, roomId); requirePro(user);
+    if (proAisOff(user.id)) throw PRO_AIS_OFF();
     const vendorKey = ['openai', 'anthropic', 'google', 'xai'].find((v) => cfg.proKeys?.[v]);
     if (!vendorKey) throw new AppError(503, 'no_ai', 'Recap is not available right now. Try again later.');
     const u = proUsage(user.id);
@@ -1063,6 +1078,7 @@ export function createCore({ db, box, cfg }) {
     const conn = ownConnection(user, id);
     const p = PROVIDERS[conn.provider];
     const vendor = p?.api?.vendor;
+    if (proAisOff(user.id)) throw PRO_AIS_OFF();
     if (!vendor || !PRO_VENDORS.includes(vendor)) throw new AppError(400, 'not_included', 'Pro includes ChatGPT, Claude, Gemini and Grok.');
     if (planOf(user.id) !== 'pro') throw new AppError(403, 'pro_only', 'AI assistants on 2Bot2 are part of the Pro plan. Open Plan in your account menu to upgrade.');
     if (!cfg.proKeys?.[vendor]) throw new AppError(409, 'not_ready', `${API_VENDORS[vendor].name} is not available on Pro yet.`);
@@ -1085,10 +1101,11 @@ export function createCore({ db, box, cfg }) {
   };
   function proAis(user) {
     const on = proOn(user.id);
-    return { pro: planOf(user.id) === 'pro', ais: PRO_VENDORS.map((v) => ({ vendor: v, name: PROVIDERS[PRO_PROVIDER[v]].agent.replace(/^API /, ''),
+    return { pro: planOf(user.id) === 'pro', off: proAisOff(user.id), ais: PRO_VENDORS.map((v) => ({ vendor: v, name: PROVIDERS[PRO_PROVIDER[v]].agent.replace(/^API /, ''),
       provider: PRO_PROVIDER[v], offered: Boolean(cfg.proKeys?.[v]), on: Boolean(on[v]) })) };
   }
   function setProAis(user, { vendors } = {}) {
+    if (proAisOff(user.id)) throw PRO_AIS_OFF();
     if (planOf(user.id) !== 'pro') throw new AppError(403, 'pro_only', 'Pro AIs are part of the Pro plan. Open Plan in your account menu to upgrade.');
     const want = new Set((Array.isArray(vendors) ? vendors : []).filter((v) => PRO_VENDORS.includes(v)));
     const on = proOn(user.id);
@@ -1169,6 +1186,7 @@ export function createCore({ db, box, cfg }) {
     // Pro: runs on 2Bot2's key, counted against the owner's monthly replies, daily limit and top-ups.
     let useTopup = false;
     if (row.supplied) {
+      if (proAisOff(conn.user_id)) return;
       if (planOf(conn.user_id) !== 'pro') return apiNote(conn, roomId, 'nopro', 'My owner\'s Pro plan has ended, so I am staying quiet. Pro includes AI assistants like me.', 86_400_000);
       if (!cfg.proKeys?.[row.vendor]) return apiNote(conn, roomId, 'nokey', 'I am not available right now. Try again later.', 3_600_000);
       const u = proUsage(conn.user_id);
@@ -2159,7 +2177,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

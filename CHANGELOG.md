@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.181
+
+- Owner switch on the Accounts page: "Pro AIs and recap off" for one account. The Pro AIs button stays (same look) but does nothing for that person, and the server refuses Pro AI and recap requests. Everything else in Pro, their own bots and their own API keys keep working.
+
 ## 2.0.0-alpha.180
 
 Neon Coast:

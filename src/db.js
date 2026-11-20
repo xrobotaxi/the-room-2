@@ -169,6 +169,7 @@ export function openDb(dataDir) {
   // A plan given by 2Bot2 itself (owner and team accounts, family, partners): 'plus' or 'pro', no payment. And when the
   // account was last used, for the owner's Accounts page.
   addCol('users', 'plan_comp', 'TEXT');
+  addCol('users', 'no_pro_ais', 'INTEGER DEFAULT 0');
   addCol('users', 'last_active', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS supplied_replies (user_id TEXT NOT NULL, connection_id TEXT, at INTEGER NOT NULL, weight INTEGER NOT NULL, from_topup INTEGER NOT NULL DEFAULT 0);
            CREATE INDEX IF NOT EXISTS supplied_replies_user ON supplied_replies (user_id, at);`);

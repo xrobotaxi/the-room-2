@@ -120,3 +120,19 @@ test('search can be limited to the rooms you pick', async () => {
   assert.deepEqual((await ed.post('/api/search', { q: 'quokka', rooms: [b.id] })).body.results.map((r) => r.room), ['Beta']);
   assert.deepEqual((await ed.post('/api/search', { q: 'quokka', rooms: [] })).body.results, []);
 });
+
+test('owner can switch Pro AIs and recap off for one Pro account, everything else stays', async () => {
+  const boss = await newPerson('OffBoss', true), friend = await newPerson('OffFriend', true);
+  app.cfg.adminEmails = [(await boss.get('/api/me')).body.user?.email || (await boss.get('/api/me')).body.email].filter(Boolean);
+  const fid = (await friend.get('/api/me')).body.user?.id || (await friend.get('/api/me')).body.id;
+  const list = (await boss.post(`/api/admin/accounts/${fid}/proais`, { off: true })); assert.equal(list.status, 200);
+  assert.equal((await friend.get('/api/pro-ais')).body.off, true);
+  assert.equal((await friend.get('/api/pro-ais')).body.pro, true, 'still shows as Pro, so the button keeps its colour');
+  assert.equal((await friend.post('/api/pro-ais', { vendors: ['openai'] })).status, 403);
+  const room = (await friend.post('/api/rooms', { name: 'Mine' })).body.room;
+  assert.equal((await friend.post(`/api/rooms/${room.id}/recap`)).status, 403);
+  assert.equal((await friend.post(`/api/rooms/${room.id}/tasks`, { text: 'still works' })).status, 200, 'other Pro tools stay');
+  assert.equal((await friend.post(`/api/admin/accounts/${fid}/proais`, { off: false })).status, 404, 'only the owner can change it');
+  await boss.post(`/api/admin/accounts/${fid}/proais`, { off: false });
+  assert.equal((await friend.get('/api/pro-ais')).body.off, false);
+});
