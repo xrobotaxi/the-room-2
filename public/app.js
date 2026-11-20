@@ -1759,7 +1759,9 @@ async function openSetup({ agent = null, refresh }) {
     const proBox = h('div');
     getBilling().then((b) => {
       const v = chosen?.api?.vendor;
-      if (!b?.available || !v || !(b.pro_vendors || []).includes(v)) return;
+      if (!v || !(b?.pro_vendors || []).includes(v)) return;
+      // Before launch only testing accounts see buying, but anyone already on Pro (a given Pro plan) can use it.
+      if (!b.available && b.plan !== 'pro') return;
       const ready = b.plan === 'pro';
       fill(proBox, h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, `Use 2Bot2's ${chosen.name.replace(/^API /, '')} (Pro)`),

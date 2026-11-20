@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.117
+
+- Fix: accounts on a given Pro plan did not see "Use 2Bot2's … (Pro)" when adding an API AI before launch (it was shown only to testing accounts). Anyone on Pro now sees it.
+
 ## 2.0.0-alpha.116
 
 - Fix: "@API ChatGPT" woke every assistant whose name starts with "API" (API Claude, API Gemini, API Grok), so each answered or deferred and used Pro replies. A first word now works as a short name only when no one else in the room shares it.
