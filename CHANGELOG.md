@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.124
+
+- Turning Quiet room on puts an @ in the message box and opens the @ picker, since in a quiet room only @mentions get answers.
+
 ## 2.0.0-alpha.123
 
 - An AI's name anywhere in a person's message now addresses it, not only at the start or with @: "hey what's up Grok?" and "Hi grok" go to Grok only. The others still get the message as context and stay quiet.

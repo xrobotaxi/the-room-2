@@ -1333,6 +1333,14 @@ async function renderRoom(roomId, rooms, notice) {
     picker.hidden = false; box.setAttribute('aria-expanded', 'true');
     drawPick();
   };
+  // Turning Quiet room on puts an @ in the message box and opens the picker, since in a quiet room only @mentions get answers.
+  const startMention = () => {
+    const v = box.value;
+    if (!/(?:^|\s)@\S*$/.test(v)) box.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@';
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.dispatchEvent(new Event('input'));
+  };
   box.addEventListener('input', updatePick);
   box.addEventListener('click', updatePick);
   box.addEventListener('blur', () => setTimeout(closePick, 150));
@@ -1582,6 +1590,7 @@ async function renderRoom(roomId, rooms, notice) {
   const quietLine = () => view.room.role === 'owner'
     ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.quiet ? { checked: true } : {}), onchange: act(async () => {
         view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: !view.room.quiet })).quiet;
+        if (view.room.quiet) startMention();
       }) }), h('span', {}, 'Quiet room: AIs answer only when @mentioned (or @all)'))
     : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: AIs answer only when @mentioned (or @all).') : null);
 
