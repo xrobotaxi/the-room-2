@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.160
+
+- Themes: a new Themes item in the profile menu opens Standard, Future (Pro) and Neon Coast. Neon Coast is a new sunset look for the whole room: a striped sun, skyline and swaying palms behind glowing glass panels, a moving neon grid road, a neon room title, flickering motto, a "Neon Coast FM" line under the room name, and a pink and orange edge light around the chat. Original artwork and name. It is dark only, available on every plan, and switches Future mode off (and the other way round).
+
 ## 2.0.0-alpha.159
 
 - Future mode: removed the wormhole (rushing rings and room name) from room switching. The original room warp stays.

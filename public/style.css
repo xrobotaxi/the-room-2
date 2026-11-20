@@ -826,3 +826,63 @@ body.future .dots i:nth-child(5) { animation-delay: .6s; }
 /* Room notes now sit in the left panel, under the rooms list */
 .notesbox { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .notesbox h2 { font-size: 1rem; margin: 0; }
+
+/* ---------- Themes dialog ---------- */
+.themecard { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 12px; border-radius: 12px; }
+.themecard strong { display: flex; align-items: center; gap: 8px; }
+.themecard span.grow { display: flex; flex-direction: column; gap: 2px; }
+.themecard.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.swatch { flex: none; width: 64px; height: 44px; border-radius: 8px; border: 1px solid var(--line); }
+.sw-standard { background: linear-gradient(135deg, #14151b 50%, #f4f4f6 50%); }
+.sw-future { background: radial-gradient(circle at 70% 30%, #7dd3fc 0 2px, transparent 3px), radial-gradient(circle at 25% 65%, #fff 0 1.5px, transparent 2.5px), radial-gradient(circle at 50% 50%, #1d3a7a, #070b18); }
+.sw-neon { background: radial-gradient(circle at 50% 78%, #ffd36b 0 9px, transparent 10px), linear-gradient(180deg, #2a0a4f, #c11e78 60%, #ff7a3c); }
+
+/* ---------- Neon Coast: a sunset, neon-lit look for the whole room (always dark) ---------- */
+.neonscene { display: none; }
+body.appview.neon .neonscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.neonscene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nsgrid { position: absolute; left: -30%; right: -30%; bottom: 0; height: 24vh; transform-origin: 50% 0; transform: perspective(380px) rotateX(58deg);
+  background-image: linear-gradient(rgba(255, 90, 170, .55) 2px, transparent 2px), linear-gradient(90deg, rgba(34, 225, 255, .45) 2px, transparent 2px);
+  background-size: 64px 64px; animation: nsRoad 2.2s linear infinite; mask-image: linear-gradient(180deg, transparent, #000 45%); -webkit-mask-image: linear-gradient(180deg, transparent, #000 45%); }
+@keyframes nsRoad { to { background-position: 0 64px, 0 0; } }
+.neonscene .nssun { animation: nsSun 9s ease-in-out infinite alternate; transform-origin: 800px 640px; }
+@keyframes nsSun { from { transform: translateY(0); } to { transform: translateY(14px); } }
+.neonscene .palm { transform-box: fill-box; }
+.neonscene .palm g { transform-origin: 0 0; animation: nsSway 5s ease-in-out infinite alternate; }
+@keyframes nsSway { from { transform: translate(-24px, -380px) rotate(-2.2deg); } to { transform: translate(-24px, -380px) rotate(2.2deg); } }
+
+body.appview.neon, body.appview.neon.light {
+  --paper: #12041f; --card: rgba(24, 6, 42, .7); --ink: #fff4fb; --muted: #cba6dd; --line: rgba(255, 90, 170, .38);
+  --accent: #ff2e93; --accent-text: #ff7cc0; --accent-ink: #ffffff; --good: #29f0c3; --warn: #ffb347; --bad: #ff6b81;
+  --c0: #22e1ff; --c1: #29f0c3; --c2: #ffb347; --c3: #cf9bff; --c4: #6af0ff; --c5: #ff7cc0;
+  background: #12041f; color: var(--ink); }
+body.appview.neon #app { position: relative; z-index: 1; }
+body.appview.neon .topbar { position: relative; z-index: 30; background: linear-gradient(180deg, rgba(18, 4, 31, .92), rgba(18, 4, 31, .55)); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255, 90, 170, .35); box-shadow: 0 6px 24px rgba(255, 46, 147, .18); }
+body.appview.neon .panel { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); box-shadow: 0 0 22px rgba(255, 46, 147, .16), inset 0 0 0 1px rgba(255, 255, 255, .03); }
+body.appview.neon .panel.chat { border-color: rgba(34, 225, 255, .5); box-shadow: 0 0 26px rgba(34, 225, 255, .2), 0 0 60px rgba(255, 46, 147, .12); }
+body.appview.neon .panel.chat::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 2;
+  background: conic-gradient(from var(--fang), transparent 0deg, transparent 220deg, rgba(255, 46, 147, .25) 270deg, #ff2e93 315deg, #ffb347 340deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: edgeLight 8s linear infinite; }
+body.appview.neon .chathead h1 { font-style: italic; font-weight: 800; letter-spacing: .02em; text-transform: uppercase;
+  background: linear-gradient(90deg, #ffd36b, #ff5aa8 55%, #cf9bff); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 12px rgba(255, 46, 147, .55)); }
+body.appview.neon .chathead .label, body.appview.neon .label { color: #22e1ff; text-shadow: 0 0 10px rgba(34, 225, 255, .7); }
+body.appview.neon .chathead .tagline { font-size: 0; }
+body.appview.neon .chathead .tagline::after { content: '\266A  NEON COAST FM  \00B7  98.7  \00B7  YOUR AIS ARE ON AIR'; font-size: .8rem; letter-spacing: .16em; color: #ffb347; text-shadow: 0 0 10px rgba(255, 154, 61, .65); }
+body.appview.neon .motto { color: #ff5aa8; border-left-color: rgba(255, 90, 170, .5); text-shadow: 0 0 10px rgba(255, 46, 147, .9); animation: nsFlicker 6s infinite; }
+@keyframes nsFlicker { 0%, 18%, 22%, 62%, 66%, 100% { opacity: 1; } 20%, 64% { opacity: .45; } 21% { opacity: .9; } }
+body.appview.neon button.primary, body.appview.neon button.summon { background: linear-gradient(90deg, #ff2e93, #ff7a3c); border-color: transparent; color: #fff; box-shadow: 0 0 16px rgba(255, 46, 147, .5); }
+body.appview.neon button.primary:hover:not(:disabled) { box-shadow: 0 0 24px rgba(255, 122, 60, .75); }
+body.appview.neon button { border-color: rgba(255, 90, 170, .4); }
+body.appview.neon button:hover:not(:disabled) { border-color: #22e1ff; box-shadow: 0 0 12px rgba(34, 225, 255, .35); }
+body.appview.neon button.quiet { border-color: transparent; }
+body.appview.neon .proais-btn { background: linear-gradient(90deg, #22e1ff, #6a7bff); border-color: transparent; color: #04101c; }
+body.appview.neon input, body.appview.neon textarea, body.appview.neon select { background: rgba(10, 2, 20, .7); border-color: rgba(255, 90, 170, .4); }
+body.appview.neon input:focus, body.appview.neon textarea:focus { outline: none; border-color: #22e1ff; box-shadow: 0 0 0 2px rgba(34, 225, 255, .35), 0 0 16px rgba(34, 225, 255, .3); }
+body.appview.neon .roomlink.on { border-color: #ff2e93; background: rgba(255, 46, 147, .14); box-shadow: 0 0 14px rgba(255, 46, 147, .35); }
+body.appview.neon .msg { border-color: rgba(255, 90, 170, .22); }
+body.appview.neon .msg .text { text-shadow: 0 0 8px color-mix(in srgb, var(--pc, #fff) 35%, transparent); }
+body.appview.neon dialog { background: #1a0630; border-color: rgba(255, 90, 170, .5); color: var(--ink); box-shadow: 0 0 40px rgba(255, 46, 147, .35); }
+body.appview.neon dialog::backdrop { background: rgba(10, 1, 20, .72); backdrop-filter: blur(3px); }
+body.appview.neon .messages { scrollbar-color: rgba(255, 46, 147, .5) transparent; }
+body.appview.neon .acctmenu { background: #1a0630; border-color: rgba(255, 90, 170, .5); }

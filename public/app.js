@@ -890,7 +890,8 @@ function futureToggle() {
     }
     const turningOn = !futureOn();
     const set = (on) => {
-      try { localStorage.setItem('future', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
+      try { localStorage.setItem('future', on ? 'on' : 'off'); if (on) localStorage.setItem('pack', ''); } catch { /* storage unavailable */ }
+      if (on) applyPack();
       applyFuture(); draw();
       document.dispatchEvent(new Event('future-switch'));
       if (on) { stars.jump(); bootSequence(); setTimeout(logoMoment, 900); }
@@ -1051,6 +1052,63 @@ const stars = (() => {
     pulse() { ring = { life: 0 }; start(); },
   };
 })();
+
+// ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
+const packOn = () => { try { return localStorage.getItem('pack') === 'neon'; } catch { return false; } };
+function neonScene() {
+  // Original artwork: a striped sun sinking behind a skyline, palms in front, all drawn here as plain shapes.
+  const bars = [[742, 7], [768, 10], [796, 13], [826, 17], [858, 21]].map(([y, hgt]) => `<rect x="560" y="${y}" width="480" height="${hgt}" fill="#000"/>`).join('');
+  const frond = (ang, len) => `<path d="M0 0 Q ${len * 0.5} ${-len * 0.42} ${len} ${len * 0.12} Q ${len * 0.5} ${-len * 0.12} 0 0" transform="rotate(${ang})" fill="#07010f"/>`;
+  const palm = (cls, x, y, scale, flip) => `<g class="palm ${cls}" transform="translate(${x} ${y}) scale(${flip * scale} ${scale})"><path d="M0 0 C 18 -120 8 -260 -24 -380" stroke="#07010f" stroke-width="15" fill="none" stroke-linecap="round"/><g transform="translate(-24 -380)">${[-170, -135, -100, -60, -20, 20, 60, 150].map((a, i) => frond(a, 150 + (i % 3) * 22)).join('')}</g></g>`;
+  const towers = [[40, 70, 70], [118, 110, 55], [182, 60, 85], [250, 140, 60], [320, 80, 75], [1190, 90, 70], [1266, 130, 60], [1334, 70, 80], [1410, 110, 65], [1482, 60, 90]]
+    .map(([x, hgt, w]) => `<rect x="${x}" y="${700 - hgt}" width="${w}" height="${hgt}" fill="#1d0636"/>`).join('');
+  const el = document.createElement('div');
+  el.className = 'neonscene'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="nsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f0220"/><stop offset=".42" stop-color="#3a0a63"/><stop offset=".68" stop-color="#c11e78"/><stop offset=".84" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ffb25e"/></linearGradient>
+      <linearGradient id="nsSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".55" stop-color="#ff7a4d"/><stop offset="1" stop-color="#ff2e93"/></linearGradient>
+      <linearGradient id="nsGround" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a0845"/><stop offset="1" stop-color="#0c0216"/></linearGradient>
+      <radialGradient id="nsGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff5aa8" stop-opacity=".55"/><stop offset="1" stop-color="#ff5aa8" stop-opacity="0"/></radialGradient>
+      <mask id="nsSunMask"><rect x="500" y="400" width="600" height="500" fill="#fff"/>${bars}</mask>
+    </defs>
+    <rect width="1600" height="900" fill="url(#nsSky)"/>
+    <ellipse cx="800" cy="700" rx="620" ry="260" fill="url(#nsGlow)"/>
+    <g class="nssun" mask="url(#nsSunMask)"><circle cx="800" cy="640" r="210" fill="url(#nsSun)"/></g>
+    <g>${towers}</g>
+    <rect y="700" width="1600" height="200" fill="url(#nsGround)"/>
+    <rect y="698" width="1600" height="3" fill="#ff5aa8" opacity=".8"/>
+    ${palm('p1', 120, 880, 1, 1)}${palm('p2', 1480, 880, 0.9, -1)}${palm('p3', 330, 880, 0.55, 1)}
+  </svg><div class="nsgrid"></div>`;
+  return el;
+}
+function applyPack() {
+  const on = packOn();
+  document.body.classList.toggle('neon', on);
+  let scene = document.querySelector('.neonscene');
+  if (on && !scene) { scene = neonScene(); document.body.prepend(scene); }
+  if (!on && scene) scene.remove();
+}
+function setPack(name) {
+  try { localStorage.setItem('pack', name || ''); if (name === 'neon') localStorage.setItem('future', 'off'); } catch { /* storage unavailable */ }
+  if (name === 'neon') applyFuture();
+  applyPack();
+  document.dispatchEvent(new Event('future-switch'));
+  route(); // draw the page again so the buttons match
+}
+function themesDialog() {
+  const current = packOn() ? 'neon' : futureOn() ? 'future' : 'standard';
+  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); onpick(); } },
+    h('span', { class: 'swatch ' + swatch }), h('span', { class: 'grow' }, h('strong', {}, title, locked ? h('span', { class: 'muted small' }, '  (Pro)') : null, current === id ? h('span', { class: 'planbadge' }, 'On') : null), h('span', { class: 'muted small' }, sub)));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Themes'),
+    h('p', { class: 'muted small' }, 'Pick a look for your whole room. Everyone in the room keeps their own.'),
+    card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packOn()) setPack(''); }),
+    card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packOn()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
+    card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+}
+applyPack();
 
 const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
 // Apps that signed in with OAuth (Claude, ChatGPT, ...): when each connected, what it can do, and a button to disconnect it.
@@ -1333,6 +1391,7 @@ function accountMenu() {
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
