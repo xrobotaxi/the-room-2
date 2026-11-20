@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.148
+
+- Search: the home page text, including the H1 "One group chat for you and all your AIs", is now in the HTML the server sends (it was only in a noscript block), so Bing can read it. Added a Pricing link to it.
+- Search: IndexNow. The key file is served at /<key>.txt, and on the live https site Bing is pinged with the 7 public pages 30 seconds after start, only when one of their texts changed. Added tests for the raw H1 on all 7 pages, the 7-URL sitemap and the key file.
+
 ## 2.0.0-alpha.147
 
 - API and Pro AIs: "Morning all", "hi all", "thanks all" (or a message starting "All, ...") now means everyone, so every AI answers instead of one taking a turn.

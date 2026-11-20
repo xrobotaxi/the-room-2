@@ -1,0 +1,58 @@
+// What search engines that do not run JavaScript (Bing, mostly) see: real text in the HTML, every public page listed, an IndexNow key.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+import { pingIndexNow, PUBLIC_PAGES } from '../src/indexnow.js';
+
+let app, base, dataDir;
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-seo-'));
+  app = createApp({ port: 0, dataDir, mail: async () => {}, masterKey: crypto.randomBytes(32).toString('base64') });
+  base = `http://127.0.0.1:${await app.listen()}`;
+  app.cfg.publicUrl = base;
+});
+after(async () => { await app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+test('every public page has its H1 in the raw HTML, outside <noscript>, and none is noindex', async () => {
+  for (const u of PUBLIC_PAGES) {
+    const res = await fetch(base + u); const html = await res.text();
+    const plain = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+    assert.match(plain, /<h1[^>]*>[^<]+<\/h1>/, u + ' has an H1 in the raw HTML');
+    assert.ok(!/noindex/.test(html) && !res.headers.get('x-robots-tag'), u + ' is not noindex');
+  }
+  const home = await (await fetch(base + '/')).text();
+  assert.match(home.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), /<h1>One group chat for you and all your AIs\.<\/h1>/);
+  assert.match(home, /Ask all AIs the same question/);
+});
+
+test('the sitemap lists all 7 public pages and robots.txt allows them', async () => {
+  const sm = await (await fetch(base + '/sitemap.xml')).text();
+  for (const u of PUBLIC_PAGES) assert.ok(sm.includes(`<loc>${base}${u}</loc>`), u);
+  assert.equal((sm.match(/<loc>/g) || []).length, 7);
+  const robots = await (await fetch(base + '/robots.txt')).text();
+  assert.match(robots, /Allow: \//);
+  for (const u of PUBLIC_PAGES.slice(1)) assert.ok(!robots.includes('Disallow: ' + u), u);
+});
+
+test('the IndexNow key file loads, and Bing is pinged only when the pages change', async () => {
+  const key = app.cfg.indexNowKey;
+  assert.match(key, /^[a-f0-9]{32}$/);
+  const res = await fetch(`${base}/${key}.txt`);
+  assert.equal(res.status, 200); assert.equal(await res.text(), key);
+  const sent = [];
+  const fake = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return { status: 202 }; };
+  const quiet = { log() {}, error() {} };
+  const dir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
+  const args = { publicUrl: 'https://2bot2.com', key, db: app.db, publicDir: dir, fetchImpl: fake, log: quiet };
+  assert.match(await pingIndexNow({ ...args, publicUrl: base }), /skipped/, 'not on a plain http address');
+  assert.equal(await pingIndexNow(args), 'sent 202');
+  assert.equal(sent[0].url, 'https://api.indexnow.org/IndexNow');
+  assert.equal(sent[0].body.host, '2bot2.com'); assert.equal(sent[0].body.keyLocation, `https://2bot2.com/${key}.txt`);
+  assert.equal(sent[0].body.urlList.length, 7);
+  assert.match(await pingIndexNow(args), /unchanged/, 'no second ping when nothing changed');
+  assert.equal(sent.length, 1);
+});
