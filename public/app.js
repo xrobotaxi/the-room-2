@@ -1140,6 +1140,7 @@ function neonBanner(title, sub, big) {
 // The minimap: a round radar where every assistant in the room is a blip that pulses while it replies.
 function neonMap(view) {
   let map = document.querySelector('.minimap');
+  map?.remove(); return; // radar switched off (not wanted); the code below is kept in case it comes back
   if (!packOn() || !view) { map?.remove(); return; }
   if (!map) {
     map = h('div', { class: 'minimap', 'aria-hidden': 'true' }, h('span', { class: 'mmsweep' }), h('span', { class: 'mmring r1' }), h('span', { class: 'mmring r2' }), h('span', { class: 'mmme' }), h('span', { class: 'mmblips' }));
@@ -1285,7 +1286,6 @@ const TROPHIES = [
   { id: 'night_owl', name: 'Night Owl', hint: 'Send a message after midnight.' },
   { id: 'hype_man', name: 'Hype Man', hint: 'Use all four reactions on messages.' },
   { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
-  { id: 'sonar', name: 'Sonar', hint: 'Touch the radar.', secret: true },
   { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
   { id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
   { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
