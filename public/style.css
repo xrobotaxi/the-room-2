@@ -901,7 +901,6 @@ body.appview.neon .acctmenu { background: #1a0630; border-color: rgba(255, 90, 1
 .dice .mark { display: grid; place-items: center; width: 12px; height: 12px; border: 2px solid #ff4fa8; transform: rotate(45deg); box-shadow: 0 0 6px #ff4fa8; }
 .dice .mark > span { width: 4px; height: 4px; background: #19e3ff; box-shadow: 0 0 5px #19e3ff; }
 @keyframes diceRoll { 0% { transform: rotateX(0) rotateY(0) rotateZ(0) translateY(-6px); } 60% { transform: rotateX(540deg) rotateY(720deg) rotateZ(90deg) translateY(2px); } 80% { transform: rotateX(700deg) rotateY(900deg) rotateZ(-8deg) translateY(-2px); } 100% { transform: rotateX(720deg) rotateY(1080deg) rotateZ(0) translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .dice .cube { animation-duration: .01s; } }
 .logo.dice > .cube { width: 28px; height: 28px; border: 0; display: block; transform-style: preserve-3d; }
 .logo.dice > .cube > .face { width: auto; height: auto; background: linear-gradient(145deg, #2a0b45, #12041f); }
 .logo.dice .face > .mark { width: 12px; height: 12px; background: none; }

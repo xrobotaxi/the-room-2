@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.175
+
+- The Neon Coast dice now spins when clicked on computers too. It was frozen for people whose computer has "reduce motion" turned on (common on Windows).
+
 ## 2.0.0-alpha.174
 
 - Renamed the hidden Carlin trophy to George Carlin.
