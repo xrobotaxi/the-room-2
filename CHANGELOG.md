@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.132
+
+- Future launch on send made bolder: the arrow dips, then shoots up about 90px with a blue glow trail; a brighter, wider ring of light; your message rises from further down.
+
 ## 2.0.0-alpha.131
 
 - Future: pressing send launches the arrow like a rocket (it flies up and comes back), a ring of blue light pulses where it took off, and your message lifts off into the chat with a brief glow.
