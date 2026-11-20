@@ -1563,12 +1563,14 @@ async function renderRoom(roomId, rooms, notice) {
     h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
+  const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     h('div', { class: 'label' }, 'YOUR ROOMS'),
     rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
+    notesSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
     h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
@@ -2048,7 +2050,7 @@ async function renderRoom(roomId, rooms, notice) {
   }
   const notesPanel = () => {
     const n = view.room.notes;
-    return h('div', { class: 'panel stack' },
+    return h('div', { class: 'notesbox stack' },
       h('div', { class: 'row spread' }, h('h2', {}, 'Room notes'), h('button', { type: 'button', class: 'quiet', onclick: notesDialog }, n ? 'Edit' : 'Add notes')),
       n ? h('div', { class: 'notes-text' }, n.text) : h('p', { class: 'muted small' }, 'No notes yet. Write the goal, decisions and rules here, and every assistant reads them when it joins.'),
       n ? h('p', { class: 'muted small' }, `Updated by ${n.updated_by}, ${ago(n.updated_at)}`) : null);
@@ -2127,10 +2129,10 @@ async function renderRoom(roomId, rooms, notice) {
     const mine = listed();
     const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
     const waiting = mine.filter((a) => a.state === 'summoned');
+    fill(notesSlot, notesPanel());
     fill(side,
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
-      notesPanel(),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {

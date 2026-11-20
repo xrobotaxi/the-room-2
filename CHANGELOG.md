@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.158
+
+- Room notes moved from the right panel to the left panel, under the rooms list (Delete room stays at the bottom).
+
 ## 2.0.0-alpha.157
 
 - Future mode, five more touches: (6) gravity pull: scrolling fast stretches the stars into streaks; (7) a faint scanner line sweeps down the chat about once a minute; (8) coming back after cruise mode gives a power-up flash and ring; (9) pressing Summon throws a burst of sparks (reactions do not exist yet, so this stands in for them); (10) switching rooms goes through a wormhole of rushing rings with the next room's name in the middle.
