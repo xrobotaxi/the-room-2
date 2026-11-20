@@ -41,7 +41,6 @@ function go(path) {
     const vt = document.startViewTransition(() => route());
     vt.finished.finally(() => document.documentElement.classList.remove('warping'));
     if (typeof futureSound === 'function') futureSound('warp');
-    wormhole((path.match(/^\/room\/([\w-]+)/) || [])[1]);
     return;
   }
   route();
@@ -1459,13 +1458,6 @@ document.addEventListener('click', (e) => {
     sp.animate([{ transform: `translate(${cx}px, ${cy}px) scale(1)`, opacity: 1 }, { transform: `translate(${cx + Math.cos(ang) * dist}px, ${cy + Math.sin(ang) * dist}px) scale(.2)`, opacity: 0 }], { duration: 600 + Math.random() * 300, easing: 'cubic-bezier(.1, .7, .3, 1)' }).onfinish = () => sp.remove();
   }
 }, true);
-
-// 10. Moving between rooms goes through a short wormhole: rings rush outward and the next room's name shows in the middle.
-function wormhole(roomId) {
-  const name = roomId ? document.querySelector(`.roomlink[data-room="${roomId}"] .rname`)?.textContent : '';
-  const box = h('div', { class: 'wormhole', 'aria-hidden': 'true' }, [0, 1, 2, 3].map((i) => { const r = h('i', { class: 'wring' }); r.style.setProperty('animation-delay', (i * 0.13) + 's'); return r; }), name ? h('div', { class: 'wname' }, name) : null);
-  document.body.append(box); setTimeout(() => box.remove(), 1300);
-}
 
 // The words in the chat glitch (colour-split, torn, jittering) as the ship drops out of hyperspace, a moment before the jolt and a moment after.
 let glitchTimer = 0;

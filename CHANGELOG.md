@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.159
+
+- Future mode: removed the wormhole (rushing rings and room name) from room switching. The original room warp stays.
+
 ## 2.0.0-alpha.158
 
 - Room notes moved from the right panel to the left panel, under the rooms list (Delete room stays at the bottom).
