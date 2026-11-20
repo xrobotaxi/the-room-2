@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.154
+
+- Future mode: the chat text glitches (red and cyan colour split, torn slices, jitter, each message a little out of step) as the ship drops out of hyperspace, just before and after the brake jolt.
+
 ## 2.0.0-alpha.153
 
 - Future mode: the hyperspace jump holds full speed about a second longer (2.4 s), then brakes hard: the stars snap back to dots, the page lurches forward and springs back like a car stopping short, with a low thump (follows the sound button).

@@ -966,7 +966,7 @@ const stars = (() => {
     const peak = dark ? 0.6 : 0.42;
     const still = calmMotion();
     // The jump holds full speed, then brakes hard: the stars snap back to dots and the whole page lurches like a car stopping short.
-    if (hyper > 0) { hyper -= dt; warp = 1; if (hyper <= 0) { hyper = 0; warp = 0; brakeJolt(); } }
+    if (hyper > 0) { hyper -= dt; warp = 1; if (hyper < 0.35) glitchOn(); if (hyper <= 0) { hyper = 0; warp = 0; brakeJolt(); } }
     else warp = Math.max(0, warp - dt / 0.15);
     const speed = still ? 0 : 0.035 + 0.09 * cruise + 1.6 * Math.pow(warp, 2);
     ctx.clearRect(0, 0, w, hgt);
@@ -1370,6 +1370,14 @@ function ding() {
     });
   } catch { /* sound is optional */ }
 }
+// The words in the chat glitch (colour-split, torn, jittering) as the ship drops out of hyperspace, a moment before the jolt and a moment after.
+let glitchTimer = 0;
+function glitchOn() {
+  if (!futureOn()) return;
+  app.classList.add('glitching');
+  clearTimeout(glitchTimer); glitchTimer = setTimeout(() => app.classList.remove('glitching'), 1100);
+}
+
 // The jolt at the end of the hyperspace jump: the page lurches forward, springs back and settles, with a low thump.
 function brakeJolt() {
   if (!futureOn()) return;

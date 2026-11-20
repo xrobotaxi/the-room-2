@@ -763,3 +763,21 @@ body.future .chathead h1 { cursor: default; }
   76% { transform: translateY(-2px); }
   100% { transform: translateY(0) scale(1); }
 }
+
+/* Future: the chat text glitches as the jump ends (colour split, torn slices, jitter), each message a little out of step with the next */
+#app.glitching .msg .text, #app.glitching .msg .who { animation: glitchText .9s steps(1, end) both; }
+#app.glitching .msg:nth-child(2n) .text, #app.glitching .msg:nth-child(2n) .who { animation-delay: .07s; }
+#app.glitching .msg:nth-child(3n) .text, #app.glitching .msg:nth-child(3n) .who { animation-delay: .14s; }
+#app.glitching .msg:nth-child(5n) .text, #app.glitching .msg:nth-child(5n) .who { animation-delay: .21s; }
+@keyframes glitchText {
+  0% { transform: translate(0); text-shadow: none; clip-path: none; }
+  8% { transform: translate(-4px, 0) skewX(-8deg); text-shadow: 4px 0 rgba(255, 30, 90, .85), -4px 0 rgba(0, 220, 255, .85); clip-path: inset(0 0 62% 0); }
+  16% { transform: translate(5px, 1px) skewX(6deg); text-shadow: -5px 0 rgba(255, 30, 90, .85), 5px 0 rgba(0, 220, 255, .85); clip-path: inset(38% 0 18% 0); }
+  26% { transform: translate(-2px, 0); text-shadow: 2px 0 rgba(255, 30, 90, .7), -2px 0 rgba(0, 220, 255, .7); clip-path: none; }
+  36% { transform: translate(6px, -1px) skewX(-10deg); text-shadow: -6px 0 rgba(255, 30, 90, .85), 6px 0 rgba(0, 220, 255, .85); clip-path: inset(55% 0 0 0); }
+  46% { transform: translate(0); text-shadow: 3px 0 rgba(0, 220, 255, .7); clip-path: none; }
+  58% { transform: translate(-3px, 0) skewX(5deg); text-shadow: 3px 0 rgba(255, 30, 90, .8), -3px 0 rgba(0, 220, 255, .8); clip-path: inset(20% 0 40% 0); }
+  70% { transform: translate(2px, 0); text-shadow: -2px 0 rgba(255, 30, 90, .6); clip-path: none; }
+  84% { transform: translate(-1px, 0); text-shadow: 1px 0 rgba(0, 220, 255, .5); clip-path: none; }
+  100% { transform: translate(0); text-shadow: none; clip-path: none; }
+}
