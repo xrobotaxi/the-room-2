@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.161
+
+- Neon Coast: choosing it plays a short radio intro (made on the spot, no sound files): someone spins the dial through static and a few stations, lands on one with a synth beat, and a low robotic voice says "Welcome to Miami". It follows the sound button and stops if you switch themes.
+
 ## 2.0.0-alpha.160
 
 - Themes: a new Themes item in the profile menu opens Standard, Future (Pro) and Neon Coast. Neon Coast is a new sunset look for the whole room: a striped sun, skyline and swaying palms behind glowing glass panels, a moving neon grid road, a neon room title, flickering motto, a "Neon Coast FM" line under the room name, and a pink and orange edge light around the chat. Original artwork and name. It is dark only, available on every plan, and switches Future mode off (and the other way round).

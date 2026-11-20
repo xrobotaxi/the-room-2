@@ -1089,10 +1089,72 @@ function applyPack() {
   if (on && !scene) { scene = neonScene(); document.body.prepend(scene); }
   if (!on && scene) scene.remove();
 }
+// Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
+// lands on one with a synth beat, and a robotic voice says "Welcome to Miami". Made on the spot (no sound files) and
+// it follows the sound button. The voice is the device's own speech voice, set low and slow so it sounds like a machine.
+let radioStop = null;
+function neonRadio() {
+  if (!soundOn()) return;
+  try {
+    if (radioStop) radioStop();
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const ac = audioCtx, t0 = ac.currentTime + 0.05, nodes = [];
+    const master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+    const noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const stop = (n, at) => { try { n.stop(at); } catch { /* already stopped */ } nodes.push(n); };
+    // A burst of static whose pitch sweeps like a dial turning.
+    const sweep = (at, len, f0, f1, vol) => {
+      const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(f0, t0 + at); f.frequency.exponentialRampToValueAtTime(f1, t0 + at + len);
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.04); g.gain.setValueAtTime(vol, t0 + at + len - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      s.connect(f).connect(g).connect(master); s.start(t0 + at); stop(s, t0 + at + len + 0.05);
+    };
+    // A note through a "tinny radio" filter.
+    const note = (at, len, freq, type, vol, lo = 500, hi = 3200) => {
+      const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t0 + at);
+      const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = lo;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = hi;
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      o.connect(hp).connect(lp).connect(g).connect(master); o.start(t0 + at); stop(o, t0 + at + len + 0.05);
+    };
+    // The dial: static, then a snippet of each station.
+    sweep(0.0, 0.55, 300, 2600, 0.16);
+    [440, 554.37, 659.25].forEach((f, i) => note(0.55 + i * 0.12, 0.16, f, 'square', 0.06));       // station 1: a jingle
+    sweep(0.95, 0.4, 3000, 700, 0.15);
+    [110, 164.81].forEach((f) => note(1.35, 0.4, f, 'sawtooth', 0.12, 80, 900));                    // station 2: a muffled chord
+    sweep(1.8, 0.45, 600, 3400, 0.17);
+    for (let i = 0; i < 5; i++) note(2.25 + i * 0.07, 0.04, 1200 + (i % 2) * 400, 'square', 0.05); // station 3: robot blips
+    sweep(2.7, 0.5, 3400, 900, 0.13);
+    sweep(3.15, 0.35, 900, 1400, 0.07);                                                               // settling on the station
+    // The station: a bass pulse and a slow arpeggio under the voice.
+    const T = 3.5, beat = 0.46;
+    for (let i = 0; i < 12; i++) {
+      const at = T + i * beat;
+      note(at, beat * 0.9, i % 4 === 3 ? 82.41 : 55, 'sawtooth', 0.2, 40, 420);
+      note(at + beat * 0.5, 0.18, [220, 261.63, 329.63, 392][i % 4] * (i % 8 > 3 ? 1.335 : 1), 'triangle', 0.07, 200, 5000);
+    }
+    master.gain.setValueAtTime(0.9, t0 + T + 4.2); master.gain.linearRampToValueAtTime(0.0001, t0 + T + 5.6);
+    // The voice.
+    let spoke = false;
+    const speak = () => {
+      if (spoke || !window.speechSynthesis) return; spoke = true;
+      const u = new SpeechSynthesisUtterance('Welcome to Miami');
+      u.lang = 'en-US'; u.pitch = 0.1; u.rate = 0.72; u.volume = 1;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    };
+    const timer = setTimeout(speak, (T + 0.2) * 1000);
+    radioStop = () => { clearTimeout(timer); nodes.forEach((n) => { try { n.stop(); } catch { /* already stopped */ } }); try { master.disconnect(); } catch { /* gone */ } if (window.speechSynthesis) speechSynthesis.cancel(); radioStop = null; };
+    setTimeout(() => { if (radioStop) radioStop = null; }, (T + 6) * 1000);
+  } catch { /* sound is optional */ }
+}
+
 function setPack(name) {
   try { localStorage.setItem('pack', name || ''); if (name === 'neon') localStorage.setItem('future', 'off'); } catch { /* storage unavailable */ }
   if (name === 'neon') applyFuture();
   applyPack();
+  if (name === 'neon') neonRadio(); else if (radioStop) radioStop();
   document.dispatchEvent(new Event('future-switch'));
   route(); // draw the page again so the buttons match
 }
