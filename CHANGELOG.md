@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.186
+
+- Two new picture wallpapers in the owner's picker, in 4K: Neon Avenue and Tropical Harbor, each with animated lights on top (cars streaming down the avenue, flickering neon signs, a pulsing moon and mist, stars; sparkling water, glowing string lights, birds, drifting clouds, bridge and skyline lights, sun rays).
+
 ## 2.0.0-alpha.185
 
 - Neon Coast: switching rooms now makes the new room's button and title flicker on like a neon sign, on computers as well as phones.

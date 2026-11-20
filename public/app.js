@@ -1667,11 +1667,55 @@ function wpMarina() {
     ${Array.from({ length: 14 }, (_, i) => `<rect x="${i * 120}" y="832" width="2" height="68" fill="#0a0620" opacity=".5"/>`).join('')}
     ${bulbs}${wpPalm(70, 900, 1.25, 1, '#150a3a', 'a1')}${wpPalm(1530, 900, 1.35, -1, '#150a3a', 'b1')}${wpPalm(250, 900, 0.7, 1, '#1d1050', 'a2')}</svg>`;
 }
+// Moving lights laid over the two picture wallpapers. The picture and these layers share one 16:9 stage, so they line up at any screen size.
+const wpS = 1600 / 2576; // positions below were measured on a 2576-wide copy of the pictures
+const wpX = (x) => (x * wpS).toFixed(1), wpY = (y) => (y * wpS).toFixed(1);
+function wpFxAvenue() {
+  const R = wpRng(4242);
+  const cars = [[-520, 10, 0, 'h'], [-520, 10, -5, 'h'], [-230, 8, -2, 'h'], [-230, 8, -6, 'h'], [230, 9, -1, 't'], [230, 9, -5, 't'], [520, 11, -3, 't'], [520, 11, -8, 't']].map(([dx, dur, dl, k]) => {
+    const c = k === 'h' ? '#e8fbff' : '#ff3b5c', g = k === 'h' ? 'url(#fxHead)' : 'url(#fxTail)';
+    return `<g class="wpa-car ${k === 't' ? 'away' : ''}" data-v="--dx:${dx}px;--dur:${dur}s;--dl:${dl}s"><ellipse cx="0" cy="6" rx="62" ry="18" fill="${g}"/><circle cx="-22" cy="0" r="6" fill="${c}"/><circle cx="22" cy="0" r="6" fill="${c}"/></g>`;
+  }).join('');
+  const bar = (x1, y1, x2, y2, col, d, w = 5) => `<g class="wpf-flicker" data-v="--d:${d}s"><line x1="${wpX(x1)}" y1="${wpY(y1)}" x2="${wpX(x2)}" y2="${wpY(y2)}" stroke="${col}" stroke-width="${w * 2.6}" stroke-linecap="round" opacity=".35"/><line x1="${wpX(x1)}" y1="${wpY(y1)}" x2="${wpX(x2)}" y2="${wpY(y2)}" stroke="#fff" stroke-width="${w * 0.7}" stroke-linecap="round" opacity=".85"/></g>`;
+  const bars = bar(2050, 290, 2150, 205, '#19e3ff', 0.4) + bar(540, 160, 625, 248, '#ff4fa8', 1.7) + bar(2150, 612, 2310, 575, '#19e3ff', 2.6, 6) + bar(2505, 665, 2576, 650, '#ff4fa8', 3.1) + bar(320, 2, 355, 25, '#ff4fa8', 0.9) + bar(1990, 16, 2135, 10, '#19e3ff', 2.2, 4);
+  const streak = (x, w, col, d) => `<rect class="wpf-streak" x="${x}" y="540" width="${w}" height="360" fill="${col}" data-v="--d:${d}s"/>`;
+  const stars = Array.from({ length: 30 }, () => `<circle cx="${(480 + R() * 600).toFixed(0)}" cy="${(R() * 190).toFixed(0)}" r="${(0.9 + R() * 1.3).toFixed(1)}" fill="#fff" class="wpa-star" data-v="--d:${(R() * 4).toFixed(1)}s"/>`).join('');
+  return `<svg class="wpfxsvg" viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>
+    <radialGradient id="fxHead" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#9ff0ff" stop-opacity=".8"/><stop offset="1" stop-color="#19e3ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fxTail" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff5a7a" stop-opacity=".8"/><stop offset="1" stop-color="#ff2e93" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fxMoon" cx=".5" cy=".5" r=".5"><stop offset=".5" stop-color="#ff9ad0" stop-opacity=".5"/><stop offset="1" stop-color="#ff4fa8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fxMist" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb0e0" stop-opacity="0"/><stop offset=".5" stop-color="#ffb0e0" stop-opacity=".5"/><stop offset="1" stop-color="#ffb0e0" stop-opacity="0"/></linearGradient></defs>
+    ${stars}<circle class="wpf-pulse" cx="${wpX(1283)}" cy="${wpY(595)}" r="260" fill="url(#fxMoon)"/>
+    <rect class="wpf-mist" x="300" y="500" width="1000" height="50" rx="25" fill="url(#fxMist)"/><rect class="wpf-mist b" x="500" y="520" width="900" height="40" rx="20" fill="url(#fxMist)"/>
+    ${bars}${cars}</svg>`;
+}
+function wpFxHarbor() {
+  const R = wpRng(909);
+  const bulbs = [[285, 1248], [372, 1280], [457, 1301], [540, 1316], [647, 1327], [750, 1330], [865, 1323], [1047, 1300], [1141, 1320], [1260, 1333], [1376, 1340], [1509, 1337], [1632, 1330], [1754, 1316], [1908, 1322], [2029, 1316], [2146, 1304], [2238, 1289], [2325, 1267], [2401, 1240]]
+    .map(([x, y], i) => `<circle cx="${wpX(x)}" cy="${wpY(y)}" r="16" fill="url(#fhBulb)" class="wpa-bulb nofilter" data-v="--d:${(i * 0.31).toFixed(2)}s"/>`).join('');
+  const glints = Array.from({ length: 30 }, (_, i) => { const near = i < 18, x = near ? 961 + (R() - 0.5) * 260 : R() * 1600, y = 618 + R() * 250; return `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${(near ? 26 + R() * 50 : 12 + R() * 28).toFixed(0)}" height="2" rx="1" fill="#ffe3a8" fill-opacity=".7" class="wpa-shim" data-v="--d:${(R() * 3.5).toFixed(1)}s"/>`; }).join('');
+  const boats = [[380, 1075], [910, 1072], [2180, 1075]].map(([x, y], i) => `<ellipse cx="${wpX(x)}" cy="${wpY(y)}" rx="60" ry="3" fill="#ffd9a0" fill-opacity=".3" class="wpa-shim" data-v="--d:${i * 0.8}s"/>`).join('');
+  const bridge = Array.from({ length: 22 }, (_, i) => { const x = 40 + i * 55; return `<circle cx="${wpX(x)}" cy="${wpY(868 + (x - 40) / 1200 * 52)}" r="2" fill="#ffe3a0" fill-opacity=".8" class="wpa-bulb nofilter" data-v="--d:${(R() * 2.5).toFixed(1)}s"/>`; }).join('');
+  const city = Array.from({ length: 22 }, () => `<rect x="${wpX(1810 + R() * 750)}" y="${wpY(700 + R() * 190)}" width="3.5" height="4.5" fill="#ffe3a0" class="wpa-win" data-v="--d:${(R() * 6).toFixed(1)}s"/>`).join('');
+  const rays = Array.from({ length: 6 }, (_, i) => { const a = (-160 + i * 28) * Math.PI / 180, b = a + 0.16; return `<polygon points="961,560 ${(961 + Math.cos(a) * 1200).toFixed(0)},${(560 + Math.sin(a) * 1200).toFixed(0)} ${(961 + Math.cos(b) * 1200).toFixed(0)},${(560 + Math.sin(b) * 1200).toFixed(0)}" fill="#ffe9b0" class="wpf-ray" data-v="--d:${(i * 0.9).toFixed(1)}s"/>`; }).join('');
+  const bird = (y, dur, dl, s) => `<g class="wpa-bird" data-v="--y:${y}px;--dur:${dur}s;--dl:${dl}s;--sc:${s}"><path class="flap" d="M-9 0 Q-4.5 -7 0 0 Q4.5 -7 9 0" stroke="#3a2a78" stroke-width="2" fill="none" stroke-linecap="round"/></g>`;
+  const cloud = (y, w, dur, dl, o) => `<ellipse class="wpa-cloud" cx="0" cy="0" rx="${w}" ry="${w * 0.1}" fill="url(#fhCloud)" opacity="${o}" data-v="--y:${y}px;--dur:${dur}s;--dl:${dl}s"/>`;
+  return `<svg class="wpfxsvg" viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>
+    <radialGradient id="fhBulb" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d8" stop-opacity=".9"/><stop offset="1" stop-color="#ffd36b" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fhSun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe9a0" stop-opacity=".7"/><stop offset="1" stop-color="#ffb06a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fhCloud" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd0ee" stop-opacity="0"/><stop offset=".5" stop-color="#ffd0ee" stop-opacity=".7"/><stop offset="1" stop-color="#ffd0ee" stop-opacity="0"/></linearGradient></defs>
+    ${rays}<circle class="wpf-pulse" cx="${wpX(1549)}" cy="${wpY(930)}" r="200" fill="url(#fhSun)"/>
+    ${cloud(170, 280, 150, -30, 0.55)}${cloud(280, 340, 200, -110, 0.45)}${cloud(220, 220, 170, -70, 0.5)}
+    ${bird(150, 52, -10, 1.8)}${bird(210, 64, -34, 1.4)}${bird(120, 78, -55, 1.1)}
+    ${bridge}${city}${glints}${boats}${bulbs}</svg>`;
+}
 // Wallpaper picker (owner only, for choosing a background): the original drawn scene, or a picture.
 const WALLPAPERS = [
   { id: 'classic', name: 'Original sunset' },
   { id: 'bay', name: 'Purple bay', file: 'bay' },
   { id: 'pastel', name: 'Pastel Miami', file: 'pastel' },
+  { id: 'avenue', name: 'Neon Avenue (new)', stage: 'avenue', fx: wpFxAvenue, thumb: 'avenue' },
+  { id: 'harbor', name: 'Tropical Harbor (new)', stage: 'harbor', fx: wpFxHarbor, thumb: 'harbor' },
   { id: 'boulevard', name: 'Neon Boulevard', art: wpBoulevard, thumb: 'boulevard' },
   { id: 'marina', name: 'Marina Dusk', art: wpMarina, thumb: 'marina' },
 ];
@@ -1681,7 +1725,14 @@ function applyWallpaper() {
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
   scene.classList.toggle('wp', Boolean(w.file));
   scene.classList.toggle('wpsvg', Boolean(w.art));
-  scene.querySelector('.wpart')?.remove();
+  scene.querySelector('.wpart')?.remove(); scene.querySelector('.wpstage')?.remove();
+  scene.classList.toggle('wpstagebg', Boolean(w.stage));
+  if (w.stage) {
+    const holder = document.createElement('div'); holder.innerHTML = w.fx();
+    const svg = holder.firstElementChild;
+    svg.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+    scene.prepend(h('div', { class: 'wpstage' }, h('div', { class: 'wpstage-in' }, h('img', { src: `/wallpapers/${w.stage}.webp`, alt: '' }), svg)));
+  }
   if (w.art) {
     const holder = document.createElement('div'); holder.innerHTML = w.art();
     const svg = holder.firstElementChild; scene.prepend(svg);
