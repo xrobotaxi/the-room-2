@@ -1074,3 +1074,12 @@ body.shades .av::after { content: ''; position: absolute; left: 10%; right: 10%;
 @keyframes rainFade { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .rainlayer.storm { background: #fff; animation: flash 1.6s ease both; }
 @keyframes flash { 0%, 100% { opacity: 0; } 8% { opacity: .55; } 14% { opacity: .05; } 22% { opacity: .75; } 40% { opacity: 0; } }
+/* Neon Coast: each room in the list glows in its own colour */
+body.appview.neon .roomlink { border: 1px solid transparent; }
+body.appview.neon .roomlink .av { background: linear-gradient(145deg, #2a0b45, #12041f); color: var(--rc, #ff4fa8); border: 1.5px solid var(--rc, #ff4fa8); box-shadow: 0 0 8px var(--rc, #ff4fa8), inset 0 0 8px rgba(255, 255, 255, .08); text-shadow: 0 0 8px var(--rc, #ff4fa8); font-weight: 800; }
+body.appview.neon .roomlink:hover { background: rgba(255, 255, 255, .06); border-color: var(--rc, #ff4fa8); }
+body.appview.neon .roomlink.on { border-color: var(--rc, #ff2e93); background: rgba(255, 255, 255, .06); box-shadow: 0 0 14px var(--rc, #ff2e93), inset 3px 0 0 var(--rc, #ff2e93); }
+body.appview.neon .roomlink.on .av { box-shadow: 0 0 14px var(--rc, #ff4fa8), 0 0 4px var(--rc, #ff4fa8); }
+body.appview.neon .roomlink .rname { color: #ffe9f6; }
+body.appview.neon .roomlink .dot.here { border-color: var(--rc, #ff4fa8); }
+body.appview.neon .roomlink .dot.here.on { background: var(--rc, #ff4fa8); border-color: var(--rc, #ff4fa8); box-shadow: 0 0 8px var(--rc, #ff4fa8); }

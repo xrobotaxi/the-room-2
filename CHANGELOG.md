@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.179
+
+- Neon Coast: the room buttons in the Your rooms list glow in neon. Each room gets its own colour (pink, cyan, orange, violet or lime) that stays the same every time.
+
 ## 2.0.0-alpha.178
 
 - Neon Coast FM now plays music. Tap the radio line under the room name to tune in: 98.7 Neon Hits, 101.1 Night Drive, 104.5 Sunset Classics, then off. Original synthwave made in the browser (no recordings). It follows the sound button and keeps playing when you switch rooms.

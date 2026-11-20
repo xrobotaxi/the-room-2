@@ -1483,6 +1483,9 @@ function neonLive(m) {
   }
 }
 // License plate beside the logo: the room's name on a plate of its own.
+// Each room gets its own neon colour (pink, cyan, orange, violet or lime), the same one every time.
+const NEONHUES = ['#ff4fa8', '#19e3ff', '#ff9a3d', '#a678ff', '#9dff6b'];
+function withHue(el, id) { let x = 7; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) >>> 0; el.style.setProperty('--rc', NEONHUES[x % NEONHUES.length]); return el; }
 const plateEl = (name) => h('span', { class: 'plate', 'aria-hidden': 'true' }, h('span', { class: 'ptop' }, '★ SUNSHINE STATE ★'), h('span', { class: 'pname' }, name || ''));
 // A two-second "cruise ship" postcard when you step into a room.
 function cruiseIntro(view) {
@@ -2367,9 +2370,9 @@ async function renderRoom(roomId, rooms, notice) {
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
     h('div', { class: 'label' }, 'YOUR ROOMS'),
-    rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
-      h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
+      h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     notesSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
