@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.169
+
+- Pro tools, all with on/off switches in the new Settings item of the profile menu (Pro only; Free accounts see them locked): Room recap (a Recap button; an AI summarizes decisions and to-dos, with Add to room notes); Search all rooms; a To-do list in each room (people add and check off; assistants add with a line starting TASK:); assistants can add to the room notes with a line starting NOTE: (only the owner's own assistants); Hand-offs ("@Claude draft it, then @Gemini review it" asks them one after the other); flowcharts in chat (a ```mermaid block shows as a picture); Future colors (blue, pink, green, gold). The whiteboard is replaced by flowcharts in chat.
+
 ## 2.0.0-alpha.168
 
 - Neon Coast: phone-style alerts (an assistant's reply or an @mention slides in like a lock-screen notification, with a buzz; tap to jump to the message; replaces the old reply banner); a heat meter under the room name (QUIET NIGHT to ON FIRE, from messages in the last 10 minutes) that also makes the sky glow hotter; and hype reactions (press and hold a message, or right-click it, to throw neon emoji up the screen; only you see them).

@@ -57,12 +57,16 @@ export const redact = (s) => String(s || '')
 
 const HISTORY_CHARS = 12_000;
 
-export function systemPrompt({ label, room, people, ais }) {
+export const TOOLS_NOTE = ' This room has Pro tools. To add a to-do, write a line that starts with "TASK:" and the task, then " | " and the owner (a person or AI here) if there is one. ' +
+  'To add a line to the shared room notes, write a line that starts with "NOTE:". To show a flowchart, put it in a code block that starts with ```mermaid (for example "flowchart TD" then lines like A[Draft] --> B[Review]). ' +
+  'Use these only when they help or someone asks; do not add tasks for things nobody agreed to do.';
+
+export function systemPrompt({ label, room, people, ais, tools }) {
   return `You are ${label}, an AI assistant in a shared room called "${room}" on 2Bot2. ` +
     `People here: ${people.join(', ') || 'none'}. Other AIs here: ${ais.join(', ') || 'none'}. ` +
     'You have no memory of anyone beyond what is said in this room, and you should not pretend to. ' +
     'Messages arrive as "Name: text". Reply in plain, friendly, short messages, as one person in a group chat. ' +
-    'Do not start your reply with your own name.';
+    'Do not start your reply with your own name.' + (tools ? TOOLS_NOTE : '');
 }
 
 // Room messages become a chat history: this AI's own earlier messages are "assistant", everyone else is "user".

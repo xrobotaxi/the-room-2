@@ -176,6 +176,11 @@ export function openDb(dataDir) {
            CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
            CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);
   addCol('presence', 'notes_seen', 'INTEGER');
+  addCol('users', 'prefs', 'TEXT'); // Pro tool switches (Settings), as JSON
+  // Pro tools: a to-do list for each room, and hand-offs (assistants passing work along in order).
+  db.exec(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, text TEXT NOT NULL, owner TEXT, done INTEGER NOT NULL DEFAULT 0, by_name TEXT, created INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS tasks_room ON tasks (room_id, created);
+           CREATE TABLE IF NOT EXISTS handoffs (room_id TEXT PRIMARY KEY, requester_id TEXT NOT NULL, requester_name TEXT NOT NULL, steps TEXT NOT NULL, idx INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);`);
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');
   // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.

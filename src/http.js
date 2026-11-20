@@ -341,6 +341,12 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     }
     if (is('POST', 'rooms', '*', 'delete')) return send(res, 200, core.deleteRoom(user, parts[1], (await readJson(req)).name));
     if (is('POST', 'rooms', '*', 'rename')) return send(res, 200, core.renameRoom(user, parts[1], (await readJson(req)).name));
+    if (is('POST', 'prefs')) return send(res, 200, core.setPrefs(user, await readJson(req)));
+    if (is('POST', 'rooms', '*', 'tasks')) return send(res, 200, core.addTask(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'tasks', '*', 'toggle')) { await readJson(req); return send(res, 200, core.toggleTask(user, parts[1], parts[3])); }
+    if (is('POST', 'rooms', '*', 'tasks', '*', 'delete')) { await readJson(req); return send(res, 200, core.removeTask(user, parts[1], parts[3])); }
+    if (is('POST', 'rooms', '*', 'recap')) { await readJson(req); return send(res, 200, await core.recapRoom(user, parts[1])); }
+    if (is('POST', 'search')) return send(res, 200, core.searchRooms(user, (await readJson(req)).q));
     if (is('PUT', 'rooms', '*', 'notes')) return send(res, 200, core.setNotes(user, parts[1], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'members', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeMember(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));

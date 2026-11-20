@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './providers.js';
-import { API_VENDORS, MODEL_RE, KEY_RE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote } from './apiai.js';
+import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote } from './apiai.js';
 
 export class AppError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
@@ -60,7 +60,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, ...rest } = u; return { ...rest, plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
+  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, ...rest } = u; return { ...rest, prefs: prefsOf(pj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
 
   function newSession(userId) {
     const token = rid('', 32);
@@ -283,6 +283,145 @@ export function createCore({ db, box, cfg }) {
     for (const t of ['attachments', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
     db.run('DELETE FROM rooms WHERE id = ?', roomId);
     bus.emit('room:' + roomId, { type: 'agents' });
+  }
+
+  // ---------- Pro tools: tasks, hand-offs, recap, search ----------
+  const isPro = (userId) => planOf(userId) === 'pro';
+  // Settings switches for the Pro tools. Everything is on until a person turns it off.
+  const PREF_KEYS = ['recap', 'search', 'tasks', 'handoffs', 'notes', 'diagrams'];
+  function prefsOf(json) { let p = {}; try { p = json ? JSON.parse(json) : {}; } catch { p = {}; } const out = {}; for (const k of PREF_KEYS) out[k] = p[k] !== false; return out; }
+  const prefOn = (userId, key) => prefsOf(db.get('SELECT prefs FROM users WHERE id = ?', userId)?.prefs)[key];
+  function setPrefs(user, body = {}) {
+    const cur = prefsOf(db.get('SELECT prefs FROM users WHERE id = ?', user.id)?.prefs);
+    for (const k of PREF_KEYS) if (typeof body[k] === 'boolean') cur[k] = body[k];
+    db.run('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify(cur), user.id);
+    return { prefs: cur };
+  }
+  const requirePro = (user) => { if (!isPro(user.id)) throw new AppError(402, 'pro_only', 'This tool is part of the Pro plan. Open Plan in your account menu to upgrade.'); };
+  const roomOwnerId = (roomId) => db.get(`SELECT user_id FROM room_members WHERE room_id = ? AND role = 'owner'`, roomId)?.user_id;
+  const proRoom = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && isPro(o)); };
+  const TASKS_MAX = 100;
+  const taskOut = (t) => ({ id: t.id, text: t.text, owner: t.owner || null, done: Boolean(t.done), by: t.by_name || null });
+  const listTasks = (roomId) => db.all('SELECT * FROM tasks WHERE room_id = ? ORDER BY done, created', roomId).map(taskOut);
+  function insertTask(roomId, text, owner, byName) {
+    text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200); owner = String(owner || '').replace(/\s+/g, ' ').trim().slice(0, 60) || null;
+    if (!text) return false;
+    if (db.get('SELECT COUNT(*) AS n FROM tasks WHERE room_id = ?', roomId).n >= TASKS_MAX) return false;
+    if (db.get('SELECT id FROM tasks WHERE room_id = ? AND done = 0 AND lower(text) = lower(?)', roomId, text)) return false;
+    db.run('INSERT INTO tasks (id, room_id, text, owner, done, by_name, created) VALUES (?, ?, ?, ?, 0, ?, ?)', rid('t_', 8), roomId, text, owner, byName, now());
+    return true;
+  }
+  function addTask(user, roomId, body = {}) {
+    const room = requireMember(user, roomId); requirePro(user);
+    if (!insertTask(room.id, body.text, body.owner, user.name)) throw new AppError(400, 'bad_task', 'Write the task (up to 200 characters). It may already be on the list.');
+    bus.emit('room:' + room.id, { type: 'tasks' });
+    return { tasks: listTasks(room.id) };
+  }
+  function toggleTask(user, roomId, id) {
+    const room = requireMember(user, roomId); requirePro(user);
+    db.run('UPDATE tasks SET done = 1 - done WHERE id = ? AND room_id = ?', String(id), room.id);
+    bus.emit('room:' + room.id, { type: 'tasks' });
+    return { tasks: listTasks(room.id) };
+  }
+  function removeTask(user, roomId, id) {
+    const room = requireMember(user, roomId); requirePro(user);
+    db.run('DELETE FROM tasks WHERE id = ? AND room_id = ?', String(id), room.id);
+    bus.emit('room:' + room.id, { type: 'tasks' });
+    return { tasks: listTasks(room.id) };
+  }
+  // In a Pro room an assistant can write "TASK: do the thing | Owner" or "NOTE: something to keep" on its own line.
+  function harvestAgent(roomId, name, body, connId) {
+    if (!proRoom(roomId)) return;
+    // Notes steer every assistant that joins, so only the room owner's own assistants may add to them.
+    const ownerAi = db.get('SELECT user_id FROM connections WHERE id = ?', connId)?.user_id === roomOwnerId(roomId);
+    let added = 0;
+    for (const line of String(body).split('\n')) {
+      const t = /^\s*(?:[-*]\s*)?TASK:\s*(.+)$/i.exec(line);
+      if (t && added < 5 && prefOn(roomOwnerId(roomId), 'tasks')) { const [text, owner] = t[1].split('|'); if (insertTask(roomId, text, owner, name)) added++; continue; }
+      const n = /^\s*(?:[-*]\s*)?NOTE:\s*(.+)$/i.exec(line);
+      if (n && ownerAi && prefOn(roomOwnerId(roomId), 'notes')) {
+        const cur = db.get('SELECT notes FROM rooms WHERE id = ?', roomId)?.notes || '';
+        const next = (cur ? cur + '\n' : '') + '- ' + n[1].trim().slice(0, 300);
+        if (next.length <= NOTES_MAX) {
+          db.run('UPDATE rooms SET notes = ?, notes_updated = ?, notes_by = ? WHERE id = ?', next, now(), name, roomId);
+          systemMessage(roomId, `${name} added to the room notes.`);
+          bus.emit('room:' + roomId, { type: 'notes' });
+        }
+      }
+    }
+    if (added) { systemMessage(roomId, `${name} added ${added === 1 ? 'a task' : added + ' tasks'}.`); bus.emit('room:' + roomId, { type: 'tasks' }); }
+  }
+  // Hand-offs: the message names two or more assistants joined by "then" (or "after that", "next").
+  const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function planHandoff(roomId, senderId, senderName, body, toIds) {
+    if (!senderId || !Array.isArray(toIds) || toIds.length < 2 || !isPro(senderId) || !prefOn(senderId, 'handoffs')) return null;
+    if (!/\b(?:then|after that|afterwards|next|once (?:that'?s|it'?s|they'?re|he'?s|she'?s) done)\b/i.test(body)) return null;
+    const who = toIds.map((id) => ({ id, label: db.get('SELECT label FROM connections WHERE id = ?', id)?.label })).filter((x) => x.label);
+    if (who.length < 2) return null;
+    const placed = who.map((w) => { const m = new RegExp('@?' + escRe(w.label) + '(?![\\p{L}\\p{N}_])', 'iu').exec(body); return { ...w, at: m ? m.index : 1e9 }; }).sort((a, b) => a.at - b.at);
+    const steps = placed.map((p, i) => {
+      const end = i + 1 < placed.length ? placed[i + 1].at : body.length;
+      let seg = body.slice(p.at === 1e9 ? 0 : p.at, end);
+      seg = seg.replace(new RegExp('^@?' + escRe(p.label) + '\\s*[,:-]?\\s*', 'iu'), '').replace(/[\s,;.]*(?:and\s+)?(?:then|after that|afterwards|next)\b[\s,:]*$/i, '').trim();
+      return { id: p.id, label: p.label, task: seg.slice(0, 500) };
+    });
+    db.run('DELETE FROM handoffs WHERE room_id = ?', roomId);
+    db.run('INSERT INTO handoffs (room_id, requester_id, requester_name, steps, idx, created) VALUES (?, ?, ?, ?, 0, ?)', roomId, senderId, senderName, JSON.stringify(steps), now());
+    return { steps };
+  }
+  function advanceHandoff(roomId, agentConnId) {
+    const hf = db.get('SELECT * FROM handoffs WHERE room_id = ?', roomId);
+    if (!hf) return;
+    let steps; try { steps = JSON.parse(hf.steps); } catch { steps = []; }
+    if (now() - hf.created > 20 * 60_000 || !steps[hf.idx]) { db.run('DELETE FROM handoffs WHERE room_id = ?', roomId); return; }
+    if (steps[hf.idx].id !== agentConnId) return;
+    const next = steps[hf.idx + 1];
+    if (!next) { db.run('DELETE FROM handoffs WHERE room_id = ?', roomId); return; }
+    db.run('UPDATE handoffs SET idx = ? WHERE room_id = ?', hf.idx + 1, roomId);
+    addMessage({ roomId, kind: 'human', senderId: hf.requester_id, senderName: hf.requester_name, body: `@${next.label} (hand-off from ${steps[hf.idx].label}) ${next.task || 'Please take it from here.'}` });
+  }
+  // Search every room you are in (Pro).
+  function searchRooms(user, q) {
+    requirePro(user);
+    q = String(q || '').trim().slice(0, 100);
+    if (q.length < 2) return { results: [] };
+    const like = '%' + q.replace(/[%_\\]/g, '\\$&') + '%';
+    const rows = db.all(`SELECT m.id, m.room_id, r.name AS room, m.sender_name, m.body, m.created FROM messages m
+      JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = ? JOIN rooms r ON r.id = m.room_id
+      WHERE m.sender_kind != 'system' AND m.body LIKE ? ESCAPE '\\' ORDER BY m.id DESC LIMIT 40`, user.id, like);
+    return { results: rows.map((r) => {
+      const i = r.body.toLowerCase().indexOf(q.toLowerCase()), from = Math.max(0, i - 50);
+      return { id: r.id, room_id: r.room_id, room: r.room, from: r.sender_name, at: new Date(r.created).toISOString(), snippet: (from ? '…' : '') + r.body.slice(from, from + 160).replace(/\s+/g, ' ') + (r.body.length > from + 160 ? '…' : '') };
+    }) };
+  }
+  // One button: an AI summarizes the room (Pro). Counts as one AI reply on the person's plan.
+  async function recapRoom(user, roomId) {
+    const room = requireMember(user, roomId); requirePro(user);
+    const vendorKey = ['openai', 'anthropic', 'google', 'xai'].find((v) => cfg.proKeys?.[v]);
+    if (!vendorKey) throw new AppError(503, 'no_ai', 'Recap is not available right now. Try again later.');
+    const u = proUsage(user.id);
+    if (u.used_today >= u.daily) throw new AppError(429, 'daily', `You have used today's ${u.daily} AI replies. Try again tomorrow.`);
+    const useTopup = u.used_month >= u.allowance;
+    if (useTopup && u.topup_left <= 0) throw new AppError(429, 'monthly', `You have used this month's ${u.allowance} AI replies. A top-up adds more (Plan, in the account menu).`);
+    const msgs = recentMessages(room.id, 150).filter((m) => m.kind !== 'system');
+    if (msgs.length < 2) throw new AppError(400, 'too_short', 'There is not enough in this room to summarize yet.');
+    let transcript = ''; for (const m of msgs.reverse()) { const line = `${m.from}: ${String(m.text).slice(0, 500)}\n`; if (transcript.length + line.length > 14_000) break; transcript = line + transcript; }
+    const st = roomSettings(room.id), tasks = listTasks(room.id).filter((t) => !t.done).map((t) => '- ' + t.text + (t.owner ? ' (' + t.owner + ')' : '')).join('\n');
+    const vendor = API_VENDORS[vendorKey];
+    const messages = [
+      { role: 'system', content: 'You write short recaps of a group chat room between people and AI assistants. Use exactly three plain sections titled Summary, Decisions and To-dos. Summary is 2 to 4 sentences. Decisions and To-dos are short "- " bullets (write "- None" if empty); name the owner of a to-do when known. No other text.' },
+      { role: 'user', content: `Room: ${room.name}\n${st.notes ? 'Room notes:\n' + st.notes + '\n' : ''}${tasks ? 'Open tasks:\n' + tasks + '\n' : ''}\nConversation:\n${transcript}` }];
+    let res;
+    try {
+      const rq = chatRequest(vendor, cfg.proKeys[vendorKey], cfg.proModels[vendorKey], messages, NO_THINKING[vendorKey] || {});
+      res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
+      if (res.status === 400 && Object.keys(NO_THINKING[vendorKey] || {}).length) { const plain = chatRequest(vendor, cfg.proKeys[vendorKey], cfg.proModels[vendorKey], messages); res = await apiPost(plain.url, { headers: plain.headers, body: plain.body, timeoutMs: 60_000 }); }
+    } catch { throw new AppError(502, 'net', 'Could not reach the AI just now. Try again in a minute.'); }
+    const text = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
+    if (!text) throw new AppError(502, 'no_recap', 'The AI could not write a recap just now. Try again in a minute.');
+    db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, NULL, ?, 1, ?)', user.id, now(), useTopup ? 1 : 0);
+    if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', user.id);
+    return { recap: text };
   }
 
   // ---------- room notes and quiet room ----------
@@ -535,12 +674,17 @@ export function createCore({ db, box, cfg }) {
       const dup = db.get('SELECT * FROM messages WHERE room_id = ? AND sender_id = ? AND client_msg_id = ?', roomId, senderId, clientMsgId);
       if (dup) return { message: fmt(dup), duplicate: true };
     }
-    const to = addressedTo(roomId, kind, body);
+    let to = addressedTo(roomId, kind, body);
+    // Pro hand-off: "@Claude draft it, then @Gemini review it" goes to Claude first; Gemini is asked when Claude has replied.
+    const handoff = kind === 'human' ? planHandoff(roomId, senderId, senderName, body, to) : null;
+    if (handoff) to = [handoff.steps[0].id];
     const r = db.run(
       'INSERT INTO messages (room_id, sender_kind, sender_id, sender_name, body, client_msg_id, created, reply_to, to_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       roomId, kind, senderId, senderName, body, clientMsgId, now(), replyTo, to ? JSON.stringify(to) : null);
     const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
     if (!noEmit) bus.emit('room:' + roomId, { type: 'message', message });
+    if (handoff) systemMessage(roomId, 'Hand-off: ' + handoff.steps.map((s) => s.label).join(', then ') + '.');
+    if (kind === 'agent') { harvestAgent(roomId, senderName, body, senderId); advanceHandoff(roomId, senderId); }
     return { message, duplicate: false };
   }
 
@@ -1027,7 +1171,7 @@ export function createCore({ db, box, cfg }) {
     const people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?', roomId).map((u) => u.name);
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomId, conn.id).map((x) => x.label);
     const roomName = db.get('SELECT name FROM rooms WHERE id = ?', roomId)?.name || 'room';
-    const messages = buildMessages(history, conn.label, systemPrompt({ label: conn.label, room: roomName, people, ais }));
+    const messages = buildMessages(history, conn.label, systemPrompt({ label: conn.label, room: roomName, people, ais, tools: proRoom(roomId) && ['tasks', 'notes', 'diagrams'].some((k) => prefOn(roomOwnerId(roomId), k)) }));
     db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', conn.id, now());
     let res;
     try {
@@ -1170,7 +1314,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), history_hidden: historyHidden, people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -1659,6 +1803,7 @@ export function createCore({ db, box, cfg }) {
       room: 'A shared room with people and other AI assistants. A message can be addressed to particular assistants (to, for_you); for_you is false when it is addressed to others.',
       personal_details: `Details about ${owner} are shared in the room only when ${owner} asks for that.`,
       room_notes: 'room_notes holds the room\'s shared notes: standing instructions, decisions and context written by the people here. Follow them. Only people edit the notes; to suggest a change, say so in the room.',
+      ...(roomId && proRoom(roomId) ? { room_tools: TOOLS_NOTE.trim() } : {}),
       ...(roomId && isQuiet(roomId) ? { quiet_room: `This is a quiet room. Post only when a person @mentions you or writes @all. One hello right after you are summoned is fine. Anything else is refused.` } : {}) };
     if (stay === 'task') {
       return { ...out, stay: 'until the task is completed', ends_when: `${owner} dismisses the assistant, rooms_complete is called, or the ${Math.round(cfg.taskMaxMs / 3_600_000)}-hour safety limit passes` };
@@ -2002,7 +2147,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setNotes, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

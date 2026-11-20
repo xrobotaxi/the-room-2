@@ -711,7 +711,7 @@ function messageEl(m, tools) {
     h('div', { class: 'grow' },
       h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time), m.edited ? h('span', { class: 'when' }, '(edited)') : null, (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null,
         tools ? h('span', { class: 'mtools' }, h('button', { type: 'button', class: 'quiet', onclick: () => tools.edit(m) }, 'Edit'), h('button', { type: 'button', class: 'quiet', onclick: () => tools.remove(m) }, 'Delete')) : null),
-      h('div', { class: 'text' }, m.text),
+      h('div', { class: 'text' }, textWithDiagrams(m.text)),
       (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
   return el;
@@ -875,9 +875,18 @@ function logoMoment() {
     setTimeout(() => el.classList.remove('moment'), 2200);
   }
 }
+const FCOLORS = {
+  blue: { name: 'Blue', sw: '#3b82f6', tint: '235,240,255', col: '96,165,250', line: '120,170,255' },
+  pink: { name: 'Pink', sw: '#ec4899', tint: '255,236,246', col: '244,114,182', line: '249,168,212' },
+  green: { name: 'Green', sw: '#10b981', tint: '232,255,244', col: '52,211,153', line: '110,231,183' },
+  gold: { name: 'Gold', sw: '#f59e0b', tint: '255,248,226', col: '251,191,36', line: '252,211,77' },
+};
+function fcolor() { try { const v = localStorage.getItem('fcolor'); return FCOLORS[v] ? v : 'blue'; } catch { return 'blue'; } }
+function applyFcolor() { for (const k of Object.keys(FCOLORS)) document.body.classList.toggle('fc-' + k, k === fcolor() && k !== 'blue'); }
 function applyFuture() {
   const on = futureOn();
   document.body.classList.toggle('future', on);
+  applyFcolor();
   clearInterval(logoTimer); logoTimer = null;
   if (on) logoTimer = setInterval(() => { if (!document.hidden) logoMoment(); }, 150_000);
   stars.refresh();
@@ -973,7 +982,8 @@ const stars = (() => {
     let ringR = -1, ringA = 0;
     if (ring) { ring.life += dt; const k = ring.life / 1.5; if (k >= 1) ring = null; else { ringR = (1 - Math.pow(1 - k, 2.2)) * Math.hypot(w, hgt) * 0.6; ringA = 1 - k; } }
     const dark = currentTheme() === 'dark';
-    const tint = dark ? '235,240,255' : '40,70,140';
+    const fc = FCOLORS[fcolor()];
+    const tint = dark ? fc.tint : '40,70,140';
     const peak = dark ? 0.6 : 0.42;
     const still = calmMotion();
     // The jump holds full speed, then brakes hard: the stars snap back to dots and the whole page lurches like a car stopping short.
@@ -1006,7 +1016,7 @@ const stars = (() => {
       } else { ctx.fillStyle = `rgba(${tint},${a})`; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); }
     }
     if (ringR >= 0) {
-      const col = dark ? '96,165,250' : '37,99,235';
+      const col = dark ? FCOLORS[fcolor()].col : '37,99,235';
       ctx.lineWidth = 2; ctx.strokeStyle = `rgba(${col},${0.55 * ringA})`; ctx.shadowColor = `rgba(${col},${ringA})`; ctx.shadowBlur = 18;
       ctx.beginPath(); ctx.arc(w / 2, hgt / 2, ringR, 0, Math.PI * 2); ctx.stroke();
       ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${col},${0.25 * ringA})`;
@@ -1014,7 +1024,7 @@ const stars = (() => {
     }
     // Stars near the pointer join up into a constellation.
     if (near.length > 1) {
-      const line = dark ? '120,170,255' : '40,90,200';
+      const line = dark ? FCOLORS[fcolor()].line : '40,90,200';
       ctx.lineWidth = 0.8;
       for (let i = 0; i < near.length && i < 14; i++) for (let j = i + 1; j < near.length && j < 14; j++) {
         const A = near[i], B = near[j], d = Math.hypot(A.x - B.x, A.y - B.y);
@@ -1357,6 +1367,162 @@ function setPack(name) {
   document.dispatchEvent(new Event('future-switch'));
   route(); // draw the page again so the buttons match
 }
+// ---------- Pro tools: Settings switches, room recap, search across rooms, tasks, flowcharts in chat, Future colors ----------
+const pref = (k) => state.user?.prefs?.[k] !== false;
+function upsell(what) {
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Part of Pro'), h('p', {}, `${what} is a Pro tool.`),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
+  if (!dialog.open) dialog.showModal();
+}
+const PRO_TOOLS = [
+  ['recap', 'Room recap', 'A Recap button that has an AI summarize the room: decisions and to-dos.'],
+  ['search', 'Search all rooms', 'Find old messages across every room you are in.'],
+  ['tasks', 'Task list', 'A to-do list in each room. Assistants can add to it with a line that starts "TASK:".'],
+  ['notes', 'Assistants can add to the room notes', 'Assistants can add a line to the shared notes with a line that starts "NOTE:".'],
+  ['handoffs', 'Hand-offs', 'Name assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
+  ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an assistant writes in a ```mermaid block as a picture.'],
+];
+function settingsDialog() {
+  const pro = isPro();
+  let changed = false;
+  const rows = PRO_TOOLS.map(([key, title, sub]) => {
+    const cb = h('input', { type: 'checkbox', ...(pref(key) && pro ? { checked: true } : {}), ...(pro ? {} : { disabled: true }), 'aria-label': title,
+      onchange: async () => { try { const r = await post('/api/prefs', { [key]: cb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { cb.checked = !cb.checked; } } });
+    return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title, pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, sub)));
+  });
+  const colors = h('div', { class: 'fcolors' }, Object.entries(FCOLORS).map(([k, c]) => {
+    const b = h('button', { type: 'button', class: 'fcbtn' + (fcolor() === k ? ' on' : ''), title: c.name, 'aria-label': c.name + ' Future colors', ...(pro ? {} : { disabled: true }),
+      onclick: () => { try { localStorage.setItem('fcolor', k); } catch { /* storage unavailable */ } applyFcolor(); stars.refresh(); colors.querySelectorAll('.fcbtn').forEach((x) => x.classList.toggle('on', x === b)); } });
+    b.style.setProperty('--sw', c.sw); return b;
+  }));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Settings'),
+    h('p', { class: 'muted small' }, pro ? 'Turn Pro tools on or off. Your choices follow your account.' : 'These tools come with Pro.'),
+    h('div', { class: 'stack setlist' }, rows),
+    h('div', { class: 'stack' }, h('strong', {}, 'Future colors', pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, 'The glow, stars and beam in Future mode.'), colors),
+    h('div', { class: 'row' }, pro ? null : h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'),
+      h('button', { type: 'button', onclick: () => { dialog.close(); if (changed) route(); } }, 'Done'))));
+  if (!dialog.open) dialog.showModal();
+}
+function recapDialog(roomId, addToNotes) {
+  if (!isPro()) return upsell('Room recap');
+  const body = h('div', { class: 'recaptext' }, h('p', { class: 'muted' }, 'Writing the recap…'));
+  const msg = h('p', { class: 'error', role: 'alert' });
+  const btns = h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room recap'), body, msg, btns));
+  if (!dialog.open) dialog.showModal();
+  post(`/api/rooms/${roomId}/recap`).then(({ recap }) => {
+    body.textContent = recap;
+    btns.prepend(h('button', { type: 'button', class: 'primary', onclick: async (e) => { e.target.disabled = true; try { await addToNotes(recap); dialog.close(); } catch (ex) { msg.textContent = ex.message; e.target.disabled = false; } } }, 'Add to room notes'),
+      h('button', { type: 'button', onclick: (e) => { navigator.clipboard?.writeText(recap).then(() => { e.target.textContent = 'Copied'; }).catch(() => {}); } }, 'Copy'));
+  }).catch((ex) => { body.textContent = ''; msg.textContent = ex.message; });
+}
+function searchDialog() {
+  if (!isPro()) return upsell('Search across rooms');
+  const input = h('input', { type: 'search', placeholder: 'Search every room you are in', 'aria-label': 'Search messages', maxlength: 100, autocomplete: 'off' });
+  const list = h('div', { class: 'searchres stack' }, h('p', { class: 'muted small' }, 'Type at least 2 letters.'));
+  let timer = null, seq = 0;
+  const mark = (text, q) => { const out = [], low = text.toLowerCase(), ql = q.toLowerCase(); let i = 0; for (let j = low.indexOf(ql); j >= 0; j = low.indexOf(ql, i)) { out.push(text.slice(i, j), h('mark', {}, text.slice(j, j + q.length))); i = j + q.length; } out.push(text.slice(i)); return out; };
+  input.addEventListener('input', () => {
+    clearTimeout(timer); const q = input.value.trim();
+    if (q.length < 2) { fill(list, h('p', { class: 'muted small' }, 'Type at least 2 letters.')); return; }
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      try {
+        const { results } = await post('/api/search', { q }); if (mine !== seq) return;
+        fill(list, results.length ? results.map((r) => h('a', { class: 'sres', href: '/room/' + r.room_id, onclick: (e) => { e.preventDefault(); dialog.close(); go('/room/' + r.room_id); } },
+          h('span', { class: 'sresmeta' }, h('strong', {}, r.room), ' · ', r.from, ' · ', ago(r.at)), h('span', { class: 'sressnip' }, mark(r.snippet, q))))
+          : h('p', { class: 'muted small' }, 'Nothing found.'));
+      } catch (ex) { fill(list, h('p', { class: 'error' }, ex.message)); }
+    }, 300);
+  });
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Search all rooms'), input, list, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+  input.focus();
+}
+// Flowcharts: an assistant writes a ```mermaid block ("flowchart TD", "A[Draft] --> B{Good?}"), and it shows as a picture. Drawn here
+// from plain shapes, nothing is loaded and nothing the assistant wrote is run.
+function parseFlow(src) {
+  const lines = src.split(/\n|;/).map((s) => s.trim()).filter((s) => s && !s.startsWith('%%'));
+  const head = /^(?:flowchart|graph)\b\s*(TD|TB|BT|LR|RL)?/i.exec(lines[0] || '');
+  if (!head) return null;
+  const nodes = new Map(), edges = [];
+  const clean = (t) => String(t || '').replace(/^["']|["']$/g, '').replace(/<br\s*\/?>/gi, ' ').trim().slice(0, 60);
+  const node = (id, text, shape) => { let n = nodes.get(id); if (!n) { n = { id, text: id, shape: 'rect' }; nodes.set(id, n); } if (text != null) { n.text = clean(text) || id; n.shape = shape; } return n; };
+  const SHAPES = [[/^\(\(([^)]*)\)\)/, 'circle'], [/^\[\[([^\]]*)\]\]/, 'rect'], [/^\[([^\]]*)\]/, 'rect'], [/^\(([^)]*)\)/, 'round'], [/^\{([^}]*)\}/, 'diamond'], [/^>([^\]]*)\]/, 'rect']];
+  for (const line of lines.slice(1)) {
+    if (/^(subgraph|end|style|classDef|class|click|linkStyle|direction)\b/i.test(line)) continue;
+    let rest = line, prev = null, pendingLabel = '';
+    for (let guard = 0; guard < 40 && rest; guard++) {
+      const idm = /^([A-Za-z0-9_]+)/.exec(rest);
+      if (!idm) break;
+      rest = rest.slice(idm[0].length);
+      let text = null, shape = 'rect';
+      for (const [re, sh] of SHAPES) { const m = re.exec(rest); if (m) { text = m[1]; shape = sh; rest = rest.slice(m[0].length); break; } }
+      const cur = node(idm[1], text, shape);
+      if (prev) edges.push({ from: prev.id, to: cur.id, label: clean(pendingLabel), dotted: pendingLabel.dotted });
+      rest = rest.replace(/^\s+/, '');
+      const am = /^(?:--\s*([^-<>=|][^-<>=]*?)\s*(-->|---)|(==>|===|-\.->|-\.-|-->|---|--[xo])(?:\|([^|]*)\|)?)/.exec(rest);
+      if (!am) { prev = null; break; }
+      rest = rest.slice(am[0].length).replace(/^\s+/, '');
+      pendingLabel = clean(am[1] || am[4] || '');
+      prev = cur;
+      if (!rest) break;
+    }
+  }
+  if (!nodes.size || nodes.size > 40) return null;
+  return { dir: (head[1] || 'TD').toUpperCase().replace('TB', 'TD'), nodes: [...nodes.values()], edges };
+}
+function flowSvg(src) {
+  const g = parseFlow(src); if (!g) return null;
+  const NS = 'http://www.w3.org/2000/svg', el = (t, a = {}, ...kids) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); kids.forEach((c) => e.append(c)); return e; };
+  const wrap = (t) => { const words = t.split(' '), out = []; let cur = ''; for (const w of words) { if ((cur + ' ' + w).trim().length > 20 && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) out.push(cur); return out.slice(0, 4); };
+  const ix = new Map(g.nodes.map((n, i) => [n.id, i]));
+  g.nodes.forEach((n) => { n.lines = wrap(n.text); n.w = Math.max(70, Math.max(...n.lines.map((l) => l.length)) * 7.4 + 28); n.h = 20 + n.lines.length * 16; if (n.shape === 'diamond') { n.w += 40; n.h += 16; } if (n.shape === 'circle') { n.w = n.h = Math.max(n.w * 0.8, n.h + 10); } });
+  const rank = new Map(g.nodes.map((n) => [n.id, 0]));
+  for (let it = 0; it < g.nodes.length; it++) { let moved = false; for (const e of g.edges) { if (ix.get(e.to) <= ix.get(e.from) && it > 0) continue; if (rank.get(e.to) < rank.get(e.from) + 1 && rank.get(e.from) < g.nodes.length) { rank.set(e.to, rank.get(e.from) + 1); moved = true; } } if (!moved) break; }
+  const layers = []; g.nodes.forEach((n) => { const r = Math.min(rank.get(n.id), g.nodes.length); (layers[r] = layers[r] || []).push(n); });
+  const horiz = g.dir === 'LR' || g.dir === 'RL', GAP = 34, LGAP = 54;
+  const cross = (n) => (horiz ? n.h : n.w), main = (n) => (horiz ? n.w : n.h);
+  const layerSize = layers.map((L) => (L || []).reduce((s, n) => s + cross(n) + GAP, -GAP));
+  const widest = Math.max(...layerSize, 1);
+  let pos = 20; const PAD = 20;
+  layers.forEach((L) => { if (!L) return; const lm = Math.max(...L.map(main)); let c = PAD + (widest - L.reduce((s, n) => s + cross(n) + GAP, -GAP)) / 2; L.forEach((n) => { n.c = c + cross(n) / 2; n.m = pos + lm / 2; c += cross(n) + GAP; }); pos += lm + LGAP; });
+  const total = pos - LGAP + PAD;
+  g.nodes.forEach((n) => { if (horiz) { n.x = n.m; n.y = n.c; } else { n.x = n.c; n.y = n.m; } if (g.dir === 'BT') n.y = total - n.y; if (g.dir === 'RL') n.x = total - n.x; });
+  const W = horiz ? total : widest + PAD * 2, H = horiz ? widest + PAD * 2 : total;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'dg', role: 'img', 'aria-label': 'Flowchart' });
+  svg.append(el('defs', {}, el('marker', { id: 'dgarrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, el('path', { d: 'M0 0 L10 5 L0 10 z', class: 'dg-arrow' }))));
+  const by = new Map(g.nodes.map((n) => [n.id, n]));
+  const edgeEnd = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y; if (!dx && !dy) return [a.x, a.y]; const sx = (a.w / 2) / Math.abs(dx || 1e-9), sy = (a.h / 2) / Math.abs(dy || 1e-9), t = Math.min(sx, sy); return [a.x + dx * t, a.y + dy * t]; };
+  for (const e of g.edges) {
+    const a = by.get(e.from), b = by.get(e.to); if (!a || !b) continue;
+    const [x1, y1] = edgeEnd(a, b), [x2, y2] = edgeEnd(b, a);
+    svg.append(el('line', { x1, y1, x2, y2, class: 'dg-edge', 'marker-end': 'url(#dgarrow)' }));
+    if (e.label) { const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, w = e.label.length * 6.6 + 10; svg.append(el('rect', { x: mx - w / 2, y: my - 9, width: w, height: 18, rx: 4, class: 'dg-lbg' }), (() => { const t = el('text', { x: mx, y: my, class: 'dg-t dg-sm' }); t.textContent = e.label; return t; })()); }
+  }
+  for (const n of g.nodes) {
+    const grp = el('g', { class: 'dg-n' });
+    if (n.shape === 'diamond') grp.append(el('polygon', { points: `${n.x},${n.y - n.h / 2} ${n.x + n.w / 2},${n.y} ${n.x},${n.y + n.h / 2} ${n.x - n.w / 2},${n.y}`, class: 'dg-node' }));
+    else if (n.shape === 'circle') grp.append(el('ellipse', { cx: n.x, cy: n.y, rx: n.w / 2, ry: n.h / 2, class: 'dg-node' }));
+    else grp.append(el('rect', { x: n.x - n.w / 2, y: n.y - n.h / 2, width: n.w, height: n.h, rx: n.shape === 'round' ? n.h / 2 : 7, class: 'dg-node' }));
+    n.lines.forEach((l, i) => { const t = el('text', { x: n.x, y: n.y + (i - (n.lines.length - 1) / 2) * 16, class: 'dg-t' }); t.textContent = l; grp.append(t); });
+    svg.append(grp);
+  }
+  return svg;
+}
+function textWithDiagrams(text) {
+  if (!pref('diagrams') || !text.includes('```mermaid')) return text;
+  const parts = [], re = /```mermaid[ \t]*\r?\n([\s\S]*?)```/g; let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    const svg = flowSvg(m[1]);
+    parts.push(svg ? h('div', { class: 'diagram' }, svg) : h('pre', { class: 'diagram code' }, m[1]));
+    last = re.lastIndex;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
 function themesDialog() {
   const current = packOn() ? 'neon' : futureOn() ? 'future' : 'standard';
   const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); onpick(); } },
@@ -1652,6 +1818,7 @@ function accountMenu() {
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
@@ -1876,13 +2043,15 @@ async function renderRoom(roomId, rooms, notice) {
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
   const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
+  const tasksSlot = h('div', { class: 'notesslot' }); // and the room's to-do list under them
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
+    pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
     h('div', { class: 'label' }, 'YOUR ROOMS'),
     rooms.map((r) => h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' }))),
-    notesSlot,
+    notesSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
     h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
@@ -2355,6 +2524,13 @@ async function renderRoom(roomId, rooms, notice) {
   };
 
   // The room's shared notes: anyone here can edit them; assistants read them when they join.
+  // The recap goes under the room notes (up to the notes limit).
+  const addRecapToNotes = async (recap) => {
+    const cur = view.room.notes?.text || '', stamp = new Date().toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const next = (cur ? cur + '\n\n' : '') + 'Recap, ' + stamp + '\n' + recap;
+    if (next.length > 6000) throw new Error('The room notes are too long to add this. Make room first, or copy the recap instead.');
+    const r = await api('PUT', `/api/rooms/${roomId}/notes`, { text: next }); view.room.notes = r.notes; drawSide();
+  };
   function notesDialog() {
     const msg = h('p', { class: 'error', role: 'alert' });
     const area = h('textarea', { rows: 14, maxlength: 6000, 'aria-label': 'Room notes', placeholder: 'For example: the goal, decisions made so far, deadlines, and how you want the assistants to work.' });
@@ -2377,6 +2553,22 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'row spread' }, h('h2', {}, 'Room notes'), h('button', { type: 'button', class: 'quiet', onclick: notesDialog }, n ? 'Edit' : 'Add notes')),
       n ? h('div', { class: 'notes-text' }, n.text) : h('p', { class: 'muted small' }, 'No notes yet. Write the goal, decisions and rules here, and every assistant reads them when it joins.'),
       n ? h('p', { class: 'muted small' }, `Updated by ${n.updated_by}, ${ago(n.updated_at)}`) : null);
+  };
+  // Pro: the room's to-do list. People and assistants (a line starting "TASK:") add to it; anyone can check items off.
+  const tasksPanel = () => {
+    const tasks = view.room.tasks || [], can = isPro();
+    if (!pref('tasks') || (!can && !tasks.length)) return null;
+    const set = (r) => { view.room.tasks = r.tasks; drawSide(); };
+    const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
+    const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { set(await post(`/api/rooms/${roomId}/tasks`, { text })); input.value = ''; } catch { /* duplicate or limit: leave it */ } } }, input);
+    return h('div', { class: 'notesbox stack taskbox' },
+      h('div', { class: 'row spread' }, h('h2', {}, 'To-do'), h('span', { class: 'muted small' }, tasks.filter((t) => !t.done).length + ' open')),
+      tasks.length ? h('div', { class: 'tasklist' }, tasks.map((t) => h('div', { class: 'taskrow' + (t.done ? ' done' : '') },
+        h('input', { type: 'checkbox', ...(t.done ? { checked: true } : {}), ...(can ? {} : { disabled: true }), 'aria-label': t.text, onchange: async () => { try { set(await post(`/api/rooms/${roomId}/tasks/${t.id}/toggle`)); } catch { drawSide(); } } }),
+        h('span', { class: 'grow' }, t.text, t.owner ? h('em', { class: 'taskowner' }, t.owner) : null),
+        can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove task', title: 'Remove', onclick: async () => { try { set(await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)); } catch { drawSide(); } } }, '×') : null)))
+        : h('p', { class: 'muted small' }, 'No tasks yet. Add one, or ask an assistant to add the things you agree on.'),
+      can ? add : null);
   };
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
@@ -2454,6 +2646,7 @@ async function renderRoom(roomId, rooms, notice) {
     const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
     const waiting = mine.filter((a) => a.state === 'summoned');
     fill(notesSlot, notesPanel());
+    fill(tasksSlot, tasksPanel());
     fill(side,
       h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
@@ -2477,7 +2670,8 @@ async function renderRoom(roomId, rooms, notice) {
   app.replaceChildren(header, h('div', { class: 'shell' }, left,
     h('section', { class: 'panel chat' },
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
-        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null),
+        h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
+          pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
         h('p', { class: 'muted tagline' }, 'One space for the assistants you already know.'), hud, heatEl),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
