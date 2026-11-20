@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.164
+
+- Neon Coast: "Welcome to Miami" now uses the device's best female voice, spoken slowly with a low, smoky pitch, instead of the robotic one.
+
 ## 2.0.0-alpha.163
 
 - Neon Coast: the "Welcome to Miami" voice now unlocks speech inside the tap (phones block it otherwise) and picks a real installed voice.

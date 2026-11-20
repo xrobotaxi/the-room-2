@@ -1156,9 +1156,14 @@ function neonRadio() {
       if (spoke || !window.speechSynthesis) return; spoke = true;
       const u = new SpeechSynthesisUtterance('Welcome to Miami');
       const vs = speechSynthesis.getVoices();
-      const v = vs.find((x) => /^en[-_]US/i.test(x.lang) && /male|david|alex|fred|daniel|google us/i.test(x.name)) || vs.find((x) => /^en/i.test(x.lang));
+      // A warm, low female voice: the best-sounding one the device has, spoken slowly with a soft, smoky pitch.
+      const en = vs.filter((x) => /^en/i.test(x.lang));
+      const want = [/ava|allison|samantha|serena|moira|tessa|karen|victoria|susan|zira|aria|jenny|sonia|libby|natasha|google (us|uk) english/i, /female|woman/i];
+      const rank = (x) => (/premium|enhanced|natural|neural|online/i.test(x.name) ? 0 : 1);
+      const pick = (re) => en.filter((x) => re.test(x.name)).sort((a, b) => rank(a) - rank(b))[0];
+      const v = pick(want[0]) || pick(want[1]) || en[0];
       if (v) u.voice = v;
-      u.lang = 'en-US'; u.pitch = 0.1; u.rate = 0.72; u.volume = 1;
+      u.lang = (v && v.lang) || 'en-US'; u.pitch = 0.85; u.rate = 0.68; u.volume = 1;
       window.__miami = u;
       try { speechSynthesis.resume(); } catch { /* optional */ }
       speechSynthesis.speak(u);
