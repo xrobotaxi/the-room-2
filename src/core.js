@@ -484,7 +484,7 @@ export function createCore({ db, box, cfg }) {
 
   // Shared theme: a Pro owner's current look is stored on the room, and guests who agree see it while they are in the room.
   // The owner's own page reports it (it lives in their browser). Guests never change it, and it is never saved to a guest's account.
-  const SHARED_THEMES = new Set(['neon', 'tokyo', 'rain', 'horror', 'future']);
+  const SHARED_THEMES = new Set(['neon', 'tokyo', 'rain', 'horror', 'matrix', 'future']);
   function setRoomTheme(user, roomId, theme) {
     const room = requireMember(user, roomId);
     if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');

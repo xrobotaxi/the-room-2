@@ -1098,11 +1098,13 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const packName = () => { if (shared.on) return ['neon', 'tokyo', 'rain', 'horror'].includes(shared.name) ? shared.name : ''; try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' || v === 'horror' || v === 'rain' ? v : ''; } catch { return ''; } };
+const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix'];
+const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
 const rainOn = () => packName() === 'rain';
+const matrixOn = () => packName() === 'matrix';
 // Cyberpunk 2.0: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
 const rainImg = () => '/theme/cyberpunk-rain-' + (matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide') + '.svg';
@@ -1471,6 +1473,18 @@ function driftSync() {
   if (driftTimer) return;
   driftApply();
   driftTimer = setInterval(() => { if (driftStep < 10) { driftStep++; driftApply(); } }, 60000);
+}
+// Matrix (public/matrixfx.js): falling code behind everything, the room forming out of it when you walk in, new messages typed out letter by letter.
+let matrixMod = null;
+const mxSeen = new Set(); // rooms that have already had their entrance this visit
+function matrixSync(restart) {
+  if (!matrixOn()) { matrixMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (matrixMod ||= import('/matrixfx.js')).then((m) => { if (restart) m.stop(); m.start(); }).catch(() => {});
+}
+function matrixIntro() { // a plain black cover goes up at once so the room is never seen before the code; the module then takes over
+  if (!document.querySelector('.mxcover')) document.body.append(h('div', { class: 'mxcover', 'aria-hidden': 'true' }));
+  (matrixMod ||= import('/matrixfx.js')).then((m) => { m.start(); m.intro(); }).catch(() => document.querySelector('.mxcover')?.remove());
+  setTimeout(() => document.querySelector('.mxcover')?.remove(), 8000); // never leave the screen covered
 }
 // Cyberpunk 2.0 extras (public/rainfx.js): visible rain and rain sound, loaded only while that theme is on.
 let rainMod = null;
@@ -2233,6 +2247,8 @@ function applyPack() {
   document.body.classList.toggle('neon', on);
   document.body.classList.toggle('tokyo', tokyoOn());
   document.body.classList.toggle('rain', rainOn());
+  document.body.classList.toggle('matrix', matrixOn());
+  { const ms = document.querySelector('.matrixscene'); if (matrixOn() && !ms) document.body.prepend(h('div', { class: 'matrixscene', 'aria-hidden': 'true' })); if (!matrixOn() && ms) ms.remove(); }
   const rs = document.querySelector('.rainscene');
   if (rainOn() && !rs) document.body.prepend(rainScene());
   if (!rainOn() && rs) rs.remove();
@@ -2245,7 +2261,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
-  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0);
+  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0); setTimeout(matrixSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = horrorImg(document.body.classList.contains('horrorcalm')); if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -2341,7 +2357,7 @@ function neonRadio() {
 }
 
 // ---------- Shared theme (guest side and owner side) ----------
-const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', horror: 'Haunted Hours', future: 'Future' };
+const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', horror: 'Haunted Hours', matrix: 'The Matrix', future: 'Future' };
 const sget = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const sput = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage unavailable */ } };
 let themeFill = null, reportedTheme = '';
@@ -2605,6 +2621,7 @@ function themesDialog() {
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
     card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain')),
+    card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix')),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
@@ -2904,7 +2921,7 @@ function accountMenu() {
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
     packOn() ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}`)) : null,
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : futureOn() ? 'Future' : 'Standard')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : matrixOn() ? 'The Matrix' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
@@ -3241,6 +3258,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && tokyoOn() && m.kind === 'human') tkMod?.then((x) => x.egg(m.text)).catch(() => {});
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (liveNow && m.kind !== 'system') h666Msg();
+    if (liveNow && m.kind !== 'system' && matrixOn()) { const tx = el.querySelector('.text'); if (tx && tx.textContent.trim() && !tx.querySelector('svg,img,canvas,pre,video')) { tx.classList.add('mxhide'); (matrixMod ||= import('/matrixfx.js')).then((x) => x.type(el)).catch(() => tx.classList.remove('mxhide')); } }
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
@@ -3810,6 +3828,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
+  if (matrixOn() && entered && !mxSeen.has(roomId)) { mxSeen.add(roomId); matrixIntro(); } // once per room visit, like the Haunted rebuild
   h666.name = view.room.name; h666.roomId = roomId;
   if (horrorOn() && entered && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); } // once per room, not on every switch back
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});

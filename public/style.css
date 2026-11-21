@@ -1537,3 +1537,63 @@ body.h666 .hpent { filter: drop-shadow(0 0 8px #ff2a1f); }
 body.horror .roomlink[title="666"] .av { border-color: #6b0f0f; background: radial-gradient(circle at 30% 30%, rgba(255, 70, 40, .35), transparent 60%), linear-gradient(145deg, #b5502f, #7e2a16); box-shadow: inset 0 0 8px rgba(255, 60, 20, .7), 0 0 9px rgba(200, 30, 20, .65); animation: h666burn 7s ease-in-out infinite; }
 @keyframes h666burn { 0%, 100% { color: #2a0a06; text-shadow: 0 0 4px #ff3a1a; } 50% { color: rgba(40, 10, 6, .12); text-shadow: 0 0 10px #ff3a1a, 0 0 2px #ff7a3a; } }
 body.horrorcalm .roomlink[title="666"] .av { animation: none; }
+
+/* ---- The Matrix: falling code, and the chat on Neo's CRT monitor (public/matrixfx.js) ---- */
+.sw-matrix { background: repeating-linear-gradient(90deg, rgba(0, 255, 65, .55) 0 2px, transparent 2px 7px), linear-gradient(180deg, #000, #021a0a 60%, #00ff41 130%); }
+.matrixscene { display: none; }
+body.appview.matrix .matrixscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #000; }
+.mxbg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .72; }
+.mxcover { position: fixed; inset: 0; z-index: 3500; background: #000; pointer-events: none; }
+.mxintro { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3400; pointer-events: none; }
+body.appview.matrix, body.appview.matrix.light {
+  --paper: #000; --card: rgba(0, 14, 5, .7); --ink: #9dffc2; --muted: #3fae6c; --line: rgba(0, 255, 65, .22);
+  --accent: #00ff41; --accent-text: #7dffb0; --accent-ink: #001a08; --good: #00ff41; --warn: #d7ff5a; --bad: #ff5a5a; --radius: 2px;
+  --c0: #00ff41; --c1: #7dffb0; --c2: #b8ffd2; --c3: #3fe08a; --c4: #9dffc2; --c5: #d7ff5a;
+  background: #000; color: var(--ink); font-family: 'Courier New', Courier, 'Lucida Console', 'Nimbus Mono PS', monospace; }
+body.appview.matrix button, body.appview.matrix input, body.appview.matrix textarea, body.appview.matrix select { font-family: inherit; }
+body.appview.matrix #app { position: relative; z-index: 1; }
+body.appview.matrix .topbar { position: relative; z-index: 30; background: rgba(0, 8, 3, .8); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-bottom: 1px solid rgba(0, 255, 65, .4); }
+body.appview.matrix .panel { background: rgba(0, 12, 4, .52); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); border: 1px solid rgba(0, 255, 65, .28); border-radius: 2px; box-shadow: 0 0 18px rgba(0, 255, 65, .08); }
+body.appview.matrix .label, body.appview.matrix .chathead .label { color: #3fae6c; letter-spacing: .2em; }
+body.appview.matrix .motto { color: #3fae6c; border-left-color: rgba(0, 255, 65, .4); }
+body.appview.matrix button { border-radius: 2px; border-color: rgba(0, 255, 65, .35); color: var(--ink); }
+body.appview.matrix button:hover:not(:disabled) { border-color: #00ff41; background: rgba(0, 255, 65, .1); }
+body.appview.matrix button.primary, body.appview.matrix button.summon, body.appview.matrix button.send { background: #00ff41; color: #001a08; border-color: #00ff41; border-radius: 2px; }
+body.appview.matrix .proais-btn { background: transparent; border-color: #00ff41; color: #00ff41; }
+body.appview.matrix input, body.appview.matrix textarea, body.appview.matrix select { background: rgba(0, 10, 3, .85); border-color: rgba(0, 255, 65, .3); border-radius: 2px; color: #9dffc2; }
+body.appview.matrix input:focus, body.appview.matrix textarea:focus { outline: none; border-color: #00ff41; box-shadow: 0 0 0 2px rgba(0, 255, 65, .25); }
+body.appview.matrix .roomlink { border: 1px solid transparent; border-radius: 2px; }
+body.appview.matrix .roomlink:hover { background: rgba(0, 255, 65, .08); }
+body.appview.matrix .roomlink.on { border-color: #00ff41; background: rgba(0, 255, 65, .1); box-shadow: inset 3px 0 0 #00ff41; }
+body.appview.matrix .roomlink .av { background: #001a08; color: #00ff41; border: 1px solid #00ff41; border-radius: 3px; text-shadow: 0 0 8px #00ff41; }
+body.appview.matrix .roomlink .dot.here.on { background: #00ff41; border-color: #00ff41; box-shadow: 0 0 8px #00ff41; }
+body.appview.matrix dialog, body.appview.matrix .acctmenu { background: #010d05; border: 1px solid rgba(0, 255, 65, .5); color: var(--ink); border-radius: 3px; box-shadow: 0 0 30px rgba(0, 255, 65, .15); }
+body.appview.matrix dialog::backdrop { background: rgba(0, 6, 2, .8); backdrop-filter: blur(3px); }
+body.appview.matrix .messages { scrollbar-color: rgba(0, 255, 65, .5) transparent; }
+body.appview.matrix .chathead h1 { font-family: inherit; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #b8ffd2; text-shadow: 0 0 6px rgba(90, 255, 160, .9), 0 0 18px rgba(0, 255, 100, .45); }
+body.appview.matrix .brandname { font-family: inherit; letter-spacing: .12em; text-shadow: 0 0 8px rgba(0, 255, 100, .7); }
+
+/* Neo's monitor: a dark grey-green plastic bezel with a recessed ridge, a screen that bulges a little at the corners, scanlines,
+   a faint glass reflection, a slow bar of light rolling down, and the pale green phosphor text of the film. */
+body.appview.matrix .panel.chat { position: relative; overflow: hidden; border: 22px solid; border-color: #3f493c #2e362b #232a21 #2e362b; border-radius: 40px; backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: radial-gradient(ellipse at 50% 38%, #052414 0%, #010e06 62%, #000 100%);
+  box-shadow: 0 0 0 2px #080b07, 0 16px 46px rgba(0, 0, 0, .85), 0 0 56px rgba(0, 255, 110, .13), inset 0 0 0 3px #080b07, inset 0 0 0 6px #1b2219, inset 0 0 90px rgba(0, 255, 110, .15), inset 0 0 26px rgba(0, 0, 0, .95); }
+body.appview.matrix .panel.chat::after { content: ''; position: absolute; inset: 0; border-radius: 18px; pointer-events: none; z-index: 6;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, rgba(0, 0, 0, 0) 1px 3px), radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, .6) 100%), linear-gradient(155deg, rgba(190, 255, 215, .08) 0%, rgba(190, 255, 215, 0) 26%);
+  animation: mxflick 6s steps(1) infinite; }
+body.appview.matrix .panel.chat::before { content: ''; position: absolute; left: 0; right: 0; top: -90px; height: 90px; pointer-events: none; z-index: 5; background: linear-gradient(180deg, rgba(120, 255, 170, 0), rgba(120, 255, 170, .05), rgba(120, 255, 170, 0)); animation: mxroll 7.5s linear infinite; }
+@keyframes mxflick { 0%, 100% { opacity: 1; } 41% { opacity: .93; } 42% { opacity: 1; } 77% { opacity: .9; } 78% { opacity: 1; } }
+@keyframes mxroll { from { transform: translateY(0); } to { transform: translateY(calc(100vh + 120px)); } }
+body.appview.matrix .panel.chat .chathead { border-bottom-color: rgba(125, 255, 176, .25); background: transparent; }
+body.appview.matrix .panel.chat .composer { background: transparent; border-top-color: rgba(125, 255, 176, .25); }
+body.appview.matrix .panel.chat .msg .text, body.appview.matrix .panel.chat .msg .who, body.appview.matrix .panel.chat .msg .to { color: #86ffb4 !important; text-shadow: 0 0 4px rgba(90, 255, 160, .85), 0 0 12px rgba(0, 255, 100, .35); }
+body.appview.matrix .panel.chat .msg .who { color: #c6ffdc !important; text-transform: uppercase; letter-spacing: .08em; }
+body.appview.matrix .panel.chat .msg { border-color: transparent; background: transparent; }
+body.appview.matrix .panel.chat .msg .when, body.appview.matrix .panel.chat .msg.system { color: #3fae6c !important; text-shadow: none; }
+body.appview.matrix .panel.chat textarea { background: transparent; border: 1px solid rgba(125, 255, 176, .35); color: #86ffb4; text-shadow: 0 0 5px rgba(90, 255, 160, .7); caret-color: #86ffb4; }
+body.appview.matrix .panel.chat textarea::placeholder { color: #3fae6c; }
+.mxhide { visibility: hidden; }
+.mxcur { display: inline-block; width: .6em; height: 1.05em; margin-left: 2px; vertical-align: -.15em; background: #86ffb4; box-shadow: 0 0 8px #3dff9a; animation: mxblink 1s steps(1) infinite; }
+@keyframes mxblink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@media (max-width: 800px) { body.appview.matrix .panel.chat { border-width: 10px; border-radius: 22px; } body.appview.matrix .panel.chat::after { border-radius: 12px; } }
+@media (max-width: 800px) { body.appview.matrix .chathead h1 { font-size: 1.5rem; letter-spacing: .05em; overflow-wrap: anywhere; } }

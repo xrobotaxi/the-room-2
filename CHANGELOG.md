@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.243
+
+- New theme: The Matrix. Falling green code (mirrored katakana, digits, white-green heads) runs behind the whole app all the time. Walking into a room, you see only the code at first; it then turns into the room piece by piece, some places sooner than others (top bar, rooms list and side column first, the chat last), and settles into the background. The chat is Neo's CRT monitor: a dark plastic bezel, rounded screen, scanlines, glass glint, a slow rolling light bar and the pale green phosphor text of the film; new messages type themselves out with a block cursor. A tap or key skips the entrance. It can be offered to guests like the other themes.
+
 ## 2.0.0-alpha.242
 
 - Haunted Hours, room 666: a room named exactly 666 opens with every panel wrecked until the last knock and the pentagram burning red; Alexa is already there and says "You named it."; the title flips to 999 now and then; the room's tile is red and its number burns away; a red counter behind the cemetery counts messages (6: a bell, 66: the lights die, 666: she walks to the star); every blackout is long; and at 6 and 66 minutes in the room it is "midnight" (bells, blackout and the jump-scare sequence if switched on). All of it only for people who chose "Raise the dead", and nothing is sent to anyone.
