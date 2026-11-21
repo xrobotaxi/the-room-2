@@ -1165,6 +1165,8 @@ export function createCore({ db, box, cfg }) {
   const apiShouldReply = (m, conn, roomId) => {
     if (m.kind === 'system' || m.from === conn.label || m.for_you === false) return false;
     if (Array.isArray(m.to) && m.to.includes(conn.label)) return true;
+    // "@all" / "@everyone" from a person: every API and Pro AI answers, not just the one whose turn it is.
+    if (m.kind === 'human' && EVERYONE.test(m.text || '')) return true;
     if (isQuiet(roomId)) return m.kind === 'human' && EVERYONE.test(m.text || '');
     if (m.to || m.kind !== 'human') return false; // addressed to someone else, or an AI talking
     // "everyone", "everybody", "all of you", "you guys" without the @ count as @all.

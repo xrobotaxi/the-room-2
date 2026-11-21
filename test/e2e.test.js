@@ -1722,6 +1722,12 @@ test('API AIs in a room: a free hello on joining; an unnamed message gets one an
   await new Promise((r) => setTimeout(r, 300));
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Morning all' });
   assert.ok(await waitFor(async () => calls === 5), '"Morning all" wakes both');
+  await new Promise((r) => setTimeout(r, 300));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: '@all what do you think?' });
+  assert.ok(await waitFor(async () => calls === 7), '"@all" wakes both API AIs, not just the one whose turn it is');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(calls, 7);
+  calls = 5; // the rest of this test counts from here
   // A short name: "Claude say hi" (the rest of "API Claude") is for that AI only.
   await new Promise((r) => setTimeout(r, 300));
   await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Claude say hi' });

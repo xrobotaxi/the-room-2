@@ -553,6 +553,12 @@ const notePhotos = (view) => {
 const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor']);
 // The API version of an AI shows the same logo as its memory version.
 const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen' };
+// Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
+const mentionsMe = (text) => {
+  const n = String(state.user?.name || '').trim(); if (!n || !text) return false;
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [n, n.split(/\s+/)[0]].some((x) => x.length >= 2 && new RegExp('(^|\\s)@' + esc(x) + '(?![\\p{L}\\p{N}_])', 'iu').test(text));
+};
 const avatar = (name, kind = '', provider = '', userId = '') => {
   provider = API_LOGO[provider] || provider;
   if (userId && photos.get(userId)) {
@@ -3100,7 +3106,7 @@ async function renderRoom(roomId, rooms, notice) {
     }
     if (liveNow && packOn()) {
       if (m.kind === 'system' && /\bjoined\.?$/.test(m.text || '')) neonBanner('ASSISTANT JOINED', (m.text || '').replace(/\s*joined\.?$/, ''));
-      else if (m.kind === 'agent' || (m.kind === 'human' && m.sender_id !== state.user.id && ((m.to || []).some((n) => String(n).toLowerCase() === String(state.user.name || '').toLowerCase()) || /(^|\s)@all\b/i.test(m.text || '')))) {
+      else if (m.kind === 'agent' || (m.kind === 'human' && m.sender_id !== state.user.id && ((m.to || []).some((n) => String(n).toLowerCase() === String(state.user.name || '').toLowerCase()) || /(^|\s)@all\b/i.test(m.text || '') || mentionsMe(m.text)))) {
         neonPhone(m, () => { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('pnflash'); setTimeout(() => el.classList.remove('pnflash'), 1600); });
       }
     }
@@ -3175,7 +3181,10 @@ async function renderRoom(roomId, rooms, notice) {
     const here = [...(view?.my_agents || []), ...(view?.other_agents || [])]
       .filter((a) => (a.state === 'in_room' || a.state === 'away') && !seen.has(a.label.toLowerCase()) && seen.add(a.label.toLowerCase()))
       .map((a) => ({ label: a.label, provider: a.provider, sub: a.owner ? `${a.owner}'s assistant` : 'Your assistant' }));
-    return [...here, { label: 'all', sub: 'Every assistant in the room' }];
+    // The other people in this room can be @mentioned too (the host sees guests, a guest sees the host).
+    const people = (view?.members || []).filter((u) => u.id !== state.user.id && !seen.has(String(u.name || '').toLowerCase()) && u.name)
+      .map((u) => ({ label: u.name, person: true, userId: u.id, sub: u.role === 'owner' ? 'Room owner' : 'Person in this room' }));
+    return [...here, ...people, { label: 'all', sub: 'Every assistant in the room' }];
   };
   const closePick = () => { picker.hidden = true; mp.items = []; box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-activedescendant'); };
   const choose = (item) => {
@@ -3189,9 +3198,9 @@ async function renderRoom(roomId, rooms, notice) {
   const drawPick = () => {
     fill(picker, mp.items.map((it, i) => h('div', { class: 'mention' + (i === mp.i ? ' on' : ''), role: 'option', id: 'mention-' + i, 'aria-selected': String(i === mp.i),
       onmousedown: (e) => { e.preventDefault(); choose(it); } },
-      it.provider ? avatar(it.label, 'ai', it.provider) : h('span', { class: 'av ai mention-all', 'aria-hidden': 'true' }, '@'),
+      it.provider ? avatar(it.label, 'ai', it.provider) : it.person ? avatar(it.label, '', '', it.userId) : h('span', { class: 'av ai mention-all', 'aria-hidden': 'true' }, '@'),
       h('span', { class: 'grow' }, h('span', { class: 'mname' }, '@' + it.label), h('span', { class: 'muted small' }, it.sub)))),
-      mp.items.length === 1 ? h('p', { class: 'muted small mention-note' }, 'No assistants are in the room yet. Summon one to @mention it by name.') : null);
+      !mp.items.some((x) => x.provider) && mp.items.length <= 1 ? h('p', { class: 'muted small mention-note' }, 'No assistants are in the room yet. Summon one to @mention it by name.') : null);
     box.setAttribute('aria-activedescendant', 'mention-' + mp.i);
   };
   const updatePick = () => {

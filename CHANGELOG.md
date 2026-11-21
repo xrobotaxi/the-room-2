@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.235
+
+- @mention list now also shows the other people in the room (a guest sees the host and the host sees guests), and a person who is @mentioned by name gets the alert.
+- "@all" now makes every API and Pro AI answer, not just the one whose turn it was.
+
 ## 2.0.0-alpha.234
 
 - Haunted: the lights go out at 4 minutes and once more at 10 minutes, then never again (the repeating blackout every 5 to 6 minutes is removed).
