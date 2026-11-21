@@ -441,7 +441,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
       if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
-      if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery.svg' || p === '/theme/cemetery-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
+      if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery.svg' || p === '/theme/cyberpunk-rain.svg' || p === '/theme/cyberpunk-rain-still.svg' || p === '/theme/cemetery-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/wallpapers\/[a-z]+(-thumb)?\.webp$/.test(p)) return serveStatic(res, p.slice(1));
       if (/^\/logos\/[a-z]+\.png$/.test(p) || p === '/sounds/miami.mp3') return serveStatic(res, p.slice(1));
       // A short-lived link to one shared file, handed to an assistant in the room. The link itself is the permission.

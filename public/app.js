@@ -1084,10 +1084,20 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const packName = () => { try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' || v === 'horror' ? v : ''; } catch { return ''; } };
+const packName = () => { try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' || v === 'horror' || v === 'rain' ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
+const rainOn = () => packName() === 'rain';
+// Cyberpunk 2.0: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
+// Visitors who ask their device for less motion get the still copy of the same picture.
+function rainScene() {
+  const el = document.createElement('div');
+  el.className = 'rainscene'; el.setAttribute('aria-hidden', 'true');
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.append(h('img', { class: 'rainimg', src: calm ? '/theme/cyberpunk-rain-still.svg' : '/theme/cyberpunk-rain.svg', alt: '', decoding: 'async' }), h('i', { class: 'rainvig' }));
+  return el;
+}
 // Cyber Tokyo Rain: a rainy neon city at night, all drawn here as plain shapes (original artwork). Always dark.
 function tokyoScene() {
   const R = wpRng(1989), pick = (a) => a[Math.floor(R() * a.length)];
@@ -2039,6 +2049,10 @@ function applyPack() {
   const was = document.body.classList.contains('neon');
   document.body.classList.toggle('neon', on);
   document.body.classList.toggle('tokyo', tokyoOn());
+  document.body.classList.toggle('rain', rainOn());
+  const rs = document.querySelector('.rainscene');
+  if (rainOn() && !rs) document.body.prepend(rainScene());
+  if (!rainOn() && rs) rs.remove();
   if (was !== on) for (const el of document.querySelectorAll('.topbar .brand .logo')) el.replaceWith(logo(true));
   let scene = document.querySelector('.neonscene');
   if (on && !scene) { scene = neonScene(); document.body.prepend(scene); paintSky(); clearInterval(skyTimer); skyTimer = setInterval(paintSky, 60_000); }
@@ -2329,6 +2343,7 @@ function themesDialog() {
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
+    card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain')),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
@@ -2627,7 +2642,7 @@ function accountMenu() {
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
     packOn() ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}`)) : null,
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : futureOn() ? 'Future' : 'Standard')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),

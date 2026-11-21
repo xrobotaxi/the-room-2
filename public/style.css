@@ -1428,3 +1428,36 @@ body.appview.tokyo .chathead h1 { text-shadow: 0 0 6px rgba(255, 170, 70, .9), 0
 
 /* Haunted Hours: the "In this room" tile slips away a little each minute (see driftSync in app.js). */
 body.horror .inroom { translate: var(--drift-x, 0px) 0; opacity: var(--drift-o, 1); transition: translate 60s linear, opacity 60s linear; }
+
+/* ===== Cyberpunk 2.0: a photographic rainy neon street behind frosted glass, hot pink and cyan accents ===== */
+.sw-rain { background: linear-gradient(180deg, #03090d, #0b2430 55%, #fa299e 70%, #2ee7ff 100%); }
+.rainscene { display: none; }
+body.appview.rain .rainscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #03090d; }
+.rainimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+.rainvig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(3, 9, 13, 0) 35%, rgba(3, 9, 13, .6) 100%); }
+body.appview.rain, body.appview.rain.light {
+  --paper: #03090d; --card: rgba(5, 14, 22, .66); --ink: #eaf6fa; --muted: #8fb0ba; --line: rgba(79, 238, 255, .18);
+  --accent: #fa299e; --accent-text: #ff7cc6; --accent-ink: #fff; --good: #4feeff; --warn: #ffd166; --bad: #ff5a6e; --radius: 4px;
+  --c0: #4feeff; --c1: #fa299e; --c2: #eaf6fa; --c3: #ff7cc6; --c4: #9be8ff; --c5: #ffd166;
+  background: #03090d; color: var(--ink); }
+body.appview.rain #app { position: relative; z-index: 1; }
+body.appview.rain .topbar { position: relative; z-index: 30; background: rgba(3, 9, 13, .72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid rgba(250, 41, 158, .6); }
+body.appview.rain .panel { background: rgba(5, 14, 22, .46); backdrop-filter: blur(3px) saturate(1.3); -webkit-backdrop-filter: blur(3px) saturate(1.3); border: 1px solid rgba(79, 238, 255, .2); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, .5), 0 0 18px rgba(79, 238, 255, .06); }
+body.appview.rain .panel.chat { border-top: 2px solid #fa299e; }
+body.appview.rain .chathead h1 { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #ff7cc6; text-shadow: 0 0 6px rgba(250, 41, 158, .9), 0 0 20px rgba(250, 41, 158, .5); }
+body.appview.rain .chathead .label, body.appview.rain .label { color: #4feeff; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .18em; }
+body.appview.rain .motto { color: #4feeff; border-left-color: rgba(79, 238, 255, .5); }
+body.appview.rain button { border-radius: 3px; border-color: rgba(79, 238, 255, .28); }
+body.appview.rain button:hover:not(:disabled) { border-color: #fa299e; background: rgba(250, 41, 158, .1); }
+body.appview.rain button.primary, body.appview.rain button.summon, body.appview.rain button.send { background: #fa299e; color: #fff; border-color: #fa299e; border-radius: 3px; }
+body.appview.rain button.primary:hover:not(:disabled), body.appview.rain button.summon:hover:not(:disabled) { background: #ff4fb0; }
+body.appview.rain .proais-btn { background: #4feeff; border-color: #4feeff; color: #02161a; }
+body.appview.rain input, body.appview.rain textarea, body.appview.rain select { background: rgba(2, 8, 14, .72); border-color: rgba(79, 238, 255, .25); border-radius: 3px; }
+body.appview.rain input:focus, body.appview.rain textarea:focus { outline: none; border-color: #fa299e; box-shadow: 0 0 0 2px rgba(250, 41, 158, .28); }
+body.appview.rain .roomlink { border: 1px solid transparent; border-radius: 3px; }
+body.appview.rain .roomlink:hover { background: rgba(250, 41, 158, .08); }
+body.appview.rain .roomlink.on { border-color: #fa299e; background: rgba(250, 41, 158, .12); }
+body.appview.rain .msg { border-color: rgba(79, 238, 255, .16); border-radius: 3px; }
+body.appview.rain dialog, body.appview.rain .acctmenu { background: #06121a; border: 1px solid rgba(250, 41, 158, .5); color: var(--ink); border-radius: 4px; }
+body.appview.rain dialog::backdrop { background: rgba(2, 6, 10, .75); backdrop-filter: blur(4px); }
+body.appview.rain .messages { scrollbar-color: rgba(250, 41, 158, .55) transparent; }

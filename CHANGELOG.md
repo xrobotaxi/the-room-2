@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.218
+
+- New theme, Cyberpunk 2.0: a photographic rainy neon street with animated rain, puddle ripples and mist, behind frosted panels with hot pink and cyan accents. A still copy is used when the device asks for reduced motion.
+
 ## 2.0.0-alpha.217
 
 - Haunted Hours: the "In this room" tile slowly drifts right and dims, one step a minute, until it is half off screen at 25% brightness after ten minutes.
