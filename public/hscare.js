@@ -5,6 +5,7 @@
 //   11:00  Alexa writes "YOU SHOULD GET OUT!", a second later "NOW!!!!!", and a whisper is heard
 //   12:00  third blackout: the figure walks forward (footsteps) and is standing on the star when the lights come back
 //   13:00  fourth blackout: 2 seconds of black, then her face with a scream for 2 seconds, then the room comes back and she is gone
+// The same sequence also starts at midnight and at 3 a.m. (the figure appears after the bells and the long blackout, then a minute apart).
 // Each step waits for the tab to be visible and no dialog to be open. If the tab stays hidden for a minute the sequence is dropped.
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -12,7 +13,7 @@ const FRAMES = 10, FW = 232, FH = 560; // nun_01 stands, nun_02..09 walk, nun_10
 // Where she stands in the picture, in the picture's own units (the same ones the pentagram uses): far back, and on the star.
 const GEO = { wide: { x: 836, y0: 520, h0: 40, y1: 735, h1: 330 }, tall: { x: 470, y0: 905, h0: 70, y1: 1290, h1: 470 } };
 
-let ctx = null, running = false, ac = null, bufs = {}, loaded = false, raf = 0, poll = 0;
+let ctx = null, running = false, busy = false, pv = new Set(), ac = null, bufs = {}, loaded = false, raf = 0, poll = 0;
 const timers = new Set(), nodes = new Set(), sources = new Set(), listeners = [];
 const fig = { on: false, y: 0, frame: 1, op: 0.55 };
 
@@ -74,32 +75,47 @@ function walk(ms) {
 }
 
 // ---------- the steps ----------
-function stage0() { ctx.lights?.(); later(() => figure(true), 1800); after(60, stage1); } // 10:00, in the dark of the second blackout
-function stage1() { // 11:00
+function stage0() { busy = true; ctx.lights?.(); later(() => figure(true), 1800); after(60, stage1); } // 10:00, in the dark of the second blackout
+function midnightStart() { // 12:00 a.m. and 3:00 a.m.: the bells and the long blackout come from haunt.js, so she appears after them
+  if (busy || !ready()) return; busy = true; later(() => figure(true), 17000); after(77, stage1);
+}
+function stage1(chain = true) { // 11:00
   play('whisper', 0.55);
   ctx.say?.('YOU SHOULD GET OUT!');
   later(() => ctx.say?.('NOW!!!!!'), 1300);
-  after(60, stage2);
+  if (chain) after(60, stage2);
 }
-function stage2() { // 12:00
+function stage2(chain = true) { // 12:00
   const d = add(el('div', 'hj-dark walk')); later(() => { d.remove(); nodes.delete(d); }, 4800);
   later(() => { play('footsteps', 0.5); walk(2800); }, 350);
-  after(60, stage3);
+  if (chain) after(60, stage3);
 }
 function stage3() { // 13:00
   const d = add(el('div', 'hj-dark scare')), img = el('img', 'hj-face'); img.alt = ''; img.src = '/haunt/face.webp'; d.append(img);
-  play('scream', 0.8, 2); // the first 2 seconds are black; the scream and the face land together on the third second
-  later(() => d.classList.add('show'), 2000);
+  // The first 2 seconds are black; the scream and the face land together on the third second. The face is shown by the audio clock
+  // (plus the device's output delay) so the two stay together; with no sound it simply waits 2 seconds.
+  const a = audio(), when = a && bufs.scream ? a.currentTime + 2 : 0;
+  if (when) play('scream', 0.8, 2);
+  const lag = when ? (a.outputLatency || a.baseLatency || 0) : 0;
+  const show = () => d.classList.add('show');
+  if (when) { const wait = () => { if (!d.isConnected) return; if (a.currentTime >= when + lag) show(); else raf = requestAnimationFrame(wait); }; later(() => { raf = requestAnimationFrame(wait); }, 1700); later(show, 2400); } else later(show, 2000);
   later(() => figure(false), 800); // she is gone when the lights return
-  later(() => { d.remove(); nodes.delete(d); }, 4600);
+  later(() => { d.remove(); nodes.delete(d); busy = false; }, 4600);
 }
 export function trigger(name) { // used by tests and by the "Preview" button
   if (!running) return;
-  ({ figure: () => figure(true), stage1, stage2, stage3 })[name]?.();
+  ({ figure: () => figure(true), stage1: () => stage1(false), stage2: () => stage2(false), stage3, midnight: midnightStart })[name]?.();
 }
-export function preview() { // the whole thing in about 15 seconds
+export function preview() { // the whole thing in about 15 seconds, and it can be run again and again without leaving anything behind
   if (!running) return;
-  figure(true); later(stage2, 2500); later(stage3, 9500);
+  clearScene(); figure(true);
+  for (const [fn, ms] of [[() => stage2(false), 2500], [stage3, 9500]]) { const t = later(fn, ms); pv.add(t); }
+}
+function clearScene() { // wipe anything a previous run left: pending preview steps, overlays, the walk, sounds
+  for (const t of pv) clearTimeout(t); pv.clear();
+  cancelAnimationFrame(raf); for (const n of nodes) n.remove(); nodes.clear();
+  for (const s of sources) { try { s.stop(); } catch { /* already ended */ } } sources.clear();
+  figure(false);
 }
 export function start(c) {
   ctx = c; if (running) return; running = true;
@@ -107,9 +123,20 @@ export function start(c) {
   const wake = () => { if (ac?.state === 'suspended') ac.resume(); };
   for (const ev of ['pointerdown', 'keydown']) { document.addEventListener(ev, wake, true); listeners.push(() => document.removeEventListener(ev, wake, true)); }
   after(600, stage0);
+  const tick = () => { // at 12:00 a.m. and 3:00 a.m. the sequence starts again, once per hour
+    later(() => {
+      const d = new Date();
+      if (d.getMinutes() === 0 && (d.getHours() === 0 || d.getHours() === 3)) {
+        const key = 'jumpmid:' + d.toDateString() + d.getHours();
+        try { if (!sessionStorage.getItem(key) && ready() && !busy) { sessionStorage.setItem(key, '1'); midnightStart(); } } catch { /* storage unavailable */ }
+      }
+      tick();
+    }, 20000 + Math.random() * 15000);
+  };
+  tick();
 }
 export function stop() {
-  if (!running) return; running = false;
+  if (!running) return; running = false; busy = false; pv.clear();
   for (const t of timers) clearTimeout(t); timers.clear(); cancelAnimationFrame(raf); clearInterval(poll);
   for (const n of nodes) n.remove(); nodes.clear();
   for (const s of sources) { try { s.stop(); } catch { /* already ended */ } } sources.clear();

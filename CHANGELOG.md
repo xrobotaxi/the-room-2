@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.238
+
+- Jump scare: running the preview again and again no longer drifts (each run clears the last one, and the face now follows the scream's own clock). The sequence also runs at 12:00 a.m. and 3:00 a.m. for people who have it switched on: figure after the bells and long blackout, Alexa's message a minute later, the walk a minute after that, then the face.
+
 ## 2.0.0-alpha.237
 
 - Haunted Hours jump scare (its own opt-in, off by default, in the first-time warning, in Themes and in the shared-theme question for guests). 10:00 a dark figure appears far back in the cemetery during the second blackout; 11:00 Alexa writes "YOU SHOULD GET OUT!" then "NOW!!!!!" with a whisper; 12:00 a third blackout in which she walks to the pentagram (footsteps); 13:00 a fourth blackout: two seconds of black, then her face with a scream for two seconds. Themes has a "Preview the jump scare (loud)" button. Nothing is sent to the server.
