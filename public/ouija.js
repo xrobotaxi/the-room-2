@@ -91,9 +91,9 @@ export async function ouija(el) {
   const release = () => { text?.classList.remove('ouija-hide'); };
   if (!text) return;
   let gsap;
-  try { gsap = await preload(); } catch { return release(); }
+  try { gsap = await Promise.race([preload(), new Promise((_, no) => setTimeout(no, 4000))]); } catch { return release(); }
   if (!el.isConnected || running.size >= MAX_AT_ONCE || document.hidden || text.querySelector('svg,img,canvas,pre,video')) return release();
-  await new Promise((r) => requestAnimationFrame(r)); // let the fonts and layout settle so the letters land exactly
+  await new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 400); }); // let the fonts and layout settle so the letters land exactly
   if (!el.isConnected) return release();
 
   const base = el.getBoundingClientRect();

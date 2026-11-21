@@ -122,11 +122,12 @@ export function start(c) {
   preload();
   const wake = () => { if (ac?.state === 'suspended') ac.resume(); };
   for (const ev of ['pointerdown', 'keydown']) { document.addEventListener(ev, wake, true); listeners.push(() => document.removeEventListener(ev, wake, true)); }
-  after(600, () => { if (!ctx.is666?.()) stage0(); }); // a room named 666 has its own times (6 and 66 minutes in)
+  after(ctx.f13?.() ? 540 : 600, () => { if (!ctx.is666?.()) stage0(); }); // a room named 666 has its own times (6 and 66 minutes in)
   const tick = () => { // at 12:00 a.m. and 3:00 a.m. the sequence starts again, once per hour
     later(() => {
       const d = new Date();
-      if (d.getMinutes() === 0 && (d.getHours() === 0 || d.getHours() === 3)) {
+      const e = ctx.f13?.() ? 59 : 0, hh = (d.getHours() + (e ? 1 : 0)) % 24;
+      if (d.getMinutes() === e && (hh === 0 || hh === 3)) {
         const key = 'jumpmid:' + d.toDateString() + d.getHours();
         try { if (!sessionStorage.getItem(key) && ready() && !busy) { sessionStorage.setItem(key, '1'); midnightStart(); } } catch { /* storage unavailable */ }
       }

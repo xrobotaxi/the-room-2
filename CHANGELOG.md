@@ -6,6 +6,13 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.244
+
+- Haunted: Alexa answers on the Ouija board. Typing hello, hello there, goodbye (the lights die) or a yes/no question gets an answer a few seconds later (at most one every 20 s).
+- Haunted: Friday the 13th. On the 13th of any month the moon turns red (deeper on a Friday), the blackouts and the jump scare come a minute early, and Alexa signs her messages with the date.
+- Room 666 (Haunted): the ghost takes over the room. Every few minutes all the words turn to a red blur for about 20 seconds (nobody can read anything), and about once an hour the next Enter press does nothing (the message box shudders).
+- Hardening: the Ouija writer can never leave a message invisible (time limits and a 9-second failsafe), and the 666 effects are wrapped so they cannot break sending or live updates.
+
 ## 2.0.0-alpha.243
 
 - New theme: The Matrix. Falling green code (mirrored katakana, digits, white-green heads) runs behind the whole app all the time. Walking into a room, you see only the code at first; it then turns into the room piece by piece, some places sooner than others (top bar, rooms list and side column first, the chat last), and settles into the background. The chat is Neo's CRT monitor: a dark plastic bezel, rounded screen, scanlines, glass glint, a slow rolling light bar and the pale green phosphor text of the film; new messages type themselves out with a block cursor. A tap or key skips the entrance. It can be offered to guests like the other themes.

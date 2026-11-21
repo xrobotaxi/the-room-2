@@ -1597,3 +1597,12 @@ body.appview.matrix .panel.chat textarea::placeholder { color: #3fae6c; }
 @keyframes mxblink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 @media (max-width: 800px) { body.appview.matrix .panel.chat { border-width: 10px; border-radius: 22px; } body.appview.matrix .panel.chat::after { border-radius: 12px; } }
 @media (max-width: 800px) { body.appview.matrix .chathead h1 { font-size: 1.5rem; letter-spacing: .05em; overflow-wrap: anywhere; } }
+
+/* Friday the 13th: the moon turns red (a deeper red on a Friday) */
+body.f13 .hmoonhalo, body.f13 .hmoondisc { filter: sepia(1) saturate(5) hue-rotate(-35deg); }
+body.f13fri .hmoonhalo, body.f13fri .hmoondisc { filter: sepia(1) saturate(9) hue-rotate(-45deg) brightness(.85); }
+
+/* Room 666: the ghost takes over. Words cannot be read for a few seconds, and now and then the Enter key does nothing */
+body.h666blind .msg .text, body.h666blind .msg .text * { color: transparent !important; text-shadow: 0 0 9px rgba(150, 20, 24, .85); transition: text-shadow 1.2s, color 1.2s; user-select: none; }
+.h666shake { animation: h666shake .6s linear 1; }
+@keyframes h666shake { 0%, 100% { transform: none; } 15% { transform: translateX(-4px); } 30% { transform: translateX(4px); } 45% { transform: translateX(-3px); } 60% { transform: translateX(3px); } 80% { transform: translateX(-1px); } }

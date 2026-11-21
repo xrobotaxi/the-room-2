@@ -1199,7 +1199,7 @@ function horrorCemetery() {
     <radialGradient id="hcg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffb347" stop-opacity=".45"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
     <filter id="hglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter></defs>
     <rect width="1600" height="900" fill="url(#hsky)"/>${stars}
-    <circle class="hmoonhalo" cx="1400" cy="190" r="300" fill="url(#hmoon)"/><circle cx="1400" cy="190" r="104" fill="#cfc7b5" opacity=".88"/><g fill="#b9b09c" opacity=".55"><circle cx="1362" cy="162" r="19"/><circle cx="1432" cy="222" r="26"/><circle cx="1380" cy="246" r="11"/><circle cx="1440" cy="156" r="9"/></g>
+    <circle class="hmoonhalo" cx="1400" cy="190" r="300" fill="url(#hmoon)"/><circle class="hmoondisc" cx="1400" cy="190" r="104" fill="#cfc7b5" opacity=".88"/><g class="hmoondisc" fill="#b9b09c" opacity=".55"><circle cx="1362" cy="162" r="19"/><circle cx="1432" cy="222" r="26"/><circle cx="1380" cy="246" r="11"/><circle cx="1440" cy="156" r="9"/></g>
     <path d="M0 640Q200 560 420 610T800 590T1200 620T1600 570V900H0Z" fill="#0c080c"/>
     <g>${drawTree(220, 640, 150, 1)}${drawTree(1400, 650, 170, 2)}${drawTree(700, 600, 80, 3)}</g>
     <path d="M0 690Q300 640 640 680T1240 670T1600 650V900H0Z" fill="#070509"/>
@@ -1220,7 +1220,9 @@ function ouijaWrite(el) {
   const t = el.querySelector('.text');
   if (!t || !t.textContent.trim() || t.querySelector('svg,img,canvas,pre,video')) return;
   t.classList.add('ouija-hide'); // before the first paint, so the finished text never flashes
-  (ouijaMod ||= import('/ouija.js')).then((m) => m.ouija(el)).catch(() => t.classList.remove('ouija-hide'));
+  const free = () => t.classList.remove('ouija-hide');
+  setTimeout(free, 9000); // however it ends, a message is never left invisible
+  (ouijaMod ||= import('/ouija.js')).then((m) => m.ouija(el)).catch(free);
 }
 const horrorCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 let riseEnd = null, riseStop = null, riseWatch = null;
@@ -1417,7 +1419,7 @@ function h666Msg() { // a message arrived in the room
 function h666Stop() {
   if (!h666.on) return; h666.on = false;
   h666.timers.forEach(clearTimeout); h666.timers = [];
-  document.body.classList.remove('h666'); document.querySelector('.h666n')?.remove(); h666Title(false);
+  document.body.classList.remove('h666', 'h666blind'); h666.swallow = false; document.querySelector('.h666n')?.remove(); h666Title(false);
   if (h666.joinedByUs && ghost.joined && Date.now() - (ghost.t0 || 0) < 240000) { ghost.joined = false; document.body.classList.remove('hflip'); ghost.redraw?.(); }
   h666.joinedByUs = false;
 }
@@ -1437,20 +1439,45 @@ function h666Sync(view) {
   }
   h666After(6 * 60000, h666Midnight);
   h666After(66 * 60000, h666Midnight);
+  // The ghost takes over the room: now and then nobody's words can be read, and about once an hour the next Enter does nothing.
+  const blind = () => h666After(4 * 60000 + Math.random() * 5 * 60000, () => { document.body.classList.add('h666blind'); h666After(14000 + Math.random() * 10000, () => { document.body.classList.remove('h666blind'); blind(); }); });
+  h666After(90000, blind);
+  const arm = () => h666After(40 * 60000 + Math.random() * 30 * 60000, () => { h666.swallow = true; arm(); });
+  arm();
 }
 // Alexa writes into the room from this page only; if the room list is not on screen yet, it tries again a few times.
-function ghostSay(text) { let n = 0; const go = () => { if (!ghost.on) return; if (ghost.say?.(text)) return; if (++n < 6) ghost.timers.push(setTimeout(go, 5000)); }; go(); }
+// Friday the 13th: on the 13th of any month the Haunted theme is a little worse (red moon, blackouts a minute early, Alexa signs her messages); on a Friday the 13th the moon is deeper red.
+const f13 = () => { const d = new Date(); return d.getDate() === 13 ? (d.getDay() === 5 ? 2 : 1) : 0; };
+const f13Sign = () => { const d = new Date(); return ' — ' + d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
+// Ouija answers: a greeting, a goodbye or a yes/no question typed in a Haunted room gets an answer from Alexa (at most one every 20 s).
+let ghostAnsweredAt = 0;
+function ghostAnswer(text) {
+  if (!ghost.on || !horrorOn() || horrorFx() !== 'on' || !ouijaOn() || Date.now() - ghostAnsweredAt < 20000) return;
+  const t = String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!t || t.length > 140 || t.startsWith('@')) return;
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  let out = null, dark = false;
+  if (/^(hello|hi|hey)( there)?[?!. ]*$/.test(t)) out = 'HELLO';
+  else if (/^(goodbye|good bye|bye|farewell)[?!. ]*$/.test(t)) { out = 'GOODBYE'; dark = true; }
+  else if (/\?\s*$/.test(t) && /^(is|are|am|was|were|do|does|did|will|would|can|could|should|has|have|had|may|must)\b/.test(t)) out = pick(['YES', 'YES', 'NO', 'NO', 'NO', 'MAYBE', 'NOT YET', 'ASK AGAIN']);
+  if (!out) return;
+  ghostAnsweredAt = Date.now();
+  ghost.timers.push(setTimeout(() => { ghostSay(out); if (dark) ghost.timers.push(setTimeout(() => hauntMod?.then((hm) => hm.trigger('lights')).catch(() => {}), 2500)); }, 2000 + Math.random() * 2000));
+}
+
+function ghostSay(text) { if (f13()) text += f13Sign();  let n = 0; const go = () => { if (!ghost.on) return; if (ghost.say?.(text)) return; if (++n < 6) ghost.timers.push(setTimeout(go, 5000)); }; go(); }
 // The jump scare (public/hscare.js) is its own opt-in: a face and a sudden loud scream. A guest in a shared Haunted room is asked separately.
 const jumpOn = () => horrorOn() && horrorFx() === 'on' && scaresPref('scares', true) && (shared.on && shared.name === 'horror' ? shared.jump : scaresPref('jscare', false));
 let jumpMod = null;
 function jumpSync(restart) {
   if (!jumpOn()) { jumpMod?.then((m) => m.stop()).catch(() => {}); return; }
-  (jumpMod ||= import('/hscare.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, say: ghostSay, is666: () => h666.on, lights: () => hauntMod?.then((hm) => hm.trigger('lights')) }); }).catch(() => {});
+  (jumpMod ||= import('/hscare.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, say: ghostSay, f13, is666: () => h666.on, lights: () => hauntMod?.then((hm) => hm.trigger('lights')) }); }).catch(() => {});
 }
 function hauntSync(restart) {
+  document.body.classList.toggle('f13', horrorOn() && f13() > 0); document.body.classList.toggle('f13fri', horrorOn() && f13() === 2);
   if (horrorOn() && horrorFx() === 'on' && scaresPref('scares', true)) ghostStart(); else ghostStop();
   if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); jumpSync(restart); h666Sync(); return; }
-  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye, jump: jumpOn(), long: () => h666.on }); jumpSync(restart); h666Sync(); }).catch(() => {});
+  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye, jump: jumpOn(), f13, long: () => h666.on }); jumpSync(restart); h666Sync(); }).catch(() => {});
 }
 // Haunted Hours: the "In this room" tile slowly slips away. Once a minute it takes one more step, over ten minutes, until it is
 // half off the screen to the right and at a quarter of its brightness. The page keeps the step number, so a redrawn tile picks up where it was.
@@ -3257,7 +3284,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind !== 'system' && ouijaOn()) ouijaWrite(el);
     if (liveNow && tokyoOn() && m.kind === 'human') tkMod?.then((x) => x.egg(m.text)).catch(() => {});
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
-    if (liveNow && m.kind !== 'system') h666Msg();
+    if (liveNow && m.kind !== 'system') { try { h666Msg(); } catch {} }
     if (liveNow && m.kind !== 'system' && matrixOn()) { const tx = el.querySelector('.text'); if (tx && tx.textContent.trim() && !tx.querySelector('svg,img,canvas,pre,video')) { tx.classList.add('mxhide'); (matrixMod ||= import('/matrixfx.js')).then((x) => x.type(el)).catch(() => tx.classList.remove('mxhide')); } }
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
@@ -3336,7 +3363,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (!text) return;
     err.textContent = '';
     if (document.body.classList.contains('future')) launchFx();
-    try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); }
+    try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); try { ghostAnswer(text); } catch {} }
     catch (ex) { box.value = text; grow(); err.textContent = ex.message; }
   };
   // Typing @ opens a short list of the assistants in the room (and @all) to pick from.
@@ -3403,7 +3430,11 @@ async function renderRoom(roomId, rooms, notice) {
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return choose(mp.items[mp.i]); }
       if (e.key === 'Escape') { e.preventDefault(); return closePick(); }
     }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (h666.on && h666.swallow) { h666.swallow = false; box.classList.add('h666shake'); setTimeout(() => box.classList.remove('h666shake'), 600); return; } // the ghost holds the Enter key, once
+      sendMessage();
+    }
   });
 
   // The plus button at the left of the message bar: pictures, files, and whole folders (sent as one zip).
@@ -3527,7 +3558,7 @@ async function renderRoom(roomId, rooms, notice) {
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
-    h666Sync(view); // the room may have been renamed
+    try { h666Sync(view); } catch {} // the room may have been renamed
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
@@ -3840,7 +3871,7 @@ async function renderRoom(roomId, rooms, notice) {
   drawSide();
   loadPro();
   themeFill = () => fill(themeSlot, themeBar(view));
-  sharedSync(view); reportTheme(); h666Sync(view);
+  sharedSync(view); reportTheme(); try { h666Sync(view); } catch {}
 
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {
