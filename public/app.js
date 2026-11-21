@@ -1436,10 +1436,11 @@ function radioOn(idx) {
   radioOff();
   if (!soundOn()) return false;
   if (idx >= STATIONS.length && LIVE[idx - STATIONS.length].iheart) {
-    // Z100 plays through iHeartRadio's own player, kept out of sight so the dial stays the only thing you see. Leaving the station removes it.
-    const f = document.createElement('iframe'); f.className = 'hiddenplayer'; f.title = 'Z100 from iHeartRadio'; f.setAttribute('allow', 'autoplay');
+    // Z100 plays through iHeartRadio's own player (browsers only let a station start from a tap on its own play button). It sits in a small dock; leaving the station or tapping X removes it.
+    const f = document.createElement('iframe'); f.title = 'Z100 from iHeartRadio'; f.setAttribute('allow', 'autoplay'); f.setAttribute('width', '100%'); f.setAttribute('height', '200');
     f.src = `https://www.iheart.com/live/${LIVE[idx - STATIONS.length].iheart}/?embed=true&autoplay=true&theme=dark`;
-    document.body.append(f); radioPlayer = { frame: f, idx }; return true;
+    const dock = h('div', { class: 'zdock' }, h('div', { class: 'zdockbar' }, h('span', {}, 'Z100 \u00B7 tap play'), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close Z100', onclick: () => { radioOff(); const t = document.querySelector('.tagline'); t?.removeAttribute('data-fm'); t?.removeAttribute('data-st'); } }, '\u2715')), f);
+    document.body.append(dock); radioPlayer = { frame: dock, idx }; return true;
   }
   if (idx >= STATIONS.length) {
     const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.src = st.url;
