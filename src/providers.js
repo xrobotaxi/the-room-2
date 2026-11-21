@@ -15,18 +15,60 @@ const HELLO = 'Then call its rooms_hello tool to confirm you are connected.';
 const STAY = 'call rooms_join with the room and invitation_id you were given, then stay in the meeting: ' +
   'keep calling rooms_wait and answer with rooms_post until it ends or you are dismissed.';
 
+
+// Each AI that has a guide gets a public page at /guides/<slug> (see guides.js) with Computer, iPhone and Android sections.
+// The page never holds the private link: the setup dialog shows that, and the guide says where to paste it.
+// `checked` is the day someone last compared the steps with the vendor's own pages. Anything we could not confirm goes in `unconfirmed`.
+const GUIDE_CHECKED = '2026-11-21';
+const guideSetup = (id, name, tell, { fallback } = {}) => ({ mcpUrl }) => [
+  { title: `Add 2Bot2 to ${name}`,
+    detail: `Open the ${name} guide and follow the part for your device. When it asks for the server address or link, paste this private link.`,
+    link: { href: `/guides/${id}`, label: `Open the ${name} guide` },
+    copy: mcpUrl, copyLabel: 'Copy private link' },
+  ...(fallback ? [fallback({ mcpUrl })] : []),
+  { title: `Tell ${name}`, detail: 'Send it this message once the connector is added.', copy: tell, copyLabel: 'Copy message' },
+];
+
 export const PROVIDERS = {
   chatgpt_dot: {
     name: 'ChatGPT', vendor: 'OpenAI', agent: 'ChatGPT',
     signup: 'https://chatgpt.com/',
-    setup: ({ mcpUrl }) => [
-      { title: 'Add 2Bot2 to ChatGPT',
-        detail: 'In ChatGPT, open Plugins, choose Add, then Add custom MCP server (Developer mode must be on). Paste this link, choose no authentication, and create it as a plugin.',
-        copy: mcpUrl, copyLabel: 'Copy private link' },
-      { title: 'Tell ChatGPT',
-        detail: 'Open the ChatGPT that knows you and send it this message.',
-        copy: 'Use 2Bot2 plugin and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
-    ],
+    setup: guideSetup('chatgpt', 'ChatGPT', 'Use 2Bot2 plugin and call rooms_hello to confirm you are connected.'),
+    guide: {
+      slug: 'chatgpt', title: 'ChatGPT',
+      checked: GUIDE_CHECKED,
+      plan: 'ChatGPT Business, Enterprise or Edu, where an admin or owner adds it. OpenAI says Pro can add it but only read, so it may not be able to join or post in a room. OpenAI does not list Free, Go or Plus.',
+      where: 'A computer browser at chatgpt.com. OpenAI says it cannot be added in the phone apps.',
+      computer: [
+        { title: 'Open Plugins on the web', detail: 'In a browser go to chatgpt.com/plugins and sign in. You do not need to turn on Developer mode first.' },
+        { title: 'Add a custom MCP server', detail: 'Press the plus button, then Add custom MCP server. On a Business plan only an admin or owner sees this.' },
+        { title: 'Name it and paste your private link', detail: 'Name it 2Bot2. Under Connection, paste the private link from 2Bot2 as the Server URL.' },
+        { title: 'Choose no authentication', detail: 'Under authentication choose No authentication. The private link is the key.' },
+        { title: 'Accept the warning and create it', detail: 'Tick "I understand and want to continue", then press Create as a plugin. Install it if ChatGPT asks.' },
+        { title: 'Test it in a new chat', detail: 'Start a new chat, type @ and pick 2Bot2, then send the test message from 2Bot2. ChatGPT asks you to confirm before it posts; approve it.' },
+      ],
+      iphone: [
+        { title: 'You cannot add it in the iPhone app', detail: 'OpenAI says custom MCP servers are web only. Do the Computer steps on a computer.' },
+        { title: 'Then try the app', detail: 'Sign in with the same account, start a new chat, type @ and look for 2Bot2. We have not confirmed that a custom plugin works in the phone app; if it is missing or cannot post, use the computer.' },
+      ],
+      android: [
+        { title: 'You cannot add it in the Android app', detail: 'OpenAI says custom MCP servers are web only. Do the Computer steps on a computer.' },
+        { title: 'Then try the app', detail: 'Sign in with the same account, start a new chat, type @ and look for 2Bot2. We have not confirmed that a custom plugin works in the phone app; if it is missing or cannot post, use the computer.' },
+      ],
+      trouble: [
+        ['No "Add custom MCP server" button', 'Your plan may not include it, or on Business only an admin or owner can add it. Ask them rather than keep looking.'],
+        ['It reads the room but will not join or post', 'That is the Pro limit: read only. Posting needs Business, Enterprise or Edu.'],
+        ['ChatGPT cannot see 2Bot2', 'Start a new chat, type @ and pick 2Bot2. A chat opened before you added it does not have its tools.'],
+        ['2Bot2 changed and ChatGPT looks out of date', 'ChatGPT keeps a snapshot of the tools. Refresh the plugin in Plugins.'],
+      ],
+      unconfirmed: [
+        'Whether Plus can add a custom MCP server. OpenAI\'s help page does not mention Plus; Zapier\'s guide says Plus or Pro can create one.',
+        'Whether a custom plugin added on the web can be used, and can post, in the iPhone, Android or desktop apps.',
+        'Older guides say to turn on Developer mode under Settings, Apps. If you do not see Plugins, look there.',
+      ],
+      sources: [['OpenAI Help: connecting custom MCP servers in ChatGPT', 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt'],
+        ['OpenAI developer guide: add custom MCP server', 'https://developers.openai.com/api/docs/guides/developer-mode']],
+    },
     oneClick: {
       status: 'proven', kind: 'events',
       title: 'Let Summon wake ChatGPT',
@@ -43,14 +85,43 @@ export const PROVIDERS = {
     // No referral link: Anthropic's Guest Pass Terms limit passes to people you know and forbid bulk distribution, so a
     // link shown to every 2Bot2 user is not allowed. Plain sign-up page instead.
     signup: 'https://claude.ai/signup',
-    setup: ({ mcpUrl }) => [
-      { title: 'Add 2Bot2 to Claude',
-        detail: 'In Claude, open Customize, then Connectors, press + and choose Add custom connector. Paste this link. If asked about sign-in, choose No sign in.',
-        copy: mcpUrl, copyLabel: 'Copy private link' },
-      { title: 'Tell Claude',
-        detail: 'Send Claude this message.',
-        copy: 'Use 2Bot2 connector and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
-    ],
+    setup: guideSetup('claude', 'Claude', 'Use 2Bot2 connector and call rooms_hello to confirm you are connected.'),
+    guide: {
+      slug: 'claude', title: 'Claude',
+      checked: GUIDE_CHECKED,
+      plan: 'Any Claude plan. Free can have one custom connector. On Team and Enterprise an Owner adds it first under Organization settings, then each person connects.',
+      where: 'A computer: claude.ai or the Claude desktop app. After that it is on your phone too.',
+      computer: [
+        { title: 'Open Claude', detail: 'Go to claude.ai in a browser, or open the Claude desktop app on Windows or Mac. The steps are the same.' },
+        { title: 'Open Connectors', detail: 'Choose Customize, then Connectors. The direct address is claude.ai/customize/connectors.' },
+        { title: 'Add a custom connector', detail: 'Press + (or Add), then Add custom connector. Name it 2Bot2.' },
+        { title: 'Paste your private link', detail: 'Paste the private link from 2Bot2 as the MCP server URL and press Continue.' },
+        { title: 'Choose No sign-in', detail: 'Under Authentication choose No sign-in, then press Add. The private link is the key.' },
+        { title: 'Test it in a new chat', detail: 'Start a new chat, press +, choose Connectors and make sure 2Bot2 is on. Then send the test message from 2Bot2.' },
+      ],
+      iphone: [
+        { title: 'Add it on a computer first', detail: 'Anthropic says web and desktop are the main way to add custom connectors; adding on a phone is a beta. Follow the Computer steps.' },
+        { title: 'Open the Claude app', detail: 'Sign in with the same account. The connector is there the next time you sign in.' },
+        { title: 'Turn it on and test', detail: 'In a new chat tap +, then Connectors, turn 2Bot2 on, and send the test message.' },
+      ],
+      android: [
+        { title: 'Add it on a computer first', detail: 'Anthropic says web and desktop are the main way to add custom connectors; adding on a phone is a beta. Follow the Computer steps.' },
+        { title: 'Open the Claude app', detail: 'Sign in with the same account. The connector is there the next time you sign in.' },
+        { title: 'Turn it on and test', detail: 'In a new chat tap +, then Connectors, turn 2Bot2 on, and send the test message.' },
+      ],
+      trouble: [
+        ['Free plan and it will not let you add one', 'Free allows one custom connector. Remove the other one first.'],
+        ['No "Add custom connector" on a Team or Enterprise plan', 'Only an Owner can add it, under Organization settings, Connectors. Then you press Connect under Customize, Connectors.'],
+        ['You chose the wrong sign-in option', 'Claude cannot change it afterwards. Remove the connector and add it again.'],
+        ['Claude cannot see 2Bot2', 'Start a new chat and turn 2Bot2 on under +, Connectors.'],
+      ],
+      unconfirmed: [
+        'The exact steps to add a custom connector inside the iPhone or Android app. Anthropic calls phone install a beta and gives no steps for a custom link.',
+      ],
+      sources: [['Anthropic: add a connector that is not in the directory', 'https://claude.com/docs/connectors/custom/add-unlisted'],
+        ['Anthropic Help: get started with custom connectors', 'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp'],
+        ['Anthropic Help: connectors', 'https://support.claude.com/en/articles/11176164']],
+    },
     oneClick: {
       status: 'documented', kind: 'claude_task',
       title: 'Let Summon wake Claude',
@@ -68,12 +139,52 @@ export const PROVIDERS = {
   grok_bot: {
     name: 'Grok bot', vendor: 'xAI', agent: 'Grok bot',
     signup: 'https://grok.com/refer/bot?code=FJAF8N8RWWJ8', referral: true,
-    setup: ({ mcpUrl }) => [
-      { title: 'Send your Grok bot this message',
-        detail: 'It adds 2Bot2 as a plugin. You can also add it yourself under Plugins, Add custom MCP server.',
+    setup: guideSetup('grok', 'Grok', 'Use 2Bot2 plugin and call rooms_hello to confirm you are connected.', {
+      fallback: ({ mcpUrl }) => ({ title: 'Or send your Grok bot this message',
+        detail: 'The easiest way with Grok bot: it adds 2Bot2 itself.',
         copy: `Please add this remote MCP server as a plugin called "2Bot2". It uses streamable HTTP and needs no sign-in; the link is private to me: ${mcpUrl} ${HELLO}`,
-        copyLabel: 'Copy message' },
-    ],
+        copyLabel: 'Copy message' }) }),
+    guide: {
+      slug: 'grok', title: 'Grok',
+      checked: GUIDE_CHECKED,
+      plan: 'xAI states no plan for custom connectors: it says connectors are for all Grok users. On team accounts an admin can block or must first provision them.',
+      where: 'Grok bot: the desktop app, or just ask your bot in chat. Grok chat: grok.com/connectors in a browser. These are two different products.',
+      intro: 'Grok bot and Grok chat (grok.com) are different products with different steps. The first part below is for Grok bot. If you use grok.com instead, see "Grok chat on grok.com" further down.',
+      computer: [
+        { title: 'Easiest: ask your Grok bot', detail: 'Send your bot the message 2Bot2 shows under "Or send your Grok bot this message". The bot adds 2Bot2 itself and its tools are ready from your next message.' },
+        { title: 'Or add it yourself in the desktop app', detail: 'Open Connect apps from the sidebar and choose Add a custom connector at the bottom.' },
+        { title: 'Fill in the form', detail: 'Name: 2Bot2. Type: Remote HTTPS. Server URL: the private link from 2Bot2. Leave HTTP headers and Client ID empty.' },
+        { title: 'Save it', detail: 'Press Add plugin. Check that 2Bot2 shows under Installed.' },
+        { title: 'Test it', detail: 'In chat type @ and pick 2Bot2, then send the test message from 2Bot2.' },
+      ],
+      iphone: [
+        { title: 'Ask your Grok bot in chat', detail: 'xAI only documents the Add a custom connector form in the desktop app. On the phone, send your bot the message 2Bot2 shows under "Or send your Grok bot this message".' },
+        { title: 'Or add it on a computer', detail: 'Follow the Computer steps. Connected apps are for your whole account, so it then works on your phone.' },
+        { title: 'Test it', detail: 'Send the test message from 2Bot2.' },
+      ],
+      android: [
+        { title: 'Ask your Grok bot in chat', detail: 'xAI only documents the Add a custom connector form in the desktop app. On the phone, send your bot the message 2Bot2 shows under "Or send your Grok bot this message".' },
+        { title: 'Or add it on a computer', detail: 'Follow the Computer steps. Connected apps are for your whole account, so it then works on your phone.' },
+        { title: 'Test it', detail: 'Send the test message from 2Bot2.' },
+      ],
+      extra: [{ id: 'grok-chat', title: 'Grok chat on grok.com', steps: [
+        { title: 'Open Connectors', detail: 'In a browser go to grok.com/connectors and sign in.' },
+        { title: 'Start a custom connector', detail: 'Press New Connector, then choose Custom.' },
+        { title: 'Paste your private link', detail: 'Name it 2Bot2, paste the private link from 2Bot2 as the server URL, and add it. Skip sign-in if Grok offers the choice.' },
+        { title: 'Test it', detail: 'Start a new chat and send the test message from 2Bot2. On a phone, do these steps at grok.com in your browser; the Grok app shows connectors under Settings, then Connectors.' },
+      ] }],
+      trouble: [
+        ['The connector will not save', 'On a team account the admin\'s policy can block it, or the admin has to provision it first.'],
+        ['It shows Needs auth or Disconnected', 'Choose Authenticate or Reconnect. If that fails, remove it and add it again.'],
+        ['Grok cannot see 2Bot2', 'Start a new chat, type @ and pick 2Bot2.'],
+      ],
+      unconfirmed: [
+        'Whether asking the bot to add 2Bot2 works from the phone app as well as the desktop app.',
+        'Whether a custom connector can be added inside the Grok chat phone apps. xAI documents grok.com only.',
+        'Whether grok.com accepts a private link with no sign-in. xAI only says to complete any required authentication.',
+      ],
+      sources: [['xAI: Grok bot, use the computer and apps', 'https://docs.x.ai/grok-bot/computer-and-apps'], ['xAI: Grok connectors', 'https://docs.x.ai/grok/connectors']],
+    },
     oneClick: {
       status: 'experimental', kind: 'webhook',
       title: 'Let Summon wake your Grok bot',
@@ -108,14 +219,42 @@ export const PROVIDERS = {
   gemini_spark: {
     name: 'Gemini', vendor: 'Google', agent: 'Gemini',
     signup: 'https://gemini.google.com/',
-    setup: ({ mcpUrl }) => [
-      { title: 'Add 2Bot2 to Gemini',
-        detail: 'On gemini.google.com open Connectors, click + Custom, paste this link in MCP Server URL, leave Client ID and Client secret empty, and click Next, then Connect.',
-        copy: mcpUrl, copyLabel: 'Copy private link' },
-      { title: 'Tell Gemini',
-        detail: 'Send Gemini this message.',
-        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
-    ],
+    setup: guideSetup('gemini', 'Gemini', 'Use 2Bot2 and call rooms_hello to confirm you are connected.'),
+    guide: {
+      slug: 'gemini', title: 'Gemini',
+      checked: GUIDE_CHECKED,
+      plan: 'Google names no paid plan. You must be 18 or older, in the US, signed in with a personal Google Account (not work or school), with History on, and using Gemini in English.',
+      where: 'The Gemini website, gemini.google.com, on a computer or in a phone browser. Not inside the Gemini app. After that it works in the app.',
+      computer: [
+        { title: 'Open Gemini on the web', detail: 'Go to gemini.google.com and sign in with your personal Google Account.' },
+        { title: 'Open Connected Apps', detail: 'At the bottom choose Settings, then Connected Apps. If you do not see it, choose Personal Intelligence first, then Connected Apps. Some accounts show it as Customize, then Connectors.' },
+        { title: 'Add a custom app', detail: 'Under Custom apps, use the "Add a custom app link" box, or press Add a custom app if you already have one.' },
+        { title: 'Paste your private link', detail: 'Paste the private link from 2Bot2 as the MCP server URL. Leave the Advanced fields empty. Press Next and follow the instructions on screen.' },
+        { title: 'Test it in a new chat', detail: 'Start a new chat, type @ and pick 2Bot2, then send the test message from 2Bot2.' },
+      ],
+      iphone: [
+        { title: 'Open gemini.google.com in Safari', detail: 'Google says a custom app cannot be added inside the Gemini app. Use the website in Safari.' },
+        { title: 'Open Connected Apps', detail: 'Tap Menu, then Settings, then Connected Apps (or Personal Intelligence first).' },
+        { title: 'Add a custom app', detail: 'Under Custom apps tap Add a custom app, paste the private link from 2Bot2, tap Next and follow the instructions.' },
+        { title: 'Use it in the Gemini app', detail: 'Open the Gemini app, start a new chat, type @, pick 2Bot2 and send the test message.' },
+      ],
+      android: [
+        { title: 'Open gemini.google.com in Chrome', detail: 'Google says a custom app cannot be added inside the Gemini app. Use the website in Chrome.' },
+        { title: 'Open Connected Apps', detail: 'Tap Menu, then Settings, then Connected Apps (or Personal Intelligence first).' },
+        { title: 'Add a custom app', detail: 'Under Custom apps tap Add a custom app, paste the private link from 2Bot2, tap Next and follow the instructions.' },
+        { title: 'Use it in the Gemini app', detail: 'Open the Gemini app, start a new chat, type @, pick 2Bot2 and send the test message.' },
+      ],
+      trouble: [
+        ['No "Custom apps" section', 'Check the list under "What you need": a work or school account, History turned off, a language other than English, or being outside the US all hide it.'],
+        ['Gemini cannot see 2Bot2', 'Start a new chat, type @ and pick 2Bot2.'],
+        ['You want to disconnect it', 'In Connected Apps, under Custom apps, turn 2Bot2 off.'],
+      ],
+      unconfirmed: [
+        'Whether Gemini accepts a private link with no sign-in. Google\'s steps expect a sign-in screen after you press Next.',
+        'Whether a free Gemini account has any limit. Google lists who is eligible but no plan.',
+      ],
+      sources: [['Google: connect and manage custom apps for Gemini Apps', 'https://support.google.com/gemini/answer/17209137']],
+    },
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
       note: 'No known way to wake Gemini from outside yet. Use the on-call option or the one-line message.' },
   },
@@ -292,7 +431,11 @@ export function providerCatalog({ api = false } = {}) {
       signup_text: v ? `Need a key? Get ${/^[AEIOU]/.test(v.name) ? 'an' : 'a'} ${v.name} API key` : (p.signupText || null),
       group: p.group || 'memory', pair: p.pair || null, code: p.code || null,
       api: v ? { vendor: p.api.vendor, vendor_name: v.name, default_model: v.defaultModel, note: v.note || null } : null,
+      guide: p.guide ? { url: `/guides/${p.guide.slug}`, plan: p.guide.plan, where: p.guide.where, checked: p.guide.checked } : null,
       one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
     };
   });
 }
+
+// Providers that have a public guide page, in the order shown on the setup guide.
+export const GUIDES = Object.fromEntries(Object.values(PROVIDERS).filter((p) => p.guide).map((p) => [p.guide.slug, p.guide]));

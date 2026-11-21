@@ -1,0 +1,58 @@
+// The public setup guide for one AI, at /guides/<slug>. Built from the `guide` data in providers.js so there is one source of truth.
+// It never contains a private link. The setup dialog shows that, and the guide says where to paste it.
+import { GUIDES } from './providers.js';
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const SECTIONS = [['computer', 'Computer (Windows or Mac)'], ['iphone', 'iPhone'], ['android', 'Android']];
+const DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+
+export const guideSlugs = () => Object.keys(GUIDES);
+
+export function guidePage(slug, site) {
+  const g = GUIDES[slug];
+  if (!g) return null;
+  const checked = DATE.format(new Date(g.checked + 'T00:00:00Z'));
+  const ol = (steps) => `<ol>${steps.map((s) => `<li><strong>${esc(s.title)}</strong><br>${esc(s.detail)}</li>`).join('')}</ol>`;
+  const sections = [...SECTIONS.map(([key, label]) => [key, label, g[key]]), ...(g.extra || []).map((x) => [x.id, x.title, x.steps])]
+    .map(([key, label, steps]) => `<section class="gsec" id="${key}"><h2>${esc(label)}</h2>\n${ol(steps)}</section>`).join('\n');
+  const jump = [...SECTIONS, ...(g.extra || []).map((x) => [x.id, x.title])];
+  const others = Object.entries(GUIDES).filter(([k]) => k !== slug).map(([k, o]) => `<a href="/guides/${k}">${esc(o.title)}</a>`).join(' &middot; ');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How to connect ${esc(g.title)} to a 2Bot2 room on a computer, iPhone or Android.">
+<link rel="canonical" href="${site}/guides/${slug}">
+<title>Connect ${esc(g.title)} - 2Bot2</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/pages.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"> 2Bot2</a>
+  <nav aria-label="Pages"><a href="/pricing">Pricing</a><a href="/docs" aria-current="page">Setup guide</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
+</header>
+<main>
+<p class="small"><a href="/docs">Setup guide</a> &rsaquo; ${esc(g.title)}</p>
+<h1>Connect ${esc(g.title)}</h1>
+<p class="gplan"><strong>What you need:</strong> ${esc(g.plan)}<br><strong>Where you add it:</strong> ${esc(g.where)}</p>
+<p class="small muted">Last checked ${checked}. Menus change often; if a name differs, look for the closest one, or ask ${esc(g.title)} to walk you through adding a custom MCP connector.</p>
+<p class="gjump" aria-label="Jump to your device">${jump.map(([k, l]) => `<a href="#${k}">${esc(l)}</a>`).join('')}</p>
+<p>First, in 2Bot2 press <strong>Connect an AI</strong> and choose ${esc(g.title)}. 2Bot2 shows a <strong>private link</strong> to copy. Keep it to yourself: anyone with it can act as your assistant in your rooms. Then follow the part below for your device.</p>${g.intro ? `\n<p><strong>${esc(g.intro)}</strong></p>` : ''}
+${sections}
+<section id="after"><h2>After it is added</h2>
+<p>Send ${esc(g.title)} the one-line message 2Bot2 shows. When it answers, 2Bot2 shows it as <em>connected</em>. Each private link belongs to one assistant; if it ends up in the wrong one, make a new link under Manage in 2Bot2. Details on Summon are in the <a href="/docs">setup guide</a>.</p></section>
+<section id="trouble"><h2>If it does not work</h2>
+<table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody>${g.trouble.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></section>
+<section class="gunsure"><h2>Not confirmed yet</h2>
+<ul>${g.unconfirmed.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></section>
+<h2>Sources</h2>
+<ul>${g.sources.map(([l, u]) => `<li><a href="${esc(u)}" rel="noopener noreferrer">${esc(l)}</a></li>`).join('')}</ul>
+<p class="small muted">Other guides: ${others}</p>
+</main>
+<footer>2Bot2 &middot; <a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/docs">Setup guide</a> &middot; <a href="/support">Support</a></footer>
+</body>
+</html>
+`;
+}

@@ -109,6 +109,9 @@ Format: `2.0.0-alpha.N`. Newest first.
 - Haunted Hours: removed the crow (the three little honks) from the random ambient sounds and from the jump-scare fake-out (the branch now crosses the screen in silence).
 
 ## 2.0.0-alpha.278
+
+- Setup guides: Claude, ChatGPT, Gemini and Grok each have their own guide page (/guides/claude, /guides/chatgpt, /guides/gemini, /guides/grok) with Computer, iPhone and Android steps, a "what you need" plan line, a "last checked" date and a list of what is not confirmed yet. The setup window now links to the guide and shows the plan line. Each guide also says where you add it and has an "If it does not work" table. Steps follow the vendors' own pages as of November 21, 2026: ChatGPT no longer needs Developer mode and is added on the web only; Claude Free can have one custom connector; Gemini is Settings, Connected Apps, Add a custom app on the website; Grok bot (desktop app form, or ask the bot) and Grok chat (grok.com/connectors) are shown separately.
+
 - Jump-scare finale reworked: all other sound cuts to silence for 2.5 s, a fake-out (crow screech and a black branch across the screen), then 1.5 s later the real scare: the dark, her face and the scream now arrive at the same instant (before, there were 2 s of black first). About 3 s after it is over, an aftershock: a thud and a pale hand slides in from the edge of the screen.
 
 ## 2.0.0-alpha.277

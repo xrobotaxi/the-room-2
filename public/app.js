@@ -3987,6 +3987,7 @@ const ONE_CLICK_LABEL = { proven: 'Worked in the earlier version', documented: '
 function stepsList(steps, forms = {}) {
   return h('ol', { class: 'steps' }, steps.map((s) => h('li', {},
     h('strong', {}, s.title), h('p', { class: 'small muted' }, s.detail),
+    s.link ? h('p', { class: 'small' }, h('a', { href: s.link.href, target: '_blank', rel: 'noopener' }, s.link.label + ' (opens in a new tab)')) : null,
     s.copy ? (s.copy.includes('/mcp/c/') ? secretBox : copyBox)(s.copy, s.copyLabel || 'Copy') : null,
     s.form && forms[s.form] ? forms[s.form]() : null)));
 }
@@ -4116,6 +4117,7 @@ async function openSetup({ agent = null, refresh }) {
     fill(body,
       h('h2', {}, `Set up ${a.label}`),
       h('p', { class: 'muted small' }, 'You do this once.'),
+      chosen?.guide ? h('p', { class: 'small' }, h('strong', {}, 'What you need: '), chosen.guide.plan, h('br'), h('strong', {}, 'Where you add it: '), chosen.guide.where) : null,
       h('p', { class: 'warnbox', role: 'note' }, h('strong', {}, 'Treat this private link like a password. '), 'Anyone who has it can act as this assistant in your rooms. Share it only with the assistant. If someone else may have seen it, make a new link or remove the assistant under Manage.'),
       stepsList(created.setup), live, signupExtras(), next);
     poll = setInterval(async () => {
