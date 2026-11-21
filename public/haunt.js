@@ -152,7 +152,7 @@ export function start(c) {
   if (!scaresOn()) { watcherOnly(); return; }
   watcher(); cursor();
   once(240, () => lights()); // first blackout at 4 minutes
-  once(600, () => lights()); // second blackout at 10 minutes, and no more after that
+  if (!c.jump) once(600, () => lights()); // second blackout at 10 minutes, and no more after that (the jump-scare sequence in hscare.js runs it when that is on)
   every(35, 75, 22, whisperWord);
   every(160, 320, 120, hidden);
   every(20, 40, 10, () => { const h = new Date(); if (h.getMinutes() === 0 && (h.getHours() === 0 || h.getHours() === 3)) midnight(); });

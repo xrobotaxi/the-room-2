@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.237
+
+- Haunted Hours jump scare (its own opt-in, off by default, in the first-time warning, in Themes and in the shared-theme question for guests). 10:00 a dark figure appears far back in the cemetery during the second blackout; 11:00 Alexa writes "YOU SHOULD GET OUT!" then "NOW!!!!!" with a whisper; 12:00 a third blackout in which she walks to the pentagram (footsteps); 13:00 a fourth blackout: two seconds of black, then her face with a scream for two seconds. Themes has a "Preview the jump scare (loud)" button. Nothing is sent to the server.
+
 ## 2.0.0-alpha.236
 
 - Shared theme: when a Pro owner is in a room, guests are offered the owner's look (asked first, with an extra confirmation before Haunted Hours). It is never saved to the guest's account and goes away when they leave the room. If the owner switches themes, guests who said yes switch too. Guests can press "Keep my theme", and owners can turn the offer off in the room.

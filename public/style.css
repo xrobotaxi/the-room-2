@@ -1504,3 +1504,16 @@ body.hbe-on .topbar .brand .logo { visibility: hidden; }
 .sthbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--card); font-size: 0.92rem; }
 .sthbar .grow { flex: 1 1 220px; }
 .sthbar button { padding: 6px 12px; }
+
+/* Haunted Hours jump scare (public/hscare.js) */
+.hnun { filter: brightness(.6) saturate(.75); pointer-events: none; }
+.hj-dark { position: fixed; inset: 0; z-index: 3000; background: #000; pointer-events: none; opacity: 0; }
+.hj-dark.walk { animation: hjwalk 4.6s linear forwards; }
+@keyframes hjwalk { 0% { opacity: 0; } 4% { opacity: 1; } 20% { opacity: 1; } 23% { opacity: .1; } 27% { opacity: 1; } 42% { opacity: 1; } 45% { opacity: .08; } 49% { opacity: 1; } 64% { opacity: 1; } 67% { opacity: .05; } 71% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }
+.hj-dark.scare { opacity: 1; animation: hjout 4.5s linear forwards; }
+@keyframes hjout { 0%, 89% { opacity: 1; } 100% { opacity: 0; } }
+.hj-face { --s: 1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; scale: var(--s); }
+@media (orientation: portrait) { .hj-face { --s: .75; } }
+.hj-dark.show .hj-face { visibility: visible; animation: hjpop .16s ease-out; }
+@keyframes hjpop { from { scale: calc(var(--s) * 1.25); } to { scale: var(--s); } }
+@media (prefers-reduced-motion: reduce) { .hj-dark.show .hj-face { animation: none; } }

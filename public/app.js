@@ -875,7 +875,7 @@ function iconButton(label) {
 const isPro = () => state.user?.plan === 'pro';
 // Shared theme: a guest who agrees sees the room owner's look while they are in that room. It lives only in memory (nothing is saved
 // to the guest's account), so leaving the room, closing the tab or pressing "Keep my theme" puts their own look back.
-const shared = { on: false, name: '', by: '', fx: undefined, roomId: null };
+const shared = { on: false, name: '', by: '', fx: undefined, jump: false, roomId: null };
 // A device set to reduce motion starts with Future off; the first time its owner turns Future on, they are asked once.
 const deviceCalm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const futureOn = () => {
@@ -1308,10 +1308,12 @@ function doorKnock(ac, out, at, n) {
 // First time you pick Haunted Hours, ask before turning on the sudden motion, flicker and rumble.
 function horrorConsent() {
   if (horrorFx()) return;
-  const set = (v, rise) => { try { localStorage.setItem('horrorfx', v); } catch { /* storage unavailable */ } dialog.close(); applyPack(); if (rise) horrorRise(); };
+  const js = h('input', { type: 'checkbox' });
+  const set = (v, rise) => { try { localStorage.setItem('horrorfx', v); if (v === 'on') localStorage.setItem('jscare', js.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } dialog.close(); applyPack(); if (rise) horrorRise(); };
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
     h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble, something that watches from the edge, and new messages that a spirit writes out letter by letter. Tap anywhere to skip the rebuild.'),
     h('p', { class: 'muted small' }, 'Choose the calm version if flashing or sudden motion bothers you. You can change this by picking the theme again.'),
+    h('label', { class: 'row' }, js, h('span', {}, 'Include the jump scare: a face and a sudden loud scream about 13 minutes in. Off unless you tick this.')),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => set('on', true) }, 'Raise the dead'), h('button', { type: 'button', onclick: () => set('calm') }, 'Keep it calm'))));
   dialog.addEventListener('cancel', () => { try { localStorage.setItem('horrorfx', 'calm'); } catch { /* storage unavailable */ } applyPack(); }, { once: true });
   dialog.showModal();
@@ -1382,10 +1384,19 @@ function ghostStart() {
   ghost.timers.push(setTimeout(() => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }, 240000));
   ghost.timers.push(setTimeout(() => speak("You won't get away with it."), 600000));
 }
+// Alexa writes into the room from this page only; if the room list is not on screen yet, it tries again a few times.
+function ghostSay(text) { let n = 0; const go = () => { if (!ghost.on) return; if (ghost.say?.(text)) return; if (++n < 6) ghost.timers.push(setTimeout(go, 5000)); }; go(); }
+// The jump scare (public/hscare.js) is its own opt-in: a face and a sudden loud scream. A guest in a shared Haunted room is asked separately.
+const jumpOn = () => horrorOn() && horrorFx() === 'on' && scaresPref('scares', true) && (shared.on && shared.name === 'horror' ? shared.jump : scaresPref('jscare', false));
+let jumpMod = null;
+function jumpSync(restart) {
+  if (!jumpOn()) { jumpMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (jumpMod ||= import('/hscare.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, say: ghostSay, lights: () => hauntMod?.then((hm) => hm.trigger('lights')) }); }).catch(() => {});
+}
 function hauntSync(restart) {
   if (horrorOn() && horrorFx() === 'on' && scaresPref('scares', true)) ghostStart(); else ghostStop();
-  if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
-  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye }); }).catch(() => {});
+  if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); jumpSync(restart); return; }
+  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye, jump: jumpOn() }); jumpSync(restart); }).catch(() => {});
 }
 // Haunted Hours: the "In this room" tile slowly slips away. Once a minute it takes one more step, over ten minutes, until it is
 // half off the screen to the right and at a quarter of its brightness. The page keeps the step number, so a redrawn tile picks up where it was.
@@ -2293,17 +2304,20 @@ function reportTheme() {
   post(`/api/rooms/${r.id}/theme`, { theme: t }).catch(() => { reportedTheme = ''; });
 }
 function sharedRepaint() { applyFuture(); applyPack(); document.dispatchEvent(new Event('future-switch')); }
-function sharedOff() { if (!shared.on) return; shared.on = false; shared.name = ''; shared.fx = undefined; sharedRepaint(); }
+function sharedOff() { if (!shared.on) return; shared.on = false; shared.name = ''; shared.fx = undefined; shared.jump = false; sharedRepaint(); }
 // Picking a look yourself ends the shared one for this room.
 function endShared() { if (!shared.on) return; sput('sth:' + shared.roomId, 'no'); sharedOff(); themeFill?.(); }
+let askJump = false;
 function sharedHorrorAsk(t) {
   return new Promise((resolve) => {
     if (dialog.open) return resolve('busy');
-    let done = false;
-    const fin = (v) => { if (done) return; done = true; if (dialog.open) dialog.close(); resolve(v); };
+    let done = false; const js = h('input', { type: 'checkbox' });
+    askJump = false;
+    const fin = (v) => { if (done) return; done = true; askJump = v === 'on' && js.checked; if (dialog.open) dialog.close(); resolve(v); };
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
       h('p', {}, `${t.by}'s room is using Haunted Hours. It uses sudden movement: flicker, a low rumble, the lights going out, sound, and new messages written by a spirit. It lasts only while you are in this room.`),
       h('p', { class: 'muted small' }, 'Choose the calm version if flashing or sudden motion bothers you.'),
+      h('label', { class: 'row' }, js, h('span', {}, 'Include the jump scare: a face and a sudden loud scream about 13 minutes in. Off unless you tick this.')),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => fin('on') }, 'Raise the dead'), h('button', { type: 'button', onclick: () => fin('calm') }, 'Keep it calm'), h('button', { type: 'button', class: 'quiet', onclick: () => fin(null) }, 'Stay on my theme'))));
     dialog.addEventListener('close', () => fin(null), { once: true });
     dialog.showModal();
@@ -2312,12 +2326,12 @@ function sharedHorrorAsk(t) {
 async function sharedApply(view, t) {
   const roomId = view.room.id;
   if (t.name === 'horror') {
-    shared.fx = sget('sthfx:' + roomId) || undefined;
+    shared.fx = sget('sthfx:' + roomId) || undefined; shared.jump = sget('sthjs:' + roomId) === 'on';
     if (!shared.fx) {
       const c = await sharedHorrorAsk(t);
       if (c === 'busy') return;
       if (!c) { sput('sth:' + roomId, 'no'); themeFill?.(); return; }
-      shared.fx = c; sput('sthfx:' + roomId, c);
+      shared.fx = c; shared.jump = c === 'on' && askJump; sput('sthfx:' + roomId, c); sput('sthjs:' + roomId, shared.jump ? 'on' : 'off');
     }
   }
   shared.on = true; shared.name = t.name; shared.by = t.by; shared.roomId = roomId;
@@ -2542,9 +2556,10 @@ function themesDialog() {
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
-      ...[['scares', true, 'Haunted Hours: extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then']].map(([k, d, label]) =>
+      ...[['scares', true, 'Haunted Hours: extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then'], ['jscare', false, 'Haunted Hours: the jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } hauntSync(true); } }), h('span', {}, label))),
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'))] : []),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
+        jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null)] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
