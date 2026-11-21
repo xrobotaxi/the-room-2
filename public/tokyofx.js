@@ -1,9 +1,9 @@
-// Cyber Tokyo Rain extras: five animations, three hidden surprises and two small touches, all original artwork and wording,
+// Cyber Tokyo Rain extras: five animations, two hidden surprises and two small touches, all original artwork and wording,
 // with winks to the cyberpunk films of the 80s to 2000s. Pure decoration over the page: nothing here takes clicks or moves anything you use.
 //
 //   animations  spinner cars crossing the sky, a giant ad-eye that scans the city, a burst of data rain, a screen glitch,
 //               a patrol drone sweeping a searchlight over the rooms
-//   hidden      (1) a paper unicorn folds itself and trots by   (2) a wake-up call in the rain   (3) the Konami code opens cyberspace
+//   hidden      (1) a wake-up call in the rain   (2) the Konami code opens cyberspace
 //   touches     distant thunder with lightning over the rain (sound off by default), and a flickering neon room title (CSS)
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -64,11 +64,6 @@ function drone() {
 }
 
 // ---------- hidden surprises ----------
-const UNICORN = '<svg viewBox="0 0 110 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="#8ff" stroke-width=".8" stroke-linejoin="round"><polygon points="10,40 40,28 70,30 82,42 70,52 50,50 30,56 14,52" fill="#f4f6ff"/><polygon points="40,28 70,30 50,50" fill="#c9d4ff"/><polygon points="10,40 40,28 30,56" fill="#ffe9f6"/><polygon points="70,30 86,14 98,22 92,34 82,42" fill="#fff"/><polygon points="86,14 98,22 92,34" fill="#d6e4ff"/><polygon points="88,14 96,0 94,18" fill="#ffd1ec"/><polygon points="30,56 28,76 34,76 40,56" fill="#e6ecff"/><polygon points="62,52 62,74 68,74 72,52" fill="#d9e2ff"/><polygon points="10,40 0,54 8,60 14,52" fill="#ffcde8"/></g><circle cx="90" cy="24" r="1.6" fill="#ff2e63"/></svg>';
-function unicorn() {
-  const e = el('div', 'tkx-unicorn', UNICORN); e.style.bottom = rand(6, 22) + 'vh'; drop(e, 9500);
-  for (let i = 0; i < 10; i++) later(() => { if (!layer) return; const s = el('i', 'tkx-spark'); s.style.left = (e.getBoundingClientRect().left + 40 + rand(-10, 30)) + 'px'; s.style.top = (e.getBoundingClientRect().top + 30 + rand(-6, 30)) + 'px'; drop(s, 1300); }, 500 + i * 650);
-}
 function wake() {
   glitch(700);
   const w = el('div', 'tkx-wake'); const lines = ['ARE YOU SURE WHICH SIDE OF THE GLASS?', 'THE RAIN IS COUNTING', 'THE ROOM IS DREAMING YOU', 'SOMEONE IS LISTENING IN THE STATIC'];
@@ -101,13 +96,12 @@ function thunder() {
 
 // ---------- start, stop ----------
 export function trigger(name) {
-  ({ car: spinner, eye, rain: dataRain, glitch: () => glitch(), drone, unicorn, wake, cyber: cyberspace, thunder })[name]?.();
+  ({ car: spinner, eye, rain: dataRain, glitch: () => glitch(), drone, wake, cyber: cyberspace, thunder })[name]?.();
 }
 export function showMe() { trigger(pick(['car', 'car', 'eye', 'rain', 'glitch', 'drone'])); }
 export function egg(text) {
   if (!running) return; // typed on purpose, so it works whatever the motion setting is
-  if (/\b(unicorn|origami)\b/i.test(text || '')) unicorn();
-  else if (/wake\s*up/i.test(text || '')) wake();
+  if (/wake\s*up/i.test(text || '')) wake();
 }
 export function sync() { if (!running) return; if (rainOn() && ctx.soundOn()) startRain(); else stopRain(); }
 export function start(c) {

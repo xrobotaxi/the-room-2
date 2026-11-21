@@ -1404,10 +1404,6 @@ body.tkglitch .shell, body.tkglitch .topbar { animation: tkglitch .28s steps(2, 
 .tkx-beam { position: absolute; left: 50%; top: 70%; width: 340px; height: 110vh; margin-left: -170px; transform-origin: 50% 0; background: linear-gradient(to bottom, rgba(190, 245, 255, .3), rgba(190, 245, 255, 0)); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); animation: tkbeam 4.6s ease-in-out infinite alternate; }
 @keyframes tkdrone { 0% { transform: translateX(-12vw); } 100% { transform: translateX(112vw); } }
 @keyframes tkbeam { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
-.tkx-unicorn { position: absolute; left: 0; width: 120px; animation: tkuni 9s linear forwards; filter: drop-shadow(0 0 10px rgba(160, 255, 255, .8)); }
-.tkx-unicorn svg { display: block; width: 100%; height: auto; animation: tktrot .45s ease-in-out infinite alternate; }
-@keyframes tkuni { 0% { transform: translateX(-14vw); opacity: 0; } 8% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(105vw); opacity: 0; } }
-@keyframes tktrot { from { transform: translateY(0) rotate(-1.5deg); } to { transform: translateY(-9px) rotate(1.5deg); } }
 .tkx-spark { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px rgba(160, 255, 255, .9); animation: tkspark 1.2s ease-out forwards; }
 @keyframes tkspark { to { opacity: 0; transform: translateY(18px) scale(.2); } }
 .tkx-wake { position: absolute; inset: 0; display: grid; place-content: center; gap: 1.1rem; text-align: center; background: rgba(0, 8, 14, .45); animation: tkwakebg 7.6s ease-in-out forwards; }

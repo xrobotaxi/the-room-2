@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.222
+
+- Cyber Tokyo: the paper unicorn is removed.
+
 ## 2.0.0-alpha.221
 
 - Cyber Tokyo and Cyberpunk 2.0: all animations and the rain are on by default on every device, including ones set to reduce motion (choosing the theme is the opt-in). The Themes boxes still turn them off.
