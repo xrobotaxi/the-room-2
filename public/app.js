@@ -1238,7 +1238,7 @@ function horrorRise() {
   // The chat panel arrives cracked in two: each half flies in on its own, they land with a gap along the crack, and the crack then closes.
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat) {
-    const FUSE = KNOCK[1] + 0.9;
+    const FUSE = KNOCK[1] + 0.6;
     chat.classList.add('hsplit', 'hsplit-a'); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's');
     setTimeout(() => {
       if (!chat.isConnected || !chat.classList.contains('hsplit')) return;

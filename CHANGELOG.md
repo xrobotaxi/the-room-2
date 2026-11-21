@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.229
+
+- Haunted Hours: the cracked chat panel now closes in two sharp jolts instead of a slow slide.
+
 ## 2.0.0-alpha.228
 
 - Haunted Hours: the chat panel now arrives cracked in two jagged halves that land with a gap and then fuse back together. The rising ritual plays once per room, not every time you switch back to a room you have already seen.
