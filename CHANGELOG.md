@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.247
+
+- Matrix: your first room made in this theme wakes up. Neo's screen types "Wake up, Neo...", "The Matrix has you...", "Follow the white rabbit." and "Knock, knock, Neo." right after the entrance. Two minutes in there is a knock (two knocks), and a room called White Rabbit appears under your rooms, with a white rabbit in its tile. Clicking it makes a whoosh and takes you to a bright white room, the Construct: type what to load (armchair, tv, spoon, rabbit, kung fu, phone, or any word) and it appears; "exit" or Esc wakes you up, and a hint offering the way out shows after 30 seconds.
+
 ## 2.0.0-alpha.246
 
 - Matrix extras. Easter eggs: typing "red pill" or "blue pill" (both pills appear; red glitches the room and shows the raw code behind every message, blue calms the rain and says "Wake up in your bed."); a white rabbit slips through the rain every few minutes and typing "Knock, knock, Neo." when you click it; now and then a déjà vu (screen tear, the last message happens again); the Konami code brings ten seconds of the full rain. Animations: bullet time (long messages freeze the code and send a ripple); Agent Smith (rarely a message turns into "Mr. Anderson..." for 3 seconds); trace program (when someone joins or is summoned); a tear and "LOADING..." when you go into a room you have already seen. The dictation mic is the phone: it rings (with sound) when someone @mentions you or writes @all; clicking the mic in this theme plays a "Hello?" and a hang-up, and then dictation starts (the hello is not typed into the box). Operator: a small OPERATOR button at the bottom-left opens a scrolling readout of the room's messages, who is here and who is typing.

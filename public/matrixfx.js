@@ -260,9 +260,59 @@ function extras() {
   const loopDeja = () => later(() => { deja(); loopDeja(); }, rnd(6, 14) * 60000);
   later(() => { deja(); loopDeja(); }, rnd(5, 10) * 60000);
   operator();
-  cleanup.push(() => { unring(); frozen = false; document.querySelectorAll('.mxrabbit, .mxpills, .mxwake, .mxline, .mxripple, .mxtrace, .mxtear, .mxkon').forEach((n) => n.remove()); document.body.classList.remove('mxglitch', 'mxcalm', 'mxkonami'); });
+  cleanup.push(() => { unring(); frozen = false; document.querySelectorAll('.mxwhite, .mxrabbit, .mxpills, .mxwake, .mxline, .mxripple, .mxtrace, .mxtear, .mxkon').forEach((n) => n.remove()); document.body.classList.remove('mxglitch', 'mxcalm', 'mxkonami'); });
 }
 
+
+// ---------- the knock, and the white room ----------
+export function knock(sound) { if (sound()) { for (const a of [0, 0.32]) { tone(150, a, 0.14, 'triangle', 0.35); tone(90, a + 0.02, 0.18, 'sine', 0.3); tone(2200, a, 0.02, 'square', 0.04); } } }
+function whoosh(sound) {
+  if (!sound()) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const len = Math.floor(ac.sampleRate * 0.9), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; src.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(180, t); f.frequency.exponentialRampToValueAtTime(5200, t + 0.7); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    src.connect(f).connect(g).connect(ac.destination); src.start(t);
+  } catch { /* no audio */ }
+}
+// The white room is the Construct, the empty white "loading program" of the film. Type what to load; "exit" (or Esc) leaves.
+const LOAD = {
+  armchair: 'chair', chair: 'chair', armchairs: 'chair', tv: 'tv', television: 'tv', spoon: 'spoon', rabbit: 'rabbit', 'white rabbit': 'rabbit', 'kung fu': 'kungfu', kungfu: 'kungfu', phone: 'phone',
+};
+export function construct(sound) {
+  if (document.querySelector('.mxwhite')) return; whoosh(sound);
+  const d = document.createElement('div'); d.className = 'mxwhite'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'The white room');
+  d.innerHTML = '<div class="mxw-stage"></div><p class="mxw-say"></p><form class="mxw-form"><span>&gt;</span><input type="text" maxlength="40" autocomplete="off" aria-label="What to load" placeholder="load..."></form><p class="mxw-hint"></p>';
+  document.body.append(d); const say = d.querySelector('.mxw-say'), stage = d.querySelector('.mxw-stage'), inp = d.querySelector('input'), hint = d.querySelector('.mxw-hint');
+  let n = 0, alive = true, typing = 0, quiet = 0; const mine = [];
+  const speak = (t, then) => { clearTimeout(typing); say.textContent = ''; let i = 0; const go = () => { if (!alive) return; say.textContent = t.slice(0, ++i); if (i < t.length) typing = setTimeout(go, 38); else if (then) typing = setTimeout(then, 1400); }; go(); };
+  const leave = () => { if (!alive) return; alive = false; whoosh(sound); d.classList.add('gone'); document.removeEventListener('keydown', onKey, true); setTimeout(() => d.remove(), 900); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); leave(); } };
+  document.addEventListener('keydown', onKey, true);
+  const place = (cls, html) => { const e = document.createElement('div'); e.className = 'mxw-obj ' + cls; e.innerHTML = html; e.style.left = rnd(12, 78) + '%'; e.style.top = rnd(60, 84) + '%'; stage.append(e); return e; };
+  const OBJ = {
+    chair: () => { place('chair', '<i></i>'); place('chair', '<i></i>'); return 'Two armchairs. Sit down.'; },
+    tv: () => { place('tv', '<b>' + Array.from({ length: 5 }, () => Array.from({ length: 6 }, glyph).join('')).join('<br>') + '</b>'); return 'It only shows what you load into it.'; },
+    spoon: () => { place('spoon', '<i></i>'); return 'There is no spoon.'; },
+    rabbit: () => { place('rabbit', '<svg viewBox="0 0 40 48"><path d="M13 20C9 8 10 1 14 1s4 9 3 19zM24 20C23 9 25 1 29 1s3 8-1 19z"/><ellipse cx="20" cy="29" rx="11" ry="9"/><ellipse cx="22" cy="41" rx="13" ry="7"/></svg>'); return 'You followed it. It follows you now.'; },
+    kungfu: () => 'I know kung fu.',
+    phone: () => { place('phone', '<i></i>'); return 'It rings once. Nobody is there.'; },
+  };
+  speak('This is the construct. Our loading program.', () => speak('We can load anything here. What do you want?', () => { quiet = 1; }));
+  inp.focus();
+  d.querySelector('form').onsubmit = (e) => {
+    e.preventDefault(); const v = inp.value.trim().toLowerCase(); inp.value = ''; if (!v) return;
+    if (/^(exit|leave|out|quit|wake up|wake|go back|back|free my mind|free your mind)$/.test(v)) { speak('Then wake up.', () => setTimeout(leave, 200)); return; }
+    n++; const kind = LOAD[v]; let reply;
+    if (kind) reply = OBJ[kind](); else { place('word', '<span>' + v.replace(/[<>&]/g, '') + '</span>'); reply = 'Loaded: ' + v.replace(/[<>&]/g, '') + '.'; }
+    if (n === 3) reply += ' You are getting the hang of this.'; if (n === 6) reply += ' Everything here is only a thought.';
+    mine.push(v); speak(reply);
+  };
+  // after a while, a way out is offered
+  setTimeout(() => { if (alive) hint.textContent = 'Type "exit", or press Esc, to wake up.'; }, 30000);
+  setTimeout(() => { if (alive) hint.textContent = 'Free your mind. Type "exit".'; }, 70000);
+}
 // ---------- new messages write themselves out ----------
 export function type(el) {
   const t = el.querySelector('.text'); if (!t) return;

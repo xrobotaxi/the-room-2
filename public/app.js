@@ -790,7 +790,7 @@ function newRoomDialog() {
   const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); }
+    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); try { if (matrixOn() && !localStorage.getItem('mxwake')) { localStorage.setItem('mxwake', '1'); mxWakeRoom = room.id; } } catch { /* storage unavailable */ } go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); }
     catch (ex) { err.textContent = ex.message; up.hidden = ex.code !== 'plan_limit'; }
   } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
     h('div', { class: 'row' }, up, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
@@ -1508,6 +1508,15 @@ function matrixSync(restart) {
   if (!matrixOn()) { matrixMod?.then((m) => m.stop()).catch(() => {}); return; }
   (matrixMod ||= import('/matrixfx.js')).then((m) => { if (restart) m.stop(); m.start(); }).catch(() => {});
 }
+const mxRabbitSeen = () => { try { return localStorage.getItem('mxrabbit') === '1'; } catch { return false; } };
+function mxRabbitRoom() { // after the knock, a room called White Rabbit appears under your rooms (The Matrix only)
+  if (!matrixOn() || !mxRabbitSeen()) return null;
+  const av = h('span', { class: 'av mxrabbitav', 'aria-hidden': 'true' });
+  av.innerHTML = '<svg viewBox="0 0 40 48"><path d="M13 20C9 8 10 1 14 1s4 9 3 19zM24 20C23 9 25 1 29 1s3 8-1 19z"/><ellipse cx="20" cy="29" rx="11" ry="9"/><ellipse cx="22" cy="41" rx="13" ry="7"/></svg>';
+  return h('a', { class: 'roomlink mxrabbitroom', href: '#', title: 'White Rabbit', onclick: (e) => { e.preventDefault(); (matrixMod ||= import('/matrixfx.js')).then((x) => x.construct(soundOn)).catch(() => {}); } },
+    av, h('span', { class: 'grow' }, h('span', { class: 'rname' }, 'White Rabbit'), h('span', { class: 'rsub' }, 'Follow it')));
+}
+let mxWakeRoom = null; // the room made first in The Matrix: Neo's screen types its message there
 let mxMention = null, mxSmithAt = 0;
 function matrixLive(m, el) { // the Matrix extras that react to what happens in the room (public/matrixfx.js)
   const mod = () => (matrixMod ||= import('/matrixfx.js'));
@@ -3193,6 +3202,7 @@ async function renderRoom(roomId, rooms, notice) {
     rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
+    mxRabbitRoom(),
     notesSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
@@ -3882,6 +3892,18 @@ async function renderRoom(roomId, rooms, notice) {
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
   liveNow = true;
+  if (matrixOn() && mxWakeRoom === roomId) { // the first room in The Matrix: Neo's screen types out, and two minutes later there is a knock
+    mxWakeRoom = null; let at = 6500;
+    for (const line of ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.']) {
+      setTimeout(() => { if (list.isConnected) addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line }); }, at); at += 5200;
+    }
+    setTimeout(() => {
+      try { localStorage.setItem('mxrabbit', '1'); } catch { /* storage unavailable */ }
+      (matrixMod ||= import('/matrixfx.js')).then((x) => x.knock(soundOn)).catch(() => {});
+      const nav = document.querySelector('nav.rooms'), el = mxRabbitRoom();
+      if (nav && el && !nav.querySelector('.mxrabbitroom')) { el.classList.add('mxnew'); (nav.querySelector('.notesslot') || nav.querySelector('.delrooms'))?.before(el); }
+    }, 120000);
+  }
   list.scrollTop = list.scrollHeight;
   if (list.parentElement) stars.mount(list.parentElement, list);
   decodeTitle();
