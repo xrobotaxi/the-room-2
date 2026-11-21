@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.194
+
+- Neon: a "More stations" button under the station line opens a panel with iHeartRadio's own player for Z100 and Power 105.1, plus a link to Hot 97. The site's security rules now allow iHeartRadio's player to load.
+
 ## 2.0.0-alpha.193
 
 - Neon FM: added SomaFM Fluid (instrumental hip hop) to the dial.

@@ -1424,6 +1424,26 @@ const LIVE = [
 const DIAL = STATIONS.length + LIVE.length;
 let radioPlayer = null;
 const fmHeard = new Set();
+// Big radio stations. iHeart's own player loads inside the panel (only when you pick one); Hot 97 has no player we can use, so it links out.
+const BIG = [
+  { name: 'Z100', blurb: 'New York pop and hits', id: 'z100-1469', kind: 'iheart' },
+  { name: 'Power 105.1', blurb: 'New York hip hop and R&B', id: 'power-1051-1481', kind: 'iheart' },
+  { name: 'Hot 97', blurb: 'New York hip hop (opens hot97.com)', url: 'https://www.hot97.com/', kind: 'link' },
+];
+function bigStationsDialog() {
+  radioOff(); document.querySelector('.tagline')?.removeAttribute('data-fm'); document.querySelector('.tagline')?.removeAttribute('data-st');
+  const dialog = document.getElementById('dialog');
+  const stage = h('div', { class: 'bigstage muted small' }, 'Pick a station. It loads from iHeartRadio, with their ads.');
+  const play = (s) => { stage.className = 'bigstage'; stage.replaceChildren(h('iframe', { src: `https://www.iheart.com/live/${s.id}/?embed=true&theme=dark`, allow: 'autoplay', width: '100%', height: '200', title: s.name })); };
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'More stations'),
+    h('p', { class: 'muted small' }, 'Real radio from the big networks. These play in their own player, so they are separate from the Neon dial.'),
+    h('div', { class: 'bigrow' }, BIG.map((s) => (s.kind === 'link'
+      ? h('a', { class: 'bigbtn', href: s.url, target: '_blank', rel: 'noopener noreferrer' }, h('b', {}, s.name), h('span', { class: 'muted small' }, s.blurb))
+      : h('button', { type: 'button', class: 'bigbtn', onclick: () => play(s) }, h('b', {}, s.name), h('span', { class: 'muted small' }, s.blurb))))),
+    stage, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  dialog.addEventListener('close', () => stage.replaceChildren(), { once: true });
+  dialog.showModal();
+}
 function radioOff() {
   if (!radioPlayer) return;
   if (radioPlayer.audio) { const a = radioPlayer.audio; radioPlayer = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } return; }
@@ -3279,7 +3299,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
           pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
-        taglineEl, hud, heatEl),
+        taglineEl, h('button', { type: 'button', class: 'quiet morest', onclick: bigStationsDialog }, 'More stations'), hud, heatEl),
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
