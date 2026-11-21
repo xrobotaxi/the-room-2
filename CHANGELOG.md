@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.228
+
+- Haunted Hours: the chat panel now arrives cracked in two jagged halves that land with a gap and then fuse back together. The rising ritual plays once per room, not every time you switch back to a room you have already seen.
+
 ## 2.0.0-alpha.227
 
 - Haunted Hours logo: candle glow; every few minutes the diamond opens as a red eye that follows the pointer; it turns upside down when Alexa joins; and the name becomes 2DEAD2 the first time the lights go out.

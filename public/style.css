@@ -1477,3 +1477,9 @@ body.horror.hflip .topbar .brand .logo { transform: rotate(180deg); }
 @keyframes hlogoeye { 0% { transform: scaleY(0); } 10% { transform: scaleY(1); } 88% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { body.horror .topbar .brand .logo { animation: none; } }
 .logo:has(.hlogo-eye) > span { opacity: 0; }
+
+/* Haunted Hours: the chat panel arrives in two jagged halves, with a gap along the crack that closes at the end. */
+.hsplit-a { clip-path: polygon(0 0, 58% 0, 46% 22%, 55% 41%, 43% 63%, 52% 82%, 47% 100%, 0 100%); }
+.hclone.hclone { position: fixed !important; margin: 0 !important; max-height: none; z-index: 6; pointer-events: none; clip-path: polygon(58% 0, 100% 0, 100% 100%, 47% 100%, 52% 82%, 43% 63%, 55% 41%, 46% 22%); }
+.hrise.hsplit { animation: hrise var(--hdur, 1.7s) cubic-bezier(.3, .9, .3, 1) var(--hd, 0s) both, hfuse .75s cubic-bezier(.5, 0, .2, 1) var(--hf, 3.7s) both; }
+@keyframes hfuse { from { translate: var(--gx, 0px) 0; } to { translate: 0 0; } }

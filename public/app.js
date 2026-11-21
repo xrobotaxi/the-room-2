@@ -1205,9 +1205,11 @@ function ouijaWrite(el) {
 }
 const horrorCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 let riseEnd = null, riseStop = null, riseWatch = null;
+const riseSeen = new Set(); // rooms that have already had their rise this visit
 function horrorFinish() {
   if (riseEnd) { clearTimeout(riseEnd); riseEnd = null; }
-  for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise'); for (const k of ['--hx', '--hy', '--hr', '--hd']) el.style.removeProperty(k); }
+  document.querySelectorAll('.hclone').forEach((c) => c.remove());
+  for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise', 'hsplit', 'hsplit-a'); for (const k of ['--hx', '--hy', '--hr', '--hd', '--gx', '--hf']) el.style.removeProperty(k); }
   document.querySelector('.horrorscene')?.classList.remove('ritual');
   if (riseWatch) { riseWatch.disconnect(); riseWatch = null; }
   if (riseStop) { riseStop(); riseStop = null; }
@@ -1233,6 +1235,22 @@ function horrorRise() {
     el.classList.add('hrise');
   };
   els.forEach((el) => drop(el, group(el), false));
+  // The chat panel arrives cracked in two: each half flies in on its own, they land with a gap along the crack, and the crack then closes.
+  const chat = els.find((e) => e.matches('.panel.chat'));
+  if (chat) {
+    const FUSE = KNOCK[1] + 0.9;
+    chat.classList.add('hsplit', 'hsplit-a'); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's');
+    setTimeout(() => {
+      if (!chat.isConnected || !chat.classList.contains('hsplit')) return;
+      chat.style.animation = 'none'; const r0 = chat.getBoundingClientRect(); chat.style.removeProperty('animation'); // its true place, with the fall paused for a moment
+      const b = chat.cloneNode(true);
+      b.classList.remove('hsplit-a'); b.classList.add('hclone', 'hsplit'); b.setAttribute('aria-hidden', 'true'); b.setAttribute('inert', '');
+      for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) b.style.setProperty(k, v + 'px');
+      b.style.setProperty('--gx', '7px');
+      chat.parentElement.append(b);
+      drop(b, 1, false); b.style.setProperty('--hf', (FUSE - 0.08).toFixed(2) + 's');
+    }, 80);
+  }
   // The side column fills in and redraws itself right after the room opens; anything that appears while the ritual runs falls and rises too.
   const sideEl = document.querySelector('.shell > .side');
   if (sideEl) { riseWatch = new MutationObserver(() => { for (const c of sideEl.children) if (!c.classList.contains('hrise') && c.getBoundingClientRect().height > 0) drop(c, group(c), true); }); riseWatch.observe(sideEl, { childList: true }); }
@@ -3575,7 +3593,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
-  if (horrorOn() && entered) horrorRise();
+  if (horrorOn() && entered && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); } // once per room, not on every switch back
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
   liveNow = true;
