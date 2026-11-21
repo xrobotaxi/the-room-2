@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.236
+
+- Shared theme: when a Pro owner is in a room, guests are offered the owner's look (asked first, with an extra confirmation before Haunted Hours). It is never saved to the guest's account and goes away when they leave the room. If the owner switches themes, guests who said yes switch too. Guests can press "Keep my theme", and owners can turn the offer off in the room.
+
 ## 2.0.0-alpha.235
 
 - @mention list now also shows the other people in the room (a guest sees the host and the host sees guests), and a person who is @mentioned by name gets the alert.

@@ -1498,3 +1498,9 @@ body.hbe-on .topbar .brand .logo { visibility: hidden; }
 .hbe-iris { translate: var(--ix, 0px) var(--iy, 0px); transition: translate .12s linear; }
 .hbe.open .hbe-ball { animation: hbeopen 1.3s cubic-bezier(.2, .9, .3, 1.2) forwards; }
 @keyframes hbeopen { 0% { transform: scale(0); } 45% { transform: scale(1.22); } 62% { transform: scale(.94); } 80% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+/* Shared theme: the offer (or the note) shown to a guest above the messages. */
+.sthslot:empty { display: none; }
+.sthbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--card); font-size: 0.92rem; }
+.sthbar .grow { flex: 1 1 220px; }
+.sthbar button { padding: 6px 12px; }

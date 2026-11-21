@@ -88,6 +88,7 @@ async function route() {
   const known = path === '/' || path === '/admin' || /^\/(room|join)\/[\w-]+$/.test(path);
   // Moving to another room (or away from one): clear the old room off the screen while the next page loads.
   const target = (path.match(/^\/room\/([\w-]+)$/) || [])[1] || null;
+  if (shared.on && shared.roomId !== target) sharedOff(); // leaving the room puts the guest's own look back
   if (state.room && state.room.id !== target) {
     app.querySelector('.panel.chat')?.replaceChildren(h('p', { class: 'muted loadingline', role: 'status' }, 'Loading…'));
     app.querySelector('aside.side')?.replaceChildren();
@@ -872,9 +873,13 @@ function iconButton(label) {
 
 // ---------- Future: a Pro look (blue logo and motto, drifting stars behind the chat, and a few surprises) ----------
 const isPro = () => state.user?.plan === 'pro';
+// Shared theme: a guest who agrees sees the room owner's look while they are in that room. It lives only in memory (nothing is saved
+// to the guest's account), so leaving the room, closing the tab or pressing "Keep my theme" puts their own look back.
+const shared = { on: false, name: '', by: '', fx: undefined, roomId: null };
 // A device set to reduce motion starts with Future off; the first time its owner turns Future on, they are asked once.
 const deviceCalm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const futureOn = () => {
+  if (shared.on) return shared.name === 'future';
   if (!isPro()) return false;
   let saved = null;
   try { saved = localStorage.getItem('future'); } catch { /* storage unavailable */ }
@@ -900,6 +905,7 @@ const FCOLORS = {
 function fcolor() { try { const v = localStorage.getItem('fcolor'); return FCOLORS[v] ? v : 'blue'; } catch { return 'blue'; } }
 function applyFcolor() { for (const k of Object.keys(FCOLORS)) document.body.classList.toggle('fc-' + k, k === fcolor() && k !== 'blue'); }
 function applyFuture() {
+  setTimeout(reportTheme, 400);
   const on = futureOn();
   document.body.classList.toggle('future', on);
   applyFcolor();
@@ -923,6 +929,7 @@ function futureToggle() {
       if (!dialog.open) dialog.showModal();
       return;
     }
+    endShared();
     const turningOn = !futureOn();
     const set = (on) => {
       try { localStorage.setItem('future', on ? 'on' : 'off'); if (on) localStorage.setItem('pack', ''); } catch { /* storage unavailable */ }
@@ -1090,7 +1097,7 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const packName = () => { try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' || v === 'horror' || v === 'rain' ? v : ''; } catch { return ''; } };
+const packName = () => { if (shared.on) return ['neon', 'tokyo', 'rain', 'horror'].includes(shared.name) ? shared.name : ''; try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' || v === 'horror' || v === 'rain' ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
@@ -1201,7 +1208,7 @@ function horrorCemetery() {
 
 // Haunted Hours: when you walk into a room, every panel lies wrecked on the ground, then pulls itself back up one piece at a time.
 // It runs once per room visit, only if you agreed to the effects, and any tap or key skips straight to the finished room.
-const horrorFx = () => { try { return localStorage.getItem('horrorfx'); } catch { return null; } };
+const horrorFx = () => { if (shared.on && shared.name === 'horror') return shared.fx || 'calm'; try { return localStorage.getItem('horrorfx'); } catch { return null; } };
 // The Ouija planchette writes new messages in Haunted Hours. On by default once you have agreed to the effects; Themes has a switch.
 const ouijaPref = () => { try { return localStorage.getItem('ouija') !== 'off'; } catch { return true; } };
 const ouijaOn = () => horrorOn() && horrorFx() === 'on' && ouijaPref(); // choosing "Raise the dead" is an explicit opt-in, even with reduced motion set
@@ -2270,7 +2277,82 @@ function neonRadio() {
   } catch { /* sound is optional */ }
 }
 
+// ---------- Shared theme (guest side and owner side) ----------
+const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', horror: 'Haunted Hours', future: 'Future' };
+const sget = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const sput = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage unavailable */ } };
+let themeFill = null, reportedTheme = '';
+// The owner's page tells the room which look it is using (it lives in the owner's browser). Only a Pro owner's look is kept.
+function reportTheme() {
+  const r = state.room;
+  if (!r || r.role !== 'owner' || !isPro() || shared.on) return;
+  const t = futureOn() ? 'future' : packName();
+  const key = r.id + ':' + t;
+  if (key === reportedTheme) return;
+  reportedTheme = key;
+  post(`/api/rooms/${r.id}/theme`, { theme: t }).catch(() => { reportedTheme = ''; });
+}
+function sharedRepaint() { applyFuture(); applyPack(); document.dispatchEvent(new Event('future-switch')); }
+function sharedOff() { if (!shared.on) return; shared.on = false; shared.name = ''; shared.fx = undefined; sharedRepaint(); }
+// Picking a look yourself ends the shared one for this room.
+function endShared() { if (!shared.on) return; sput('sth:' + shared.roomId, 'no'); sharedOff(); themeFill?.(); }
+function sharedHorrorAsk(t) {
+  return new Promise((resolve) => {
+    if (dialog.open) return resolve('busy');
+    let done = false;
+    const fin = (v) => { if (done) return; done = true; if (dialog.open) dialog.close(); resolve(v); };
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
+      h('p', {}, `${t.by}'s room is using Haunted Hours. It uses sudden movement: flicker, a low rumble, the lights going out, sound, and new messages written by a spirit. It lasts only while you are in this room.`),
+      h('p', { class: 'muted small' }, 'Choose the calm version if flashing or sudden motion bothers you.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => fin('on') }, 'Raise the dead'), h('button', { type: 'button', onclick: () => fin('calm') }, 'Keep it calm'), h('button', { type: 'button', class: 'quiet', onclick: () => fin(null) }, 'Stay on my theme'))));
+    dialog.addEventListener('close', () => fin(null), { once: true });
+    dialog.showModal();
+  });
+}
+async function sharedApply(view, t) {
+  const roomId = view.room.id;
+  if (t.name === 'horror') {
+    shared.fx = sget('sthfx:' + roomId) || undefined;
+    if (!shared.fx) {
+      const c = await sharedHorrorAsk(t);
+      if (c === 'busy') return;
+      if (!c) { sput('sth:' + roomId, 'no'); themeFill?.(); return; }
+      shared.fx = c; sput('sthfx:' + roomId, c);
+    }
+  }
+  shared.on = true; shared.name = t.name; shared.by = t.by; shared.roomId = roomId;
+  sput('sth:' + roomId, 'yes');
+  sharedRepaint();
+  await route(); // draw the room again under the new look
+  if (t.name === 'horror' && shared.fx === 'on' && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); }
+}
+function sharedSync(view) {
+  const room = view.room, t = room.theme;
+  if (room.role === 'owner') return themeFill?.();
+  if (!t) { if (shared.on) { sharedOff(); route(); } else themeFill?.(); return; }
+  if (shared.on && shared.name === t.name) { shared.by = t.by; return themeFill?.(); }
+  if (sget('sth:' + room.id) === 'yes') { sharedApply(view, t); return; }
+  themeFill?.();
+}
+function themeBar(view) {
+  const room = view.room, t = room.theme;
+  if (room.role === 'owner' || !t) return null;
+  const nm = THEME_NAMES[t.name] || t.name;
+  const bar = (text, ...btns) => h('div', { class: 'sthbar', role: 'status' }, h('span', { class: 'grow' }, text), ...btns.filter(Boolean));
+  if (shared.on) {
+    return bar(`Showing ${t.by}'s theme: ${nm}.` + (t.name === 'future' && !isPro() ? ' Future is a Pro theme.' : ''),
+      t.name === 'future' && !isPro() ? h('button', { type: 'button', onclick: planDialog }, 'See plans') : null,
+      h('button', { type: 'button', class: 'quiet', onclick: () => { sput('sth:' + room.id, 'no'); sharedOff(); route(); } }, 'Keep my theme'));
+  }
+  const own = futureOn() ? 'future' : packName();
+  if (sget('sth:' + room.id) === 'no' || own === t.name) return null;
+  return bar(`${t.by} is using ${nm}. Show it while you are in this room? It goes away when you leave.`,
+    h('button', { type: 'button', class: 'primary', onclick: () => sharedApply(view, t) }, 'Show it'),
+    h('button', { type: 'button', class: 'quiet', onclick: () => { sput('sth:' + room.id, 'no'); themeFill?.(); } }, 'Keep mine'));
+}
+
 function setPack(name) {
+  endShared();
   try { localStorage.setItem('pack', name || ''); if (name) localStorage.setItem('future', 'off'); } catch { /* storage unavailable */ }
   if (name) applyFuture();
   applyPack();
@@ -2448,7 +2530,7 @@ function textWithDiagrams(text) {
 
 function themesDialog() {
   const current = packName() || (futureOn() ? 'future' : 'standard');
-  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); onpick(); } },
+  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); endShared(); onpick(); } },
     h('span', { class: 'swatch ' + swatch }), h('span', { class: 'grow' }, h('strong', {}, title, locked ? h('span', { class: 'muted small' }, '  (Pro)') : null, current === id ? h('span', { class: 'planbadge' }, 'On') : null), h('span', { class: 'muted small' }, sub)));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Themes'),
     h('p', { class: 'muted small' }, 'Pick a look for your whole room. Everyone in the room keeps their own.'),
@@ -3358,6 +3440,7 @@ async function renderRoom(roomId, rooms, notice) {
     view.messages.forEach(addMessage);
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
+    sharedSync(view); // the owner may have changed the look, or stopped sharing it
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
@@ -3542,12 +3625,20 @@ async function renderRoom(roomId, rooms, notice) {
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
   const quietSlot = h('div', { class: 'quietbar' });
+  const themeSlot = h('div', { class: 'sthslot' });
   const quietLine = () => view.room.role === 'owner'
     ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.quiet ? { checked: true } : {}), onchange: act(async () => {
         view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: !view.room.quiet })).quiet;
         if (view.room.quiet) startMention();
       }) }), h('span', {}, 'Quiet room: AIs answer only when @mentioned (or @all)'))
     : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: AIs answer only when @mentioned (or @all).') : null);
+
+  // The owner (on Pro) can show guests their theme; guests are asked first and can keep their own.
+  const themeShareLine = () => view.room.role === 'owner' && isPro()
+    ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.theme_share ? { checked: true } : {}), onchange: act(async () => {
+        view.room.theme_share = (await post(`/api/rooms/${roomId}/theme-share`, { on: !view.room.theme_share })).theme_share;
+      }) }), h('span', {}, 'Offer my theme to guests (they choose whether to see it)'))
+    : null;
 
   // Share the room: one invite link, several ways to send it. The warning stays at the top because the link lets anyone in.
   async function shareDialog() {
@@ -3600,7 +3691,7 @@ async function renderRoom(roomId, rooms, notice) {
   function drawSide() {
     drawTyping();
     neonMap(view);
-    fill(quietSlot, quietLine());
+    fill(quietSlot, quietLine(), themeShareLine());
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
         `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
@@ -3642,6 +3733,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
           pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
         taglineEl, hud, heatEl),
+      themeSlot,
       list,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
@@ -3656,6 +3748,8 @@ async function renderRoom(roomId, rooms, notice) {
   decodeTitle();
   drawSide();
   loadPro();
+  themeFill = () => fill(themeSlot, themeBar(view));
+  sharedSync(view); reportTheme();
 
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {

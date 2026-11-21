@@ -142,6 +142,9 @@ export function openDb(dataDir) {
   addCol('rooms', 'notes_updated', 'INTEGER');
   addCol('rooms', 'notes_by', 'TEXT');
   addCol('rooms', 'quiet', 'INTEGER');
+  // Shared theme: the look a Pro owner is using in the room (shown to guests who agree), and the owner's switch to stop sharing it.
+  addCol('rooms', 'theme', 'TEXT');
+  addCol('rooms', 'theme_off', 'INTEGER');
   // Plans: the plan a person is on (free until paid plans open), and whether a new account has been shown the plan choice yet
   // (0 = not yet; older accounts are NULL and never see it).
   addCol('users', 'plan', 'TEXT');

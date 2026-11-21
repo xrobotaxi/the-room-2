@@ -2140,3 +2140,29 @@ test('the QR code maker used by the Share dialog is served as a script', async (
   assert.match(r.headers.get('content-type'), /javascript/);
   assert.match(await r.text(), /export function qrMatrix/);
 });
+
+test('shared theme: a Pro owner\'s look is offered to guests; owner only; stops when sharing is off or the owner is not on Pro', async () => {
+  const ed = await newPerson('ThemeEd'), guest = await newPerson('ThemeGuest');
+  const me = (await ed.get('/api/me')).body.user;
+  app.db.run("UPDATE users SET plan_comp = 'pro' WHERE id = ?", me.id);
+  const room = (await ed.post('/api/rooms', { name: 'Looks' })).body.room;
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`, {})).body.url;
+  assert.equal((await guest.post('/api/join', { code: link.split('/join/')[1] })).status, 200);
+  const seen = async (p) => (await p.get(`/api/rooms/${room.id}`)).body.room.theme;
+  assert.equal(await seen(guest), null, 'nothing before the owner reports a look');
+  assert.equal((await guest.post(`/api/rooms/${room.id}/theme`, { theme: 'horror' })).status, 403, 'guests cannot set it');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'bogus' })).body.theme, null, 'unknown looks are ignored');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'horror' })).body.theme, 'horror');
+  assert.deepEqual(await seen(guest), { name: 'horror', by: 'ThemeEd' });
+  assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'neon' })).body.theme, 'neon');
+  assert.equal((await seen(guest)).name, 'neon');
+  assert.equal((await guest.post(`/api/rooms/${room.id}/theme-share`, { on: false })).status, 403, 'only the owner turns sharing off');
+  await ed.post(`/api/rooms/${room.id}/theme-share`, { on: false });
+  assert.equal(await seen(guest), null, 'sharing off');
+  assert.equal((await ed.get(`/api/rooms/${room.id}`)).body.room.theme_share, false);
+  await ed.post(`/api/rooms/${room.id}/theme-share`, { on: true });
+  assert.equal((await seen(guest)).name, 'neon');
+  app.db.run("UPDATE users SET plan_comp = NULL WHERE id = ?", me.id);
+  assert.equal(await seen(guest), null, 'the owner is no longer on Pro');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'tokyo' })).body.theme, null, 'a non-Pro owner stores nothing');
+});

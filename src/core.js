@@ -454,7 +454,7 @@ export function createCore({ db, box, cfg }) {
 
   // ---------- room notes and quiet room ----------
   const NOTES_MAX = 6000;
-  const roomSettings = (roomId) => db.get('SELECT notes, notes_updated, notes_by, quiet FROM rooms WHERE id = ?', roomId) || {};
+  const roomSettings = (roomId) => db.get('SELECT notes, notes_updated, notes_by, quiet, theme, theme_off FROM rooms WHERE id = ?', roomId) || {};
   const notesOut = (r) => (r.notes ? { text: r.notes, updated_at: new Date(r.notes_updated).toISOString(), updated_by: r.notes_by } : null);
   const isQuiet = (roomId) => Boolean(roomSettings(roomId).quiet);
 
@@ -480,6 +480,28 @@ export function createCore({ db, box, cfg }) {
       : 'Quiet room is off. Assistants can answer any message again.');
     bus.emit('room:' + room.id, { type: 'quiet' });
     return { quiet: on };
+  }
+
+  // Shared theme: a Pro owner's current look is stored on the room, and guests who agree see it while they are in the room.
+  // The owner's own page reports it (it lives in their browser). Guests never change it, and it is never saved to a guest's account.
+  const SHARED_THEMES = new Set(['neon', 'tokyo', 'rain', 'horror', 'future']);
+  function setRoomTheme(user, roomId, theme) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');
+    const next = SHARED_THEMES.has(theme) ? theme : null;
+    if (!isPro(user.id)) return { theme: null };
+    if ((roomSettings(room.id).theme || null) === next) return { theme: next };
+    db.run('UPDATE rooms SET theme = ? WHERE id = ?', next, room.id);
+    bus.emit('room:' + room.id, { type: 'theme' });
+    return { theme: next };
+  }
+  function setThemeShare(user, roomId, on) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');
+    on = Boolean(on);
+    db.run('UPDATE rooms SET theme_off = ? WHERE id = ?', on ? null : 1, room.id);
+    bus.emit('room:' + room.id, { type: 'theme' });
+    return { theme_share: on };
   }
 
   // In a quiet room, is this message one the assistant may answer? Only a person naming it, or @all.
@@ -1327,6 +1349,12 @@ export function createCore({ db, box, cfg }) {
   const listAgents = (user, room = null) => db.all(
     'SELECT * FROM connections WHERE user_id = ? AND revoked IS NULL ORDER BY created', user.id).map((c) => agentState(c, room));
 
+  // What a guest is offered: the owner's look, only while the owner is on Pro and has not turned sharing off.
+  function sharedThemeOf(roomId, ownerId, st) {
+    if (!ownerId || !st.theme || st.theme_off || !isPro(ownerId)) return null;
+    return { name: st.theme, by: db.get('SELECT name FROM users WHERE id = ?', ownerId)?.name || 'The owner' };
+  }
+
   function roomView(user, roomId) {
     const room = requireMember(user, roomId);
     const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
@@ -1347,7 +1375,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -2180,7 +2208,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

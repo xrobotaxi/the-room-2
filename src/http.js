@@ -351,6 +351,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'search')) { const b = await readJson(req); return send(res, 200, core.searchRooms(user, b.q, b.rooms)); }
     if (is('PUT', 'rooms', '*', 'notes')) return send(res, 200, core.setNotes(user, parts[1], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'members', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeMember(user, parts[1], parts[3])); }
+    if (is('POST', 'rooms', '*', 'theme')) return send(res, 200, core.setRoomTheme(user, parts[1], (await readJson(req)).theme));
+    if (is('POST', 'rooms', '*', 'theme-share')) return send(res, 200, core.setThemeShare(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'messages', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteMessage(user, parts[1], parts[3])); }
