@@ -1466,3 +1466,14 @@ label.row input[type=checkbox] { width: auto; flex: 0 0 auto; margin: 2px 0 0; p
 body.horror:not(.horrorcalm) .motto { animation: hmotto 200s linear forwards; }
 
 .av.ghostav { transform: rotate(180deg); }
+
+/* Haunted Hours logo: candle glow, a watching eye, and upside down once Alexa has joined. */
+@keyframes hlogoflame { 0%, 100% { box-shadow: 0 0 6px rgba(255, 150, 60, .35), inset 0 0 4px rgba(255, 150, 60, .2); } 22% { box-shadow: 0 0 12px rgba(255, 170, 70, .6), inset 0 0 6px rgba(255, 170, 70, .3); } 47% { box-shadow: 0 0 5px rgba(255, 130, 50, .3), inset 0 0 3px rgba(255, 130, 50, .15); } 71% { box-shadow: 0 0 10px rgba(255, 160, 60, .5), inset 0 0 5px rgba(255, 160, 60, .25); } }
+body.horror:not(.horrorcalm) .topbar .brand .logo { position: relative; color: #e9b27a; border-color: rgba(233, 178, 122, .85); animation: hlogoflame 3.7s ease-in-out infinite; transition: transform 1.6s ease-in-out; }
+body.horror.hflip .topbar .brand .logo { transform: rotate(180deg); }
+.hlogo-eye { position: absolute; inset: 0; margin: auto; width: 28px; height: 16px; color: #e9b27a; display: grid; place-items: center; animation: hlogoeye 5.2s ease-in-out forwards; clip-path: ellipse(50% 50% at 50% 50%); background: #0a0607; }
+.hlogo-eye svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hlogo-eye > i { width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a8a, #d11 45%, #600); box-shadow: 0 0 6px #f33; transform: translate(var(--ex, 0px), var(--ey, 0px)); }
+@keyframes hlogoeye { 0% { transform: scaleY(0); } 10% { transform: scaleY(1); } 88% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { body.horror .topbar .brand .logo { animation: none; } }
+.logo:has(.hlogo-eye) > span { opacity: 0; }

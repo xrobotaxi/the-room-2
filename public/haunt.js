@@ -67,6 +67,7 @@ export function replySound() { if (!running || !soundsOn()) return; play(Math.ra
 function lights(long = false) {
   const b = el('div', 'haunt-black' + (long ? ' long' : '')); drop(b, (long ? 7 : 3.4) * 1000);
   if (soundsOn() && !long) play('snuff');
+  later(() => ctx.dead?.(), 1800); // the name on the logo changes while the room is dark
 }
 function whisperWord() {
   if (Date.now() - lastKey < 8000) return; // not while someone is typing

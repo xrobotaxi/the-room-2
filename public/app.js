@@ -1287,19 +1287,41 @@ let hauntMod = null;
 const scaresPref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === 'on'; } catch { return d; } };
 // Haunted Hours story: "Alexa" speaks twice and walks into the room. It is drawn on this page only (nothing is sent or stored, and nobody else sees it).
 // Two minutes in she says one line, at four minutes she joins the "In this room" list under the people, at ten minutes she says another.
+// Haunted Hours logo: the name turns into 2DEAD2 the first time the lights go out, every few minutes the diamond opens as an eye that follows
+// your pointer, and when Alexa joins the logo turns upside down. All of it ends when the theme is left.
+let hdead = false, eyeTimer = null, eyeMove = null;
+function deadName(on) {
+  hdead = on;
+  for (const n of document.querySelectorAll('.brandname')) n.textContent = on ? '2DEAD2' : '2Bot2';
+}
+function logoEye() {
+  const lg = document.querySelector('.topbar .brand .logo');
+  if (!lg || lg.querySelector('.hlogo-eye')) return;
+  const eye = h('i', { class: 'hlogo-eye', 'aria-hidden': 'true' }, h('i', {}));
+  eye.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 28 16" xmlns="http://www.w3.org/2000/svg"><path d="M1 8Q14 -4 27 8Q14 20 1 8Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>');
+  lg.append(eye);
+  eyeMove = (e) => {
+    const r = lg.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1;
+    eye.style.setProperty('--ex', (dx / d * 4).toFixed(1) + 'px'); eye.style.setProperty('--ey', (dy / d * 2.2).toFixed(1) + 'px');
+  };
+  addEventListener('pointermove', eyeMove);
+  setTimeout(() => { removeEventListener('pointermove', eyeMove); eye.remove(); }, 5200);
+}
+function eyeStart() { if (eyeTimer) return; const next = () => { eyeTimer = setTimeout(() => { logoEye(); next(); }, 150000 + Math.random() * 150000); }; next(); }
+function eyeStop() { clearTimeout(eyeTimer); eyeTimer = null; document.querySelectorAll('.hlogo-eye').forEach((e) => e.remove()); }
 const ghost = { joined: false, say: null, redraw: null, timers: [], on: false };
-function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
+function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; document.body.classList.remove('hflip'); eyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
 function ghostStart() {
-  if (ghost.on) return; ghost.on = true;
+  if (ghost.on) return; ghost.on = true; eyeStart();
   const speak = (text) => { const go = () => { if (!ghost.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
   ghost.timers.push(setTimeout(() => speak('We know what you did.'), 120000));
-  ghost.timers.push(setTimeout(() => { ghost.joined = true; ghost.redraw?.(); }, 240000));
+  ghost.timers.push(setTimeout(() => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }, 240000));
   ghost.timers.push(setTimeout(() => speak("You won't get away with it."), 600000));
 }
 function hauntSync(restart) {
   if (horrorOn() && horrorFx() === 'on' && scaresPref('scares', true)) ghostStart(); else ghostStop();
   if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
-  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '' }); }).catch(() => {});
+  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true) }); }).catch(() => {});
 }
 // Haunted Hours: the "In this room" tile slowly slips away. Once a minute it takes one more step, over ten minutes, until it is
 // half off the screen to the right and at a quarter of its brightness. The page keeps the step number, so a redrawn tile picks up where it was.
@@ -2885,7 +2907,7 @@ async function renderRoom(roomId, rooms, notice) {
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), '2Bot2'), view ? plateEl(view.room.name) : null, h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), h('span', { class: 'brandname' }, hdead ? '2DEAD2' : '2Bot2')), view ? plateEl(view.room.name) : null, h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
     h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), respectMeter(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
