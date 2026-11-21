@@ -1417,6 +1417,7 @@ const LIVE = [
   { name: 'VAPORWAVES', by: 'SomaFM', url: 'https://ice1.somafm.com/vaporwaves-128-mp3' },
   { name: 'GROOVE SALAD', by: 'SomaFM', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
   { name: 'SECRET AGENT', by: 'SomaFM', url: 'https://ice1.somafm.com/secretagent-128-mp3' },
+  { name: 'FLUID HIP HOP', by: 'SomaFM', url: 'https://ice1.somafm.com/fluid-128-mp3' },
   { name: 'BEAT BLENDER', by: 'SomaFM', url: 'https://ice1.somafm.com/beatblender-128-mp3' },
   { name: 'RADIO PARADISE', by: 'Radio Paradise', url: 'https://stream.radioparadise.com/mp3-192' },
 ];
