@@ -1274,8 +1274,11 @@ function horrorConsent() {
 function horrorScene() {
   const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('div', { class: 'hcemwrap' }), h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
     h('span', { class: 'hwatch' }, h('i'), h('i')));
-  const wrap = el.querySelector('.hcemwrap'); wrap.innerHTML = horrorCemetery();
-  wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+  const wrap = el.querySelector('.hcemwrap'); // The painted cemetery (breathing pentagram, flickering candles) is a picture file; if it cannot load, the drawn one below takes over.
+  const still = document.body.classList.contains('horrorcalm');
+  const pic = h('img', { class: 'hcem hcpic', src: still ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg', alt: '', 'aria-hidden': 'true', draggable: 'false' });
+  pic.addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } }); }, { once: true });
+  wrap.append(pic);
   const eyes = el.querySelector('.hwatch');
   const look = () => {
     if (!eyes.isConnected) return;
@@ -1994,6 +1997,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
+  const hpic = document.querySelector('.hcpic'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (!hpic.src.endsWith(want)) hpic.src = want; }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
   if (!horrorOn() && hs) { hs.remove(); clearTimeout(watchTimer); }

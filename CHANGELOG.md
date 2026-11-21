@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.209
+
+- Haunted Hours: new painted cemetery background (Edward's emberlight picture) with a breathing red pentagram in the soil and five flickering candles with their reflections. "Keep it calm" gets a still copy of the same picture. If the picture cannot load, the drawn cemetery shows instead. Files: `public/theme/cemetery.svg` and `cemetery-still.svg`.
+
 ## 2.0.0-alpha.208
 
 - Ouija writing: the planchette no longer grows or spins at the end; it dissolves into black mist that drifts away.
