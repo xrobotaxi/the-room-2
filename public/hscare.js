@@ -58,8 +58,10 @@ function place() {
   [...grp.children].forEach((im, i) => im.setAttribute('visibility', i + 1 === fig.frame ? 'visible' : 'hidden'));
 }
 function figure(show) {
-  const g = geo(); if (!g) return;
-  fig.on = show; if (show) { fig.y = g.y0; fig.frame = 1; fig.op = 0.55; }
+  const g = geo(); fig.on = show; // she is "there" even if the picture is being redrawn right now (a new room, a turned phone); place() draws her as soon as it exists
+  if (!g) { clearInterval(poll); if (show) { fig.y = 0; fig.frame = 1; fig.op = 0.55; fig.pending = true; poll = setInterval(() => { if (geo()) { clearInterval(poll); figure(true); } }, 500); } return; }
+  fig.pending = false;
+  if (show) { fig.y = g.y0; fig.frame = 1; fig.op = 0.55; }
   place(); clearInterval(poll); if (show) poll = setInterval(place, 1000);
 }
 function walk(ms) {
@@ -86,6 +88,7 @@ function stage1(chain = true) { // 11:00
   if (chain) after(60, stage2);
 }
 function stage2(chain = true) { // 12:00
+  if (!fig.on || fig.pending) figure(true); // however she got missed before, she is in the cemetery now
   const d = add(el('div', 'hj-dark walk')); later(() => { d.remove(); nodes.delete(d); }, 4800);
   later(() => { play('footsteps', 0.5); walk(2800); }, 350);
   if (chain) after(60, stage3);

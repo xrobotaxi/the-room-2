@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.251
+
+- Haunted jump scare: the figure can no longer be missed. If the cemetery picture was being redrawn when she was due to appear (for example right after making a room), she was never switched on, so the walk ran with nobody in it and only the face came. She now waits for the picture and is switched on again when the walk starts.
+
 ## 2.0.0-alpha.250
 
 - Matrix: the White Rabbit room shows up in Delete room(s) and can be deleted there; it also goes away by itself when your room 101 is deleted (or renamed). Going into a room 101 again brings it back after the knock.
