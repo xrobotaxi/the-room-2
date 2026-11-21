@@ -41,20 +41,20 @@ function planchette(id, w) {
   holder.innerHTML = `<svg class="ouija-pl" xmlns="${ns}" viewBox="0 0 100 124" width="${w}" height="${Math.round(w * 1.24)}" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="w${id}" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#7a4f2c"/><stop offset=".5" stop-color="#422716"/><stop offset="1" stop-color="#1b0f09"/></linearGradient>
-    <radialGradient id="g${id}" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#d7ece8" stop-opacity=".6"/><stop offset=".45" stop-color="#6f9390" stop-opacity=".2"/><stop offset="1" stop-color="#07100f" stop-opacity=".7"/></radialGradient>
+    <radialGradient id="g${id}" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#dff3ef" stop-opacity=".16"/><stop offset=".55" stop-color="#7fa5a2" stop-opacity=".05"/><stop offset="1" stop-color="#07100f" stop-opacity=".22"/></radialGradient>
     <linearGradient id="b${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3b765"/><stop offset=".5" stop-color="#8a5f23"/><stop offset="1" stop-color="#d5a24e"/></linearGradient>
+    <mask id="m${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="124"><rect width="100" height="124" fill="#fff"/><circle cx="50" cy="70" r="22" fill="#000"/></mask>
   </defs>
   <ellipse cx="52" cy="116" rx="36" ry="6" fill="#000" opacity=".45"/>
-  <path d="M50 121C29 105 5 82 7 47C9 19 35 7 50 25C65 7 91 19 93 47C95 82 71 105 50 121Z" fill="url(#w${id})" stroke="#0c0604" stroke-width="2"/>
+  <g mask="url(#m${id})"><path d="M50 121C29 105 5 82 7 47C9 19 35 7 50 25C65 7 91 19 93 47C95 82 71 105 50 121Z" fill="url(#w${id})" stroke="#0c0604" stroke-width="2"/>
   <path d="M50 114C33 100 14 80 15 49C16 27 36 17 50 31" fill="none" stroke="#a87445" stroke-opacity=".28" stroke-width="1.4"/>
   <g fill="none" stroke="#0c0604" stroke-opacity=".45" stroke-width="1"><path d="M22 40C40 46 60 38 80 44"/><path d="M20 55C42 62 62 52 82 60"/><path d="M28 92C44 84 58 90 72 84"/></g>
-  <g fill="#c4302f" fill-opacity=".75"><circle cx="20" cy="30" r="2.2"/><circle cx="80" cy="30" r="2.2"/><circle cx="50" cy="104" r="2.2"/></g>
+  <g fill="#c4302f" fill-opacity=".75"><circle cx="20" cy="30" r="2.2"/><circle cx="80" cy="30" r="2.2"/><circle cx="50" cy="104" r="2.2"/></g></g>
   <circle cx="50" cy="70" r="24" fill="none" stroke="url(#b${id})" stroke-width="5"/>
-  <circle cx="50" cy="70" r="21.5" fill="#0a1110"/>
-  <circle class="ouija-glow" cx="50" cy="70" r="21.5" fill="#ffb347" opacity=".14"/>
+  <circle class="ouija-glow" cx="50" cy="70" r="21.5" fill="#ffb347" opacity=".06"/>
   <circle cx="50" cy="70" r="21.5" fill="url(#g${id})"/>
   <path d="M36 60C40 53 49 50 56 52" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M50 70m-7 0h14M50 63v14" stroke="#e9e2d3" stroke-opacity=".16" stroke-width="1"/>
+  
 </svg>`;
   return holder.firstElementChild;
 }
@@ -102,7 +102,7 @@ export async function ouija(el) {
 
   const id = ++ids, small = window.innerWidth < 640;
   const layer = document.createElement('div'); layer.className = 'ouija-layer'; layer.setAttribute('aria-hidden', 'true');
-  const pl = planchette(id, small ? 46 : 64);
+  const pl = planchette(id, small ? 34 : 46);
   // The window of the planchette is the reading point: its centre sits at (50%, 56.5%) of the drawing.
   gsap.set(pl, { xPercent: -50, yPercent: -56.5, opacity: 0, scale: 0.7, transformOrigin: '50% 56%' });
   const letters = chars.map((c) => {
@@ -154,7 +154,7 @@ export async function ouija(el) {
 
   tl = gsap.timeline({ onComplete: end, defaults: { overwrite: false } });
   tl.to(pl, { opacity: 1, scale: 1, duration: 0.55, ease: 'power2.out' }, 0.05);
-  tl.to(pl, { rotation: rand(-10, 10), duration: 0.5, ease: 'sine.inOut' }, 0.05);
+  tl.to(pl, { rotation: rand(-70, 70), duration: 0.5, ease: 'sine.inOut' }, 0.05);
 
   // A bent route between two points: the spirit never goes in a straight line.
   const route = (to, dur, wild) => {
@@ -170,7 +170,7 @@ export async function ouija(el) {
     // 1. wander to where the letter hides
     const go = per * rand(0.35, 0.7);
     tl.to(cur, { keyframes: route(P, go, 1), onUpdate: sync }, '>');
-    tl.to(pl, { rotation: rand(-22, 22), duration: go, ease: 'sine.inOut' }, '<');
+    tl.to(pl, { rotation: '+=' + (Math.random() < 0.15 ? pick([-1, 1]) * rand(300, 420) : pick([-1, 1]) * rand(50, 170)), duration: go, ease: 'sine.inOut' }, '<'); // it turns to any angle, now and then a full spin
     if (Math.random() < 0.2) tl.to(pl, { x: '+=' + rand(-3, 3), y: '+=' + rand(-3, 3), duration: rand(0.1, 0.32), ease: 'rough({strength:2,points:8,randomize:true})' }, '>'); // a hesitation, trembling
     // 2. the letter wakes up under the glass
     tl.set(el_, { x: P.x - T.x, y: P.y - T.y, opacity: 0, scale: 1.8, filter: 'blur(5px)', color: '#ff5a4a', textShadow: '0 0 12px #c4302f' }, '>');
@@ -186,7 +186,7 @@ export async function ouija(el) {
         if (Math.hypot(cur.x - last.x, cur.y - last.y) > 16) { trail(cur.x - T.x, cur.y - T.y, c); last = { x: cur.x, y: cur.y }; }
       },
     }, '>');
-    tl.to(pl, { rotation: rand(-14, 14), duration: carry, ease: 'power1.inOut' }, '<');
+    tl.to(pl, { rotation: '+=' + pick([-1, 1]) * rand(25, 130), duration: carry, ease: 'power1.inOut' }, '<');
     // 4. it lands (placed exactly, whatever the frame rate did to the drag): a flash, then it is just ink
     tl.set(el_, { x: 0, y: 0 }, '>');
     tl.to(el_, { scale: 1, color: c.f.color, textShadow: '0 0 0 rgba(0,0,0,0)', duration: 0.1, ease: 'power1.out' }, '>');

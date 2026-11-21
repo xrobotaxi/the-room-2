@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.210
+
+- Ouija planchette: the glass is now clear (a real hole in the wood, so the letter shows through it), it is about a quarter smaller, and it turns to every angle as it moves, with an occasional full spin, instead of always pointing down.
+
 ## 2.0.0-alpha.209
 
 - Haunted Hours: new painted cemetery background (Edward's emberlight picture) with a breathing red pentagram in the soil and five flickering candles with their reflections. "Keep it calm" gets a still copy of the same picture. If the picture cannot load, the drawn cemetery shows instead. Files: `public/theme/cemetery.svg` and `cemetery-still.svg`.
