@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.246
+
+- Matrix extras. Easter eggs: typing "red pill" or "blue pill" (both pills appear; red glitches the room and shows the raw code behind every message, blue calms the rain and says "Wake up in your bed."); a white rabbit slips through the rain every few minutes and typing "Knock, knock, Neo." when you click it; now and then a déjà vu (screen tear, the last message happens again); the Konami code brings ten seconds of the full rain. Animations: bullet time (long messages freeze the code and send a ripple); Agent Smith (rarely a message turns into "Mr. Anderson..." for 3 seconds); trace program (when someone joins or is summoned); a tear and "LOADING..." when you go into a room you have already seen. The dictation mic is the phone: it rings (with sound) when someone @mentions you or writes @all; clicking the mic in this theme plays a "Hello?" and a hang-up, and then dictation starts (the hello is not typed into the box). Operator: a small OPERATOR button at the bottom-left opens a scrolling readout of the room's messages, who is here and who is typing.
+
 ## 2.0.0-alpha.245
 
 - Matrix: the entrance is sporadic now. Instead of the top bar, then the rooms, then the side, then the chat, 22 patches wake up at random places and times and spread at different speeds in ragged blocks, so pieces of every panel become real in no fixed order.

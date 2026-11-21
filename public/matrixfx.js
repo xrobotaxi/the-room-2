@@ -39,7 +39,7 @@ class Rain {
   }
 }
 
-let running = false, bg = null, raf = 0, last = 0, resizeT = 0, onResize = null, cover = null;
+let frozen = false, running = false, bg = null, raf = 0, last = 0, resizeT = 0, onResize = null, cover = null;
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
 const timers = new Set(), cleanup = [];
 
@@ -57,12 +57,13 @@ function buildBackground() {
 function loop(t) {
   raf = requestAnimationFrame(loop);
   if (t - last < 33) return; last = t; // about 30 frames a second
-  if (bg?.out) { bg.step(); bg.out.drawImage(bg.cv, 0, 0); }
+  if (bg?.out && !frozen) { bg.step(); bg.out.drawImage(bg.cv, 0, 0); }
 }
 export function start() {
   if (running) return; running = true; buildBackground(); raf = requestAnimationFrame(loop);
   onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (running) buildBackground(); }, 250); };
   addEventListener('resize', onResize);
+  extras();
 }
 
 // ---------- the entrance ----------
@@ -110,6 +111,156 @@ export function intro() {
   };
   introState.raf = requestAnimationFrame(frame);
   introState.finish = finish;
+}
+
+
+// ---------- Easter eggs, animations and the operator console ----------
+const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
+const fx = (cls, html, ms) => { const d = document.createElement('div'); d.className = cls; d.setAttribute('aria-hidden', 'true'); d.innerHTML = html || ''; document.body.append(d); if (ms) later(() => d.remove(), ms); return d; };
+const gl = () => Array.from({ length: 1 }, glyph).join('');
+let ac = null;
+function tone(f, at, dur, type = 'sine', vol = 0.12) { // one short beep
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+    o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + dur - 0.02); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch { /* no audio */ }
+}
+
+// 1. Red pill / blue pill: typing either words in the room brings out both pills
+export function egg(text) {
+  const m = /\b(red|blue) pill\b/i.exec(String(text || '')); if (!m || !running || document.querySelector('.mxpills')) return;
+  const red = m[1].toLowerCase() === 'red';
+  const d = fx('mxpills', '<p>This is your last chance.</p><div class="mxpillrow"><span class="mxpill red' + (red ? ' pick' : '') + '"></span><span class="mxpill blue' + (red ? '' : ' pick') + '"></span></div>', 3200);
+  later(() => { // after a moment the one you named is taken
+    if (red) { document.body.classList.add('mxglitch'); later(() => document.body.classList.remove('mxglitch'), 1800); later(raw, 900); }
+    else { document.body.classList.add('mxcalm'); fx('mxwake', 'Wake up in your bed.', 7000); later(() => document.body.classList.remove('mxcalm'), 8000); }
+    d.classList.add('gone');
+  }, 1700);
+}
+function raw() { // the red pill: for a few seconds every message shows the code behind it
+  const nodes = []; for (const t of document.querySelectorAll('.panel.chat .msg .text:not(.mxhide)')) { const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim()) nodes.push([n, n.nodeValue]); }
+  const iv = setInterval(() => { for (const [n, v] of nodes) n.nodeValue = v.replace(/\S/g, () => gl()); }, 70);
+  later(() => { clearInterval(iv); for (const [n, v] of nodes) n.nodeValue = v; }, 5000);
+}
+
+// 2. The white rabbit slips through the code now and then; follow it (click) and it writes a line into the message box
+function rabbit() {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'mxrabbit'; b.setAttribute('aria-label', 'Follow the white rabbit');
+  b.innerHTML = '<svg viewBox="0 0 40 48" aria-hidden="true"><path d="M13 20C9 8 10 1 14 1s4 9 3 19zM24 20C23 9 25 1 29 1s3 8-1 19z"/><ellipse cx="20" cy="29" rx="11" ry="9"/><ellipse cx="22" cy="41" rx="13" ry="7"/><circle cx="29" cy="26" r="1.6" class="eye"/></svg>';
+  b.style.left = rnd(8, 90) + 'vw'; document.body.append(b);
+  b.onclick = () => {
+    b.remove(); const box = document.querySelector('.composer textarea, textarea'); if (!box) return;
+    const line = 'Knock, knock, Neo.'; let i = 0; box.focus();
+    const go = () => { if (!running) return; box.value = line.slice(0, ++i); box.dispatchEvent(new Event('input', { bubbles: true })); if (i < line.length) later(go, 90); };
+    box.value = ''; go();
+  };
+  later(() => b.remove(), 9500);
+}
+
+// 3. Déjà vu: the screen tears and the last message happens again
+function deja() {
+  const msgs = [...document.querySelectorAll('.panel.chat .msg:not(.system)')]; const last = msgs[msgs.length - 1]; if (!last) return;
+  document.body.classList.add('mxglitch'); later(() => document.body.classList.remove('mxglitch'), 900);
+  const copy = last.cloneNode(true); copy.classList.add('mxdeja'); copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id')); last.after(copy);
+  const line = fx('mxline', '', 6500), msg = 'A déjà vu is usually a glitch in the Matrix.'; let i = 0;
+  const go = () => { line.textContent = msg.slice(0, ++i); if (i < msg.length && line.isConnected) later(go, 45); }; later(go, 700);
+  later(() => copy.remove(), 6500);
+}
+
+// 4. Konami: ten seconds of the real thing
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']; let kAt = 0;
+function konami() {
+  if (document.querySelector('.mxkon')) return;
+  const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxkon'; cv.width = Math.round(W * D); cv.height = Math.round(H * D); cv.setAttribute('aria-hidden', 'true');
+  const r = new Rain(W, H, D); for (let i = 0; i < 80; i++) r.step(); for (const d of r.drops) d.v *= 1.6; document.body.append(cv); document.body.classList.add('mxkonami');
+  const c = cv.getContext('2d'); c.scale(D, D); let alive = true;
+  const f = () => { if (!alive) return; r.step(); c.drawImage(r.cv, 0, 0, W, H); requestAnimationFrame(f); }; requestAnimationFrame(f);
+  later(() => { alive = false; cv.classList.add('gone'); document.body.classList.remove('mxkonami'); later(() => cv.remove(), 900); }, 10000);
+}
+
+// 5. Bullet time: for a long message the falling code freezes, a ripple crosses the screen, then the code goes on slowly
+export function bullet() {
+  if (!running || frozen) return; frozen = true; fx('mxripple', '', 1800); later(() => { frozen = false; }, 1500);
+}
+
+// 6. Agent Smith: sometimes a message turns into him for three seconds
+export function smith(el) {
+  const who = el?.querySelector('.who'), tx = el?.querySelector('.text'); if (!who || !tx || el.dataset.smith) return; el.dataset.smith = '1';
+  const w = who.innerHTML, t = tx.innerHTML, plain = tx.textContent.trim().slice(0, 28) || '...';
+  el.classList.add('mxsmith'); who.textContent = plain; tx.textContent = 'Mr. Anderson...';
+  later(() => { who.innerHTML = w; tx.innerHTML = t; el.classList.remove('mxsmith'); }, 3000);
+}
+
+// 7. Trace program: shows when someone joins the room
+export function trace() {
+  if (!running || document.querySelector('.mxtrace')) return;
+  const d = fx('mxtrace', '<b>TRACE PROGRAM</b><i class="bar"><u></u></i><span class="num"></span><em></em>', 4200); let n = 0;
+  const bar = d.querySelector('u'), num = d.querySelector('.num'), em = d.querySelector('em');
+  const iv = setInterval(() => { n = Math.min(100, n + rnd(3, 11)); bar.style.width = n + '%'; num.textContent = Array.from({ length: 4 }, () => Math.floor(rnd(10, 999))).join('.'); if (n >= 100) { clearInterval(iv); em.textContent = 'CONNECTION ESTABLISHED'; } }, 90); later(() => clearInterval(iv), 4300);
+}
+
+// 8. The mic is the phone: it rings when someone @mentions you, and picking it up gets a "hello?" and a hang-up
+let ringIv = 0, ringTo = 0;
+export function unring() { clearInterval(ringIv); clearTimeout(ringTo); document.querySelectorAll('button.mic.mxring').forEach((m) => m.classList.remove('mxring')); }
+export function ring(sound) {
+  const m = document.querySelector('button.mic'); if (!m || !running) return; unring(); m.classList.add('mxring');
+  const burst = () => { if (!sound()) return; for (const a of [0, 0.22, 0.6, 0.82]) { tone(1040, a, 0.1, 'square', 0.05); tone(1240, a + 0.1, 0.1, 'square', 0.05); } };
+  burst(); ringIv = setInterval(burst, 2600); ringTo = setTimeout(unring, 25000);
+}
+export function pickup(sound) { // resolves when the call is over
+  unring();
+  return new Promise((done) => {
+    if (!sound()) return done();
+    const hang = () => { tone(420, 0.05, 0.18, 'sine', 0.08); tone(420, 0.3, 0.18, 'sine', 0.08); tone(300, 0.6, 0.05, 'square', 0.05); setTimeout(done, 900); };
+    try { const u = new SpeechSynthesisUtterance('Hello?'); u.pitch = 0.75; u.rate = 0.9; u.onend = hang; u.onerror = hang; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(hang, 3500); } catch { hang(); }
+  });
+}
+
+// 9. Going into another room: a quick tear and a loading readout
+export function glitch() {
+  if (!running) return; document.body.classList.add('mxglitch'); later(() => document.body.classList.remove('mxglitch'), 500);
+  fx('mxtear', '<span>LOADING...</span>', 650);
+}
+
+// 10. Operator console: a small readout of who is in the room and what is moving
+let opEl = null, opIv = 0;
+function operator() {
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'mxopbtn'; btn.textContent = 'OPERATOR'; btn.setAttribute('aria-pressed', 'false'); document.body.append(btn);
+  const lines = []; let lastCount = -1, tick = 0;
+  const write = (t) => { lines.push(t); if (lines.length > 40) lines.shift(); if (opEl) { opEl.textContent = lines.join('\n'); opEl.scrollTop = opEl.scrollHeight; } };
+  const hex = () => Math.floor(Math.random() * 0xfffff).toString(16).toUpperCase().padStart(5, '0');
+  const clock = () => new Date().toTimeString().slice(0, 8);
+  const poll = () => {
+    tick++; const n = document.querySelectorAll('.panel.chat .msg:not(.system)').length;
+    if (n !== lastCount) { write(`[${clock()}] MESSAGES ${String(n).padStart(4, '0')}`); lastCount = n; }
+    const ty = document.querySelector('.typingrow:not([hidden])'); if (ty) write(`[${clock()}] ${ty.textContent.trim().toUpperCase().slice(0, 34)}`);
+    if (tick % 5 === 1) for (const r of document.querySelectorAll('.whorow')) write(`[${clock()}] ${(r.querySelector('.namerow span')?.textContent || '?').toUpperCase().slice(0, 14).padEnd(14, '.')} ${(r.querySelector('.st')?.textContent || '').toUpperCase().slice(0, 12)}`);
+    else write(`[${clock()}] SIGNAL ${hex()}`);
+  };
+  btn.onclick = () => {
+    const open = !opEl; btn.setAttribute('aria-pressed', String(open)); try { localStorage.setItem('mxop', open ? 'on' : 'off'); } catch { /* storage unavailable */ }
+    if (!open) { opEl.remove(); opEl = null; clearInterval(opIv); return; }
+    opEl = document.createElement('pre'); opEl.className = 'mxop'; opEl.setAttribute('aria-hidden', 'true'); document.body.append(opEl); write(`[${clock()}] OPERATOR ONLINE`); poll(); opIv = setInterval(poll, 1200);
+  };
+  try { if (localStorage.getItem('mxop') === 'on') btn.click(); } catch { /* storage unavailable */ }
+  cleanup.push(() => { btn.remove(); opEl?.remove(); opEl = null; clearInterval(opIv); });
+}
+
+function extras() {
+  const onKey = (e) => {
+    if (e.target.closest?.('input, textarea, select')) { kAt = 0; return; }
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === KONAMI[kAt]) { if (++kAt === KONAMI.length) { kAt = 0; konami(); } } else kAt = k === KONAMI[0] ? 1 : 0;
+  };
+  document.addEventListener('keydown', onKey); cleanup.push(() => document.removeEventListener('keydown', onKey));
+  const loopRabbit = () => later(() => { rabbit(); loopRabbit(); }, rnd(100, 220) * 1000);
+  later(() => { rabbit(); loopRabbit(); }, rnd(40, 90) * 1000);
+  const loopDeja = () => later(() => { deja(); loopDeja(); }, rnd(6, 14) * 60000);
+  later(() => { deja(); loopDeja(); }, rnd(5, 10) * 60000);
+  operator();
+  cleanup.push(() => { unring(); frozen = false; document.querySelectorAll('.mxrabbit, .mxpills, .mxwake, .mxline, .mxripple, .mxtrace, .mxtear, .mxkon').forEach((n) => n.remove()); document.body.classList.remove('mxglitch', 'mxcalm', 'mxkonami'); });
 }
 
 // ---------- new messages write themselves out ----------

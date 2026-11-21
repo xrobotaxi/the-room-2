@@ -1508,6 +1508,17 @@ function matrixSync(restart) {
   if (!matrixOn()) { matrixMod?.then((m) => m.stop()).catch(() => {}); return; }
   (matrixMod ||= import('/matrixfx.js')).then((m) => { if (restart) m.stop(); m.start(); }).catch(() => {});
 }
+let mxMention = null, mxSmithAt = 0;
+function matrixLive(m, el) { // the Matrix extras that react to what happens in the room (public/matrixfx.js)
+  const mod = () => (matrixMod ||= import('/matrixfx.js'));
+  if (m.kind === 'system') { if (/join|summon/i.test(m.text || '')) mod().then((x) => x.trace()).catch(() => {}); return; }
+  const mine = m.kind === 'human' && m.sender_id === state.user.id, txt = String(m.text || '');
+  mod().then((x) => x.egg(txt)).catch(() => {});
+  if (txt.length >= 140) mod().then((x) => x.bullet()).catch(() => {});
+  if (m.kind === 'agent' && Date.now() - mxSmithAt > 240000 && Math.random() < 0.07) { mxSmithAt = Date.now(); setTimeout(() => { if (el.isConnected) mod().then((x) => x.smith(el)).catch(() => {}); }, 3500); }
+  const nm = String(state.user?.name || '').trim().split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!mine && new RegExp('@(all' + (nm ? '|' + nm : '') + ')\\b', 'i').test(txt)) { mxMention = el; mod().then((x) => x.ring(soundOn)).catch(() => {}); }
+}
 function matrixIntro() { // a plain black cover goes up at once so the room is never seen before the code; the module then takes over
   if (!document.querySelector('.mxcover')) document.body.append(h('div', { class: 'mxcover', 'aria-hidden': 'true' }));
   (matrixMod ||= import('/matrixfx.js')).then((m) => { m.start(); m.intro(); }).catch(() => document.querySelector('.mxcover')?.remove());
@@ -3286,6 +3297,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (liveNow && m.kind !== 'system') { try { h666Msg(); } catch {} }
     if (liveNow && m.kind !== 'system' && matrixOn()) { const tx = el.querySelector('.text'); if (tx && tx.textContent.trim() && !tx.querySelector('svg,img,canvas,pre,video')) { tx.classList.add('mxhide'); (matrixMod ||= import('/matrixfx.js')).then((x) => x.type(el)).catch(() => tx.classList.remove('mxhide')); } }
+    if (liveNow && matrixOn()) { try { matrixLive(m, el); } catch {} }
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
@@ -3496,10 +3508,15 @@ async function renderRoom(roomId, rooms, notice) {
     stopDictation = () => { if (rec) { rec.onresult = null; try { rec.abort(); } catch { rec.stop(); } } };
     mic = h('button', { class: 'mic', type: 'button', 'aria-label': 'Dictate a message', 'aria-pressed': 'false', title: 'Dictate', onclick: () => {
       if (rec) return rec.stop();
+      let busy = false, skip = 0;
+      if (matrixOn() && soundOn()) { // in The Matrix the mic is the phone: pick up, hear someone say hello, and they hang up
+        busy = true; if (mxMention?.isConnected) { mxMention.scrollIntoView({ block: 'center' }); mxMention = null; }
+        (matrixMod ||= import('/matrixfx.js')).then((x) => x.pickup(soundOn)).catch(() => {}).then(() => { busy = false; });
+      } else matrixMod?.then((x) => x.unring()).catch(() => {});
       rec = new Speech();
       rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
       base = box.value ? box.value.replace(/\s*$/, ' ') : '';
-      rec.onresult = (e) => { let text = ''; for (const r of e.results) text += r[0].transcript; box.value = base + text; grow(); };
+      rec.onresult = (e) => { if (busy) { skip = e.results.length; return; } let text = ''; for (let k = skip; k < e.results.length; k++) text += e.results[k][0].transcript; box.value = base + text; grow(); };
       rec.onerror = (e) => {
         const note = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error;
         err.textContent = note;
@@ -3859,7 +3876,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
-  if (matrixOn() && entered && !mxSeen.has(roomId)) { mxSeen.add(roomId); matrixIntro(); } // once per room visit, like the Haunted rebuild
+  if (matrixOn() && entered && !mxSeen.has(roomId)) { mxSeen.add(roomId); matrixIntro(); } else if (matrixOn() && entered) matrixMod?.then((x) => x.glitch()).catch(() => {}); // once per room visit, like the Haunted rebuild
   h666.name = view.room.name; h666.roomId = roomId;
   if (horrorOn() && entered && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); } // once per room, not on every switch back
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
