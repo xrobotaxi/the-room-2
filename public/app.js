@@ -717,7 +717,7 @@ async function zipFiles(files) {
 function messageEl(m, tools) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' : '', m.provider, m.kind === 'human' ? m.sender_id : ''),
+  const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' + (String(m.id).startsWith('ghost-') ? ' ghostav' : '') : '', m.provider, m.kind === 'human' ? m.sender_id : ''),
     h('div', { class: 'grow' },
       h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time), m.edited ? h('span', { class: 'when' }, '(edited)') : null, (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null,
         tools ? h('span', { class: 'mtools' }, h('button', { type: 'button', class: 'quiet', onclick: () => tools.edit(m) }, 'Edit'), h('button', { type: 'button', class: 'quiet', onclick: () => tools.remove(m) }, 'Delete')) : null),
@@ -3524,7 +3524,7 @@ async function renderRoom(roomId, rooms, notice) {
     fill(tasksSlot, tasksPanel());
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
-        view.members.map(person), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null, mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
+        view.members.map(person), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null, mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
