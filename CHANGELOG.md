@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.191
+
+- Pricing page (the public /pricing page): the red strike now crosses the middle of Plus's $5. The earlier fix only touched the in-app plan picker.
+- Neon: naming a room "XXX" (new room or rename) earns a hidden trophy, Triple X.
+
 ## 2.0.0-alpha.190
 
 - Pricing: the red strike-through on Plus's $5 now crosses the middle of the number instead of sitting above it.

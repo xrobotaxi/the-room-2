@@ -782,7 +782,7 @@ function newRoomDialog() {
   const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); }
+    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); }
     catch (ex) { err.textContent = ex.message; up.hidden = ex.code !== 'plan_limit'; }
   } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
     h('div', { class: 'row' }, up, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
@@ -1339,6 +1339,7 @@ const TROPHIES = [
   { id: 'boss', name: 'Boss', hint: 'Earn enough respect.', secret: true },
   { id: 'mission_ctrl', name: 'Mission Complete', hint: 'Pass every mission.', secret: true },
   { id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
+  { id: 'triple_x', name: 'Triple X', hint: 'Some room names are classified.', secret: true },
   { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
   { id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
 ];
@@ -3071,7 +3072,7 @@ async function renderRoom(roomId, rooms, notice) {
     name.value = view.room.name;
     dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
-      try { showRoomName((await post(`/api/rooms/${roomId}/rename`, { name: name.value })).room.name); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
+      try { const rn = (await post(`/api/rooms/${roomId}/rename`, { name: name.value })).room.name; showRoomName(rn); if (/^\s*xxx\s*$/i.test(rn)) unlock('triple_x'); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
     } }, h('h2', {}, 'Rename room'), h('div', {}, h('label', { for: 'newroomname' }, 'Room name'), name), msg,
     h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
     dialog.showModal(); name.focus(); name.select();

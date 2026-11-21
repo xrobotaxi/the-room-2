@@ -16,6 +16,9 @@
 .pr-amt { font-size: 3rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
 .pr-per { color: var(--muted); font-size: .95rem; margin-left: 6px; }
 .pr-strike { text-decoration: line-through; text-decoration-color: var(--accent-fill); text-decoration-thickness: 4px; color: var(--muted); }
+.pr-strike { text-decoration: none; }
+.pr-strike .pr-amt { position: relative; display: inline-block; }
+.pr-strike .pr-amt::after { content: ''; position: absolute; left: -3px; right: -3px; top: 52%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--accent-fill); transform: rotate(-6deg); }
 .pr-strike .pr-per { text-decoration: line-through; text-decoration-color: var(--accent-fill); text-decoration-thickness: 2px; }
 .pr-free1 { font-size: 1.1rem; font-weight: 800; line-height: 1.2; color: var(--accent); }
 .pr-note { margin: -8px 0 0; font-size: .82rem; color: var(--muted); }
