@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.217
+
+- Haunted Hours: the "In this room" tile slowly drifts right and dims, one step a minute, until it is half off screen at 25% brightness after ten minutes.
+
 ## 2.0.0-alpha.216
 
 - Haunted Hours: the handprints and the claw scratches are removed.

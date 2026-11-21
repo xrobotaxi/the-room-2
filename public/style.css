@@ -1425,3 +1425,6 @@ body.tkglitch .shell, body.tkglitch .topbar { animation: tkglitch .28s steps(2, 
 body.appview.tokyo .chathead h1 { text-shadow: 0 0 6px rgba(255, 170, 70, .9), 0 0 20px rgba(255, 110, 40, .55); animation: tkneon 8s linear infinite; }
 @keyframes tkneon { 0%, 38%, 41%, 46%, 70%, 73%, 100% { opacity: 1; } 39% { opacity: .35; } 40% { opacity: .9; } 44% { opacity: .5; } 45% { opacity: 1; } 71% { opacity: .4; } 72% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { body.appview.tokyo .chathead h1 { animation: none; } }
+
+/* Haunted Hours: the "In this room" tile slips away a little each minute (see driftSync in app.js). */
+body.horror .inroom { translate: var(--drift-x, 0px) 0; opacity: var(--drift-o, 1); transition: translate 60s linear, opacity 60s linear; }

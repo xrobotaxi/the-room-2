@@ -1278,6 +1278,28 @@ function hauntSync(restart) {
   if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
   (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '' }); }).catch(() => {});
 }
+// Haunted Hours: the "In this room" tile slowly slips away. Once a minute it takes one more step, over ten minutes, until it is
+// half off the screen to the right and at a quarter of its brightness. The page keeps the step number, so a redrawn tile picks up where it was.
+let driftStep = 0, driftTimer = null;
+function driftApply() {
+  const root = document.documentElement.style, el = document.querySelector('.inroom');
+  root.setProperty('--drift-o', String(1 - 0.75 * driftStep / 10));
+  if (!el) return;
+  const r = el.getBoundingClientRect(), cur = parseFloat(el.dataset.dx || '0');
+  const base = r.left + r.width / 2 - cur, dx = Math.max(0, window.innerWidth - base) * driftStep / 10;
+  el.dataset.dx = String(dx);
+  root.setProperty('--drift-x', dx.toFixed(1) + 'px');
+}
+function driftSync() {
+  if (!horrorOn()) {
+    clearInterval(driftTimer); driftTimer = null; driftStep = 0;
+    document.documentElement.style.removeProperty('--drift-x'); document.documentElement.style.removeProperty('--drift-o');
+    return;
+  }
+  if (driftTimer) return;
+  driftApply();
+  driftTimer = setInterval(() => { if (driftStep < 10) { driftStep++; driftApply(); } }, 60000);
+}
 // Cyber Tokyo extras (public/tokyofx.js) load only while that theme is on.
 let tkMod = null;
 function tokyoSync(restart) {
@@ -2026,7 +2048,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
-  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0);
+  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -3461,7 +3483,7 @@ async function renderRoom(roomId, rooms, notice) {
     fill(notesSlot, notesPanel());
     fill(tasksSlot, tasksPanel());
     fill(side,
-      h('div', { class: 'panel' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
+      h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
