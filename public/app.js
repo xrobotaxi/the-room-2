@@ -790,7 +790,7 @@ function newRoomDialog() {
   const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); try { if (matrixOn() && !localStorage.getItem('mxwake')) { localStorage.setItem('mxwake', '1'); mxWakeRoom = room.id; } } catch { /* storage unavailable */ } go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); }
+    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); }
     catch (ex) { err.textContent = ex.message; up.hidden = ex.code !== 'plan_limit'; }
   } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
     h('div', { class: 'row' }, up, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
@@ -1516,7 +1516,7 @@ function mxRabbitRoom() { // after the knock, a room called White Rabbit appears
   return h('a', { class: 'roomlink mxrabbitroom', href: '#', title: 'White Rabbit', onclick: (e) => { e.preventDefault(); (matrixMod ||= import('/matrixfx.js')).then((x) => x.construct(soundOn)).catch(() => {}); } },
     av, h('span', { class: 'grow' }, h('span', { class: 'rname' }, 'White Rabbit'), h('span', { class: 'rsub' }, 'Follow it')));
 }
-let mxWakeRoom = null; // the room made first in The Matrix: Neo's screen types its message there
+const mxWoke = new Set(); // rooms that already had Neo's message this visit
 let mxMention = null, mxSmithAt = 0;
 function matrixLive(m, el) { // the Matrix extras that react to what happens in the room (public/matrixfx.js)
   const mod = () => (matrixMod ||= import('/matrixfx.js'));
@@ -3892,18 +3892,19 @@ async function renderRoom(roomId, rooms, notice) {
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
   liveNow = true;
-  if (matrixOn() && mxWakeRoom === roomId) { // the first room in The Matrix: Neo's screen types out, and two minutes later there is a knock
-    mxWakeRoom = null; let at = 6500;
+  if (matrixOn() && entered && !mxWoke.has(roomId)) { // in every room, 30 seconds in, Neo's screen types its message; only a room named 101 gets the knock after that
+    mxWoke.add(roomId); let at = 30000;
     for (const line of ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.']) {
-      setTimeout(() => { if (list.isConnected) addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line }); }, at); at += 5200;
+      setTimeout(() => { if (list.isConnected && matrixOn()) addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line }); }, at); at += 5200;
     }
-    setTimeout(() => {
+    if (/^\s*101\s*$/.test(view.room.name || '')) setTimeout(() => {
       try { localStorage.setItem('mxrabbit', '1'); } catch { /* storage unavailable */ }
       (matrixMod ||= import('/matrixfx.js')).then((x) => x.knock(soundOn)).catch(() => {});
       const nav = document.querySelector('nav.rooms'), el = mxRabbitRoom();
       if (nav && el && !nav.querySelector('.mxrabbitroom')) { el.classList.add('mxnew'); (nav.querySelector('.notesslot') || nav.querySelector('.delrooms'))?.before(el); }
     }, 120000);
   }
+
   list.scrollTop = list.scrollHeight;
   if (list.parentElement) stars.mount(list.parentElement, list);
   decodeTitle();

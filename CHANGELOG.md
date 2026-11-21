@@ -8,7 +8,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 
 ## 2.0.0-alpha.247
 
-- Matrix: your first room made in this theme wakes up. Neo's screen types "Wake up, Neo...", "The Matrix has you...", "Follow the white rabbit." and "Knock, knock, Neo." right after the entrance. Two minutes in there is a knock (two knocks), and a room called White Rabbit appears under your rooms, with a white rabbit in its tile. Clicking it makes a whoosh and takes you to a bright white room, the Construct: type what to load (armchair, tv, spoon, rabbit, kung fu, phone, or any word) and it appears; "exit" or Esc wakes you up, and a hint offering the way out shows after 30 seconds.
+- Matrix: in every room, 30 seconds after you walk in, Neo's screen types "Wake up, Neo...", "The Matrix has you...", "Follow the white rabbit." and "Knock, knock, Neo." Only a room named 101 goes on from there: two minutes in there is a knock, and a room called White Rabbit appears under your rooms with a white rabbit in its tile. Clicking it makes a whoosh and takes you to a bright white room (the Construct): type what to load (armchair, tv, spoon, rabbit, kung fu, phone, or any word); "exit" or Esc wakes you up, and a hint shows after 30 seconds.
 
 ## 2.0.0-alpha.246
 
