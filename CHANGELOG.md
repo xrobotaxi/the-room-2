@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.221
+
+- Cyber Tokyo and Cyberpunk 2.0: all animations and the rain are on by default on every device, including ones set to reduce motion (choosing the theme is the opt-in). The Themes boxes still turn them off.
+
 ## 2.0.0-alpha.220
 
 - Cyber Tokyo: the typed surprises (unicorn, origami, wake up) and the Konami code now always work, even when the device is set to reduce motion, and the Konami code also works while the cursor is in the message box.

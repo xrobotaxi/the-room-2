@@ -9,8 +9,8 @@
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === 'on'; } catch { return d; } };
-// On by default, except on devices set to reduce motion; ticking the box in Themes is an explicit opt-in that works there too.
-export const fxOn = () => pref('tkfx', !matchMedia('(prefers-reduced-motion: reduce)').matches);
+// On by default everywhere: choosing this theme is the opt-in, and the box in Themes turns it off.
+export const fxOn = () => pref('tkfx', true);
 export const rainOn = () => pref('tkrain', false);
 
 let ctx = null, layer = null, running = false, ac = null, rainNodes = null, timers = new Set(), stops = [], konami = 0;

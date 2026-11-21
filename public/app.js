@@ -1095,7 +1095,7 @@ function rainScene() {
   const el = document.createElement('div');
   el.className = 'rainscene'; el.setAttribute('aria-hidden', 'true');
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const src = calm ? '/theme/cyberpunk-rain-still.svg' : '/theme/cyberpunk-rain.svg';
+  const src = '/theme/cyberpunk-rain.svg'; // choosing the theme is the opt-in, so the rain moves whatever the device motion setting
   el.append(h('img', { class: 'rainimg bg', src: '/theme/cyberpunk-rain-still.svg', alt: '', decoding: 'async' }), h('img', { class: 'rainimg', src, alt: '', decoding: 'async' }), h('i', { class: 'rainvig' }));
   return el;
 }
@@ -1587,11 +1587,11 @@ function trophiesDialog() {
       h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
       h('span', { class: 'grow' }, h('strong', {}, mine[t.id] || !t.secret ? t.name : '???'), h('span', { class: 'muted small' }, mine[t.id] ? 'Unlocked ' + ago(mine[t.id]) : t.hint))))),
     ...(tokyoOn() ? [
-      ...[['tkfx', !horrorCalm(), 'Cyber Tokyo: extra animations (spinner cars, a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
+      ...[['tkfx', true, 'Cyber Tokyo: extra animations (spinner cars, a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } tokyoSync(true); } }), h('span', {}, label))),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => tkMod?.then((m) => m.showMe()), 400); } }, 'Show me'))] : []),
     ...(rainOn() ? [
-      ...[['rainsee', !deviceCalm(), 'Cyberpunk 2.0: falling rain over the whole screen'], ['rainhear', true, 'Cyberpunk 2.0: the sound of rain' + (soundOn() ? '' : ' (the speaker button in the top bar is off, so turn it on to hear it)')]].map(([k, d, label]) =>
+      ...[['rainsee', true, 'Cyberpunk 2.0: falling rain over the whole screen'], ['rainhear', true, 'Cyberpunk 2.0: the sound of rain' + (soundOn() ? '' : ' (the speaker button in the top bar is off, so turn it on to hear it)')]].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } rainSync(true); } }), h('span', {}, label)))] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();

@@ -2,7 +2,7 @@
 // along the bottom) and rain you can hear (soft noise, with sound on). Decoration only: it never takes a click.
 let ctx = null, cv = null, raf = 0, running = false, ac = null, nodes = null, drops = [], splash = [], W = 0, H = 0, dpr = 1, onResize = null, onDown = null;
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === 'on'; } catch { return d; } };
-export const seeOn = () => pref('rainsee', !matchMedia('(prefers-reduced-motion: reduce)').matches);
+export const seeOn = () => pref('rainsee', true);
 export const hearOn = () => pref('rainhear', true);
 
 function fit() {
