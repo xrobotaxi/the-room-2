@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.220
+
+- Cyber Tokyo: the typed surprises (unicorn, origami, wake up) and the Konami code now always work, even when the device is set to reduce motion, and the Konami code also works while the cursor is in the message box.
+
 ## 2.0.0-alpha.219
 
 - Cyberpunk 2.0: the whole picture now shows (no cropping, blurred fill at the edges), visible falling rain with splashes, and the sound of rain. Both can be switched off in Themes.

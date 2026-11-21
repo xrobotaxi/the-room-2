@@ -105,7 +105,7 @@ export function trigger(name) {
 }
 export function showMe() { trigger(pick(['car', 'car', 'eye', 'rain', 'glitch', 'drone'])); }
 export function egg(text) {
-  if (!running || !fxOn()) return;
+  if (!running) return; // typed on purpose, so it works whatever the motion setting is
   if (/\b(unicorn|origami)\b/i.test(text || '')) unicorn();
   else if (/wake\s*up/i.test(text || '')) wake();
 }
@@ -114,7 +114,7 @@ export function start(c) {
   ctx = c; if (running) return; running = true;
   layer = el('div', 'tkx-layer'); layer.setAttribute('aria-hidden', 'true'); document.body.append(layer);
   on(document, 'keydown', (e) => {
-    if (!fxOn() || /^(input|textarea|select)$/i.test(e.target?.tagName || '') || e.target?.isContentEditable) { konami = 0; return; }
+    if (/^select$/i.test(e.target?.tagName || '')) { konami = 0; return; }
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     konami = k === KONAMI[konami] ? konami + 1 : (k === KONAMI[0] ? 1 : 0);
     if (konami === KONAMI.length) { konami = 0; cyberspace(); }
