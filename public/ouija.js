@@ -1,0 +1,209 @@
+// Haunted Hours: a Ouija planchette writes a new message into the chat, one letter at a time.
+//
+// How it stays safe: the real message is already in the page the moment it arrives (nothing is delayed, screen readers read it,
+// layout never moves). While the spirit works, the real text is only made see-through, and a decorative layer on top (hidden from
+// screen readers, ignores the mouse) shows each letter being fetched and dragged to the exact spot where the real letter sits.
+// When the planchette fades, the layer is removed and the real text is simply there.
+//
+// Ending early is always safe: tap anywhere, press Escape, resize, leave the room, or hit the safety timer.
+
+let gsapReady = null;
+export function preload() {
+  if (window.gsap) return Promise.resolve(window.gsap);
+  return (gsapReady ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/vendor/gsap.min.js'; s.async = true;
+    s.onload = () => resolve(window.gsap); s.onerror = () => { gsapReady = null; reject(new Error('gsap')); };
+    document.head.append(s);
+  }));
+}
+
+const MAX_CHARS = 400;   // longer messages just appear: no one wants to wait for an essay
+const MAX_WALK = 45;     // the planchette fetches at most this many letters; the rest gather in quickly behind it
+const MAX_SECONDS = 5;   // the walk never takes longer than this, however long the message is
+const MAX_AT_ONCE = 2;   // a third message arriving mid-spell simply appears
+
+const running = new Set();
+let ids = 0;
+let listening = false;
+
+function onSkip(e) { if (e.type === 'keydown' && e.key !== 'Escape') return; endAll(); }
+function listen(on) {
+  if (on === listening) return; listening = on;
+  const f = on ? 'addEventListener' : 'removeEventListener';
+  document[f]('pointerdown', onSkip, true); document[f]('keydown', onSkip, true); window[f]('resize', endAll);
+}
+export function endAll() { for (const job of [...running]) job.end(); }
+
+function planchette(id, w) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const holder = document.createElement('div');
+  holder.innerHTML = `<svg class="ouija-pl" xmlns="${ns}" viewBox="0 0 100 124" width="${w}" height="${Math.round(w * 1.24)}" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="w${id}" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#7a4f2c"/><stop offset=".5" stop-color="#422716"/><stop offset="1" stop-color="#1b0f09"/></linearGradient>
+    <radialGradient id="g${id}" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#d7ece8" stop-opacity=".6"/><stop offset=".45" stop-color="#6f9390" stop-opacity=".2"/><stop offset="1" stop-color="#07100f" stop-opacity=".7"/></radialGradient>
+    <linearGradient id="b${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3b765"/><stop offset=".5" stop-color="#8a5f23"/><stop offset="1" stop-color="#d5a24e"/></linearGradient>
+  </defs>
+  <ellipse cx="52" cy="116" rx="36" ry="6" fill="#000" opacity=".45"/>
+  <path d="M50 121C29 105 5 82 7 47C9 19 35 7 50 25C65 7 91 19 93 47C95 82 71 105 50 121Z" fill="url(#w${id})" stroke="#0c0604" stroke-width="2"/>
+  <path d="M50 114C33 100 14 80 15 49C16 27 36 17 50 31" fill="none" stroke="#a87445" stroke-opacity=".28" stroke-width="1.4"/>
+  <g fill="none" stroke="#0c0604" stroke-opacity=".45" stroke-width="1"><path d="M22 40C40 46 60 38 80 44"/><path d="M20 55C42 62 62 52 82 60"/><path d="M28 92C44 84 58 90 72 84"/></g>
+  <g fill="#c4302f" fill-opacity=".75"><circle cx="20" cy="30" r="2.2"/><circle cx="80" cy="30" r="2.2"/><circle cx="50" cy="104" r="2.2"/></g>
+  <circle cx="50" cy="70" r="24" fill="none" stroke="url(#b${id})" stroke-width="5"/>
+  <circle cx="50" cy="70" r="21.5" fill="#0a1110"/>
+  <circle class="ouija-glow" cx="50" cy="70" r="21.5" fill="#ffb347" opacity=".14"/>
+  <circle cx="50" cy="70" r="21.5" fill="url(#g${id})"/>
+  <path d="M36 60C40 53 49 50 56 52" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M50 70m-7 0h14M50 63v14" stroke="#e9e2d3" stroke-opacity=".16" stroke-width="1"/>
+</svg>`;
+  return holder.firstElementChild;
+}
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Every visible character of the message with its exact place on screen.
+function measure(text, base) {
+  const out = [], fonts = new Map();
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const par = n.parentElement;
+    if (!par || par.closest('script,style')) continue;
+    let f = fonts.get(par);
+    if (!f) { const cs = getComputedStyle(par); f = { font: cs.font, color: cs.color, ls: cs.letterSpacing, tt: cs.textTransform }; fonts.set(par, f); }
+    const s = n.nodeValue;
+    for (let i = 0; i < s.length; i++) {
+      if (/\s/.test(s[i])) continue;
+      range.setStart(n, i); range.setEnd(n, i + 1);
+      const r = range.getClientRects()[0];
+      if (!r || !r.width || !r.height) continue;
+      out.push({ ch: f.tt === 'uppercase' ? s[i].toUpperCase() : s[i], x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height, f });
+      if (out.length > MAX_CHARS) return out;
+    }
+  }
+  return out;
+}
+
+// Returns when the message is on its way; the promise resolves once the real text is back in charge.
+export async function ouija(el) {
+  const text = el.querySelector('.text');
+  const release = () => { text?.classList.remove('ouija-hide'); };
+  if (!text) return;
+  let gsap;
+  try { gsap = await preload(); } catch { return release(); }
+  if (!el.isConnected || running.size >= MAX_AT_ONCE || document.hidden || text.querySelector('svg,img,canvas,pre,video')) return release();
+  await new Promise((r) => requestAnimationFrame(r)); // let the fonts and layout settle so the letters land exactly
+  if (!el.isConnected) return release();
+
+  const base = el.getBoundingClientRect();
+  const chars = measure(text, base);
+  if (!chars.length || chars.length > MAX_CHARS) return release();
+
+  const id = ++ids, small = window.innerWidth < 640;
+  const layer = document.createElement('div'); layer.className = 'ouija-layer'; layer.setAttribute('aria-hidden', 'true');
+  const pl = planchette(id, small ? 46 : 64);
+  // The window of the planchette is the reading point: its centre sits at (50%, 56.5%) of the drawing.
+  gsap.set(pl, { xPercent: -50, yPercent: -56.5, opacity: 0, scale: 0.7, transformOrigin: '50% 56%' });
+  const letters = chars.map((c) => {
+    const s = document.createElement('span'); s.className = 'ouija-ch'; s.textContent = c.ch;
+    s.style.font = c.f.font; if (c.f.ls && c.f.ls !== 'normal') s.style.letterSpacing = c.f.ls;
+    s.style.lineHeight = c.h + 'px'; s.style.left = c.x + 'px'; s.style.top = c.y + 'px'; s.style.color = c.f.color;
+    gsap.set(s, { opacity: 0 }); layer.append(s); return s;
+  });
+  layer.append(pl); el.append(layer);
+
+  // Where the spirit may roam: this message, a little above and below, and never outside the chat list.
+  const list = el.closest('.list') || el.parentElement, lr = list.getBoundingClientRect();
+  const reg = {
+    x0: Math.max(base.width * 0.02, lr.left - base.left + 24), x1: Math.min(base.width * 0.98, lr.right - base.left - 24),
+    y0: Math.max(-26, lr.top - base.top + 20), y1: Math.min(base.height + 10, lr.bottom - base.top - 20),
+  };
+  if (reg.y1 < reg.y0 + 20) { reg.y0 = 0; reg.y1 = Math.max(base.height, 20); }
+  const roam = () => ({ x: rand(reg.x0, reg.x1), y: rand(reg.y0, reg.y1) });
+
+  const n = chars.length, walk = Math.min(n, MAX_WALK);
+  const per = Math.min(0.4, Math.max(0.05, (MAX_SECONDS / walk - 0.1) / 1.17)); // seconds per walked letter (a trip, a drag and a landing add up to about 1.2 x this + 0.1)
+  const cur = { x: base.width * 0.1, y: Math.max(0, reg.y0) };
+  const sync = () => gsap.set(pl, { x: cur.x, y: cur.y });
+  sync();
+
+  const shake = gsap.to(pl, { keyframes: { '25%': { skewX: 1.4 }, '50%': { skewX: -1.2 }, '75%': { skewX: 0.9 }, '100%': { skewX: 0 } }, duration: 0.18, repeat: -1, ease: 'none' });
+  const glow = pl.querySelector('.ouija-glow');
+  const flick = gsap.to(glow, { opacity: 0.4, duration: 0.5, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+
+  let ghosts = 0, tl = null, safety = 0, over = false;
+  const job = { end };
+  running.add(job); listen(true);
+  function end() {
+    if (over) return; over = true;
+    clearTimeout(safety); tl?.kill(); shake.kill(); flick.kill();
+    gsap.killTweensOf([pl, cur, ...letters]);
+    layer.remove(); release();
+    running.delete(job); if (!running.size) listen(false);
+  }
+
+  const trail = (x, y, c) => {
+    if (ghosts > 90) return;
+    ghosts++;
+    const g = document.createElement('span'); g.className = 'ouija-ch ouija-ghost'; g.textContent = c.ch;
+    g.style.font = c.f.font; g.style.lineHeight = c.h + 'px'; g.style.left = (c.x + x) + 'px'; g.style.top = (c.y + y) + 'px';
+    layer.insertBefore(g, pl);
+    gsap.fromTo(g, { opacity: 0.5, scale: 1 }, { opacity: 0, scale: 1.5, duration: rand(0.3, 0.55), ease: 'power1.out', onComplete: () => { g.remove(); ghosts--; } });
+  };
+
+  tl = gsap.timeline({ onComplete: end, defaults: { overwrite: false } });
+  tl.to(pl, { opacity: 1, scale: 1, duration: 0.55, ease: 'power2.out' }, 0.05);
+  tl.to(pl, { rotation: rand(-10, 10), duration: 0.5, ease: 'sine.inOut' }, 0.05);
+
+  // A bent route between two points: the spirit never goes in a straight line.
+  const route = (to, dur, wild) => {
+    const dx = to.x - cur.x, dy = to.y - cur.y, len = Math.hypot(dx, dy) || 1, bend = rand(-0.35, 0.35) * len * wild;
+    const mid = { x: cur.x + dx * rand(0.35, 0.65) - (dy / len) * bend, y: cur.y + dy * rand(0.35, 0.65) + (dx / len) * bend };
+    return [{ x: mid.x, y: mid.y, duration: dur * rand(0.4, 0.6), ease: pick(['power1.in', 'sine.in', 'power2.in']) },
+      { x: to.x, y: to.y, duration: dur * rand(0.4, 0.6), ease: pick(['power3.out', 'power2.out', 'back.out(1.6)']) }];
+  };
+
+  for (let i = 0; i < walk; i++) {
+    const c = chars[i], el_ = letters[i], T = { x: c.x + c.w / 2, y: c.y + c.h / 2 };
+    let P = roam(); for (let k = 0; k < 3 && Math.hypot(P.x - T.x, P.y - T.y) < 50; k++) P = roam(); // fetch from somewhere else
+    // 1. wander to where the letter hides
+    const go = per * rand(0.35, 0.7);
+    tl.to(cur, { keyframes: route(P, go, 1), onUpdate: sync }, '>');
+    tl.to(pl, { rotation: rand(-22, 22), duration: go, ease: 'sine.inOut' }, '<');
+    if (Math.random() < 0.2) tl.to(pl, { x: '+=' + rand(-3, 3), y: '+=' + rand(-3, 3), duration: rand(0.1, 0.32), ease: 'rough({strength:2,points:8,randomize:true})' }, '>'); // a hesitation, trembling
+    // 2. the letter wakes up under the glass
+    tl.set(el_, { x: P.x - T.x, y: P.y - T.y, opacity: 0, scale: 1.8, filter: 'blur(5px)', color: '#ff5a4a', textShadow: '0 0 12px #c4302f' }, '>');
+    tl.to(el_, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: Math.min(0.14, per * 0.4), ease: 'power2.out' }, '<');
+    // 3. dragged home, glued to the glass, leaving ghosts behind
+    const carry = per * rand(0.45, 0.8);
+    let last = { x: P.x, y: P.y };
+    tl.to(cur, {
+      keyframes: route(T, carry, 1.3),
+      onUpdate: () => {
+        if (!el.isConnected) return end();
+        sync(); gsap.set(el_, { x: cur.x - T.x, y: cur.y - T.y });
+        if (Math.hypot(cur.x - last.x, cur.y - last.y) > 16) { trail(cur.x - T.x, cur.y - T.y, c); last = { x: cur.x, y: cur.y }; }
+      },
+    }, '>');
+    tl.to(pl, { rotation: rand(-14, 14), duration: carry, ease: 'power1.inOut' }, '<');
+    // 4. it lands: a flash, then it is just ink
+    tl.to(el_, { scale: 1, color: c.f.color, textShadow: '0 0 0 rgba(0,0,0,0)', duration: 0.1, ease: 'power1.out' }, '>');
+    tl.add(() => gsap.fromTo(pl, { scale: 1.06 }, { scale: 1, duration: 0.2, ease: 'power2.out', overwrite: 'auto' }), '<');
+    if (Math.random() < 0.12) tl.to({}, { duration: rand(0.12, 0.4) }, '>'); // it stops, as if listening
+  }
+  // The rest of a long message gathers in behind it.
+  if (n > walk) {
+    const rest = letters.slice(walk);
+    tl.to(rest, { opacity: 1, duration: 0.2, stagger: { each: Math.min(0.012, 0.6 / rest.length), from: 'start' }, ease: 'none' }, '>');
+    tl.set(rest, { color: (i) => chars[walk + i].f.color }, '>');
+  }
+  // The spell ends: it trembles, turns, and sinks into the dark.
+  const cx = Math.min(reg.x1, cur.x + 0), cy = cur.y;
+  tl.to(pl, { x: cx + 3, y: cy - 2, duration: 0.05, repeat: 9, yoyo: true, ease: 'none' }, '>0.1');
+  tl.to(pl, { rotation: '+=' + pick([-1, 1]) * rand(35, 70), duration: 0.7, ease: 'power2.in' }, '>');
+  tl.to(pl, { opacity: 0, scale: 0.82, filter: 'brightness(0.2) blur(3px)', duration: 0.7, ease: 'power1.in' }, '<0.1');
+
+  safety = setTimeout(end, (MAX_SECONDS + 4) * 1000);
+  return job;
+}

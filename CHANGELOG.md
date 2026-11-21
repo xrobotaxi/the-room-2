@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.200
+
+- Haunted Hours: new messages (yours, other people's and the AIs') are written out by a Ouija planchette, letter by letter, then it fades into the dark. The real text is in the page the whole time (nothing is delayed, screen readers and layout are unaffected); the animation is an overlay. Only messages arriving while you watch; tap anywhere or press Escape to skip. Capped at about 5 seconds of walking, messages over 400 characters just appear. Off with reduced motion or "Keep it calm", and Themes has a switch for it. Uses GSAP (vendored at /vendor/gsap.min.js, loaded only when needed). Test page at /ouija-lab.html.
+
 ## 2.0.0-alpha.199
 
 - Haunted Hours goes serious: a night cemetery behind the room (moon, dead trees, crooked stones, inverted cross, candle-lit circle on the ground, crows). Opening a room starts with every panel wrecked on the ground, then each piece rises back into place with a low rumble; tap or press a key to skip. First time you pick the theme a pop-up asks you to agree to the motion ("Raise the dead" or "Keep it calm"); people with reduced motion set get the calm version. Visual only.

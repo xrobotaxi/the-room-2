@@ -1182,6 +1182,16 @@ function horrorCemetery() {
 // Haunted Hours: when you walk into a room, every panel lies wrecked on the ground, then pulls itself back up one piece at a time.
 // It runs once per room visit, only if you agreed to the effects, and any tap or key skips straight to the finished room.
 const horrorFx = () => { try { return localStorage.getItem('horrorfx'); } catch { return null; } };
+// The Ouija planchette writes new messages in Haunted Hours. On by default once you have agreed to the effects; Themes has a switch.
+const ouijaPref = () => { try { return localStorage.getItem('ouija') !== 'off'; } catch { return true; } };
+const ouijaOn = () => horrorOn() && horrorFx() === 'on' && !horrorCalm() && ouijaPref();
+let ouijaMod = null;
+function ouijaWrite(el) {
+  const t = el.querySelector('.text');
+  if (!t || !t.textContent.trim() || t.querySelector('svg,img,canvas,pre,video')) return;
+  t.classList.add('ouija-hide'); // before the first paint, so the finished text never flashes
+  (ouijaMod ||= import('/ouija.js')).then((m) => m.ouija(el)).catch(() => t.classList.remove('ouija-hide'));
+}
 const horrorCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 let riseEnd = null, riseStop = null;
 function horrorFinish() {
@@ -1229,7 +1239,7 @@ function horrorConsent() {
   if (horrorCalm() || horrorFx()) return;
   const set = (v, rise) => { try { localStorage.setItem('horrorfx', v); } catch { /* storage unavailable */ } dialog.close(); applyPack(); if (rise) horrorRise(); };
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
-    h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble and something that watches from the edge. Tap anywhere to skip it.'),
+    h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble something that watches from the edge, and new messages that a spirit writes out letter by letter. Tap anywhere to skip the rebuild.'),
     h('p', { class: 'muted small' }, 'Choose the calm version if flashing or sudden motion bothers you. You can change this by picking the theme again.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => set('on', true) }, 'Raise the dead'), h('button', { type: 'button', onclick: () => set('calm') }, 'Keep it calm'))));
   dialog.addEventListener('cancel', () => { try { localStorage.setItem('horrorfx', 'calm'); } catch { /* storage unavailable */ } applyPack(); }, { once: true });
@@ -2238,6 +2248,7 @@ function themesDialog() {
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
+    horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
@@ -2860,6 +2871,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (m.kind !== 'system') { els.set(m.id, el); const ts = new Date(m.at).getTime(); if (ts) stamps.push(ts); if (packOn()) drawHeat(heatEl, stamps); }
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
+    if (liveNow && m.kind !== 'system' && ouijaOn()) ouijaWrite(el);
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
@@ -3413,6 +3425,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && entered) horrorRise();
+  if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
   liveNow = true;
   list.scrollTop = list.scrollHeight;

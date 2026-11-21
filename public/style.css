@@ -1343,3 +1343,10 @@ body.horrorcalm .hgrain, body.horrorcalm .hfog, body.horrorcalm .hcrow, body.hor
 body.horror .shell { overflow: visible; }
 @media (prefers-reduced-motion: reduce) { .hrise { animation: none; } .hcrow, .hflap, .hflame, .hstar, .hmoonhalo, .hcircle, .hcross { animation: none; } }
 body.horror .panel { background: rgba(10, 7, 8, .64); }
+/* Ouija message writing (public/ouija.js): the real text turns see-through while a decorative layer writes it out on top */
+.ouija-hide, .ouija-hide * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }
+.ouija-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; pointer-events: none; z-index: 6; }
+.ouija-ch { position: absolute; white-space: pre; pointer-events: none; will-change: transform, opacity; }
+.ouija-ghost { color: #c4302f; text-shadow: 0 0 10px #c4302f; }
+.ouija-pl { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 8px 9px rgba(0, 0, 0, .75)) drop-shadow(0 0 10px rgba(196, 48, 47, .25)); will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .ouija-layer { display: none; } .ouija-hide, .ouija-hide * { -webkit-text-fill-color: currentColor !important; } }
