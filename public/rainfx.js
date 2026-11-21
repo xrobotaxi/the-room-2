@@ -1,6 +1,6 @@
 // Cyberpunk 2.0 extras, loaded only while that theme is on: rain you can see (a canvas of falling streaks with little splashes
 // along the bottom) and rain you can hear (soft noise, with sound on). Decoration only: it never takes a click.
-let ctx = null, cv = null, raf = 0, running = false, ac = null, nodes = null, drops = [], splash = [], W = 0, H = 0, dpr = 1, onResize = null, onDown = null;
+let poll = 0, ctx = null, cv = null, raf = 0, running = false, ac = null, nodes = null, drops = [], splash = [], W = 0, H = 0, dpr = 1, onResize = null, onDown = null;
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === 'on'; } catch { return d; } };
 export const seeOn = () => pref('rainsee', true);
 export const hearOn = () => pref('rainhear', true);
@@ -67,18 +67,19 @@ function stopHear() {
 }
 export function sync() {
   if (!running) return;
-  if (seeOn()) startSee(); else stopSee();
-  if (hearOn() && ctx.soundOn()) startHear(); else stopHear();
+  const inApp = document.body.classList.contains('appview'); // the picture and the rain only belong inside the app, not on the sign-in or landing pages
+  if (inApp && seeOn()) startSee(); else stopSee();
+  if (inApp && hearOn() && ctx.soundOn()) startHear(); else stopHear();
 }
 export function start(c) {
   ctx = c; if (running) { sync(); return; } running = true;
   // Browsers only allow sound after a click or key press, so the rain fades in on the first one.
-  onDown = () => { if (running && hearOn() && ctx.soundOn()) { audio(); startHear(); } };
+  onDown = () => { if (running && document.body.classList.contains('appview') && hearOn() && ctx.soundOn()) { audio(); startHear(); } };
   addEventListener('pointerdown', onDown, { once: true }); addEventListener('keydown', onDown, { once: true });
-  sync();
+  sync(); poll = setInterval(sync, 1500);
 }
 export function stop() {
-  if (!running) return; running = false;
+  if (!running) return; running = false; clearInterval(poll);
   removeEventListener('pointerdown', onDown); removeEventListener('keydown', onDown);
   stopSee(); stopHear();
 }

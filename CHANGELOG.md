@@ -6,6 +6,14 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.233
+
+- Cyberpunk 2.0: the falling rain and the rain sound now only run inside the app, not on the sign-in and landing pages.
+
+## 2.0.0-alpha.232
+
+- Cyberpunk 2.0: new backgrounds, one for computers and one for phones held upright (it switches when the phone turns), each filling the whole screen.
+
 ## 2.0.0-alpha.231
 
 - Haunted Hours: new painted cemetery backgrounds, a wide one for computers and a tall one for phones held upright (it switches when the phone turns). The picture now fills the whole screen. The red star and circle, the hidden gravestone name and the little door were re-placed on the new ground.

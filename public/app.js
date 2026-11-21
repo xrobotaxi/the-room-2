@@ -1091,12 +1091,15 @@ const horrorOn = () => packName() === 'horror';
 const rainOn = () => packName() === 'rain';
 // Cyberpunk 2.0: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
+const rainImg = () => '/theme/cyberpunk-rain-' + (matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide') + '.svg';
 function rainScene() {
   const el = document.createElement('div');
   el.className = 'rainscene'; el.setAttribute('aria-hidden', 'true');
-  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const src = '/theme/cyberpunk-rain.svg'; // choosing the theme is the opt-in, so the rain moves whatever the device motion setting
-  el.append(h('img', { class: 'rainimg bg', src: '/theme/cyberpunk-rain-still.svg', alt: '', decoding: 'async' }), h('img', { class: 'rainimg', src, alt: '', decoding: 'async' }), h('i', { class: 'rainvig' }));
+  // One picture for computers and one for phones held upright; it switches when the phone turns. Choosing the theme is the opt-in, so the rain moves whatever the device motion setting.
+  const img = h('img', { class: 'rainimg', src: rainImg(), alt: '', decoding: 'async' });
+  const mq = matchMedia('(orientation: portrait)'), onTurn = () => { if (!el.isConnected) { mq.removeEventListener('change', onTurn); return; } img.setAttribute('src', rainImg()); };
+  mq.addEventListener('change', onTurn);
+  el.append(img, h('i', { class: 'rainvig' }));
   return el;
 }
 // Cyber Tokyo Rain: a rainy neon city at night, all drawn here as plain shapes (original artwork). Always dark.
