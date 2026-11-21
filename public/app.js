@@ -1509,8 +1509,10 @@ function matrixSync(restart) {
   (matrixMod ||= import('/matrixfx.js')).then((m) => { if (restart) m.stop(); m.start(); }).catch(() => {});
 }
 const mxRabbitSeen = () => { try { return localStorage.getItem('mxrabbit') === '1'; } catch { return false; } };
-function mxRabbitRoom() { // after the knock, a room called White Rabbit appears under your rooms (The Matrix only)
-  if (!matrixOn() || !mxRabbitSeen()) return null;
+function mxRabbitRoom(rooms) { // after the knock, a room called White Rabbit appears under your rooms (The Matrix only). It cannot be deleted; it goes away when your room 101 does.
+  if (!mxRabbitSeen()) return null;
+  if (!(rooms || []).some((r) => r.role === 'owner' && /^\s*101\s*$/.test(r.name || ''))) { try { localStorage.removeItem('mxrabbit'); } catch { /* storage unavailable */ } return null; }
+  if (!matrixOn()) return null;
   const av = h('span', { class: 'av mxrabbitav', 'aria-hidden': 'true' });
   av.innerHTML = '<svg viewBox="0 0 40 48"><path d="M13 20C9 8 10 1 14 1s4 9 3 19zM24 20C23 9 25 1 29 1s3 8-1 19z"/><ellipse cx="20" cy="29" rx="11" ry="9"/><ellipse cx="22" cy="41" rx="13" ry="7"/></svg>';
   return h('a', { class: 'roomlink mxrabbitroom', href: '#', title: 'White Rabbit', onclick: (e) => { e.preventDefault(); (matrixMod ||= import('/matrixfx.js')).then((x) => x.construct(soundOn)).catch(() => {}); } },
@@ -3202,7 +3204,7 @@ async function renderRoom(roomId, rooms, notice) {
     rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
-    mxRabbitRoom(),
+    mxRabbitRoom(rooms),
     notesSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
@@ -3900,7 +3902,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (/^\s*101\s*$/.test(view.room.name || '')) setTimeout(() => {
       try { localStorage.setItem('mxrabbit', '1'); } catch { /* storage unavailable */ }
       (matrixMod ||= import('/matrixfx.js')).then((x) => x.knock(soundOn)).catch(() => {});
-      const nav = document.querySelector('nav.rooms'), el = mxRabbitRoom();
+      const nav = document.querySelector('nav.rooms'), el = mxRabbitRoom(rooms);
       if (nav && el && !nav.querySelector('.mxrabbitroom')) { el.classList.add('mxnew'); (nav.querySelector('.notesslot') || nav.querySelector('.delrooms'))?.before(el); }
     }, 60000);
   }

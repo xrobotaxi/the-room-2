@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.250
+
+- Matrix: the White Rabbit room cannot be deleted by itself; it goes away when your room 101 is deleted (or renamed).
+
 ## 2.0.0-alpha.249
 
 - Matrix white room: typing "exit" (or pressing Esc) now types "Some people are not ready for the truth." on the screen. A moment later the code comes down again in patches, covers all the white, and takes you back to your chat room.
