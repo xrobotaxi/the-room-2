@@ -1548,7 +1548,7 @@ function trophiesDialog() {
       h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
       h('span', { class: 'grow' }, h('strong', {}, mine[t.id] || !t.secret ? t.name : '???'), h('span', { class: 'muted small' }, mine[t.id] ? 'Unlocked ' + ago(mine[t.id]) : t.hint))))),
     ...(tokyoOn() ? [
-      ...[['tkfx', true, 'Cyber Tokyo: extra animations (spinner cars, a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
+      ...[['tkfx', !horrorCalm(), 'Cyber Tokyo: extra animations (spinner cars, a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } tokyoSync(true); } }), h('span', {}, label))),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => tkMod?.then((m) => m.showMe()), 400); } }, 'Show me'))] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));

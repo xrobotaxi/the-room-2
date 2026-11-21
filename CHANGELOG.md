@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.215
+
+- Cyber Tokyo extras: on devices set to reduce motion (Windows "Show animations" off, Mac "Reduce motion") they were silently off with no way to turn them on. Ticking "Cyber Tokyo: extra animations..." in Themes is now an explicit opt-in that works there too.
+
 ## 2.0.0-alpha.214
 
 - Haunted Hours: the dark figure is gone. Lights out now happens every 5 to 6 minutes (it was 3 to 4), the screen goes dark for about 3 seconds with only the red circle lit, and then it simply comes back.
