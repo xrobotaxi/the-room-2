@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.214
+
+- Haunted Hours: the dark figure is gone. Lights out now happens every 5 to 6 minutes (it was 3 to 4), the screen goes dark for about 3 seconds with only the red circle lit, and then it simply comes back.
+
 ## 2.0.0-alpha.213
 
 - Cyber Tokyo Rain extras (new file `public/tokyofx.js`, loaded only while that theme is on): five animations (spinner cars crossing the sky, a giant scanning ad-eye, a burst of katakana data rain, a screen glitch, a patrol drone with a sweeping searchlight), three hidden surprises (a paper unicorn after you write "unicorn" or "origami", a wake-up call in the rain after "wake up", and the Konami code opens cyberspace), a flickering neon room title, and optional rain with distant thunder and lightning (sound off by default). Two switches and "Show me" in Themes. Original artwork and wording only; decoration that takes no clicks.

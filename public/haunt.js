@@ -3,7 +3,7 @@
 //
 //   watcher   the eyes at the edge of the screen grow nearer the longer you stay; look straight at them and they are gone
 //   hands     wet red handprints appear on the glass and fade
-//   lights    the screen goes dark for a moment, only the circle stays lit, and a figure stands there when it returns
+//   lights    every 5 to 6 minutes the screen goes dark for about 3 seconds, only the circle stays lit, then it comes back
 //   scratch   claw marks rake across a panel
 //   whisper   faint words from your own chat surface in the fog
 //   hidden    rare things: a name on a gravestone, a message from the spirit, a door in the cemetery
@@ -87,19 +87,9 @@ function scratches() {
   e.querySelectorAll('.hs').forEach((p, i) => p.style.setProperty('--d', (Math.floor(i / 2) * 0.12) + 's'));
   drop(e, 11000); if (soundsOn()) play('scratch');
 }
-const FIGURE = '<svg viewBox="0 0 80 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M40 20c-9 0-14 7-14 15 0 7 3 12 7 15-12 6-20 20-22 60l-8 62h74l-8-62c-2-40-10-54-22-60 4-3 7-8 7-15 0-8-5-15-14-15z" fill="#010001"/><circle cx="35" cy="34" r="1.8" fill="#ff3b30"/><circle cx="45" cy="34" r="1.8" fill="#ff3b30"/></svg>';
-function figure(delay = 0) {
-  later(() => {
-    if (!running) return;
-    const f = el('div', 'haunt-figure', FIGURE), left = Math.random() < 0.5;
-    f.style.left = left ? rand(3, 16) + '%' : rand(82, 94) + '%'; f.style.height = rand(26, 36) + 'vh';
-    drop(f, 900); if (soundsOn()) play('creak');
-  }, delay);
-}
-function lights(long = false, withFigure = true) {
+function lights(long = false) {
   const b = el('div', 'haunt-black' + (long ? ' long' : '')); drop(b, (long ? 7 : 3.4) * 1000);
   if (soundsOn() && !long) play('snuff');
-  if (withFigure) figure((long ? 6.2 : 2.7) * 1000);
 }
 function whisperWord() {
   if (Date.now() - lastKey < 8000) return; // not while someone is typing
@@ -126,7 +116,7 @@ function midnight() {
   const scene = document.querySelector('.horrorscene'), tolls = new Date().getHours() === 0 ? 12 : 3, n = Math.min(tolls, 6);
   scene?.classList.add('ritual'); later(() => scene?.classList.remove('ritual'), n * 2300 + 2000);
   for (let i = 0; i < n; i++) later(() => { if (soundsOn()) play('bell'); }, i * 2300);
-  later(() => lights(true, true), n * 2300 + 500);
+  later(() => lights(true), n * 2300 + 500);
 }
 function ambient() {
   if (!ambientOn() || !soundsOn()) return;
@@ -164,10 +154,10 @@ function cursor() {
 // ---------- start, stop ----------
 export function trigger(name) { // used by tests and by "Scare me now"
   lastKey = 0;
-  ({ hands, scratch: scratches, lights: () => lights(false, false), figure: () => figure(0), word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
+  ({ hands, scratch: scratches, lights: () => lights(), word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
 }
 export function scareNow() {
-  const act = pick([hands, scratches, () => lights(false, true), whisperWord, hidden, hidden]);
+  const act = pick([hands, scratches, () => lights(), whisperWord, hidden, hidden]);
   lastKey = 0; act();
 }
 export function start(c) {
@@ -178,7 +168,7 @@ export function start(c) {
   watcher(); cursor();
   every(45, 100, 30, hands);
   every(70, 150, 55, scratches);
-  every(150, 260, 140, () => lights(false, true));
+  every(300, 360, 240, () => lights());
   every(35, 75, 22, whisperWord);
   every(160, 320, 120, hidden);
   every(20, 40, 10, () => { const h = new Date(); if (h.getMinutes() === 0 && (h.getHours() === 0 || h.getHours() === 3)) midnight(); });
