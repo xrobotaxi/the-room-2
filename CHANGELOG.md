@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.224
+
+- Haunted Hours: lights out now blacks out the whole screen, including the star on the floor. Themes dialog: tick boxes sit at the left with their words beside them.
+
 ## 2.0.0-alpha.223
 
 - Cyber Tokyo: the spinner cars (the extra cars crossing the sky) are removed.
