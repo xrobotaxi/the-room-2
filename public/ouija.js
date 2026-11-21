@@ -217,15 +217,15 @@ export async function ouija(el) {
   tl.add(() => {
     if (over) return;
     const px = Number(gsap.getProperty(pl, 'x')), py = Number(gsap.getProperty(pl, 'y'));
-    for (let k = 0; k < 9; k++) {
-      const w = document.createElement('span'); w.className = 'ouija-smoke'; w.style.left = (px + rand(-26, 26)) + 'px'; w.style.top = (py + rand(-24, 20)) + 'px';
-      const sz = rand(26, 54); w.style.width = w.style.height = sz + 'px'; w.style.marginLeft = w.style.marginTop = -sz / 2 + 'px';
-      layer.insertBefore(w, pl);
-      gsap.fromTo(w, { opacity: 0, scale: 0.4 }, { opacity: rand(0.35, 0.6), scale: rand(1.2, 2), duration: 0.35, ease: 'power1.out', delay: rand(0, 0.25),
-        onComplete: () => gsap.to(w, { opacity: 0, x: rand(-40, 40), y: rand(-110, -50), scale: '+=1', duration: rand(0.9, 1.3), ease: 'power1.in', onComplete: () => w.remove() }) });
+    for (let k = 0; k < 13; k++) {
+      const w = document.createElement('span'); w.className = 'ouija-smoke'; w.style.left = (px + rand(-22, 22)) + 'px'; w.style.top = (py + rand(-18, 18)) + 'px';
+      const sz = rand(30, 58); w.style.width = w.style.height = sz + 'px'; w.style.marginLeft = w.style.marginTop = -sz / 2 + 'px';
+      layer.append(w); // above the planchette: the black mist swallows it
+      gsap.fromTo(w, { opacity: 0, scale: 0.5 }, { opacity: rand(0.75, 0.95), scale: rand(0.9, 1.15), duration: 0.45, ease: 'power1.out', delay: rand(0, 0.45),
+        onComplete: () => gsap.to(w, { opacity: 0, x: rand(-34, 34), y: rand(-90, -40), scale: '+=0.35', duration: rand(1, 1.5), ease: 'power1.in', onComplete: () => w.remove() }) });
     }
   }, '>');
-  tl.to(pl, { opacity: 0, y: '-=34', scale: 1.18, rotation: '+=' + pick([-1, 1]) * rand(8, 18), duration: fade, ease: 'power2.in' }, '<');
+  tl.to(pl, { opacity: 0, duration: fade, ease: 'power2.in' }, '<0.15'); // it does not grow or spin: it just dissolves into the mist
   tl.to(fx, { n: 1, duration: 0.9 }, '>-0.2'); // lets the last wisps finish before the layer is removed
 
   safety = setTimeout(end, (MAX_SECONDS + 8) * 1000);

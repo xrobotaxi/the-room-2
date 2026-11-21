@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.208
+
+- Ouija writing: the planchette no longer grows or spins at the end; it dissolves into black mist that drifts away.
+
 ## 2.0.0-alpha.207
 
 - Haunted Hours: the three knocks are redesigned to sound like a knuckle on a heavy wooden door (a dry click, then low hollow wood tones in a small room), replacing the sharp tick.
