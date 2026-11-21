@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.249
+
+- Matrix white room: typing "exit" (or pressing Esc) now types "Some people are not ready for the truth." on the screen. A moment later the code comes down again in patches, covers all the white, and takes you back to your chat room.
+
 ## 2.0.0-alpha.248
 
 - Matrix: Neo's message now starts 10 seconds into a room, and in a room named 101 the knock and the White Rabbit tile come at one minute. The knock is two real knocks on wood now (it was a buzz). The White Rabbit tile is a dark tile with a white rabbit. Clicking it makes the code fall again and turn the whole screen white; the screen then stays completely white for 5 seconds before the typing and the rest appear.

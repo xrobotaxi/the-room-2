@@ -322,7 +322,26 @@ export function construct(sound) {
   raf2 = requestAnimationFrame(frame);
   let n = 0, alive = true, typing = 0, quiet = 0; const mine = [];
   const speak = (t, then) => { clearTimeout(typing); say.textContent = ''; let i = 0; const go = () => { if (!alive) return; say.textContent = t.slice(0, ++i); if (i < t.length) typing = setTimeout(go, 38); else if (then) typing = setTimeout(then, 1400); }; go(); };
-  const leave = () => { if (!alive) return; alive = false; cancelAnimationFrame(raf2); whoosh(sound); d.classList.add('gone'); document.removeEventListener('keydown', onKey, true); setTimeout(() => d.remove(), 900); };
+  // Leaving: a line is typed ("Some people are not ready for the truth."), then the code comes down again, covers the white, and takes you back to the room.
+  let exiting = false;
+  const fall = () => {
+    cancelAnimationFrame(raf2); cv.remove(); const cv2 = document.createElement('canvas'); cv2.className = 'mxwcode'; cv2.width = cv.width; cv2.height = cv.height; d.append(cv2);
+    const x2 = cv2.getContext('2d'); x2.scale(D, D); const b2 = new Rain(W, H, D); for (let i = 0; i < 120; i++) b2.step();
+    const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mc = mk.getContext('2d'); mc.scale(D, D); mc.fillStyle = '#000';
+    const cs = cells.map((q) => ({ x: q.x, y: q.y, t: Math.min(3.4, q.t * 0.65) })).sort((u, v) => u.t - v.t); let k = 0, l2 = 0; const s0 = performance.now(); alive = true;
+    const fr = (now) => {
+      if (!d.isConnected) return; raf2 = requestAnimationFrame(fr); if (now - l2 < 33) return; l2 = now; const t = (now - s0) / 1000; b2.step();
+      while (k < cs.length && cs[k].t <= t) { mc.fillRect(cs[k].x, cs[k].y, FS, FS); k++; }
+      x2.globalCompositeOperation = 'source-over'; x2.clearRect(0, 0, W, H); x2.drawImage(mk, 0, 0, W, H); x2.globalCompositeOperation = 'source-in'; x2.drawImage(b2.cv, 0, 0, W, H); x2.globalCompositeOperation = 'source-over';
+      if (k >= cs.length) { cancelAnimationFrame(raf2); setTimeout(() => { alive = false; document.removeEventListener('keydown', onKey, true); whoosh(sound); d.classList.add('gone'); setTimeout(() => d.remove(), 1000); }, 700); }
+    };
+    raf2 = requestAnimationFrame(fr);
+  };
+  const leave = () => {
+    if (exiting) return; exiting = true; hint.textContent = ''; inp.disabled = true; clearTimeout(typing);
+    if (!d.classList.contains('show')) return fall(); // still in the first five seconds of white: just go
+    speak('Some people are not ready for the truth.', () => setTimeout(fall, 1800));
+  };
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); leave(); } };
   document.addEventListener('keydown', onKey, true);
   const place = (cls, html) => { const e = document.createElement('div'); e.className = 'mxw-obj ' + cls; e.innerHTML = html; e.style.left = rnd(12, 78) + '%'; e.style.top = rnd(60, 84) + '%'; stage.append(e); return e; };
@@ -336,7 +355,7 @@ export function construct(sound) {
   };
   d.querySelector('form').onsubmit = (e) => {
     e.preventDefault(); const v = inp.value.trim().toLowerCase(); inp.value = ''; if (!v) return;
-    if (/^(exit|leave|out|quit|wake up|wake|go back|back|free my mind|free your mind)$/.test(v)) { speak('Then wake up.', () => setTimeout(leave, 200)); return; }
+    if (/^(exit|leave|out|quit|wake up|wake|go back|back|free my mind|free your mind)$/.test(v)) { leave(); return; }
     n++; const kind = LOAD[v]; let reply;
     if (kind) reply = OBJ[kind](); else { place('word', '<span>' + v.replace(/[<>&]/g, '') + '</span>'); reply = 'Loaded: ' + v.replace(/[<>&]/g, '') + '.'; }
     if (n === 3) reply += ' You are getting the hang of this.'; if (n === 6) reply += ' Everything here is only a thought.';
