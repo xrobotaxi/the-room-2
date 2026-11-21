@@ -1193,11 +1193,12 @@ function ouijaWrite(el) {
   (ouijaMod ||= import('/ouija.js')).then((m) => m.ouija(el)).catch(() => t.classList.remove('ouija-hide'));
 }
 const horrorCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-let riseEnd = null, riseStop = null;
+let riseEnd = null, riseStop = null, riseWatch = null;
 function horrorFinish() {
   if (riseEnd) { clearTimeout(riseEnd); riseEnd = null; }
   for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise'); for (const k of ['--hx', '--hy', '--hr', '--hd']) el.style.removeProperty(k); }
   document.querySelector('.horrorscene')?.classList.remove('ritual');
+  if (riseWatch) { riseWatch.disconnect(); riseWatch = null; }
   if (riseStop) { riseStop(); riseStop = null; }
   for (const ev of ['pointerdown', 'keydown']) document.removeEventListener(ev, horrorFinish, true);
 }
@@ -1207,14 +1208,18 @@ function horrorRise() {
   const vh = window.innerHeight, els = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].filter((e) => e.getBoundingClientRect().height > 0);
   if (!els.length) return;
   const order = els.map((_, i) => i).sort(() => Math.random() - 0.5), base = 1.3, gap = 0.22, dur = 1.7;
-  els.forEach((el, i) => {
+  const drop = (el, delay) => {
     const r = el.getBoundingClientRect(), side = Math.random() < 0.5 ? -1 : 1;
     el.style.setProperty('--hy', Math.max(0, vh - r.bottom - Math.random() * 30).toFixed(0) + 'px');
     el.style.setProperty('--hx', ((Math.random() - 0.5) * 180).toFixed(0) + 'px');
     el.style.setProperty('--hr', (side * (12 + Math.random() * (r.height > 300 ? 28 : 75))).toFixed(0) + 'deg');
-    el.style.setProperty('--hd', (base + order[i] * gap).toFixed(2) + 's');
+    el.style.setProperty('--hd', delay.toFixed(2) + 's');
     el.classList.add('hrise');
-  });
+  };
+  els.forEach((el, i) => drop(el, base + order[i] * gap));
+  // The side column fills in and redraws itself right after the room opens; anything that appears while the ritual runs falls and rises too.
+  const sideEl = document.querySelector('.shell > .side');
+  if (sideEl) { riseWatch = new MutationObserver(() => { for (const c of sideEl.children) if (!c.classList.contains('hrise') && c.getBoundingClientRect().height > 0) drop(c, 0.4 + Math.random() * 1.6); }); riseWatch.observe(sideEl, { childList: true }); }
   const total = base + els.length * gap + dur;
   document.querySelector('.horrorscene')?.classList.add('ritual');
   if (soundOn()) {

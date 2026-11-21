@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.203
+
+- Haunted Hours: the right-hand column (In this room, Invite your assistants) now falls and rises with the rest of the room. It redraws itself just after the room opens, which used to wipe its fallen state.
+
 ## 2.0.0-alpha.202
 
 - Haunted Hours: choosing "Raise the dead" now works even when the device is set to reduce motion (it is an explicit opt-in); before, those devices were silently kept calm and never saw the pop-up or the effects.
