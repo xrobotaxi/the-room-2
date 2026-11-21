@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.213
+
+- Cyber Tokyo Rain extras (new file `public/tokyofx.js`, loaded only while that theme is on): five animations (spinner cars crossing the sky, a giant scanning ad-eye, a burst of katakana data rain, a screen glitch, a patrol drone with a sweeping searchlight), three hidden surprises (a paper unicorn after you write "unicorn" or "origami", a wake-up call in the rain after "wake up", and the Konami code opens cyberspace), a flickering neon room title, and optional rain with distant thunder and lightning (sound off by default). Two switches and "Show me" in Themes. Original artwork and wording only; decoration that takes no clicks.
+
 ## 2.0.0-alpha.212
 
 - Haunted Hours extra scares (new file `public/haunt.js`, loaded only while the theme and its effects are on): the watcher's eyes grow nearer over time and vanish if you look at them; wet handprints on the glass; lights out with a figure standing there when they return; claw scratches across a panel; faint words from your own chat in the fog; rare hidden things (your name on a gravestone, a message from the spirit, a door in the cemetery); a bell, flaring circle and blackout at midnight and 3 a.m.; a pale ghost pointer with a trail that sometimes wanders off; scare sounds and a different sound when an AI replies; optional quiet breathing, whispers and creaks. Three switches plus "Scare me now" in Themes. Decoration only: nothing takes clicks or changes layout.

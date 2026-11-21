@@ -1394,3 +1394,45 @@ body.horrorcalm .hpent, body.horrorcalm .hpseg { animation: none !important; opa
 .hwatch[data-gone] { display: none; }
 body.horrorcalm .haunt-layer { display: none; }
 @media (prefers-reduced-motion: reduce) { .haunt-black { animation-duration: 3s; } }
+/* Cyber Tokyo extras (public/tokyofx.js): decoration only, no clicks */
+.tkx-layer { position: fixed; inset: 0; z-index: 44; pointer-events: none; overflow: hidden; }
+.tkx-car { position: absolute; left: 0; animation: tkcar var(--dur, 10s) linear forwards; filter: drop-shadow(0 0 6px rgba(0, 229, 255, .6)); }
+.tkx-car svg { display: block; width: 100%; height: auto; transform: scaleX(var(--flip, 1)); }
+@keyframes tkcar { 0% { transform: translate(var(--from), 0); } 25% { transform: translate(calc(var(--from) * .5 + var(--to) * .5), 8px); } 50% { transform: translate(calc(var(--from) * .25 + var(--to) * .75), -6px); } 100% { transform: translate(var(--to), 4px); } }
+.tkx-eye { position: absolute; opacity: 0; mix-blend-mode: screen; animation: tkeye 10s ease-in-out forwards; filter: drop-shadow(0 0 18px rgba(255, 46, 99, .6)); }
+.tkx-eye svg { display: block; width: 100%; height: auto; }
+.tkx-iris { transform-box: fill-box; transform-origin: center; animation: tkiris 2.2s ease-in-out infinite alternate; }
+.tkx-pupil { transform-box: fill-box; transform-origin: center; animation: tkpupil 1.6s ease-in-out infinite alternate; }
+@keyframes tkeye { 0% { opacity: 0; } 12% { opacity: .5; } 16% { opacity: .1; } 20% { opacity: .55; } 80% { opacity: .5; } 84% { opacity: .15; } 100% { opacity: 0; } }
+@keyframes tkiris { from { transform: translateX(-34px); } to { transform: translateX(34px); } }
+@keyframes tkpupil { from { transform: scale(.6); } to { transform: scale(1.5); } }
+.tkx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; mix-blend-mode: screen; transition: opacity 1.2s; }
+.tkx-canvas.out { opacity: 0; }
+body.tkglitch .shell, body.tkglitch .topbar { animation: tkglitch .28s steps(2, end); }
+@keyframes tkglitch { 0% { transform: translateX(-4px); filter: drop-shadow(-3px 0 rgba(255, 0, 80, .8)) drop-shadow(3px 0 rgba(0, 255, 255, .8)); } 25% { transform: translate(5px, 1px) skewX(-2deg); } 50% { transform: translate(-3px, -1px); filter: drop-shadow(3px 0 rgba(255, 0, 80, .8)) drop-shadow(-3px 0 rgba(0, 255, 255, .8)); } 75% { transform: translateX(4px) skewX(3deg); } 100% { transform: none; filter: none; } }
+.tkx-drone { position: absolute; left: 0; width: 64px; animation: tkdrone 14s ease-in-out forwards; }
+.tkx-drone svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 0 5px rgba(255, 46, 99, .7)); }
+.tkx-beam { position: absolute; left: 50%; top: 70%; width: 340px; height: 110vh; margin-left: -170px; transform-origin: 50% 0; background: linear-gradient(to bottom, rgba(190, 245, 255, .3), rgba(190, 245, 255, 0)); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); animation: tkbeam 4.6s ease-in-out infinite alternate; }
+@keyframes tkdrone { 0% { transform: translateX(-12vw); } 100% { transform: translateX(112vw); } }
+@keyframes tkbeam { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
+.tkx-unicorn { position: absolute; left: 0; width: 120px; animation: tkuni 9s linear forwards; filter: drop-shadow(0 0 10px rgba(160, 255, 255, .8)); }
+.tkx-unicorn svg { display: block; width: 100%; height: auto; animation: tktrot .45s ease-in-out infinite alternate; }
+@keyframes tkuni { 0% { transform: translateX(-14vw); opacity: 0; } 8% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(105vw); opacity: 0; } }
+@keyframes tktrot { from { transform: translateY(0) rotate(-1.5deg); } to { transform: translateY(-9px) rotate(1.5deg); } }
+.tkx-spark { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px rgba(160, 255, 255, .9); animation: tkspark 1.2s ease-out forwards; }
+@keyframes tkspark { to { opacity: 0; transform: translateY(18px) scale(.2); } }
+.tkx-wake { position: absolute; inset: 0; display: grid; place-content: center; gap: 1.1rem; text-align: center; background: rgba(0, 8, 14, .45); animation: tkwakebg 7.6s ease-in-out forwards; }
+.tkx-wl { margin: 0; font: 600 clamp(1rem, 3.2vw, 2rem)/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .24em; color: #7dfff4; text-shadow: 0 0 12px #00e5ff, 2px 0 #ff2e63; opacity: 0; animation: tkwl 1.9s steps(1, end) var(--d, 0s) forwards; }
+@keyframes tkwl { 0% { opacity: 0; } 8% { opacity: 1; } 14% { opacity: .2; } 20% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tkwakebg { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
+.tkx-cyber { position: absolute; inset: 0; background: rgba(2, 0, 14, .78); overflow: hidden; animation: tkcyb 13s ease-in-out forwards; display: grid; place-items: center; }
+.tkx-floor { position: absolute; left: -50%; right: -50%; bottom: 0; height: 62%; transform: perspective(420px) rotateX(62deg); transform-origin: 50% 100%; background-image: linear-gradient(rgba(0, 229, 255, .75) 2px, transparent 2px), linear-gradient(90deg, rgba(255, 46, 99, .75) 2px, transparent 2px); background-size: 64px 64px; animation: tkfloor 1.3s linear infinite; -webkit-mask-image: linear-gradient(to top, #000 40%, transparent); mask-image: linear-gradient(to top, #000 40%, transparent); }
+.tkx-sun { position: absolute; left: 50%; bottom: 36%; width: min(36vw, 320px); aspect-ratio: 1; margin-left: calc(min(36vw, 320px) / -2); border-radius: 50%; background: linear-gradient(#ffd166, #ff2e63 60%, #7b2cff); -webkit-mask-image: repeating-linear-gradient(#000 0 14px, transparent 14px 20px); mask-image: repeating-linear-gradient(#000 0 14px, transparent 14px 20px); }
+.tkx-cyber p { position: relative; margin: 0; font: 700 clamp(1.6rem, 6vw, 4rem)/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .4em; color: #fff; text-shadow: 0 0 18px #00e5ff, 3px 0 #ff2e63; }
+@keyframes tkcyb { 0% { opacity: 0; } 6%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tkfloor { to { background-position: 0 64px; } }
+.tkx-flash { position: absolute; inset: 0; background: rgba(190, 220, 255, .55); opacity: 0; animation: tkflash 1s linear forwards; }
+@keyframes tkflash { 0% { opacity: 0; } 4% { opacity: .9; } 10% { opacity: .1; } 16% { opacity: .75; } 40% { opacity: 0; } }
+body.appview.tokyo .chathead h1 { text-shadow: 0 0 6px rgba(255, 170, 70, .9), 0 0 20px rgba(255, 110, 40, .55); animation: tkneon 8s linear infinite; }
+@keyframes tkneon { 0%, 38%, 41%, 46%, 70%, 73%, 100% { opacity: 1; } 39% { opacity: .35; } 40% { opacity: .9; } 44% { opacity: .5; } 45% { opacity: 1; } 71% { opacity: .4; } 72% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body.appview.tokyo .chathead h1 { animation: none; } body.tkglitch .shell, body.tkglitch .topbar { animation: none; } }

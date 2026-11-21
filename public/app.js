@@ -1278,6 +1278,12 @@ function hauntSync(restart) {
   if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
   (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '' }); }).catch(() => {});
 }
+// Cyber Tokyo extras (public/tokyofx.js) load only while that theme is on.
+let tkMod = null;
+function tokyoSync(restart) {
+  if (!tokyoOn()) { tkMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (tkMod ||= import('/tokyofx.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn }); }).catch(() => {});
+}
 function horrorScene() {
   const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('div', { class: 'hcemwrap' }), h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
     h('span', { class: 'hwatch' }, h('i'), h('i')));
@@ -1541,6 +1547,10 @@ function trophiesDialog() {
     h('div', { class: 'stack trophylist' }, TROPHIES.map((t) => h('div', { class: 'trophyrow' + (mine[t.id] ? ' got' : '') },
       h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
       h('span', { class: 'grow' }, h('strong', {}, mine[t.id] || !t.secret ? t.name : '???'), h('span', { class: 'muted small' }, mine[t.id] ? 'Unlocked ' + ago(mine[t.id]) : t.hint))))),
+    ...(tokyoOn() ? [
+      ...[['tkfx', true, 'Cyber Tokyo: extra animations (spinner cars, a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
+        h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } tokyoSync(true); } }), h('span', {}, label))),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => tkMod?.then((m) => m.showMe()), 400); } }, 'Show me'))] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
@@ -2016,7 +2026,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
-  setTimeout(hauntSync, 0);
+  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -2926,6 +2936,7 @@ async function renderRoom(roomId, rooms, notice) {
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
     if (liveNow && m.kind !== 'system' && ouijaOn()) ouijaWrite(el);
+    if (liveNow && tokyoOn() && m.kind === 'human') tkMod?.then((x) => x.egg(m.text)).catch(() => {});
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
