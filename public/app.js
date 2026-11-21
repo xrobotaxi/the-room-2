@@ -1134,9 +1134,112 @@ function tokyoScene() {
 // Haunted Hours: a dark room with drifting fog, a flickering candle, film grain and, now and then, something watching from the edge.
 // Everything is CSS except the watcher, which moves on a slow timer and stops when the theme is switched off.
 let watchTimer = null;
+// The cemetery behind Haunted Hours, drawn here as plain shapes: moon, dead trees, crooked stones, an inverted cross on the hill,
+// and a candle-lit circle on the ground that flares when the room rises.
+function horrorCemetery() {
+  const R = wpRng(666);
+  const tree = (x, y, ang, len, depth, out) => {
+    if (depth > 6 || len < 6) return;
+    const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+    (out[depth] = out[depth] || []).push(`M${x.toFixed(0)} ${y.toFixed(0)}L${x2.toFixed(0)} ${y2.toFixed(0)}`);
+    const n = depth < 2 ? 2 : (R() < 0.7 ? 2 : 1);
+    for (let i = 0; i < n; i++) tree(x2, y2, ang + (R() - 0.5) * 1.15 + (i ? 0.25 : -0.25), len * (0.68 + R() * 0.12), depth + 1, out);
+  };
+  const drawTree = (x, y, h, seed) => { const out = []; tree(x, y, -Math.PI / 2 + (seed % 2 ? 0.12 : -0.12), h, 0, out); return out.map((d, i) => `<path d="${d.join('')}" stroke="#040305" stroke-width="${Math.max(1.2, 9 - i * 1.6).toFixed(1)}" fill="none" stroke-linecap="round"/>`).join(''); };
+  const stone = (x, y, w, hgt, kind, rot, shade) => {
+    const col = shade ? '#1c171c' : '#2b2530', edge = shade ? '#2a222a' : '#51485a';
+    let body;
+    if (kind === 0) body = `<path d="M${x - w / 2} ${y}V${y - hgt + w / 2}A${w / 2} ${w / 2} 0 0 1 ${x + w / 2} ${y - hgt + w / 2}V${y}Z" fill="${col}" stroke="${edge}" stroke-width="1.5"/><path d="M${x - w * 0.22} ${y - hgt * 0.62}h${w * 0.44}M${x - w * 0.22} ${y - hgt * 0.5}h${w * 0.3}" stroke="${edge}" stroke-width="1.5" opacity=".7"/>`;
+    else if (kind === 1) body = `<path d="M${x - w * 0.16} ${y}V${y - hgt * 0.62}H${x - w * 0.5}V${y - hgt * 0.78}H${x - w * 0.16}V${y - hgt}H${x + w * 0.16}V${y - hgt * 0.78}H${x + w * 0.5}V${y - hgt * 0.62}H${x + w * 0.16}V${y}Z" fill="${col}" stroke="${edge}" stroke-width="1.5"/>`;
+    else body = `<path d="M${x - w / 2} ${y}V${y - hgt}L${x} ${y - hgt - w * 0.35}L${x + w / 2} ${y - hgt}V${y}Z" fill="${col}" stroke="${edge}" stroke-width="1.5"/>`;
+    return `<g transform="rotate(${rot} ${x} ${y})">${body}</g>`;
+  };
+  let stones = '';
+  for (let i = 0; i < 26; i++) { const x = 40 + R() * 1520, row = R(), y = 640 + row * 190, s = 0.6 + row * 0.9; if (Math.abs(x - 800) < 280 && y > 720) continue; stones += stone(x, y, 46 * s, 90 * s * (0.8 + R() * 0.5), Math.floor(R() * 3), (R() - 0.5) * 22, row < 0.4); }
+  const stars = Array.from({ length: 46 }, () => `<circle cx="${(R() * 1600).toFixed(0)}" cy="${(R() * 360).toFixed(0)}" r="${(0.7 + R() * 1.2).toFixed(1)}" fill="#e9e2d3" class="hstar" data-v="--d:${(R() * 6).toFixed(1)}s"/>`).join('');
+  // Pentagram on the ground, flattened to look like it lies on the grass.
+  const pt = (k, r) => { const a = -Math.PI / 2 + k * (2 * Math.PI / 5); return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const star = [0, 2, 4, 1, 3].map((k) => pt(k, 300).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const runes = Array.from({ length: 28 }, (_, i) => { const a = i / 28 * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(c * 306).toFixed(1)}" y1="${(s * 306).toFixed(1)}" x2="${(c * (i % 2 ? 330 : 322)).toFixed(1)}" y2="${(s * (i % 2 ? 330 : 322)).toFixed(1)}"/>`; }).join('');
+  const candles = Array.from({ length: 5 }, (_, k) => { const [px, py] = pt(k, 300); const X = 800 + px, Y = 800 + py * 0.22; return `<g><rect x="${(X - 4).toFixed(0)}" y="${(Y - 22).toFixed(0)}" width="8" height="22" fill="#d9cfbb"/><ellipse class="hflame" cx="${X.toFixed(0)}" cy="${(Y - 30).toFixed(0)}" rx="5" ry="10" fill="#ffb347" data-v="--d:${(k * 0.37).toFixed(2)}s"/><circle cx="${X.toFixed(0)}" cy="${(Y - 30).toFixed(0)}" r="26" fill="url(#hcg)" class="hflame" data-v="--d:${(k * 0.29).toFixed(2)}s"/></g>`; }).join('');
+  const crow = (y, dur, dl, s) => `<g class="hcrow" data-v="--y:${y}px;--dur:${dur}s;--dl:${dl}s"><g transform="scale(${s})"><path class="hflap" d="M-16 0Q-8 -10 0 0Q8 -10 16 0Q8 -3 0 3Q-8 -3 -16 0Z" fill="#030204"/></g></g>`;
+  return `<svg class="hcem" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg"><defs>
+    <linearGradient id="hsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070d"/><stop offset=".6" stop-color="#120c14"/><stop offset="1" stop-color="#3a0f14"/></linearGradient>
+    <radialGradient id="hmoon" cx=".5" cy=".5" r=".5"><stop offset=".4" stop-color="#e9e2d3" stop-opacity=".35"/><stop offset="1" stop-color="#b3262c" stop-opacity="0"/></radialGradient>
+    <radialGradient id="hcg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffb347" stop-opacity=".45"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
+    <filter id="hglow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+    <rect width="1600" height="900" fill="url(#hsky)"/>${stars}
+    <circle class="hmoonhalo" cx="1400" cy="190" r="300" fill="url(#hmoon)"/><circle cx="1400" cy="190" r="104" fill="#cfc7b5" opacity=".88"/><g fill="#b9b09c" opacity=".55"><circle cx="1362" cy="162" r="19"/><circle cx="1432" cy="222" r="26"/><circle cx="1380" cy="246" r="11"/><circle cx="1440" cy="156" r="9"/></g>
+    <path d="M0 640Q200 560 420 610T800 590T1200 620T1600 570V900H0Z" fill="#0c080c"/>
+    <g>${drawTree(220, 640, 150, 1)}${drawTree(1400, 650, 170, 2)}${drawTree(700, 600, 80, 3)}</g>
+    <path d="M0 690Q300 640 640 680T1240 670T1600 650V900H0Z" fill="#070509"/>
+    <g class="hcross" opacity=".95"><rect x="418" y="520" width="9" height="150" fill="#1d1519"/><rect x="396" y="632" width="53" height="9" fill="#1d1519"/><rect x="418" y="520" width="9" height="150" fill="none" stroke="#b3262c" stroke-width="1" opacity=".6"/></g>
+    <g>${stones}</g>
+    <g class="hcircle" transform="translate(800 800) scale(1 .22)" fill="none" stroke="#c4302f" stroke-width="5"><circle r="300" filter="url(#hglow)" opacity=".7"/><circle r="300"/><circle r="333" stroke-width="3"/><polygon points="${star}" stroke-linejoin="round"/><g stroke-width="3">${runes}</g></g>
+    ${candles}${crow(120, 46, -8, 1.4)}${crow(210, 62, -30, 1)}${crow(90, 78, -52, 0.8)}</svg>`;
+}
+
+// Haunted Hours: when you walk into a room, every panel lies wrecked on the ground, then pulls itself back up one piece at a time.
+// It runs once per room visit, only if you agreed to the effects, and any tap or key skips straight to the finished room.
+const horrorFx = () => { try { return localStorage.getItem('horrorfx'); } catch { return null; } };
+const horrorCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+let riseEnd = null, riseStop = null;
+function horrorFinish() {
+  if (riseEnd) { clearTimeout(riseEnd); riseEnd = null; }
+  for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise'); for (const k of ['--hx', '--hy', '--hr', '--hd']) el.style.removeProperty(k); }
+  document.querySelector('.horrorscene')?.classList.remove('ritual');
+  if (riseStop) { riseStop(); riseStop = null; }
+  for (const ev of ['pointerdown', 'keydown']) document.removeEventListener(ev, horrorFinish, true);
+}
+function horrorRise() {
+  if (!horrorOn() || horrorCalm() || horrorFx() !== 'on') return;
+  horrorFinish();
+  const vh = window.innerHeight, els = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].filter((e) => e.getBoundingClientRect().height > 0);
+  if (!els.length) return;
+  const order = els.map((_, i) => i).sort(() => Math.random() - 0.5), base = 1.3, gap = 0.22, dur = 1.7;
+  els.forEach((el, i) => {
+    const r = el.getBoundingClientRect(), side = Math.random() < 0.5 ? -1 : 1;
+    el.style.setProperty('--hy', Math.max(0, vh - r.bottom - Math.random() * 30).toFixed(0) + 'px');
+    el.style.setProperty('--hx', ((Math.random() - 0.5) * 180).toFixed(0) + 'px');
+    el.style.setProperty('--hr', (side * (12 + Math.random() * (r.height > 300 ? 28 : 75))).toFixed(0) + 'deg');
+    el.style.setProperty('--hd', (base + order[i] * gap).toFixed(2) + 's');
+    el.classList.add('hrise');
+  });
+  const total = base + els.length * gap + dur;
+  document.querySelector('.horrorscene')?.classList.add('ritual');
+  if (soundOn()) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const ac = audioCtx, t0 = ac.currentTime + 0.05, master = ac.createGain(); master.gain.value = 0.0001; master.connect(ac.destination);
+      master.gain.exponentialRampToValueAtTime(0.5, t0 + 1.2); master.gain.setValueAtTime(0.5, t0 + total - 2); master.gain.exponentialRampToValueAtTime(0.0001, t0 + total);
+      const lo = ac.createOscillator(), lg = ac.createGain(); lo.type = 'sine'; lo.frequency.setValueAtTime(34, t0); lo.frequency.linearRampToValueAtTime(52, t0 + total); lg.gain.value = 0.9; lo.connect(lg).connect(master); lo.start(t0); lo.stop(t0 + total);
+      const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      const ns = ac.createBufferSource(), nf = ac.createBiquadFilter(), ng = ac.createGain(); ns.buffer = nb; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 160; ng.gain.value = 0.7; ns.connect(nf).connect(ng).connect(master); ns.start(t0); ns.stop(t0 + total);
+      // a dull thud as each piece lands
+      order.forEach((o) => { const at = t0 + base + o * gap + dur * 0.62, to = ac.createOscillator(), tg = ac.createGain(); to.type = 'sine'; to.frequency.setValueAtTime(70, at); to.frequency.exponentialRampToValueAtTime(34, at + 0.16); tg.gain.setValueAtTime(0.0001, at); tg.gain.exponentialRampToValueAtTime(0.5, at + 0.02); tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.22); to.connect(tg).connect(ac.destination); to.start(at); to.stop(at + 0.25); });
+      riseStop = () => { try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.1); } catch { /* ignore */ } };
+    } catch { /* sound is optional */ }
+  }
+  riseEnd = setTimeout(horrorFinish, total * 1000 + 200);
+  setTimeout(() => { for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, horrorFinish, true); }, 600);
+}
+// First time you pick Haunted Hours, ask before turning on the sudden motion, flicker and rumble.
+function horrorConsent() {
+  if (horrorCalm() || horrorFx()) return;
+  const set = (v, rise) => { try { localStorage.setItem('horrorfx', v); } catch { /* storage unavailable */ } dialog.close(); applyPack(); if (rise) horrorRise(); };
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
+    h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble and something that watches from the edge. Tap anywhere to skip it.'),
+    h('p', { class: 'muted small' }, 'Choose the calm version if flashing or sudden motion bothers you. You can change this by picking the theme again.'),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => set('on', true) }, 'Raise the dead'), h('button', { type: 'button', onclick: () => set('calm') }, 'Keep it calm'))));
+  dialog.addEventListener('cancel', () => { try { localStorage.setItem('horrorfx', 'calm'); } catch { /* storage unavailable */ } applyPack(); }, { once: true });
+  dialog.showModal();
+}
 function horrorScene() {
-  const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
+  const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('div', { class: 'hcemwrap' }), h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
     h('span', { class: 'hwatch' }, h('i'), h('i')));
+  const wrap = el.querySelector('.hcemwrap'); wrap.innerHTML = horrorCemetery();
+  wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
   const eyes = el.querySelector('.hwatch');
   const look = () => {
     if (!eyes.isConnected) return;
@@ -1854,6 +1957,7 @@ function applyPack() {
   if (tokyoOn() && !tk) document.body.prepend(tokyoScene());
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
+  document.body.classList.toggle('horrorcalm', horrorOn() && (horrorCalm() || horrorFx() !== 'on'));
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
   if (!horrorOn() && hs) { hs.remove(); clearTimeout(watchTimer); }
@@ -1954,6 +2058,7 @@ function setPack(name) {
   if (name === 'neon') neonRadio(); else if (radioStop) radioStop();
   document.dispatchEvent(new Event('future-switch'));
   route(); // draw the page again so the buttons match
+  if (name === 'horror') setTimeout(horrorConsent, 50);
 }
 // ---------- Pro tools: Settings switches, room recap, search across rooms, tasks, flowcharts in chat, Future colors ----------
 const pref = (k) => state.user?.prefs?.[k] !== false;
@@ -3307,6 +3412,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
+  if (horrorOn() && entered) horrorRise();
   view.messages.forEach(addMessage);
   liveNow = true;
   list.scrollTop = list.scrollHeight;

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.199
+
+- Haunted Hours goes serious: a night cemetery behind the room (moon, dead trees, crooked stones, inverted cross, candle-lit circle on the ground, crows). Opening a room starts with every panel wrecked on the ground, then each piece rises back into place with a low rumble; tap or press a key to skip. First time you pick the theme a pop-up asks you to agree to the motion ("Raise the dead" or "Keep it calm"); people with reduced motion set get the calm version. Visual only.
+
 ## 2.0.0-alpha.198
 
 - New theme: Haunted Hours (Themes list). A dark house after midnight: drifting fog, a flickering candle, film grain, a faint flicker on the room title, and something that watches from the edge of the screen now and then. Old-print headings (IM Fell English SC, bundled with the site) with the normal face kept for messages, which stay bone-white. Covers the landing page, rooms, chat, dialogs and buttons. Switch back from the same Themes list.

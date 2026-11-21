@@ -1306,3 +1306,40 @@ body.horror .dot.available { background: #a0958a; }
 body.horror .msg .text, body.horror .msg .text * { color: #ece5d6 !important; }
 body.horror .msg .who { font-family: 'Fell SC', Georgia, serif; font-weight: 400; letter-spacing: .06em; font-size: 1rem; }
 body.horror .msg .who { color: #e0907f !important; }
+/* Cemetery scene and the rise */
+.hcemwrap { position: absolute; inset: 0; }
+.hcem { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hstar { animation: hstar 5s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes hstar { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
+.hmoonhalo { animation: hmoon 9s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes hmoon { from { opacity: .7; transform: scale(.96); } to { opacity: 1; transform: scale(1.05); } }
+.hflame { animation: hflame .9s ease-in-out infinite alternate; animation-delay: var(--d); transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes hflame { 0% { opacity: .75; transform: scale(1, .9); } 40% { opacity: 1; transform: scale(.9, 1.15); } 100% { opacity: .85; transform: scale(1.05, .95); } }
+.hcircle { opacity: .55; animation: hcircle 6s ease-in-out infinite alternate; }
+@keyframes hcircle { from { opacity: .4; } to { opacity: .75; } }
+.horrorscene.ritual .hcircle { animation: hritual 1.4s ease-in-out infinite alternate; }
+@keyframes hritual { from { opacity: .8; } to { opacity: 1; filter: drop-shadow(0 0 14px #ff3b30); } }
+.horrorscene.ritual::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 90%, rgba(255, 40, 30, .5), transparent 60%); opacity: 0; animation: hflash 2.2s ease-out 1; }
+@keyframes hflash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.hcross { animation: hcross 7s ease-in-out infinite alternate; }
+@keyframes hcross { from { opacity: .75; } to { opacity: 1; filter: drop-shadow(0 0 8px rgba(196, 48, 47, .7)); } }
+.hcrow { transform: translate(-120px, var(--y)); animation: hcrow var(--dur) linear infinite; animation-delay: var(--dl); }
+@keyframes hcrow { from { transform: translate(-120px, var(--y)); } 50% { transform: translate(800px, calc(var(--y) - 40px)); } to { transform: translate(1720px, var(--y)); } }
+.hflap { animation: hflap .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes hflap { from { transform: scaleY(1); } to { transform: scaleY(.45); } }
+.hrise { animation: hrise 1.7s cubic-bezier(.3, .9, .3, 1) var(--hd, 0s) both; transform-origin: 50% 100%; will-change: transform; }
+@keyframes hrise {
+  0% { transform: translate(var(--hx), var(--hy)) rotate(var(--hr)); filter: brightness(.4) saturate(.6); }
+  12% { transform: translate(var(--hx), calc(var(--hy) - 6px)) rotate(calc(var(--hr) * 1.04)); }
+  20% { transform: translate(var(--hx), var(--hy)) rotate(var(--hr)); }
+  34% { transform: translate(calc(var(--hx) * .75), calc(var(--hy) * .8)) rotate(calc(var(--hr) * .85)); filter: brightness(.6); }
+  50% { transform: translate(calc(var(--hx) * .35), calc(var(--hy) * .4)) rotate(calc(var(--hr) * .45)); }
+  72% { transform: translate(0, -14px) rotate(-1.4deg); filter: brightness(1.2); }
+  86% { transform: translate(0, 3px) rotate(.5deg); }
+  100% { transform: none; filter: none; }
+}
+body.horrorcalm .hwatch, body.horrorcalm .hcandle { display: none; }
+body.horrorcalm .hgrain, body.horrorcalm .hfog, body.horrorcalm .hcrow, body.horrorcalm .hflap, body.horrorcalm .hflame, body.horrorcalm .chathead h1 { animation: none !important; }
+body.horror .shell { overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .hrise { animation: none; } .hcrow, .hflap, .hflame, .hstar, .hmoonhalo, .hcircle, .hcross { animation: none; } }
+body.horror .panel { background: rgba(10, 7, 8, .64); }
