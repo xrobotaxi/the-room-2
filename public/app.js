@@ -1207,8 +1207,13 @@ function horrorRise() {
   horrorFinish();
   const vh = window.innerHeight, els = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].filter((e) => e.getBoundingClientRect().height > 0);
   if (!els.length) return;
-  const order = els.map((_, i) => i).sort(() => Math.random() - 0.5), base = 1.3, gap = 0.22, dur = 1.7;
-  const drop = (el, delay) => {
+  // Three knocks at the door, and the pieces land on them: the bottom ones first, the middle ones second, the two top bar pieces last
+  // (they have the furthest to rise). A piece touches down at 72% of its animation, so its start time is the knock time minus that.
+  const KNOCK = [1.7, 2.8, 3.9], DUR = [1.5, 1.8, 2.4], group = (el) => (el.closest('.topbar') ? 2 : el.matches('.panel.rooms') ? 0 : el.matches('.panel.chat') ? 1 : el.parentElement?.firstElementChild === el ? 1 : 0);
+  const startAt = (g) => KNOCK[g] - DUR[g] * 0.72, t0ms = performance.now();
+  const drop = (el, g, late) => {
+    const delay = late ? Math.max(-0.4, startAt(g) - (performance.now() - t0ms) / 1000) : startAt(g);
+    el.style.setProperty('--hdur', DUR[g] + 's');
     const r = el.getBoundingClientRect(), side = Math.random() < 0.5 ? -1 : 1;
     el.style.setProperty('--hy', Math.max(0, vh - r.bottom - Math.random() * 30).toFixed(0) + 'px');
     el.style.setProperty('--hx', ((Math.random() - 0.5) * 180).toFixed(0) + 'px');
@@ -1216,11 +1221,11 @@ function horrorRise() {
     el.style.setProperty('--hd', delay.toFixed(2) + 's');
     el.classList.add('hrise');
   };
-  els.forEach((el, i) => drop(el, base + order[i] * gap));
+  els.forEach((el) => drop(el, group(el), false));
   // The side column fills in and redraws itself right after the room opens; anything that appears while the ritual runs falls and rises too.
   const sideEl = document.querySelector('.shell > .side');
-  if (sideEl) { riseWatch = new MutationObserver(() => { for (const c of sideEl.children) if (!c.classList.contains('hrise') && c.getBoundingClientRect().height > 0) drop(c, 0.4 + Math.random() * 1.6); }); riseWatch.observe(sideEl, { childList: true }); }
-  const total = base + els.length * gap + dur;
+  if (sideEl) { riseWatch = new MutationObserver(() => { for (const c of sideEl.children) if (!c.classList.contains('hrise') && c.getBoundingClientRect().height > 0) drop(c, group(c), true); }); riseWatch.observe(sideEl, { childList: true }); }
+  const total = KNOCK[2] + 1;
   document.querySelector('.horrorscene')?.classList.add('ritual');
   if (soundOn()) {
     try {
@@ -1231,8 +1236,17 @@ function horrorRise() {
       const lo = ac.createOscillator(), lg = ac.createGain(); lo.type = 'sine'; lo.frequency.setValueAtTime(34, t0); lo.frequency.linearRampToValueAtTime(52, t0 + total); lg.gain.value = 0.9; lo.connect(lg).connect(master); lo.start(t0); lo.stop(t0 + total);
       const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
       const ns = ac.createBufferSource(), nf = ac.createBiquadFilter(), ng = ac.createGain(); ns.buffer = nb; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 160; ng.gain.value = 0.7; ns.connect(nf).connect(ng).connect(master); ns.start(t0); ns.stop(t0 + total);
-      // a dull thud as each piece lands
-      order.forEach((o) => { const at = t0 + base + o * gap + dur * 0.62, to = ac.createOscillator(), tg = ac.createGain(); to.type = 'sine'; to.frequency.setValueAtTime(70, at); to.frequency.exponentialRampToValueAtTime(34, at + 0.16); tg.gain.setValueAtTime(0.0001, at); tg.gain.exponentialRampToValueAtTime(0.5, at + 0.02); tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.22); to.connect(tg).connect(ac.destination); to.start(at); to.stop(at + 0.25); });
+      // three knocks on a wooden door: a dry crack, a hollow body and a short ring, each a little different
+      KNOCK.forEach((k, n) => {
+        const at = t0 + k, vol = [0.9, 1, 1.15][n];
+        const nb2 = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate), nd2 = nb2.getChannelData(0); for (let i = 0; i < nd2.length; i++) nd2[i] = (Math.random() * 2 - 1) * (1 - i / nd2.length);
+        const cs = ac.createBufferSource(), cf = ac.createBiquadFilter(), cg = ac.createGain(); cs.buffer = nb2; cf.type = 'bandpass'; cf.frequency.value = 1400 + n * 160; cf.Q.value = 0.8;
+        cg.gain.setValueAtTime(0.0001, at); cg.gain.exponentialRampToValueAtTime(0.9 * vol, at + 0.004); cg.gain.exponentialRampToValueAtTime(0.0001, at + 0.05); cs.connect(cf).connect(cg).connect(ac.destination); cs.start(at);
+        for (const [f0, f1, dec, g0, type] of [[210 - n * 14, 120, 0.16, 1.1, 'sine'], [390 + n * 20, 330, 0.28, 0.35, 'triangle']]) {
+          const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dec);
+          og.gain.setValueAtTime(0.0001, at); og.gain.exponentialRampToValueAtTime(g0 * vol, at + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, at + dec); o.connect(og).connect(ac.destination); o.start(at); o.stop(at + dec + 0.05);
+        }
+      });
       riseStop = () => { try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.1); } catch { /* ignore */ } };
     } catch { /* sound is optional */ }
   }
@@ -1244,7 +1258,7 @@ function horrorConsent() {
   if (horrorFx()) return;
   const set = (v, rise) => { try { localStorage.setItem('horrorfx', v); } catch { /* storage unavailable */ } dialog.close(); applyPack(); if (rise) horrorRise(); };
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
-    h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble something that watches from the edge, and new messages that a spirit writes out letter by letter. Tap anywhere to skip the rebuild.'),
+    h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble, something that watches from the edge, and new messages that a spirit writes out letter by letter. Tap anywhere to skip the rebuild.'),
     h('p', { class: 'muted small' }, 'Choose the calm version if flashing or sudden motion bothers you. You can change this by picking the theme again.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => set('on', true) }, 'Raise the dead'), h('button', { type: 'button', onclick: () => set('calm') }, 'Keep it calm'))));
   dialog.addEventListener('cancel', () => { try { localStorage.setItem('horrorfx', 'calm'); } catch { /* storage unavailable */ } applyPack(); }, { once: true });

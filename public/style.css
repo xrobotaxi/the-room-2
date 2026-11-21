@@ -1327,7 +1327,7 @@ body.horror .msg .who { color: #e0907f !important; }
 @keyframes hcrow { from { transform: translate(-120px, var(--y)); } 50% { transform: translate(800px, calc(var(--y) - 40px)); } to { transform: translate(1720px, var(--y)); } }
 .hflap { animation: hflap .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes hflap { from { transform: scaleY(1); } to { transform: scaleY(.45); } }
-.hrise { animation: hrise 1.7s cubic-bezier(.3, .9, .3, 1) var(--hd, 0s) both; transform-origin: 50% 100%; will-change: transform; }
+.hrise { animation: hrise var(--hdur, 1.7s) cubic-bezier(.3, .9, .3, 1) var(--hd, 0s) both; transform-origin: 50% 100%; will-change: transform; }
 @keyframes hrise {
   0% { transform: translate(var(--hx), var(--hy)) rotate(var(--hr)); filter: brightness(.4) saturate(.6); }
   12% { transform: translate(var(--hx), calc(var(--hy) - 6px)) rotate(calc(var(--hr) * 1.04)); }
