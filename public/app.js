@@ -3424,6 +3424,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
+  if (horrorOn() && !horrorFx() && !horrorCalm() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
   if (horrorOn() && entered) horrorRise();
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.201
+
+- Haunted Hours: if you picked the theme before the motion effects existed, the "Before you enter" pop-up now appears in your next room, so the cemetery rise and the Ouija writing can turn on.
+
 ## 2.0.0-alpha.200
 
 - Haunted Hours: new messages (yours, other people's and the AIs') are written out by a Ouija planchette, letter by letter, then it fades into the dark. The real text is in the page the whole time (nothing is delayed, screen readers and layout are unaffected); the animation is an overlay. Only messages arriving while you watch; tap anywhere or press Escape to skip. Capped at about 5 seconds of walking, messages over 400 characters just appear. Off with reduced motion or "Keep it calm", and Themes has a switch for it. Uses GSAP (vendored at /vendor/gsap.min.js, loaded only when needed). Test page at /ouija-lab.html.
