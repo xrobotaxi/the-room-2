@@ -1405,26 +1405,38 @@ function tokyoSync(restart) {
   if (!tokyoOn()) { tkMod?.then((m) => m.stop()).catch(() => {}); return; }
   (tkMod ||= import('/tokyofx.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn }); }).catch(() => {});
 }
+// Two painted cemeteries: a wide one for computers and a tall one for phones held upright.
+const horrorTall = () => matchMedia('(orientation: portrait)').matches;
+const horrorImg = (still) => '/theme/cemetery-' + (horrorTall() ? 'tall' : 'wide') + (still ? '-still' : '') + '.svg';
 function horrorScene() {
   const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('div', { class: 'hcemwrap' }), h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
     h('span', { class: 'hwatch' }, h('i'), h('i')));
   const wrap = el.querySelector('.hcemwrap');
   // The painted cemetery (the picture file) with a glowing red circle and star laid over the one in the soil, so it can flare in sections.
   // Both live in one drawing, so they always scale and line up together. If the picture cannot load, the drawn cemetery takes over.
-  const still = document.body.classList.contains('horrorcalm');
-  const V = [[795, 640], [1115, 700], [1010, 845], [525, 845], [462, 695]]; // the five candles, which are the points of the star
-  const seg = [[0, 2], [2, 4], [4, 1], [1, 3], [3, 0]].map(([i, j], k) => `<line class="hpseg" x1="${V[i][0]}" y1="${V[i][1]}" x2="${V[j][0]}" y2="${V[j][1]}" data-v="--d:${(k * 0.7).toFixed(1)}s;--p:${(2.6 + k * 0.45).toFixed(2)}s"/>`).join('');
-  const ARCS = ['M353 754A432 126 0 0 1 785 628', 'M785 628A432 126 0 0 1 1217 754', 'M1217 754A432 126 0 0 1 785 880', 'M785 880A432 126 0 0 1 353 754'];
-  const ring = ARCS.map((d, k) => `<path class="hpseg" d="${d}" data-v="--d:${(k * 0.9 + 0.3).toFixed(1)}s;--p:${(3.1 + k * 0.5).toFixed(2)}s"/>`).join('');
-  const applyVars = () => wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
-  wrap.innerHTML = `<svg class="hcem hcpic" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg">
-    <image class="hcimg" href="${still ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'}" x="0" y="0" width="1672" height="941"/>
+  const build = () => {
+    const still = document.body.classList.contains('horrorcalm'), tall = horrorTall();
+    // Where the star sits on the open ground, and where the hidden gravestone name and the little door go, for each of the two pictures.
+    const G = tall ? { w: 941, h: 1672, cx: 470, cy: 1290, rx: 300, ry: 100, name: [589, 845], door: [470, 888] } : { w: 1672, h: 941, cx: 836, cy: 735, rx: 390, ry: 112, name: [1015, 482], door: [836, 520] };
+    const V = [0, 1, 2, 3, 4].map((k) => { const t = (-90 + 72 * k) * Math.PI / 180; return [G.cx + G.rx * Math.cos(t), G.cy + G.ry * Math.sin(t)]; }); // the five points of the star
+    const f = (n) => n.toFixed(1);
+    const seg = [[0, 2], [2, 4], [4, 1], [1, 3], [3, 0]].map(([i, j], k) => `<line class="hpseg" x1="${f(V[i][0])}" y1="${f(V[i][1])}" x2="${f(V[j][0])}" y2="${f(V[j][1])}" data-v="--d:${(k * 0.7).toFixed(1)}s;--p:${(2.6 + k * 0.45).toFixed(2)}s"/>`).join('');
+    const T = [G.cx, G.cy - G.ry], R = [G.cx + G.rx, G.cy], B = [G.cx, G.cy + G.ry], L = [G.cx - G.rx, G.cy];
+    const ARCS = [[L, T], [T, R], [R, B], [B, L]].map(([p, q]) => `M${f(p[0])} ${f(p[1])}A${G.rx} ${G.ry} 0 0 1 ${f(q[0])} ${f(q[1])}`);
+    const ring = ARCS.map((d, k) => `<path class="hpseg" d="${d}" data-v="--d:${(k * 0.9 + 0.3).toFixed(1)}s;--p:${(3.1 + k * 0.5).toFixed(2)}s"/>`).join('');
+    wrap.innerHTML = `<svg class="hcem hcpic" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <image class="hcimg" href="${horrorImg(still)}" x="0" y="0" width="${G.w}" height="${G.h}"/>
     <defs><filter id="hpg" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>
     <g class="hpent" fill="none" stroke-linecap="round"><g class="hpglow" filter="url(#hpg)" stroke-width="9">${ring}${seg}</g><g class="hpcore" stroke-width="2.6">${ring}${seg}</g></g>
-    <g class="hext"><g class="hname"><text x="1338" y="462" text-anchor="middle" transform="rotate(-2 1338 462)">NAME</text></g>
-    <g class="hdoor" transform="translate(905 575)"><ellipse cx="0" cy="-34" rx="60" ry="64" fill="#ffb347" opacity=".18" filter="url(#hpg)"/><path d="M-20 0V-68Q0 -84 20 -68V0Z" fill="#ffd9a0"/><path d="M-20 0V-68Q0 -84 20 -68V0Z" fill="none" stroke="#050304" stroke-width="5"/><path d="M-4 -40c0-6 8-6 8 0v22h-8z" fill="#050304"/></g></g></svg>`;
-  applyVars();
-  wrap.querySelector('.hcimg').addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); applyVars(); }, { once: true });
+    <g class="hext"><g class="hname"><text x="0" y="0" text-anchor="middle" transform="translate(${G.name[0]} ${G.name[1]}) scale(.55) rotate(-2)">NAME</text></g>
+    <g class="hdoor" transform="translate(${G.door[0]} ${G.door[1]}) scale(.55)"><ellipse cx="0" cy="-34" rx="60" ry="64" fill="#ffb347" opacity=".18" filter="url(#hpg)"/><path d="M-20 0V-68Q0 -84 20 -68V0Z" fill="#ffd9a0"/><path d="M-20 0V-68Q0 -84 20 -68V0Z" fill="none" stroke="#050304" stroke-width="5"/><path d="M-4 -40c0-6 8-6 8 0v22h-8z" fill="#050304"/></g></g></svg>`;
+    wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+    wrap.querySelector('.hcimg').addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); }, { once: true });
+  };
+  build();
+  // A phone turned on its side (or a window reshaped) gets the other picture.
+  const mq = matchMedia('(orientation: portrait)'), onTurn = () => { if (!el.isConnected) { mq.removeEventListener('change', onTurn); return; } build(); };
+  mq.addEventListener('change', onTurn);
   const eyes = el.querySelector('.hwatch');
   const look = () => {
     if (!eyes.isConnected) return;
@@ -2155,7 +2167,7 @@ function applyPack() {
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
   setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0);
-  const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
+  const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = horrorImg(document.body.classList.contains('horrorcalm')); if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
   if (!horrorOn() && hs) { hs.remove(); clearTimeout(watchTimer); }

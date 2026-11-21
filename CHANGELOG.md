@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.231
+
+- Haunted Hours: new painted cemetery backgrounds, a wide one for computers and a tall one for phones held upright (it switches when the phone turns). The picture now fills the whole screen. The red star and circle, the hidden gravestone name and the little door were re-placed on the new ground.
+
 ## 2.0.0-alpha.230
 
 - Haunted Hours: after the second blackout the logo block sits alone at the top middle of the screen; 30 seconds later it opens into a big bulging eye with faint veins that follows the pointer.
