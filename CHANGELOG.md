@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.240
+
+- Haunted Hours: each room's letter in the rooms list is a small Ouija-style tile, black lettering on tan wood.
+
 ## 2.0.0-alpha.239
 
 - Haunted Hours: the candles (the flames in the cemetery picture and the warm glow over the page) flicker even when the device is set to reduce motion. The calm version stays still.

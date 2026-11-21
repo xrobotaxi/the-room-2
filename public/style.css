@@ -1518,3 +1518,9 @@ body.hbe-on .topbar .brand .logo { visibility: hidden; }
 .hj-dark.show .hj-face { visibility: visible; animation: hjpop .16s ease-out; }
 @keyframes hjpop { from { scale: calc(var(--s) * 1.25); } to { scale: var(--s); } }
 @media (prefers-reduced-motion: reduce) { .hj-dark.show .hj-face { animation: none; } }
+/* Haunted Hours: each room's letter is a Ouija-board tile, black lettering on tan wood */
+body.horror .roomlink .av { border-radius: 7px; color: #1b0f07; font-family: 'Fell SC', serif; font-weight: 700; font-size: 1.35rem; letter-spacing: 0; border: 1.5px solid #4a2f17;
+  background: radial-gradient(circle at 22% 28%, rgba(120, 78, 36, .35) 0 2px, transparent 3px), radial-gradient(circle at 70% 66%, rgba(120, 78, 36, .3) 0 2px, transparent 3px), radial-gradient(circle at 78% 22%, rgba(120, 78, 36, .25) 0 1.5px, transparent 2.5px),
+    repeating-linear-gradient(100deg, rgba(110, 70, 30, .13) 0 2px, transparent 2px 6px), linear-gradient(145deg, #dcb77c, #c39a5b);
+  box-shadow: inset 0 0 0 1px rgba(255, 233, 190, .35), inset 0 -3px 6px rgba(70, 40, 14, .35), 0 1px 3px rgba(0, 0, 0, .6); text-shadow: 0 1px 0 rgba(255, 236, 200, .35); }
+body.horror .roomlink.on .av { box-shadow: inset 0 0 0 1px rgba(255, 233, 190, .45), inset 0 -3px 6px rgba(70, 40, 14, .3), 0 0 10px rgba(232, 162, 74, .55); }
