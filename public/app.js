@@ -1271,6 +1271,13 @@ function horrorConsent() {
   dialog.addEventListener('cancel', () => { try { localStorage.setItem('horrorfx', 'calm'); } catch { /* storage unavailable */ } applyPack(); }, { once: true });
   dialog.showModal();
 }
+// The extra scares (public/haunt.js) load only while Haunted Hours is on and you have agreed to the effects.
+let hauntMod = null;
+const scaresPref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === 'on'; } catch { return d; } };
+function hauntSync(restart) {
+  if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '' }); }).catch(() => {});
+}
 function horrorScene() {
   const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('div', { class: 'hcemwrap' }), h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
     h('span', { class: 'hwatch' }, h('i'), h('i')));
@@ -1286,7 +1293,9 @@ function horrorScene() {
   wrap.innerHTML = `<svg class="hcem hcpic" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg">
     <image class="hcimg" href="${still ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'}" x="0" y="0" width="1672" height="941"/>
     <defs><filter id="hpg" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>
-    <g class="hpent" fill="none" stroke-linecap="round"><g class="hpglow" filter="url(#hpg)" stroke-width="9">${ring}${seg}</g><g class="hpcore" stroke-width="2.6">${ring}${seg}</g></g></svg>`;
+    <g class="hpent" fill="none" stroke-linecap="round"><g class="hpglow" filter="url(#hpg)" stroke-width="9">${ring}${seg}</g><g class="hpcore" stroke-width="2.6">${ring}${seg}</g></g>
+    <g class="hext"><g class="hname"><text x="1338" y="462" text-anchor="middle" transform="rotate(-2 1338 462)">NAME</text></g>
+    <g class="hdoor" transform="translate(905 575)"><ellipse cx="0" cy="-34" rx="60" ry="64" fill="#ffb347" opacity=".18" filter="url(#hpg)"/><path d="M-20 0V-68Q0 -84 20 -68V0Z" fill="#ffd9a0"/><path d="M-20 0V-68Q0 -84 20 -68V0Z" fill="none" stroke="#050304" stroke-width="5"/><path d="M-4 -40c0-6 8-6 8 0v22h-8z" fill="#050304"/></g></g></svg>`;
   applyVars();
   wrap.querySelector('.hcimg').addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); applyVars(); }, { once: true });
   const eyes = el.querySelector('.hwatch');
@@ -2007,6 +2016,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
+  setTimeout(hauntSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -2289,6 +2299,10 @@ function themesDialog() {
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
+    ...(horrorOn() && horrorFx() === 'on' ? [
+      ...[['scares', true, 'Haunted Hours: extra scares (handprints, lights out, scratches, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then']].map(([k, d, label]) =>
+        h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } hauntSync(true); } }), h('span', {}, label))),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'))] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
@@ -2912,6 +2926,7 @@ async function renderRoom(roomId, rooms, notice) {
     list.insertBefore(el, typingEl);
     if (stick) list.scrollTop = list.scrollHeight;
     if (liveNow && m.kind !== 'system' && ouijaOn()) ouijaWrite(el);
+    if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
