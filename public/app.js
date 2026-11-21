@@ -3892,8 +3892,8 @@ async function renderRoom(roomId, rooms, notice) {
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
   liveNow = true;
-  if (matrixOn() && entered && !mxWoke.has(roomId)) { // in every room, 30 seconds in, Neo's screen types its message; only a room named 101 gets the knock after that
-    mxWoke.add(roomId); let at = 30000;
+  if (matrixOn() && entered && !mxWoke.has(roomId)) { // in every room, 10 seconds in, Neo's screen types its message; only a room named 101 gets the knock after that
+    mxWoke.add(roomId); let at = 10000;
     for (const line of ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.']) {
       setTimeout(() => { if (list.isConnected && matrixOn()) addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line }); }, at); at += 5200;
     }
@@ -3902,7 +3902,7 @@ async function renderRoom(roomId, rooms, notice) {
       (matrixMod ||= import('/matrixfx.js')).then((x) => x.knock(soundOn)).catch(() => {});
       const nav = document.querySelector('nav.rooms'), el = mxRabbitRoom();
       if (nav && el && !nav.querySelector('.mxrabbitroom')) { el.classList.add('mxnew'); (nav.querySelector('.notesslot') || nav.querySelector('.delrooms'))?.before(el); }
-    }, 120000);
+    }, 60000);
   }
 
   list.scrollTop = list.scrollHeight;

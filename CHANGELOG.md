@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.248
+
+- Matrix: Neo's message now starts 10 seconds into a room, and in a room named 101 the knock and the White Rabbit tile come at one minute. The knock is two real knocks on wood now (it was a buzz). The White Rabbit tile is a dark tile with a white rabbit. Clicking it makes the code fall again and turn the whole screen white; the screen then stays completely white for 5 seconds before the typing and the rest appear.
+
 ## 2.0.0-alpha.247
 
 - Matrix: in every room, 30 seconds after you walk in, Neo's screen types "Wake up, Neo...", "The Matrix has you...", "Follow the white rabbit." and "Knock, knock, Neo." Only a room named 101 goes on from there: two minutes in there is a knock, and a room called White Rabbit appears under your rooms with a white rabbit in its tile. Clicking it makes a whoosh and takes you to a bright white room (the Construct): type what to load (armchair, tv, spoon, rabbit, kung fu, phone, or any word); "exit" or Esc wakes you up, and a hint shows after 30 seconds.

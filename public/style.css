@@ -1646,11 +1646,11 @@ button.mic.mxring { animation: mxring .5s linear infinite; border-color: #00ff41
 body:not(.matrix) .mxopbtn, body:not(.matrix) .mxop { display: none; }
 
 /* The White Rabbit room and the white room (the Construct) */
-.mxrabbitav { background: #fff !important; border-color: #fff !important; display: inline-flex; align-items: center; justify-content: center; }
-.mxrabbitav svg { width: 70%; height: 70%; fill: #001a08; }
+.mxrabbitav { background: #001a08 !important; border-color: #00ff41 !important; display: inline-flex; align-items: center; justify-content: center; }
+.mxrabbitav svg { width: 70%; height: 70%; fill: #fff; filter: drop-shadow(0 0 3px #fff); }
 .mxrabbitroom.mxnew { animation: mxnew 1.2s ease-out 3; }
-@keyframes mxnew { 0% { background: rgba(255, 255, 255, .6); } 100% { background: transparent; } }
-.mxwhite { position: fixed; inset: 0; z-index: 4000; background: #fff; color: #111; font: 1.15rem "Courier New", monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; animation: mxwhitein 1s ease-out; transition: opacity .9s; }
+@keyframes mxnew { 0% { background: rgba(255, 255, 255, .35); } 100% { background: transparent; } }
+.mxwhite { position: fixed; inset: 0; z-index: 4000; background: #fff; color: #111; font: 1.15rem "Courier New", monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; transition: opacity .9s; }
 .mxwhite.gone { opacity: 0; }
 @keyframes mxwhitein { from { opacity: 0; filter: brightness(3); } to { opacity: 1; filter: none; } }
 .mxw-say { min-height: 3.2em; max-width: min(86vw, 560px); margin: 0; text-align: center; line-height: 1.6; z-index: 2; }
@@ -1666,3 +1666,6 @@ body:not(.matrix) .mxopbtn, body:not(.matrix) .mxop { display: none; }
 .mxw-obj.rabbit svg { width: 36px; height: 44px; fill: #222; }
 .mxw-obj.phone i { display: block; width: 36px; height: 60px; background: #222; border-radius: 6px; box-shadow: inset 0 0 0 4px #555; }
 .mxw-obj.word span { font: 700 1rem "Courier New", monospace; border: 1px solid #111; padding: 4px 10px; }
+
+.mxwcode { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; }
+.mxwhite:not(.show) > :not(.mxwcode) { visibility: hidden; }

@@ -265,7 +265,19 @@ function extras() {
 
 
 // ---------- the knock, and the white room ----------
-export function knock(sound) { if (sound()) { for (const a of [0, 0.32]) { tone(150, a, 0.14, 'triangle', 0.35); tone(90, a + 0.02, 0.18, 'sine', 0.3); tone(2200, a, 0.02, 'square', 0.04); } } }
+export function knock(sound) { // two knocks on wood: a short burst of low-passed noise with a low thump under it
+  if (!sound()) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    for (const a of [0, 0.38, 1.5, 1.88]) {
+      const t = ac.currentTime + a, len = Math.floor(ac.sampleRate * 0.12), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      const n = ac.createBufferSource(), lp = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 900; g.gain.value = 1.4;
+      n.connect(lp).connect(g).connect(ac.destination); n.start(t);
+      const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.1); og.gain.setValueAtTime(0.7, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(og).connect(ac.destination); o.start(t); o.stop(t + 0.16);
+    }
+  } catch { /* no audio */ }
+}
 function whoosh(sound) {
   if (!sound()) return;
   try {
@@ -285,9 +297,32 @@ export function construct(sound) {
   const d = document.createElement('div'); d.className = 'mxwhite'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'The white room');
   d.innerHTML = '<div class="mxw-stage"></div><p class="mxw-say"></p><form class="mxw-form"><span>&gt;</span><input type="text" maxlength="40" autocomplete="off" aria-label="What to load" placeholder="load..."></form><p class="mxw-hint"></p>';
   document.body.append(d); const say = d.querySelector('.mxw-say'), stage = d.querySelector('.mxw-stage'), inp = d.querySelector('input'), hint = d.querySelector('.mxw-hint');
+  // First the code falls again and turns everything white; the screen then stays completely white for five seconds before anything else shows.
+  const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxwcode'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
+  const c2 = cv.getContext('2d'); c2.scale(D, D); const buf = new Rain(W, H, D); for (let i = 0; i < 120; i++) buf.step();
+  const holes = document.createElement('canvas'); holes.width = cv.width; holes.height = cv.height; const hc = holes.getContext('2d'); hc.scale(D, D); hc.fillStyle = '#000';
+  const sd = Array.from({ length: 24 }, () => ({ x: rnd(0, W), y: rnd(0, H), s: rnd(0.8, 3.2), v: rnd(140, 500) })), cells = [], B = 5, blk = {};
+  for (let cy = 0; cy < Math.ceil(H / FS); cy++) for (let cx = 0; cx < Math.ceil(W / FS); cx++) {
+    const px = cx * FS + FS / 2, py = cy * FS + FS / 2, k = ((cx / B) | 0) + ',' + ((cy / B) | 0); blk[k] ??= rnd(0, 1.2);
+    let t = Infinity; for (const q of sd) t = Math.min(t, q.s + Math.hypot(px - q.x, py - q.y) / q.v);
+    cells.push({ x: cx * FS, y: cy * FS, t: Math.min(5.2, t * 0.8 + blk[k] + rnd(0, 0.4)) });
+  }
+  cells.sort((x, y) => x.t - y.t); d.prepend(cv); const t0 = performance.now(); let ptr = 0, last = 0, raf2 = 0;
+  const begin = () => { // five seconds of white are over
+    if (!alive) return; d.classList.add('show'); speak('This is the construct. Our loading program.', () => speak('We can load anything here. What do you want?', () => { quiet = 1; })); inp.focus();
+    setTimeout(() => { if (alive) hint.textContent = 'Type "exit", or press Esc, to wake up.'; }, 30000); setTimeout(() => { if (alive) hint.textContent = 'Free your mind. Type "exit".'; }, 70000);
+  };
+  const frame = (now) => {
+    if (!alive) return; raf2 = requestAnimationFrame(frame); if (now - last < 33) return; last = now; const t = (now - t0) / 1000; buf.step();
+    c2.globalCompositeOperation = 'source-over'; c2.drawImage(buf.cv, 0, 0, W, H);
+    while (ptr < cells.length && cells[ptr].t <= t) { hc.fillRect(cells[ptr].x, cells[ptr].y, FS, FS); ptr++; }
+    c2.globalCompositeOperation = 'destination-out'; c2.drawImage(holes, 0, 0, W, H); c2.globalCompositeOperation = 'source-over';
+    if (ptr >= cells.length) { cancelAnimationFrame(raf2); cv.remove(); setTimeout(begin, 5000); }
+  };
+  raf2 = requestAnimationFrame(frame);
   let n = 0, alive = true, typing = 0, quiet = 0; const mine = [];
   const speak = (t, then) => { clearTimeout(typing); say.textContent = ''; let i = 0; const go = () => { if (!alive) return; say.textContent = t.slice(0, ++i); if (i < t.length) typing = setTimeout(go, 38); else if (then) typing = setTimeout(then, 1400); }; go(); };
-  const leave = () => { if (!alive) return; alive = false; whoosh(sound); d.classList.add('gone'); document.removeEventListener('keydown', onKey, true); setTimeout(() => d.remove(), 900); };
+  const leave = () => { if (!alive) return; alive = false; cancelAnimationFrame(raf2); whoosh(sound); d.classList.add('gone'); document.removeEventListener('keydown', onKey, true); setTimeout(() => d.remove(), 900); };
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); leave(); } };
   document.addEventListener('keydown', onKey, true);
   const place = (cls, html) => { const e = document.createElement('div'); e.className = 'mxw-obj ' + cls; e.innerHTML = html; e.style.left = rnd(12, 78) + '%'; e.style.top = rnd(60, 84) + '%'; stage.append(e); return e; };
@@ -299,8 +334,6 @@ export function construct(sound) {
     kungfu: () => 'I know kung fu.',
     phone: () => { place('phone', '<i></i>'); return 'It rings once. Nobody is there.'; },
   };
-  speak('This is the construct. Our loading program.', () => speak('We can load anything here. What do you want?', () => { quiet = 1; }));
-  inp.focus();
   d.querySelector('form').onsubmit = (e) => {
     e.preventDefault(); const v = inp.value.trim().toLowerCase(); inp.value = ''; if (!v) return;
     if (/^(exit|leave|out|quit|wake up|wake|go back|back|free my mind|free your mind)$/.test(v)) { speak('Then wake up.', () => setTimeout(leave, 200)); return; }
@@ -309,9 +342,6 @@ export function construct(sound) {
     if (n === 3) reply += ' You are getting the hang of this.'; if (n === 6) reply += ' Everything here is only a thought.';
     mine.push(v); speak(reply);
   };
-  // after a while, a way out is offered
-  setTimeout(() => { if (alive) hint.textContent = 'Type "exit", or press Esc, to wake up.'; }, 30000);
-  setTimeout(() => { if (alive) hint.textContent = 'Free your mind. Type "exit".'; }, 70000);
 }
 // ---------- new messages write themselves out ----------
 export function type(el) {
