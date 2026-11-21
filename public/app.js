@@ -3649,10 +3649,12 @@ async function renderRoom(roomId, rooms, notice) {
     : (view.room.quiet ? h('p', { class: 'muted small' }, 'Quiet room: AIs answer only when @mentioned (or @all).') : null);
 
   // The owner (on Pro) can show guests their theme; guests are asked first and can keep their own.
-  const themeShareLine = () => view.room.role === 'owner' && isPro()
-    ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.theme_share ? { checked: true } : {}), onchange: act(async () => {
+  // The row is always there for an owner (switched off with a "Pro" note until the plan loads or on a free plan), so the box under the
+  // message field never changes height after the room opens; that would throw off the Haunted rebuild, which copies the panel early.
+  const themeShareLine = () => view.room.role === 'owner'
+    ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.theme_share && isPro() ? { checked: true } : {}), ...(isPro() ? {} : { disabled: true }), onchange: act(async () => {
         view.room.theme_share = (await post(`/api/rooms/${roomId}/theme-share`, { on: !view.room.theme_share })).theme_share;
-      }) }), h('span', {}, 'Offer my theme to guests (they choose whether to see it)'))
+      }) }), h('span', {}, isPro() ? 'Offer my theme to guests (they choose whether to see it)' : 'Offer my theme to guests (Pro)'))
     : null;
 
   // Share the room: one invite link, several ways to send it. The warning stays at the top because the link lets anyone in.

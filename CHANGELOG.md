@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.241
+
+- Haunted Hours: the cracked chat panel closes in step again. The "Offer my theme to guests" row used to appear a moment after the room opened, which changed the panel after the rebuild had copied it; the row is now always there for room owners (switched off with a Pro note on free plans).
+
 ## 2.0.0-alpha.240
 
 - Haunted Hours: each room's letter in the rooms list is a small Ouija-style tile, black lettering on tan wood.
