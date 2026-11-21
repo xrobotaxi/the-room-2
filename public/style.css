@@ -1348,3 +1348,4 @@ body.horror .panel { background: rgba(10, 7, 8, .64); }
 .ouija-ch { position: absolute; white-space: pre; pointer-events: none; will-change: transform, opacity; }
 .ouija-ghost { color: #c4302f; text-shadow: 0 0 10px #c4302f; }
 .ouija-pl { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 8px 9px rgba(0, 0, 0, .75)) drop-shadow(0 0 10px rgba(196, 48, 47, .25)); will-change: transform; }
+.ouija-smoke { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(170, 155, 185, .55), rgba(90, 75, 105, .28) 55%, rgba(0, 0, 0, 0) 72%); filter: blur(6px); }

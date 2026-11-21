@@ -211,12 +211,23 @@ export async function ouija(el) {
     }, '>');
     tl.to(cur, { x: chars[n - 1].x + chars[n - 1].w / 2, y: chars[n - 1].y + chars[n - 1].h / 2, duration: 0.18, ease: 'power2.out', onUpdate: sync }, '>');
   }
-  // The spell ends: it trembles, turns, and sinks into the dark.
-  const cx = Math.min(reg.x1, cur.x + 0), cy = cur.y;
-  tl.to(pl, { x: cx + 3, y: cy - 2, duration: 0.05, repeat: 9, yoyo: true, ease: 'none' }, '>0.1');
-  tl.to(pl, { rotation: '+=' + pick([-1, 1]) * rand(35, 70), duration: 0.7, ease: 'power2.in' }, '>');
-  tl.to(pl, { opacity: 0, scale: 0.82, filter: 'brightness(0.2) blur(3px)', duration: 0.7, ease: 'power1.in' }, '<0.1');
+  // The spell ends: it rests on the last letter for a moment, barely trembling, then dissolves like smoke.
+  const hold = 0.75, fade = 1.4, fx = { n: 0 };
+  tl.to(pl, { x: '+=1.5', y: '-=1', duration: 0.06, repeat: Math.round(hold / 0.06), yoyo: true, ease: 'none' }, '>');
+  tl.add(() => {
+    if (over) return;
+    const px = Number(gsap.getProperty(pl, 'x')), py = Number(gsap.getProperty(pl, 'y'));
+    for (let k = 0; k < 9; k++) {
+      const w = document.createElement('span'); w.className = 'ouija-smoke'; w.style.left = (px + rand(-26, 26)) + 'px'; w.style.top = (py + rand(-24, 20)) + 'px';
+      const sz = rand(26, 54); w.style.width = w.style.height = sz + 'px'; w.style.marginLeft = w.style.marginTop = -sz / 2 + 'px';
+      layer.insertBefore(w, pl);
+      gsap.fromTo(w, { opacity: 0, scale: 0.4 }, { opacity: rand(0.35, 0.6), scale: rand(1.2, 2), duration: 0.35, ease: 'power1.out', delay: rand(0, 0.25),
+        onComplete: () => gsap.to(w, { opacity: 0, x: rand(-40, 40), y: rand(-110, -50), scale: '+=1', duration: rand(0.9, 1.3), ease: 'power1.in', onComplete: () => w.remove() }) });
+    }
+  }, '>');
+  tl.to(pl, { opacity: 0, y: '-=34', scale: 1.18, rotation: '+=' + pick([-1, 1]) * rand(8, 18), duration: fade, ease: 'power2.in' }, '<');
+  tl.to(fx, { n: 1, duration: 0.9 }, '>-0.2'); // lets the last wisps finish before the layer is removed
 
-  safety = setTimeout(end, (MAX_SECONDS + 4) * 1000);
+  safety = setTimeout(end, (MAX_SECONDS + 8) * 1000);
   return job;
 }

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.206
+
+- Ouija writing: at the end the planchette now rests on the last letter for a moment, then dissolves into a drifting pale mist as it fades away, instead of spinning off.
+
 ## 2.0.0-alpha.205
 
 - Haunted Hours rise: three knocks at the door now set the order. The left panel and Invite your assistants land on the first knock, the chat and In this room on the second, and the two top bar pieces on the third (they rise the farthest). The thuds are replaced by wooden door knocks; the rumble stays.
