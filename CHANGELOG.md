@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.225
+
+- Haunted Hours: the motto at the top right fades to black over three minutes and returns as a mirror image. "Alexa" says "We know what you did." at two minutes, joins the room list under the people at four minutes, and says "You won't get away with it." at ten (drawn on your screen only, nothing is sent or saved; switch off with the extra scares box).
+
 ## 2.0.0-alpha.224
 
 - Haunted Hours: lights out now blacks out the whole screen, including the star on the floor. Themes dialog: tick boxes sit at the left with their words beside them.

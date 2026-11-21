@@ -1460,3 +1460,7 @@ body.appview.rain .messages { scrollbar-color: rgba(250, 41, 158, .55) transpare
 /* Themes dialog: each tick box sits at the left with its words beside it. */
 label.row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: 10px; text-align: left; margin-bottom: 8px; }
 label.row input[type=checkbox] { width: auto; flex: 0 0 auto; margin: 2px 0 0; padding: 0; }
+
+/* Haunted Hours: the top-right motto fades to black over three minutes, then comes back as a mirror image and stays that way. */
+@keyframes hmotto { 0% { opacity: 1; transform: scaleX(1); } 90% { opacity: 0; transform: scaleX(1); } 90.1% { opacity: 0; transform: scaleX(-1); } 100% { opacity: 1; transform: scaleX(-1); } }
+body.horror:not(.horrorcalm) .motto { animation: hmotto 200s linear forwards; }

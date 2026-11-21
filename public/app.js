@@ -1285,7 +1285,19 @@ function horrorConsent() {
 // The extra scares (public/haunt.js) load only while Haunted Hours is on and you have agreed to the effects.
 let hauntMod = null;
 const scaresPref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === 'on'; } catch { return d; } };
+// Haunted Hours story: "Alexa" speaks twice and walks into the room. It is drawn on this page only (nothing is sent or stored, and nobody else sees it).
+// Two minutes in she says one line, at four minutes she joins the "In this room" list under the people, at ten minutes she says another.
+const ghost = { joined: false, say: null, redraw: null, timers: [], on: false };
+function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
+function ghostStart() {
+  if (ghost.on) return; ghost.on = true;
+  const speak = (text) => { const go = () => { if (!ghost.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
+  ghost.timers.push(setTimeout(() => speak('We know what you did.'), 120000));
+  ghost.timers.push(setTimeout(() => { ghost.joined = true; ghost.redraw?.(); }, 240000));
+  ghost.timers.push(setTimeout(() => speak("You won't get away with it."), 600000));
+}
 function hauntSync(restart) {
+  if (horrorOn() && horrorFx() === 'on' && scaresPref('scares', true)) ghostStart(); else ghostStop();
   if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
   (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '' }); }).catch(() => {});
 }
@@ -2971,6 +2983,8 @@ async function renderRoom(roomId, rooms, notice) {
   const heatTick = setInterval(() => { if (!heatEl.isConnected) return clearInterval(heatTick); if (packOn()) drawHeat(heatEl, stamps); }, 15_000);
   heatRedraw = () => { if (heatEl.isConnected && packOn()) drawHeat(heatEl, stamps); };
   hypeListen(list);
+  ghost.say = (text) => { if (!list.isConnected) return false; addMessage({ id: 'ghost-' + Date.now(), kind: 'agent', from: 'Alexa', provider: '', at: new Date().toISOString(), text }); return true; };
+  ghost.redraw = () => { if (list.isConnected) drawSide(); };
   let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
     if (seen.has(m.id)) return;
@@ -3510,7 +3524,7 @@ async function renderRoom(roomId, rooms, notice) {
     fill(tasksSlot, tasksPanel());
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
-        view.members.map(person), mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
+        view.members.map(person), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null, mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
