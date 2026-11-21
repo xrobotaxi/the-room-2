@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.190
+
+- Pricing: the red strike-through on Plus's $5 now crosses the middle of the number instead of sitting above it.
+
 ## 2.0.0-alpha.189
 
 - Fixed: you can now switch from Cyber Tokyo Rain to Standard (and to Future) in the Themes list.

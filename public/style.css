@@ -549,6 +549,8 @@ a.button.gbtn:hover { background: #2a3038; border-color: #4a4d5e; }
 .planprice .amt { font-size: 2.3rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
 .planprice .per { opacity: .7; font-size: .9rem; }
 .planprice .struck { text-decoration: line-through; text-decoration-color: var(--accent); text-decoration-thickness: 3px; opacity: .6; }
+.planprice .amt.struck { text-decoration: none; position: relative; }
+.planprice .amt.struck::after { content: ''; position: absolute; left: -3px; right: -3px; top: 52%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--accent); transform: rotate(-6deg); }
 .planprice .per.struck { text-decoration-thickness: 2px; }
 .planprice .first { color: var(--accent-text, var(--accent)); font-weight: 800; font-size: .95rem; }
 .planlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; line-height: 1.35; }
