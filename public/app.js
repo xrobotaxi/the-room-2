@@ -1325,10 +1325,40 @@ function logoEye() {
   addEventListener('pointermove', eyeMove);
   setTimeout(() => { removeEventListener('pointermove', eyeMove); eye.remove(); }, 5200);
 }
+// After the second blackout the logo block sits alone at the top middle of the screen. Thirty seconds later its diamond turns into a big
+// bulging eyeball with faint veins that follows the pointer for as long as the theme is on.
+const EYEBALL = '<svg viewBox="-50 -50 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="hbs" cx=".5" cy=".45" r=".6"><stop offset=".55" stop-color="#efe8dc"/><stop offset="1" stop-color="#b9a592"/></radialGradient><radialGradient id="hbi" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7a2a14"/><stop offset=".6" stop-color="#b8521f"/><stop offset="1" stop-color="#3a1408"/></radialGradient></defs>'
+  + '<circle r="47" fill="url(#hbs)"/><g fill="none" stroke="#b3282a" stroke-linecap="round">'
+  + '<path d="M-46 -6C-36 -10 -30 -4 -22 -9" stroke-width="1" opacity=".28"/><path d="M-44 14C-34 10 -30 18 -23 13" stroke-width=".9" opacity=".22"/>'
+  + '<path d="M45 -12C36 -14 31 -7 24 -11" stroke-width="1" opacity=".26"/><path d="M42 20C34 16 30 24 22 18" stroke-width=".9" opacity=".2"/>'
+  + '<path d="M-8 -46C-10 -38 -3 -33 -7 -25" stroke-width="1" opacity=".24"/><path d="M12 46C9 38 17 33 12 25" stroke-width=".9" opacity=".2"/>'
+  + '<path d="M-40 -26C-31 -26 -27 -19 -20 -21M-31 -24C-30 -17 -33 -14 -29 -9" stroke-width="1.3" opacity=".55"/></g>'
+  + '<g class="hbe-iris"><circle r="23" fill="url(#hbi)"/><circle r="9.5" fill="#050202"/><circle cx="-6" cy="-7" r="3.4" fill="#fff" opacity=".85"/></g></svg>';
+let bigEyeEl = null, bigEyeMove = null, bigEyeTimer = null;
+function bigEye() {
+  if (bigEyeEl || !horrorOn()) return;
+  const el = h('div', { class: 'hbe', 'aria-hidden': 'true' }, h('span', { class: 'hbe-d' }, h('span', {})), h('span', { class: 'hbe-ball' }));
+  el.querySelector('.hbe-ball').innerHTML = EYEBALL;
+  document.body.append(el); document.body.classList.add('hbe-on'); bigEyeEl = el;
+  bigEyeTimer = setTimeout(() => {
+    el.classList.add('open');
+    const ball = el.querySelector('.hbe-ball');
+    bigEyeMove = (e) => {
+      const r = ball.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 220);
+      ball.style.setProperty('--ix', (dx / d * 17 * k).toFixed(1) + 'px'); ball.style.setProperty('--iy', (dy / d * 17 * k).toFixed(1) + 'px');
+    };
+    addEventListener('pointermove', bigEyeMove);
+  }, 30000);
+}
+function bigEyeStop() {
+  clearTimeout(bigEyeTimer); bigEyeTimer = null;
+  if (bigEyeMove) { removeEventListener('pointermove', bigEyeMove); bigEyeMove = null; }
+  bigEyeEl?.remove(); bigEyeEl = null; document.body.classList.remove('hbe-on');
+}
 function eyeStart() { if (eyeTimer) return; const next = () => { eyeTimer = setTimeout(() => { logoEye(); next(); }, 150000 + Math.random() * 150000); }; next(); }
 function eyeStop() { clearTimeout(eyeTimer); eyeTimer = null; document.querySelectorAll('.hlogo-eye').forEach((e) => e.remove()); }
 const ghost = { joined: false, say: null, redraw: null, timers: [], on: false };
-function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; document.body.classList.remove('hflip'); eyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
+function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; document.body.classList.remove('hflip'); eyeStop(); bigEyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
 function ghostStart() {
   if (ghost.on) return; ghost.on = true; eyeStart();
   const speak = (text) => { const go = () => { if (!ghost.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
@@ -1339,7 +1369,7 @@ function ghostStart() {
 function hauntSync(restart) {
   if (horrorOn() && horrorFx() === 'on' && scaresPref('scares', true)) ghostStart(); else ghostStop();
   if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); return; }
-  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true) }); }).catch(() => {});
+  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye }); }).catch(() => {});
 }
 // Haunted Hours: the "In this room" tile slowly slips away. Once a minute it takes one more step, over ten minutes, until it is
 // half off the screen to the right and at a quarter of its brightness. The page keeps the step number, so a redrawn tile picks up where it was.

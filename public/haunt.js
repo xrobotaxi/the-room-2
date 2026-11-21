@@ -64,10 +64,12 @@ function play(name) { const a = audio(); if (a) SOUND[name]?.(a); }
 export function replySound() { if (!running || !soundsOn()) return; play(Math.random() < 0.6 ? 'exhale' : 'snuff'); }
 
 // ---------- the scares ----------
+let blackouts = 0;
 function lights(long = false) {
   const b = el('div', 'haunt-black' + (long ? ' long' : '')); drop(b, (long ? 7 : 3.4) * 1000);
   if (soundsOn() && !long) play('snuff');
   later(() => ctx.dead?.(), 1800); // the name on the logo changes while the room is dark
+  if (++blackouts === 2) later(() => ctx.eye?.(), (long ? 7 : 3.4) * 1000 + 200); // after the second blackout the big eye appears
 }
 function whisperWord() {
   if (Date.now() - lastKey < 8000) return; // not while someone is typing
@@ -152,7 +154,7 @@ export function start(c) {
 }
 function watcherOnly() { /* scares are switched off: only the layer exists, and it is empty */ }
 export function stop() {
-  if (!running) return; running = false;
+  if (!running) return; running = false; blackouts = 0;
   for (const t of timers) clearTimeout(t); timers.clear(); clearInterval(nearTimer);
   while (listeners.length) listeners.pop()();
   layer?.remove(); layer = null; near = 0; document.querySelector('.hwatch')?.style.setProperty('--near', '0');

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.230
+
+- Haunted Hours: after the second blackout the logo block sits alone at the top middle of the screen; 30 seconds later it opens into a big bulging eye with faint veins that follows the pointer.
+
 ## 2.0.0-alpha.229
 
 - Haunted Hours: the cracked chat panel now closes in two sharp jolts instead of a slow slide.

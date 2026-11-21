@@ -1487,3 +1487,15 @@ body.horror.hflip .topbar .brand .logo { transform: rotate(180deg); }
   34%, 66% { translate: calc(var(--gx, 0px) * .45) 0; animation-timing-function: cubic-bezier(.1, 1, .3, 1); }
   72%, 100% { translate: 0 0; }
 }
+
+/* Haunted Hours: after the second blackout the logo block stands alone at the top middle; thirty seconds on it opens into a big eye. */
+body.hbe-on .topbar .brand .logo { visibility: hidden; }
+.hbe { position: fixed; top: 10px; left: 50%; width: 52px; height: 52px; margin-left: -26px; z-index: 40; pointer-events: none; border: 1.5px solid #e9b27a; border-radius: 11px; color: #e9b27a; background: rgba(10, 6, 7, .85); display: grid; place-items: center; animation: hlogoflame 3.7s ease-in-out infinite; }
+.hbe-d { display: grid; place-items: center; width: 22px; height: 22px; border: 2.5px solid currentColor; transform: rotate(45deg); transition: opacity .6s; }
+.hbe-d > span { width: 7px; height: 7px; background: currentColor; }
+.hbe.open .hbe-d { opacity: 0; }
+.hbe-ball { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; transform: scale(0); filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .8)) drop-shadow(0 0 10px rgba(179, 40, 42, .45)); }
+.hbe-ball svg { display: block; width: 100%; height: 100%; }
+.hbe-iris { translate: var(--ix, 0px) var(--iy, 0px); transition: translate .12s linear; }
+.hbe.open .hbe-ball { animation: hbeopen 1.3s cubic-bezier(.2, .9, .3, 1.2) forwards; }
+@keyframes hbeopen { 0% { transform: scale(0); } 45% { transform: scale(1.22); } 62% { transform: scale(.94); } 80% { transform: scale(1.06); } 100% { transform: scale(1); } }
