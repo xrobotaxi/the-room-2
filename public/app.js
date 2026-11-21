@@ -1236,22 +1236,29 @@ function horrorRise() {
       const lo = ac.createOscillator(), lg = ac.createGain(); lo.type = 'sine'; lo.frequency.setValueAtTime(34, t0); lo.frequency.linearRampToValueAtTime(52, t0 + total); lg.gain.value = 0.9; lo.connect(lg).connect(master); lo.start(t0); lo.stop(t0 + total);
       const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
       const ns = ac.createBufferSource(), nf = ac.createBiquadFilter(), ng = ac.createGain(); ns.buffer = nb; ns.loop = true; nf.type = 'lowpass'; nf.frequency.value = 160; ng.gain.value = 0.7; ns.connect(nf).connect(ng).connect(master); ns.start(t0); ns.stop(t0 + total);
-      // three knocks on a wooden door: a dry crack, a hollow body and a short ring, each a little different
-      KNOCK.forEach((k, n) => {
-        const at = t0 + k, vol = [0.9, 1, 1.15][n];
-        const nb2 = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.05), ac.sampleRate), nd2 = nb2.getChannelData(0); for (let i = 0; i < nd2.length; i++) nd2[i] = (Math.random() * 2 - 1) * (1 - i / nd2.length);
-        const cs = ac.createBufferSource(), cf = ac.createBiquadFilter(), cg = ac.createGain(); cs.buffer = nb2; cf.type = 'bandpass'; cf.frequency.value = 1400 + n * 160; cf.Q.value = 0.8;
-        cg.gain.setValueAtTime(0.0001, at); cg.gain.exponentialRampToValueAtTime(0.9 * vol, at + 0.004); cg.gain.exponentialRampToValueAtTime(0.0001, at + 0.05); cs.connect(cf).connect(cg).connect(ac.destination); cs.start(at);
-        for (const [f0, f1, dec, g0, type] of [[210 - n * 14, 120, 0.16, 1.1, 'sine'], [390 + n * 20, 330, 0.28, 0.35, 'triangle']]) {
-          const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dec);
-          og.gain.setValueAtTime(0.0001, at); og.gain.exponentialRampToValueAtTime(g0 * vol, at + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, at + dec); o.connect(og).connect(ac.destination); o.start(at); o.stop(at + dec + 0.05);
-        }
-      });
+      KNOCK.forEach((k, n) => doorKnock(ac, ac.destination, t0 + k, n));
       riseStop = () => { try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.1); } catch { /* ignore */ } };
     } catch { /* sound is optional */ }
   }
   riseEnd = setTimeout(horrorFinish, total * 1000 + 200);
   setTimeout(() => { for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, horrorFinish, true); }, 600);
+}
+// One knuckle knock on a heavy wooden door: a tiny dry click, then a few hollow wood tones that die away quickly, in a small room.
+function doorKnock(ac, out, at, n) {
+  const vol = [0.95, 1, 1.1][n], bus = ac.createGain(); bus.gain.value = 0.5 * vol;
+  const echo = ac.createDelay(0.2), fb = ac.createGain(), wet = ac.createGain(); echo.delayTime.value = 0.037; fb.gain.value = 0.28; wet.gain.value = 0.35;
+  bus.connect(out); bus.connect(echo); echo.connect(fb).connect(echo); echo.connect(wet).connect(out);
+  const nb = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.012), ac.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nd.length, 2);
+  const cs = ac.createBufferSource(), cf = ac.createBiquadFilter(), cg = ac.createGain(); cs.buffer = nb; cf.type = 'lowpass'; cf.frequency.value = 2600; cg.gain.value = 0.55;
+  cs.connect(cf).connect(cg).connect(bus); cs.start(at);
+  // [pitch, decay in seconds, loudness]: the door's body, then the panel, then the grain of the wood
+  for (const [f, dec, g] of [[88 - n * 4, 0.2, 1.2], [152 + n * 6, 0.13, 0.8], [247 - n * 8, 0.085, 0.5], [398 + n * 10, 0.05, 0.3]]) {
+    const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(f * 1.12, at); o.frequency.exponentialRampToValueAtTime(f, at + 0.03);
+    og.gain.setValueAtTime(0.0001, at); og.gain.exponentialRampToValueAtTime(g, at + 0.002); og.gain.exponentialRampToValueAtTime(0.0001, at + dec);
+    o.connect(og).connect(bus); o.start(at); o.stop(at + dec + 0.05);
+  }
 }
 // First time you pick Haunted Hours, ask before turning on the sudden motion, flicker and rumble.
 function horrorConsent() {
