@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.195
+
+- Neon: Z100 is now a stop on the radio dial (right after the three built-in stations), played through iHeartRadio's own player kept out of sight. Removed the "More stations" panel, the Power 105.1 button and the Hot 97 link.
+
 ## 2.0.0-alpha.194
 
 - Neon: a "More stations" button under the station line opens a panel with iHeartRadio's own player for Z100 and Power 105.1, plus a link to Hot 97. The site's security rules now allow iHeartRadio's player to load.

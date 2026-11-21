@@ -1226,9 +1226,4 @@ body.appview.tokyo dialog::backdrop { background: rgba(2, 6, 10, .75); backdrop-
 body.appview.tokyo .messages { scrollbar-color: rgba(255, 179, 71, .5) transparent; }
 body.appview.neon .chathead .tagline[data-st]::after { content: '\266A  NEON COAST FM  \00B7  LIVE  \00B7  ' attr(data-st); }
 
-.morest { display: none; font-size: .72rem; padding: 2px 10px; margin: 4px 0 0; letter-spacing: .12em; text-transform: uppercase; }
-body.appview.neon .morest { display: inline-block; color: #19e3ff; border-color: rgba(25, 227, 255, .5); }
-.bigrow { display: grid; gap: 8px; }
-.bigbtn { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, .35); border-radius: 10px; color: inherit; text-decoration: none; background: transparent; cursor: pointer; }
-.bigbtn:hover { border-color: #ffb347; }
-.bigstage iframe { width: 100%; height: 200px; border: 0; border-radius: 10px; }
+.hiddenplayer { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; border: 0; opacity: .01; pointer-events: none; }
