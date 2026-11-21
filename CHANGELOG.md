@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.239
+
+- Haunted Hours: the candles (the flames in the cemetery picture and the warm glow over the page) flicker even when the device is set to reduce motion. The calm version stays still.
+
 ## 2.0.0-alpha.238
 
 - Jump scare: running the preview again and again no longer drifts (each run clears the last one, and the face now follows the scream's own clock). The sequence also runs at 12:00 a.m. and 3:00 a.m. for people who have it switched on: figure after the bells and long blackout, Alexa's message a minute later, the walk a minute after that, then the face.

@@ -1291,7 +1291,8 @@ body.horror .lnav button, body.horror .landing button { background: rgba(10, 8, 
 body.horror button.dark { background: #8f1d21; border-color: #8f1d21; color: #f6efe3; }
 body.horror button.dark:hover { background: #a8262b; }
 body.horror .lnav nav a { color: #d8cfbf; }
-@media (prefers-reduced-motion: reduce) { .hfog, .hcandle, .hgrain, .hwatch.open, body.horror .chathead h1 { animation: none; } .hcandle { opacity: .8; } }
+/* The candles keep flickering with reduced motion set: people who want it still can pick the calm version, which has no flicker. */
+@media (prefers-reduced-motion: reduce) { .hfog, .hgrain, .hwatch.open, body.horror .chathead h1 { animation: none; } }
 body.horror .roomlink { --rc: #8f1d21 !important; }
 body.horror .proais-btn, body.horror button.proais-btn { background: rgba(232, 162, 74, .1); border-color: rgba(232, 162, 74, .55); color: #e8b66a; }
 body.horror .proais-btn:hover:not(:disabled) { background: rgba(232, 162, 74, .2); border-color: #e8a24a; color: #f6e2bf; box-shadow: 0 0 18px rgba(232, 162, 74, .3); }
