@@ -73,14 +73,15 @@ export function intro() {
   const ctx = cv.getContext('2d'); ctx.scale(D, D);
   const buf = new Rain(W, H, D); for (let i = 0; i < 120; i++) buf.step();
   const holes = document.createElement('canvas'); holes.width = cv.width; holes.height = cv.height; const hc = holes.getContext('2d'); hc.scale(D, D); hc.fillStyle = '#000';
-  // How soon each part of the screen becomes the room: the top bar and the rooms list first, the side column next, the chat screen last.
-  const parts = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].map((e) => ({ r: e.getBoundingClientRect(), d: e.closest('.topbar') ? 0.5 : e.matches('.panel.chat') ? 3.0 : e.matches('.panel.rooms') ? 1.2 : 1.9 })).filter((p) => p.r.width > 0);
-  const seeds = Array.from({ length: 4 }, () => [rnd(0, W), rnd(0, H)]);
-  const cells = [], cols = Math.ceil(W / FS), rows = Math.ceil(H / FS);
+  // Sporadic: the room does not assemble in an order. Many patches of the screen wake up at random moments in random places and spread outward
+  // at different speeds, so some of the chat, some of the side column and some of the top bar are already real while other pieces are still falling code.
+  const seeds = Array.from({ length: 22 }, () => ({ x: rnd(0, W), y: rnd(0, H), s: rnd(0.2, 4.6), v: rnd(120, 520) })); // start (s), speed in px per second (v)
+  const cells = [], cols = Math.ceil(W / FS), rows = Math.ceil(H / FS), B = 5, blk = {};
   for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
-    const px = cx * FS + FS / 2, py = cy * FS + FS / 2, p = parts.find((q) => px >= q.r.left && px <= q.r.right && py >= q.r.top && py <= q.r.bottom);
-    const near = Math.min(...seeds.map(([sx, sy]) => Math.hypot(px - sx, py - sy)));
-    cells.push({ x: cx * FS, y: cy * FS, t: Math.min(6.4, (p ? p.d : 4.2) + near * 0.0013 + rnd(0, 0.9)) }); // places near a seed come sooner
+    const px = cx * FS + FS / 2, py = cy * FS + FS / 2, k = ((cx / B) | 0) + ',' + ((cy / B) | 0);
+    blk[k] ??= rnd(0, 1.6); // small blocks of cells come in as a unit, which gives the ragged patchwork edge
+    let t = Infinity; for (const q of seeds) t = Math.min(t, q.s + Math.hypot(px - q.x, py - q.y) / q.v);
+    cells.push({ x: cx * FS, y: cy * FS, t: Math.min(6.2, t * 0.75 + blk[k] + rnd(0, 0.5)) });
   }
   cells.sort((a, b) => a.t - b.t);
   cover = document.querySelector('.mxcover'); introState = { cv, done: false };

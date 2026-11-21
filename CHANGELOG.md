@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.245
+
+- Matrix: the entrance is sporadic now. Instead of the top bar, then the rooms, then the side, then the chat, 22 patches wake up at random places and times and spread at different speeds in ragged blocks, so pieces of every panel become real in no fixed order.
+
 ## 2.0.0-alpha.244
 
 - Haunted: Alexa answers on the Ouija board. Typing hello, hello there, goodbye (the lights die) or a yes/no question gets an answer a few seconds later (at most one every 20 s).
