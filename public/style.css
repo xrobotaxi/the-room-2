@@ -1524,3 +1524,16 @@ body.horror .roomlink .av { border-radius: 7px; color: #1b0f07; font-family: 'Fe
     repeating-linear-gradient(100deg, rgba(110, 70, 30, .13) 0 2px, transparent 2px 6px), linear-gradient(145deg, #dcb77c, #c39a5b);
   box-shadow: inset 0 0 0 1px rgba(255, 233, 190, .35), inset 0 -3px 6px rgba(70, 40, 14, .35), 0 1px 3px rgba(0, 0, 0, .6); text-shadow: 0 1px 0 rgba(255, 236, 200, .35); }
 body.horror .roomlink.on .av { box-shadow: inset 0 0 0 1px rgba(255, 233, 190, .45), inset 0 -3px 6px rgba(70, 40, 14, .3), 0 0 10px rgba(232, 162, 74, .55); }
+
+/* Room 666 (Haunted Hours): the star burns, a red counter sits behind the cemetery, the title flips, the room's tile burns away */
+body.h666 .hpseg { animation: none !important; opacity: 1 !important; }
+body.h666 .hpcore { stroke: #ff3a2e; stroke-width: 3.6; }
+body.h666 .hpglow { stroke: #ff1a10; stroke-width: 15; }
+body.h666 .hpent { filter: drop-shadow(0 0 8px #ff2a1f); }
+.h666n { position: absolute; left: 0; right: 0; bottom: 5vh; text-align: center; font-family: 'Fell SC', serif; font-size: 16vh; letter-spacing: .1em; color: #8f1d21; opacity: .22; text-shadow: 0 0 24px rgba(200, 40, 30, .6); pointer-events: none; }
+.h666n.hit { animation: h666hit 1.6s ease-out; }
+@keyframes h666hit { 0% { opacity: .9; transform: scale(1.08); } 100% { opacity: .22; transform: none; } }
+.titlerow h1.h666flip { display: inline-block; transform: rotate(180deg); color: #c4302f; text-shadow: 0 0 12px #c4302f; }
+body.horror .roomlink[title="666"] .av { border-color: #6b0f0f; background: radial-gradient(circle at 30% 30%, rgba(255, 70, 40, .35), transparent 60%), linear-gradient(145deg, #b5502f, #7e2a16); box-shadow: inset 0 0 8px rgba(255, 60, 20, .7), 0 0 9px rgba(200, 30, 20, .65); animation: h666burn 7s ease-in-out infinite; }
+@keyframes h666burn { 0%, 100% { color: #2a0a06; text-shadow: 0 0 4px #ff3a1a; } 50% { color: rgba(40, 10, 6, .12); text-shadow: 0 0 10px #ff3a1a, 0 0 2px #ff7a3a; } }
+body.horrorcalm .roomlink[title="666"] .av { animation: none; }

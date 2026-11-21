@@ -71,6 +71,7 @@ export function replySound() { if (!running || !soundsOn()) return; play(Math.ra
 // ---------- the scares ----------
 let blackouts = 0;
 function lights(long = false) {
+  long = long || !!ctx.long?.(); // in room 666 every blackout is a long one
   const b = el('div', 'haunt-black' + (long ? ' long' : '')); drop(b, (long ? 7 : 3.4) * 1000);
   if (soundsOn() && !long) play('snuff');
   later(() => ctx.dead?.(), 1800); // the name on the logo changes while the room is dark
@@ -95,9 +96,9 @@ function hidden(force) {
     g.classList.add('on'); later(() => g.classList.remove('on'), kind === 'door' ? 9000 : 7000); if (soundsOn() && kind === 'door') play('creak');
   }
 }
-function midnight() {
+function midnight(force) {
   const key = 'midnight:' + new Date().toDateString() + new Date().getHours();
-  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* storage unavailable */ }
+  try { if (!force && sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* storage unavailable */ }
   const scene = document.querySelector('.horrorscene'), tolls = new Date().getHours() === 0 ? 12 : 3, n = Math.min(tolls, 6);
   scene?.classList.add('ritual'); later(() => scene?.classList.remove('ritual'), n * 2300 + 2000);
   for (let i = 0; i < n; i++) later(() => { if (soundsOn()) play('bell'); }, i * 2300);
@@ -137,9 +138,10 @@ function cursor() {
 }
 
 // ---------- start, stop ----------
+export function midnightNow() { if (running && ctx) midnight(true); } // room 666: bells and the long blackout, even if this hour already had its midnight
 export function trigger(name) { // used by tests and by "Scare me now"
   lastKey = 0;
-  ({ lights: () => lights(), word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
+  ({ lights: () => lights(), bell: () => { if (soundsOn()) play('bell'); }, word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
 }
 export function scareNow() {
   const act = pick([() => lights(), whisperWord, hidden, hidden]);

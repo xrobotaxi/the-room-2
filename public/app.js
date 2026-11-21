@@ -89,6 +89,7 @@ async function route() {
   // Moving to another room (or away from one): clear the old room off the screen while the next page loads.
   const target = (path.match(/^\/room\/([\w-]+)$/) || [])[1] || null;
   if (shared.on && shared.roomId !== target) sharedOff(); // leaving the room puts the guest's own look back
+  if (h666.on && h666.roomId !== target) h666Stop();
   if (state.room && state.room.id !== target) {
     app.querySelector('.panel.chat')?.replaceChildren(h('p', { class: 'muted loadingline', role: 'status' }, 'Loading…'));
     app.querySelector('aside.side')?.replaceChildren();
@@ -1240,7 +1241,9 @@ function horrorRise() {
   // (they have the furthest to rise). A piece touches down at 72% of its animation, so its start time is the knock time minus that.
   const KNOCK = [1.7, 2.8, 3.9], DUR = [1.5, 1.8, 2.4], group = (el) => (el.closest('.topbar') ? 2 : el.matches('.panel.rooms') ? 0 : el.matches('.panel.chat') ? 1 : el.parentElement?.firstElementChild === el ? 1 : 0);
   const startAt = (g) => KNOCK[g] - DUR[g] * 0.72, t0ms = performance.now();
+  const dev = nameIs666(h666.name); // room 666: everything stays wrecked and lands together on the last knock
   const drop = (el, g, late) => {
+    if (dev) g = 2;
     const delay = late ? Math.max(-0.4, startAt(g) - (performance.now() - t0ms) / 1000) : startAt(g);
     el.style.setProperty('--hdur', DUR[g] + 's');
     const r = el.getBoundingClientRect(), side = Math.random() < 0.5 ? -1 : 1;
@@ -1254,7 +1257,7 @@ function horrorRise() {
   // The chat panel arrives cracked in two: each half flies in on its own, they land with a gap along the crack, and the crack then closes.
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat) {
-    const FUSE = KNOCK[1] + 0.6;
+    const FUSE = KNOCK[dev ? 2 : 1] + 0.6;
     chat.classList.add('hsplit', 'hsplit-a'); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's');
     setTimeout(() => {
       if (!chat.isConnected || !chat.classList.contains('hsplit')) return;
@@ -1378,11 +1381,60 @@ function eyeStop() { clearTimeout(eyeTimer); eyeTimer = null; document.querySele
 const ghost = { joined: false, say: null, redraw: null, timers: [], on: false };
 function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; document.body.classList.remove('hflip'); eyeStop(); bigEyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
 function ghostStart() {
-  if (ghost.on) return; ghost.on = true; eyeStart();
+  if (ghost.on) return; ghost.on = true; ghost.t0 = Date.now(); eyeStart();
   const speak = (text) => { const go = () => { if (!ghost.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
   ghost.timers.push(setTimeout(() => speak('We know what you did.'), 120000));
   ghost.timers.push(setTimeout(() => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }, 240000));
   ghost.timers.push(setTimeout(() => speak("You won't get away with it."), 600000));
+}
+// Room 666: a room named exactly 666 changes in Haunted Hours (only for someone who chose "Raise the dead"; nothing is sent to anyone).
+//  - it opens without the quiet rebuild: every panel lies wrecked until the last knock, and the star on the floor burns red the whole time
+//  - Alexa is already in the room, and says "You named it."
+//  - the title sometimes flips to 999 (upside down); the room's tile in the rooms list is red and its number burns away
+//  - a red counter behind the cemetery counts the messages in the room; at 6 a bell tolls, at 66 the lights die, at 666 she walks to the star
+//  - every blackout is long, and at 6 and at 66 minutes in the room it is "midnight": bells, the long blackout and the jump-scare sequence
+const h666 = { on: false, name: '', roomId: null, timers: [], count: 0, joinedByUs: false, title: '' };
+const nameIs666 = (n) => /^\s*666\s*$/.test(n || '');
+const h666Ok = () => nameIs666(h666.name) && horrorOn() && horrorFx() === 'on';
+const h666After = (ms, fn) => { const t = setTimeout(() => { if (h666.on) fn(); }, ms); h666.timers.push(t); return t; };
+const h666Count = () => { const n = document.querySelector('.h666n'); if (n) n.textContent = String(h666.count); };
+function h666Title(flip) {
+  const t = document.querySelector('.titlerow h1'); if (!t) return;
+  if (flip) { h666.title = t.textContent; t.textContent = '999'; t.classList.add('h666flip'); } else { t.classList.remove('h666flip'); if (h666.title) t.textContent = h666.title; }
+}
+function h666Midnight() { hauntMod?.then((m) => m.midnightNow()).catch(() => {}); jumpMod?.then((m) => m.trigger('midnight')).catch(() => {}); }
+function h666Msg() { // a message arrived in the room
+  if (!h666.on) return;
+  h666.count++; try { localStorage.setItem('h666n:' + h666.roomId, String(h666.count)); } catch { /* storage unavailable */ }
+  h666Count();
+  const n = document.querySelector('.h666n'); if (n) { n.classList.remove('hit'); void n.offsetWidth; n.classList.add('hit'); }
+  if (h666.count === 6) hauntMod?.then((m) => m.trigger('bell')).catch(() => {});
+  else if (h666.count === 66) hauntMod?.then((m) => m.trigger('lights')).catch(() => {});
+  else if (h666.count === 666) { if (jumpOn()) jumpMod?.then((m) => m.trigger('stage2')).catch(() => {}); else hauntMod?.then((m) => m.trigger('lights')).catch(() => {}); }
+}
+function h666Stop() {
+  if (!h666.on) return; h666.on = false;
+  h666.timers.forEach(clearTimeout); h666.timers = [];
+  document.body.classList.remove('h666'); document.querySelector('.h666n')?.remove(); h666Title(false);
+  if (h666.joinedByUs && ghost.joined && Date.now() - (ghost.t0 || 0) < 240000) { ghost.joined = false; document.body.classList.remove('hflip'); ghost.redraw?.(); }
+  h666.joinedByUs = false;
+}
+function h666Sync(view) {
+  if (view) { h666.name = view.room.name; h666.roomId = view.room.id; }
+  if (!h666Ok()) { h666Stop(); return; }
+  if (h666.on) return;
+  h666.on = true; document.body.classList.add('h666');
+  try { h666.count = Number(localStorage.getItem('h666n:' + h666.roomId)) || 0; } catch { h666.count = 0; }
+  document.querySelector('.horrorscene')?.append(h('div', { class: 'h666n', 'aria-hidden': 'true' }, String(h666.count)));
+  const flick = () => h666After(5000 + Math.random() * 7000, () => { h666Title(true); h666After(380, () => h666Title(false)); flick(); });
+  flick();
+  if (ghost.on) {
+    if (!ghost.joined) { h666.joinedByUs = true; h666After(2500, () => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }); }
+    h666After(12000, () => ghostSay('You named it.'));
+    h666After(100000, () => ghostSay("We've been waiting."));
+  }
+  h666After(6 * 60000, h666Midnight);
+  h666After(66 * 60000, h666Midnight);
 }
 // Alexa writes into the room from this page only; if the room list is not on screen yet, it tries again a few times.
 function ghostSay(text) { let n = 0; const go = () => { if (!ghost.on) return; if (ghost.say?.(text)) return; if (++n < 6) ghost.timers.push(setTimeout(go, 5000)); }; go(); }
@@ -1391,12 +1443,12 @@ const jumpOn = () => horrorOn() && horrorFx() === 'on' && scaresPref('scares', t
 let jumpMod = null;
 function jumpSync(restart) {
   if (!jumpOn()) { jumpMod?.then((m) => m.stop()).catch(() => {}); return; }
-  (jumpMod ||= import('/hscare.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, say: ghostSay, lights: () => hauntMod?.then((hm) => hm.trigger('lights')) }); }).catch(() => {});
+  (jumpMod ||= import('/hscare.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, say: ghostSay, is666: () => h666.on, lights: () => hauntMod?.then((hm) => hm.trigger('lights')) }); }).catch(() => {});
 }
 function hauntSync(restart) {
   if (horrorOn() && horrorFx() === 'on' && scaresPref('scares', true)) ghostStart(); else ghostStop();
-  if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); jumpSync(restart); return; }
-  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye, jump: jumpOn() }); jumpSync(restart); }).catch(() => {});
+  if (!(horrorOn() && horrorFx() === 'on')) { hauntMod?.then((m) => m.stop()).catch(() => {}); jumpSync(restart); h666Sync(); return; }
+  (hauntMod ||= import('/haunt.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn, name: state.user?.name || '', dead: () => deadName(true), eye: bigEye, jump: jumpOn(), long: () => h666.on }); jumpSync(restart); h666Sync(); }).catch(() => {});
 }
 // Haunted Hours: the "In this room" tile slowly slips away. Once a minute it takes one more step, over ten minutes, until it is
 // half off the screen to the right and at a quarter of its brightness. The page keeps the step number, so a redrawn tile picks up where it was.
@@ -3188,6 +3240,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind !== 'system' && ouijaOn()) ouijaWrite(el);
     if (liveNow && tokyoOn() && m.kind === 'human') tkMod?.then((x) => x.egg(m.text)).catch(() => {});
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
+    if (liveNow && m.kind !== 'system') h666Msg();
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }
     if (liveNow && (m.kind === 'agent' || (m.kind === 'human' && m.sender_id === state.user.id)) && document.body.classList.contains('future')) beamIn(el, () => { if (stick) list.scrollTop = list.scrollHeight; });
     if (liveNow && m.kind === 'system' && /\bjoined\.?$/.test(m.text || '') && document.body.classList.contains('future')) {
@@ -3456,6 +3509,7 @@ async function renderRoom(roomId, rooms, notice) {
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
+    h666Sync(view); // the room may have been renamed
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
@@ -3756,6 +3810,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
+  h666.name = view.room.name; h666.roomId = roomId;
   if (horrorOn() && entered && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); } // once per room, not on every switch back
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
@@ -3766,7 +3821,7 @@ async function renderRoom(roomId, rooms, notice) {
   drawSide();
   loadPro();
   themeFill = () => fill(themeSlot, themeBar(view));
-  sharedSync(view); reportTheme();
+  sharedSync(view); reportTheme(); h666Sync(view);
 
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {

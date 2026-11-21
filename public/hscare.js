@@ -122,7 +122,7 @@ export function start(c) {
   preload();
   const wake = () => { if (ac?.state === 'suspended') ac.resume(); };
   for (const ev of ['pointerdown', 'keydown']) { document.addEventListener(ev, wake, true); listeners.push(() => document.removeEventListener(ev, wake, true)); }
-  after(600, stage0);
+  after(600, () => { if (!ctx.is666?.()) stage0(); }); // a room named 666 has its own times (6 and 66 minutes in)
   const tick = () => { // at 12:00 a.m. and 3:00 a.m. the sequence starts again, once per hour
     later(() => {
       const d = new Date();
