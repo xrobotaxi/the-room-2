@@ -1385,9 +1385,6 @@ body.horrorcalm .haunt-layer { display: none; }
 @media (prefers-reduced-motion: reduce) { .haunt-black { animation-duration: 3s; } }
 /* Cyber Tokyo extras (public/tokyofx.js): decoration only, no clicks */
 .tkx-layer { position: fixed; inset: 0; z-index: 44; pointer-events: none; overflow: hidden; }
-.tkx-car { position: absolute; left: 0; animation: tkcar var(--dur, 10s) linear forwards; filter: drop-shadow(0 0 6px rgba(0, 229, 255, .6)); }
-.tkx-car svg { display: block; width: 100%; height: auto; transform: scaleX(var(--flip, 1)); }
-@keyframes tkcar { 0% { transform: translate(var(--from), 0); } 25% { transform: translate(calc(var(--from) * .5 + var(--to) * .5), 8px); } 50% { transform: translate(calc(var(--from) * .25 + var(--to) * .75), -6px); } 100% { transform: translate(var(--to), 4px); } }
 .tkx-eye { position: absolute; opacity: 0; mix-blend-mode: screen; animation: tkeye 10s ease-in-out forwards; filter: drop-shadow(0 0 18px rgba(255, 46, 99, .6)); }
 .tkx-eye svg { display: block; width: 100%; height: auto; }
 .tkx-iris { transform-box: fill-box; transform-origin: center; animation: tkiris 2.2s ease-in-out infinite alternate; }

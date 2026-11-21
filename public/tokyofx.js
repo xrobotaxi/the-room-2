@@ -1,7 +1,7 @@
-// Cyber Tokyo Rain extras: five animations, two hidden surprises and two small touches, all original artwork and wording,
+// Cyber Tokyo Rain extras: four animations, two hidden surprises and two small touches, all original artwork and wording,
 // with winks to the cyberpunk films of the 80s to 2000s. Pure decoration over the page: nothing here takes clicks or moves anything you use.
 //
-//   animations  spinner cars crossing the sky, a giant ad-eye that scans the city, a burst of data rain, a screen glitch,
+//   animations  a giant ad-eye that scans the city, a burst of data rain, a screen glitch,
 //               a patrol drone sweeping a searchlight over the rooms
 //   hidden      (1) a wake-up call in the rain   (2) the Konami code opens cyberspace
 //   touches     distant thunder with lightning over the rain (sound off by default), and a flickering neon room title (CSS)
@@ -26,13 +26,6 @@ function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.
 function drop(node, ms) { layer.append(node); later(() => node.remove(), ms); return node; }
 
 // ---------- animations ----------
-const SPINNER = '<svg viewBox="0 0 70 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M3 14L16 7H44L66 12V16H6Z" fill="#06070d" stroke="#00e5ff" stroke-opacity=".7"/><path d="M20 7L26 3H38L42 7Z" fill="#0b1020" stroke="#00e5ff" stroke-opacity=".5"/><circle cx="64" cy="13" r="2.4" fill="#fff"/><circle cx="5" cy="14" r="1.8" fill="#ff2e63"/><rect x="14" y="17" width="34" height="1.6" fill="#ff2e63" opacity=".6"/></svg>';
-function spinner() {
-  const e = el('div', 'tkx-car', SPINNER), far = Math.random() < 0.5, dir = Math.random() < 0.5 ? 1 : -1, dur = far ? rand(16, 24) : rand(8, 12);
-  e.style.top = rand(6, 42) + 'vh'; e.style.width = (far ? rand(34, 52) : rand(70, 110)) + 'px'; e.style.opacity = far ? '.55' : '.9';
-  e.style.setProperty('--dur', dur + 's'); e.style.setProperty('--from', dir > 0 ? '-14vw' : '114vw'); e.style.setProperty('--to', dir > 0 ? '114vw' : '-14vw'); e.style.setProperty('--flip', dir > 0 ? '1' : '-1');
-  drop(e, dur * 1000 + 500);
-}
 const EYE = '<svg viewBox="0 0 320 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><radialGradient id="tkiris" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#05060a"/><stop offset=".3" stop-color="#00e5ff"/><stop offset=".7" stop-color="#7b2cff"/><stop offset="1" stop-color="#ff2e63"/></radialGradient></defs><path d="M10 85C70 15 250 15 310 85C250 155 70 155 10 85Z" fill="none" stroke="#ff2e63" stroke-width="3"/><circle class="tkx-iris" cx="160" cy="85" r="52" fill="url(#tkiris)"/><circle class="tkx-pupil" cx="160" cy="85" r="22" fill="#020205"/><circle cx="146" cy="70" r="7" fill="#fff" opacity=".8"/><g stroke="#00e5ff" stroke-opacity=".5"><path d="M30 60h60M230 110h60M40 120h40M240 50h50"/></g></svg>';
 function eye() {
   const e = el('div', 'tkx-eye', EYE); e.style.left = rand(18, 52) + 'vw'; e.style.top = rand(6, 22) + 'vh'; e.style.width = rand(34, 52) + 'vw';
@@ -96,9 +89,9 @@ function thunder() {
 
 // ---------- start, stop ----------
 export function trigger(name) {
-  ({ car: spinner, eye, rain: dataRain, glitch: () => glitch(), drone, wake, cyber: cyberspace, thunder })[name]?.();
+  ({ eye, rain: dataRain, glitch: () => glitch(), drone, wake, cyber: cyberspace, thunder })[name]?.();
 }
-export function showMe() { trigger(pick(['car', 'car', 'eye', 'rain', 'glitch', 'drone'])); }
+export function showMe() { trigger(pick(['eye', 'rain', 'glitch', 'drone'])); }
 export function egg(text) {
   if (!running) return; // typed on purpose, so it works whatever the motion setting is
   if (/wake\s*up/i.test(text || '')) wake();
@@ -115,7 +108,7 @@ export function start(c) {
   });
   on(document, 'pointerdown', () => { if (rainNodes === null) sync(); if (ac?.state === 'suspended') ac.resume(); }, { once: true });
   if (fxOn()) {
-    every(22, 55, 14, spinner); every(150, 280, 90, eye); every(220, 380, 150, dataRain); every(40, 110, 35, () => glitch()); every(160, 300, 120, drone);
+    every(150, 280, 90, eye); every(220, 380, 150, dataRain); every(40, 110, 35, () => glitch()); every(160, 300, 120, drone);
   }
   every(45, 95, 30, () => { if (rainOn() && fxOn()) thunder(); });
   sync();

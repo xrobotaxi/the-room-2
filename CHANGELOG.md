@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.223
+
+- Cyber Tokyo: the spinner cars (the extra cars crossing the sky) are removed.
+
 ## 2.0.0-alpha.222
 
 - Cyber Tokyo: the paper unicorn is removed.
