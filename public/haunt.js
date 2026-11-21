@@ -2,7 +2,7 @@
 // it never moves or changes anything you use, ignores the mouse and keyboard, and stops the moment the theme or the effects are turned off.
 //
 //   watcher   the eyes at the edge of the screen grow nearer the longer you stay; look straight at them and they are gone
-//   lights    every 5 to 6 minutes the screen goes dark for about 3 seconds, only the circle stays lit, then it comes back
+//   lights    the screen goes dark for about 3 seconds at 4 minutes and again at 10 minutes (only those two), only the circle stays lit, then it comes back
 //   whisper   faint words from your own chat surface in the fog
 //   hidden    rare things: a name on a gravestone, a message from the spirit, a door in the cemetery
 //   midnight  at midnight and 3 a.m. a bell tolls, the circle flares and the lights die
@@ -23,6 +23,11 @@ function later(fn, ms) { const t = setTimeout(() => { timers.delete(t); fn(); },
 function every(minS, maxS, first, fn) {
   const go = (s) => later(() => { if (!running) return; if (document.visibilityState === 'visible' && document.body.classList.contains('horror') && !document.querySelector('dialog[open]')) { try { fn(); } catch { /* a scare must never break the page */ } } go(rand(minS, maxS)); }, s * 1000);
   go(first);
+}
+// A one-time scare at an exact time. If the tab is hidden or a dialog is open when it comes due, it tries again every 20 s.
+function once(sec, fn) {
+  const go = (s) => later(() => { if (!running) return; if (document.visibilityState === 'visible' && document.body.classList.contains('horror') && !document.querySelector('dialog[open]')) { try { fn(); } catch { /* a scare must never break the page */ } } else go(20); }, s * 1000);
+  go(sec);
 }
 function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listeners.push(() => target.removeEventListener(ev, fn, opt)); }
 
@@ -146,7 +151,8 @@ export function start(c) {
   on(document, 'keydown', () => { lastKey = Date.now(); }, true);
   if (!scaresOn()) { watcherOnly(); return; }
   watcher(); cursor();
-    every(300, 360, 240, () => lights());
+  once(240, () => lights()); // first blackout at 4 minutes
+  once(600, () => lights()); // second blackout at 10 minutes, and no more after that
   every(35, 75, 22, whisperWord);
   every(160, 320, 120, hidden);
   every(20, 40, 10, () => { const h = new Date(); if (h.getMinutes() === 0 && (h.getHours() === 0 || h.getHours() === 3)) midnight(); });

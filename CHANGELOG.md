@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.234
+
+- Haunted: the lights go out at 4 minutes and once more at 10 minutes, then never again (the repeating blackout every 5 to 6 minutes is removed).
+
 ## 2.0.0-alpha.233
 
 - Cyberpunk 2.0: the falling rain and the rain sound now only run inside the app, not on the sign-in and landing pages.
