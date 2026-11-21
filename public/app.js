@@ -3642,6 +3642,7 @@ async function renderRoom(roomId, rooms, notice) {
   // Delete rooms, from the left panel: check the rooms (of your own) to delete, then confirm once.
   function deleteRoomsDialog() {
     const mineRooms = rooms.filter((r) => r.role === 'owner');
+    if (matrixOn() && mxRabbitSeen() && mineRooms.some((r) => /^\s*101\s*$/.test(r.name || ''))) mineRooms.push({ id: 'mx-rabbit', name: 'White Rabbit', role: 'owner', rabbit: true }); // the White Rabbit room can be deleted too
     const msg = h('p', { class: 'error', role: 'alert' });
     const boxes = mineRooms.map((r) => ({ r, cb: h('input', { type: 'checkbox', value: r.id, ...(mineRooms.length === 1 ? { checked: true } : {}) }) }));
     const pick = () => {
@@ -3661,6 +3662,7 @@ async function renderRoom(roomId, rooms, notice) {
       const yes = h('button', { class: 'danger', type: 'button', onclick: async () => {
         yes.disabled = true; msg.textContent = '';
         for (const r of chosen) {
+          if (r.rabbit) { try { localStorage.removeItem('mxrabbit'); } catch { /* storage unavailable */ } continue; }
           try { await post(`/api/rooms/${r.id}/delete`, { name: r.name }); } catch (ex) { msg.textContent = `${r.name}: ${ex.message}`; }
         }
         if (msg.textContent) { yes.disabled = false; return; }

@@ -8,7 +8,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 
 ## 2.0.0-alpha.250
 
-- Matrix: the White Rabbit room cannot be deleted by itself; it goes away when your room 101 is deleted (or renamed).
+- Matrix: the White Rabbit room shows up in Delete room(s) and can be deleted there; it also goes away by itself when your room 101 is deleted (or renamed). Going into a room 101 again brings it back after the knock.
 
 ## 2.0.0-alpha.249
 
