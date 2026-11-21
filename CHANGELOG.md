@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.192
+
+- Neon Coast FM: the dial now also tunes five real internet stations (SomaFM Vaporwaves, Groove Salad, Secret Agent, Beat Blender, and Radio Paradise) after the three built-in synth stations. Tap the station line under the room name to move along the dial. The site now allows audio from those stations only.
+
 ## 2.0.0-alpha.191
 
 - Pricing page (the public /pricing page): the red strike now crosses the middle of Plus's $5. The earlier fix only touched the in-app plan picker.

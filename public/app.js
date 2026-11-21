@@ -1412,16 +1412,33 @@ const STATIONS = [
   { name: 'NIGHT DRIVE', bpm: 92, prog: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 55, 59]], kick: [0, 7, 10], hat: [4, 12], clap: [8], bass: [0, 6, 8, 14], arp: [0, 3, 6, 9, 12, 14], lead: 'square' },
   { name: 'SUNSET CLASSICS', bpm: 120, prog: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]], kick: [0, 8], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [4, 12], bass: [0, 2, 4, 6, 8, 10, 12, 14], arp: [1, 3, 5, 7, 9, 11, 13, 15], lead: 'triangle' },
 ];
+// Real internet stations after the three synth ones (dial positions 3 and up). They play straight from the stations' own free streams.
+const LIVE = [
+  { name: 'VAPORWAVES', by: 'SomaFM', url: 'https://ice1.somafm.com/vaporwaves-128-mp3' },
+  { name: 'GROOVE SALAD', by: 'SomaFM', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
+  { name: 'SECRET AGENT', by: 'SomaFM', url: 'https://ice1.somafm.com/secretagent-128-mp3' },
+  { name: 'BEAT BLENDER', by: 'SomaFM', url: 'https://ice1.somafm.com/beatblender-128-mp3' },
+  { name: 'RADIO PARADISE', by: 'Radio Paradise', url: 'https://stream.radioparadise.com/mp3-192' },
+];
+const DIAL = STATIONS.length + LIVE.length;
 let radioPlayer = null;
 const fmHeard = new Set();
 function radioOff() {
   if (!radioPlayer) return;
+  if (radioPlayer.audio) { const a = radioPlayer.audio; radioPlayer = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } return; }
   const { timer, master, ac } = radioPlayer; radioPlayer = null; clearInterval(timer);
   try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); setTimeout(() => master.disconnect(), 600); } catch { /* ignore */ }
 }
 function radioOn(idx) {
   radioOff();
   if (!soundOn()) return false;
+  if (idx >= STATIONS.length) {
+    const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.src = st.url;
+    radioPlayer = { audio: a, idx };
+    a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', st.name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
+    a.play().catch(() => {});
+    return true;
+  }
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -2693,10 +2710,10 @@ async function renderRoom(roomId, rooms, notice) {
   const fmSeen = fmHeard; let fm = radioPlayer ? radioPlayer.idx : -1;
   const taglineEl = h('p', { class: 'muted tagline', onclick: () => {
     if (!packOn()) return;
-    fm = fm >= 2 ? -1 : fm + 1;
-    if (fm < 0) { delete taglineEl.dataset.fm; radioOff(); neonTune(); return; }
-    taglineEl.dataset.fm = fm; fmSeen.add(fm); neonTune(); setTimeout(() => { if (fm >= 0) radioOn(fm); }, 260);
-    if (fmSeen.size === 3) unlock('dj');
+    fm = fm >= DIAL - 1 ? -1 : fm + 1;
+    if (fm < 0) { delete taglineEl.dataset.fm; delete taglineEl.dataset.st; radioOff(); neonTune(); return; }
+    taglineEl.dataset.fm = fm; if (fm >= STATIONS.length) taglineEl.dataset.st = `${LIVE[fm - STATIONS.length].name}  \u00B7  ${LIVE[fm - STATIONS.length].by}`; else delete taglineEl.dataset.st; fmSeen.add(fm); neonTune(); setTimeout(() => { if (fm >= 0) radioOn(fm); }, 260);
+    if (fmSeen.size >= 3) unlock('dj');
   } }, 'One space for the assistants you already know.');
   if (fm >= 0) taglineEl.dataset.fm = fm;
   const heatTick = setInterval(() => { if (!heatEl.isConnected) return clearInterval(heatTick); if (packOn()) drawHeat(heatEl, stamps); }, 15_000);

@@ -1224,3 +1224,4 @@ body.appview.tokyo .msg { border-color: rgba(190, 225, 240, .14); border-radius:
 body.appview.tokyo dialog, body.appview.tokyo .acctmenu { background: #07121c; border: 1px solid rgba(255, 179, 71, .45); color: var(--ink); border-radius: 4px; }
 body.appview.tokyo dialog::backdrop { background: rgba(2, 6, 10, .75); backdrop-filter: blur(4px); }
 body.appview.tokyo .messages { scrollbar-color: rgba(255, 179, 71, .5) transparent; }
+body.appview.neon .chathead .tagline[data-st]::after { content: '\266A  NEON COAST FM  \00B7  LIVE  \00B7  ' attr(data-st); }
