@@ -115,7 +115,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
-      'content-security-policy': "default-src 'self'; media-src 'self' https://*.somafm.com https://stream.radioparadise.com; frame-src https://www.iheart.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'content-security-policy': "default-src 'self'; media-src 'self' https://*.somafm.com https://stream.radioparadise.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
       // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.

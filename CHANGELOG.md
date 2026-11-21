@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.197
+
+- Neon: removed Z100 and the iHeartRadio player from the dial, and removed iHeartRadio from the site's allowed sources. The dial keeps the three built-in stations and six free internet stations.
+
 ## 2.0.0-alpha.196
 
 - Neon: Z100 now shows iHeartRadio's player in a small dock (bottom left) so you can tap its play button; browsers would not let it start unseen. The X closes it.

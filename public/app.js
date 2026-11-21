@@ -1414,7 +1414,6 @@ const STATIONS = [
 ];
 // Real internet stations after the three synth ones (dial positions 3 and up). They play straight from the stations' own free streams.
 const LIVE = [
-  { name: 'Z100', by: 'iHeartRadio', iheart: 'z100-1469' },
   { name: 'VAPORWAVES', by: 'SomaFM', url: 'https://ice1.somafm.com/vaporwaves-128-mp3' },
   { name: 'GROOVE SALAD', by: 'SomaFM', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
   { name: 'SECRET AGENT', by: 'SomaFM', url: 'https://ice1.somafm.com/secretagent-128-mp3' },
@@ -1427,7 +1426,6 @@ let radioPlayer = null;
 const fmHeard = new Set();
 function radioOff() {
   if (!radioPlayer) return;
-  if (radioPlayer.frame) { radioPlayer.frame.remove(); radioPlayer = null; return; }
   if (radioPlayer.audio) { const a = radioPlayer.audio; radioPlayer = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } return; }
   const { timer, master, ac } = radioPlayer; radioPlayer = null; clearInterval(timer);
   try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); setTimeout(() => master.disconnect(), 600); } catch { /* ignore */ }
@@ -1435,13 +1433,6 @@ function radioOff() {
 function radioOn(idx) {
   radioOff();
   if (!soundOn()) return false;
-  if (idx >= STATIONS.length && LIVE[idx - STATIONS.length].iheart) {
-    // Z100 plays through iHeartRadio's own player (browsers only let a station start from a tap on its own play button). It sits in a small dock; leaving the station or tapping X removes it.
-    const f = document.createElement('iframe'); f.title = 'Z100 from iHeartRadio'; f.setAttribute('allow', 'autoplay'); f.setAttribute('width', '100%'); f.setAttribute('height', '200');
-    f.src = `https://www.iheart.com/live/${LIVE[idx - STATIONS.length].iheart}/?embed=true&autoplay=true&theme=dark`;
-    const dock = h('div', { class: 'zdock' }, h('div', { class: 'zdockbar' }, h('span', {}, 'Z100 \u00B7 tap play'), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close Z100', onclick: () => { radioOff(); const t = document.querySelector('.tagline'); t?.removeAttribute('data-fm'); t?.removeAttribute('data-st'); } }, '\u2715')), f);
-    document.body.append(dock); radioPlayer = { frame: dock, idx }; return true;
-  }
   if (idx >= STATIONS.length) {
     const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.src = st.url;
     radioPlayer = { audio: a, idx };
