@@ -1095,7 +1095,8 @@ function rainScene() {
   const el = document.createElement('div');
   el.className = 'rainscene'; el.setAttribute('aria-hidden', 'true');
   const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.append(h('img', { class: 'rainimg', src: calm ? '/theme/cyberpunk-rain-still.svg' : '/theme/cyberpunk-rain.svg', alt: '', decoding: 'async' }), h('i', { class: 'rainvig' }));
+  const src = calm ? '/theme/cyberpunk-rain-still.svg' : '/theme/cyberpunk-rain.svg';
+  el.append(h('img', { class: 'rainimg bg', src: '/theme/cyberpunk-rain-still.svg', alt: '', decoding: 'async' }), h('img', { class: 'rainimg', src, alt: '', decoding: 'async' }), h('i', { class: 'rainvig' }));
   return el;
 }
 // Cyber Tokyo Rain: a rainy neon city at night, all drawn here as plain shapes (original artwork). Always dark.
@@ -1309,6 +1310,12 @@ function driftSync() {
   if (driftTimer) return;
   driftApply();
   driftTimer = setInterval(() => { if (driftStep < 10) { driftStep++; driftApply(); } }, 60000);
+}
+// Cyberpunk 2.0 extras (public/rainfx.js): visible rain and rain sound, loaded only while that theme is on.
+let rainMod = null;
+function rainSync(restart) {
+  if (!rainOn()) { rainMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (rainMod ||= import('/rainfx.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn }); }).catch(() => {});
 }
 // Cyber Tokyo extras (public/tokyofx.js) load only while that theme is on.
 let tkMod = null;
@@ -1583,6 +1590,9 @@ function trophiesDialog() {
       ...[['tkfx', !horrorCalm(), 'Cyber Tokyo: extra animations (spinner cars, a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } tokyoSync(true); } }), h('span', {}, label))),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => tkMod?.then((m) => m.showMe()), 400); } }, 'Show me'))] : []),
+    ...(rainOn() ? [
+      ...[['rainsee', !deviceCalm(), 'Cyberpunk 2.0: falling rain over the whole screen'], ['rainhear', true, 'Cyberpunk 2.0: the sound of rain' + (soundOn() ? '' : ' (the speaker button in the top bar is off, so turn it on to hear it)')]].map(([k, d, label]) =>
+        h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } rainSync(true); } }), h('span', {}, label)))] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
@@ -2062,7 +2072,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
-  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0);
+  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -2826,6 +2836,7 @@ function soundToggle() {
   btn.onclick = () => {
     try { localStorage.setItem('muted', soundOn() ? '1' : '0'); } catch { /* storage unavailable */ }
     draw(); if (soundOn()) ding();
+    rainMod?.then((m) => m.sync()).catch(() => {});
   };
   draw();
   return btn;

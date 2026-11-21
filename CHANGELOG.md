@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.219
+
+- Cyberpunk 2.0: the whole picture now shows (no cropping, blurred fill at the edges), visible falling rain with splashes, and the sound of rain. Both can be switched off in Themes.
+
 ## 2.0.0-alpha.218
 
 - New theme, Cyberpunk 2.0: a photographic rainy neon street with animated rain, puddle ripples and mist, behind frosted panels with hot pink and cyan accents. A still copy is used when the device asks for reduced motion.

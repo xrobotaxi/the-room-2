@@ -1433,7 +1433,9 @@ body.horror .inroom { translate: var(--drift-x, 0px) 0; opacity: var(--drift-o, 
 .sw-rain { background: linear-gradient(180deg, #03090d, #0b2430 55%, #fa299e 70%, #2ee7ff 100%); }
 .rainscene { display: none; }
 body.appview.rain .rainscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #03090d; }
-.rainimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+.rainimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
+.rainimg.bg { object-fit: cover; filter: blur(26px) brightness(.55) saturate(1.2); transform: scale(1.1); }
+.rainfx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
 .rainvig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(3, 9, 13, 0) 35%, rgba(3, 9, 13, .6) 100%); }
 body.appview.rain, body.appview.rain.light {
   --paper: #03090d; --card: rgba(5, 14, 22, .66); --ink: #eaf6fa; --muted: #8fb0ba; --line: rgba(79, 238, 255, .18);
