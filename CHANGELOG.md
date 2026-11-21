@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.216
+
+- Haunted Hours: the handprints and the claw scratches are removed.
+
 ## 2.0.0-alpha.215
 
 - Cyber Tokyo extras: on devices set to reduce motion (Windows "Show animations" off, Mac "Reduce motion") they were silently off with no way to turn them on. Ticking "Cyber Tokyo: extra animations..." in Themes is now an explicit opt-in that works there too.

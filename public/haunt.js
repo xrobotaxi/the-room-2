@@ -2,9 +2,7 @@
 // it never moves or changes anything you use, ignores the mouse and keyboard, and stops the moment the theme or the effects are turned off.
 //
 //   watcher   the eyes at the edge of the screen grow nearer the longer you stay; look straight at them and they are gone
-//   hands     wet red handprints appear on the glass and fade
 //   lights    every 5 to 6 minutes the screen goes dark for about 3 seconds, only the circle stays lit, then it comes back
-//   scratch   claw marks rake across a panel
 //   whisper   faint words from your own chat surface in the fog
 //   hidden    rare things: a name on a gravestone, a message from the spirit, a door in the cemetery
 //   midnight  at midnight and 3 a.m. a bell tolls, the circle flares and the lights die
@@ -30,7 +28,6 @@ function on(target, ev, fn, opt) { target.addEventListener(ev, fn, opt); listene
 
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
 function drop(node, ms) { layer.append(node); later(() => node.remove(), ms); return node; }
-function rects() { return [...document.querySelectorAll('.shell .panel, .topbar')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 80 && r.height > 60); }
 
 // ---------- sound ----------
 function audio() {
@@ -57,7 +54,6 @@ function tone(a, { at = a.currentTime, f0, f1, secs, peak, type = 'sine', lp }) 
 const SOUND = {
   exhale(a) { swell(a, { secs: 1.5, f0: 1100, f1: 260, q: 0.7, peak: 0.13 }); },
   snuff(a) { swell(a, { secs: 0.22, type: 'highpass', f0: 2500, f1: 4000, peak: 0.18, rise: 0.1 }); tone(a, { f0: 90, f1: 50, secs: 0.3, peak: 0.12 }); },
-  scratch(a) { const t = a.currentTime; for (let i = 0; i < 4; i++) swell(a, { at: t + 0.12 + i * 0.07, secs: 0.4, f0: 2600 + i * 300, f1: 1700, q: 2.2, peak: 0.1, rise: 0.15 }); },
   bell(a) { const t = a.currentTime; for (const [m, v] of [[1, 1], [2.76, 0.5], [5.4, 0.3], [0.5, 0.6]]) tone(a, { at: t, f0: 196 * m, secs: 4.5 / (0.6 + m * 0.4), peak: 0.1 * v }); },
   breath(a) { const t = a.currentTime; swell(a, { at: t, secs: 1.8, f0: 600, f1: 900, q: 0.8, peak: 0.05, rise: 0.6 }); swell(a, { at: t + 2.1, secs: 2.2, f0: 900, f1: 380, q: 0.8, peak: 0.055, rise: 0.3 }); },
   whisper(a) { const t = a.currentTime; for (let i = 0; i < 5; i++) swell(a, { at: t + i * rand(0.18, 0.3), secs: rand(0.18, 0.4), f0: rand(2200, 3600), f1: rand(1800, 3000), q: 3, peak: 0.035, rise: 0.4 }); },
@@ -68,25 +64,6 @@ function play(name) { const a = audio(); if (a) SOUND[name]?.(a); }
 export function replySound() { if (!running || !soundsOn()) return; play(Math.random() < 0.6 ? 'exhale' : 'snuff'); }
 
 // ---------- the scares ----------
-const HAND = '<svg viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g fill="#7a0f14"><ellipse cx="50" cy="88" rx="26" ry="31"/><rect x="18" y="38" width="12" height="44" rx="6" transform="rotate(-18 24 82)"/><rect x="33" y="14" width="12" height="62" rx="6" transform="rotate(-5 39 76)"/><rect x="50" y="10" width="12" height="64" rx="6" transform="rotate(4 56 74)"/><rect x="66" y="22" width="12" height="56" rx="6" transform="rotate(14 72 76)"/><rect x="76" y="62" width="12" height="34" rx="6" transform="rotate(62 82 80)"/></g><g fill="#7a0f14"><rect x="38" y="110" width="4" height="20" rx="2"/><rect x="58" y="112" width="3" height="16" rx="1.5"/></g></svg>';
-function hands() {
-  const r = pick(rects()); if (!r) return;
-  const e = el('div', 'haunt-hand', HAND), w = rand(60, 100), flip = Math.random() < 0.5 ? -1 : 1;
-  e.style.width = w + 'px'; e.style.left = rand(r.left + 10, Math.max(r.left + 11, r.right - w - 10)) + 'px'; e.style.top = rand(r.top + 10, Math.max(r.top + 11, r.bottom - w * 1.3 - 10)) + 'px';
-  e.style.transform = `rotate(${rand(-20, 20)}deg) scaleX(${flip})`;
-  drop(e, 14000);
-  if (Math.random() < 0.5) later(() => { if (!running) return; const e2 = el('div', 'haunt-hand', HAND); e2.style.width = w * 0.9 + 'px'; e2.style.left = parseFloat(e.style.left) + w * 0.6 + 'px'; e2.style.top = parseFloat(e.style.top) + w * 0.25 + 'px'; e2.style.transform = `rotate(${rand(-25, 25)}deg) scaleX(${-flip})`; drop(e2, 12000); }, 1500);
-}
-function scratches() {
-  const r = pick(rects()); if (!r) return;
-  const w = Math.min(r.width * 0.7, 260), x = rand(r.left + 10, Math.max(r.left + 11, r.right - w - 10)), y = rand(r.top + 10, Math.max(r.top + 11, r.bottom - w - 10));
-  let paths = '';
-  for (let i = 0; i < 4; i++) paths += `<path pathLength="1" d="M${20 + i * 22} 8 C ${30 + i * 22} 60 ${10 + i * 22} 120 ${36 + i * 22} 190" class="hs" fill="none" stroke="#4a0b0e" stroke-width="${3.4 - i * 0.2}" stroke-linecap="round"/><path pathLength="1" d="M${23 + i * 22} 8 C ${33 + i * 22} 60 ${13 + i * 22} 120 ${39 + i * 22} 190" class="hs hs2" fill="none" stroke="#c4302f" stroke-opacity=".55" stroke-width="1" stroke-linecap="round"/>`;
-  const e = el('div', 'haunt-scratch', `<svg viewBox="0 0 130 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${paths}</svg>`);
-  e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.width = w + 'px'; e.style.transform = `rotate(${rand(-30, 30)}deg)`;
-  e.querySelectorAll('.hs').forEach((p, i) => p.style.setProperty('--d', (Math.floor(i / 2) * 0.12) + 's'));
-  drop(e, 11000); if (soundsOn()) play('scratch');
-}
 function lights(long = false) {
   const b = el('div', 'haunt-black' + (long ? ' long' : '')); drop(b, (long ? 7 : 3.4) * 1000);
   if (soundsOn() && !long) play('snuff');
@@ -154,10 +131,10 @@ function cursor() {
 // ---------- start, stop ----------
 export function trigger(name) { // used by tests and by "Scare me now"
   lastKey = 0;
-  ({ hands, scratch: scratches, lights: () => lights(), word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
+  ({ lights: () => lights(), word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
 }
 export function scareNow() {
-  const act = pick([hands, scratches, () => lights(), whisperWord, hidden, hidden]);
+  const act = pick([() => lights(), whisperWord, hidden, hidden]);
   lastKey = 0; act();
 }
 export function start(c) {
@@ -166,9 +143,7 @@ export function start(c) {
   on(document, 'keydown', () => { lastKey = Date.now(); }, true);
   if (!scaresOn()) { watcherOnly(); return; }
   watcher(); cursor();
-  every(45, 100, 30, hands);
-  every(70, 150, 55, scratches);
-  every(300, 360, 240, () => lights());
+    every(300, 360, 240, () => lights());
   every(35, 75, 22, whisperWord);
   every(160, 320, 120, hidden);
   every(20, 40, 10, () => { const h = new Date(); if (h.getMinutes() === 0 && (h.getHours() === 0 || h.getHours() === 3)) midnight(); });

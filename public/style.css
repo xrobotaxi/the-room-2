@@ -1363,14 +1363,6 @@ body.horror .panel { background: rgba(10, 7, 8, .64); }
 body.horrorcalm .hpent, body.horrorcalm .hpseg { animation: none !important; opacity: .5; }
 /* Haunted Hours extra scares (public/haunt.js): all decoration, none of it takes clicks */
 .haunt-layer { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
-.haunt-hand { position: absolute; opacity: 0; animation: hhand 12s ease-in-out forwards; filter: blur(.6px) drop-shadow(0 0 4px rgba(120, 10, 15, .6)); }
-.haunt-hand svg { display: block; width: 100%; height: auto; }
-@keyframes hhand { 0% { opacity: 0; } 14% { opacity: .62; } 62% { opacity: .55; } 100% { opacity: 0; } }
-.haunt-scratch { position: absolute; opacity: 0; animation: hscratch 10s ease-in-out forwards; }
-.haunt-scratch svg { display: block; width: 100%; height: auto; }
-.hs { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hscr .45s ease-out var(--d, 0s) forwards; }
-@keyframes hscr { to { stroke-dashoffset: 0; } }
-@keyframes hscratch { 0% { opacity: 1; } 55% { opacity: 1; } 100% { opacity: 0; } }
 .haunt-black { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 88%, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, .6) 16%, #000 40%); opacity: 0; animation: hblack 3.2s linear forwards; }
 .haunt-black.long { animation-duration: 7s; }
 @keyframes hblack { 0% { opacity: 0; } 5% { opacity: 1; } 10% { opacity: .3; } 14% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
