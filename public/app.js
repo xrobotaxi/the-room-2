@@ -1274,11 +1274,21 @@ function horrorConsent() {
 function horrorScene() {
   const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('div', { class: 'hcemwrap' }), h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
     h('span', { class: 'hwatch' }, h('i'), h('i')));
-  const wrap = el.querySelector('.hcemwrap'); // The painted cemetery (breathing pentagram, flickering candles) is a picture file; if it cannot load, the drawn one below takes over.
+  const wrap = el.querySelector('.hcemwrap');
+  // The painted cemetery (the picture file) with a glowing red circle and star laid over the one in the soil, so it can flare in sections.
+  // Both live in one drawing, so they always scale and line up together. If the picture cannot load, the drawn cemetery takes over.
   const still = document.body.classList.contains('horrorcalm');
-  const pic = h('img', { class: 'hcem hcpic', src: still ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg', alt: '', 'aria-hidden': 'true', draggable: 'false' });
-  pic.addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } }); }, { once: true });
-  wrap.append(pic);
+  const V = [[795, 640], [1115, 700], [1010, 845], [525, 845], [462, 695]]; // the five candles, which are the points of the star
+  const seg = [[0, 2], [2, 4], [4, 1], [1, 3], [3, 0]].map(([i, j], k) => `<line class="hpseg" x1="${V[i][0]}" y1="${V[i][1]}" x2="${V[j][0]}" y2="${V[j][1]}" data-v="--d:${(k * 0.7).toFixed(1)}s;--p:${(2.6 + k * 0.45).toFixed(2)}s"/>`).join('');
+  const ARCS = ['M353 754A432 126 0 0 1 785 628', 'M785 628A432 126 0 0 1 1217 754', 'M1217 754A432 126 0 0 1 785 880', 'M785 880A432 126 0 0 1 353 754'];
+  const ring = ARCS.map((d, k) => `<path class="hpseg" d="${d}" data-v="--d:${(k * 0.9 + 0.3).toFixed(1)}s;--p:${(3.1 + k * 0.5).toFixed(2)}s"/>`).join('');
+  const applyVars = () => wrap.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+  wrap.innerHTML = `<svg class="hcem hcpic" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg">
+    <image class="hcimg" href="${still ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'}" x="0" y="0" width="1672" height="941"/>
+    <defs><filter id="hpg" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+    <g class="hpent" fill="none" stroke-linecap="round"><g class="hpglow" filter="url(#hpg)" stroke-width="9">${ring}${seg}</g><g class="hpcore" stroke-width="2.6">${ring}${seg}</g></g></svg>`;
+  applyVars();
+  wrap.querySelector('.hcimg').addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); applyVars(); }, { once: true });
   const eyes = el.querySelector('.hwatch');
   const look = () => {
     if (!eyes.isConnected) return;
@@ -1997,7 +2007,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
-  const hpic = document.querySelector('.hcpic'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (!hpic.src.endsWith(want)) hpic.src = want; }
+  const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = document.body.classList.contains('horrorcalm') ? '/theme/cemetery-still.svg' : '/theme/cemetery.svg'; if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
   if (!horrorOn() && hs) { hs.remove(); clearTimeout(watchTimer); }

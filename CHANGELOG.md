@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.211
+
+- Haunted Hours background: the whole painted cemetery is now shown (it was cropped, which hid the moon); edges fade into the dark when the window is a different shape. A glowing red circle and star are laid over the one in the soil: each section flickers on its own and the whole thing swells hot red and dims again, flaring harder while the room rises. "Keep it calm" shows it steady.
+
 ## 2.0.0-alpha.210
 
 - Ouija planchette: the glass is now clear (a real hole in the wood, so the letter shows through it), it is about a quarter smaller, and it turns to every angle as it moves, with an occasional full spin, instead of always pointing down.
