@@ -1084,9 +1084,10 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const packName = () => { try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' ? v : ''; } catch { return ''; } };
+const packName = () => { try { const v = localStorage.getItem('pack'); return v === 'neon' || v === 'tokyo' || v === 'horror' ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
+const horrorOn = () => packName() === 'horror';
 // Cyber Tokyo Rain: a rainy neon city at night, all drawn here as plain shapes (original artwork). Always dark.
 function tokyoScene() {
   const R = wpRng(1989), pick = (a) => a[Math.floor(R() * a.length)];
@@ -1128,6 +1129,23 @@ function tokyoScene() {
     ${steam}<g>${rain}</g></svg>`;
   for (let i = 0; i < 16; i++) { const d = document.createElement('i'); d.className = 'tkdrop'; d.dataset.v = `--l:${(R() * 100).toFixed(1)}%;--d:${(-R() * 14).toFixed(1)}s;--dur:${(7 + R() * 9).toFixed(1)}s;--h:${(24 + R() * 50).toFixed(0)}px`; el.append(d); }
   el.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
+  return el;
+}
+// Haunted Hours: a dark room with drifting fog, a flickering candle, film grain and, now and then, something watching from the edge.
+// Everything is CSS except the watcher, which moves on a slow timer and stops when the theme is switched off.
+let watchTimer = null;
+function horrorScene() {
+  const el = h('div', { class: 'horrorscene', 'aria-hidden': 'true' }, h('i', { class: 'hfog a' }), h('i', { class: 'hfog b' }), h('i', { class: 'hfog c' }), h('i', { class: 'hcandle' }), h('i', { class: 'hgrain' }), h('i', { class: 'hvig' }),
+    h('span', { class: 'hwatch' }, h('i'), h('i')));
+  const eyes = el.querySelector('.hwatch');
+  const look = () => {
+    if (!eyes.isConnected) return;
+    const side = Math.random() < 0.5, y = 18 + Math.random() * 64;
+    eyes.style.setProperty('--x', (side ? 2 + Math.random() * 5 : 93 - Math.random() * 5) + '%'); eyes.style.setProperty('--y', y + '%');
+    eyes.classList.remove('open'); void eyes.offsetWidth; eyes.classList.add('open');
+    watchTimer = setTimeout(look, 40_000 + Math.random() * 50_000);
+  };
+  clearTimeout(watchTimer); watchTimer = setTimeout(look, 12_000);
   return el;
 }
 function neonScene() {
@@ -1835,6 +1853,10 @@ function applyPack() {
   const tk = document.querySelector('.tokyoscene');
   if (tokyoOn() && !tk) document.body.prepend(tokyoScene());
   if (!tokyoOn() && tk) tk.remove();
+  document.body.classList.toggle('horror', horrorOn());
+  const hs = document.querySelector('.horrorscene');
+  if (horrorOn() && !hs) document.body.prepend(horrorScene());
+  if (!horrorOn() && hs) { hs.remove(); clearTimeout(watchTimer); }
   if (on) { neonAllOn(); applyWallpaper(); } else neonAllOff();
   if (!on) { for (const s of ['.minimap', '.nbanner', '.phonestack', '.hypepick']) document.querySelector(s)?.remove(); document.body.style.removeProperty('--heat'); }
 }
@@ -2110,6 +2132,7 @@ function themesDialog() {
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
+    card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }

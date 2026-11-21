@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.198
+
+- New theme: Haunted Hours (Themes list). A dark house after midnight: drifting fog, a flickering candle, film grain, a faint flicker on the room title, and something that watches from the edge of the screen now and then. Old-print headings (IM Fell English SC, bundled with the site) with the normal face kept for messages, which stay bone-white. Covers the landing page, rooms, chat, dialogs and buttons. Switch back from the same Themes list.
+
 ## 2.0.0-alpha.197
 
 - Neon: removed Z100 and the iHeartRadio player from the dial, and removed iHeartRadio from the site's allowed sources. The dial keeps the three built-in stations and six free internet stations.

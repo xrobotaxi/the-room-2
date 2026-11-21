@@ -1226,3 +1226,83 @@ body.appview.tokyo dialog::backdrop { background: rgba(2, 6, 10, .75); backdrop-
 body.appview.tokyo .messages { scrollbar-color: rgba(255, 179, 71, .5) transparent; }
 body.appview.neon .chathead .tagline[data-st]::after { content: '\266A  NEON COAST FM  \00B7  LIVE  \00B7  ' attr(data-st); }
 
+
+/* ===== Haunted Hours (horror theme). A skin only: every rule is scoped to body.horror and nothing is hidden or removed. =====
+   Tokens: void #060506, bone #e9e2d3, blood #8f1d21 (used sparingly), candle #e8a24a, fog #1a1416.
+   Type: IM Fell English SC (old-print, uneven edges) for names and headings; the normal reading face for every message.
+   Motion: fog drifts over 70 to 110 seconds, the candle flickers unevenly, hovers answer slowly (0.5s), and something watches rarely. */
+@font-face { font-family: 'Fell SC'; src: url('/fonts/fell-sc.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+.sw-horror { background: radial-gradient(circle at 30% 20%, #e8a24a 0 8%, transparent 9%), radial-gradient(ellipse at 50% 100%, #3a0d10, #060506 70%); }
+.horrorscene { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; display: none; background: radial-gradient(120% 90% at 50% 110%, #1b0a0c 0%, #0a0708 45%, #040304 100%); }
+body.horror .horrorscene { display: block; }
+.hfog { position: absolute; width: 140vw; height: 70vh; left: -20vw; border-radius: 50%; background: radial-gradient(closest-side, rgba(150, 140, 135, .20), rgba(150, 140, 135, 0)); filter: blur(30px); will-change: transform; }
+.hfog.a { top: 5vh; animation: hfogA 95s ease-in-out infinite alternate; }
+.hfog.b { top: 40vh; opacity: .8; animation: hfogB 70s ease-in-out infinite alternate; }
+.hfog.c { top: 62vh; opacity: .9; background: radial-gradient(closest-side, rgba(120, 60, 60, .22), rgba(120, 60, 60, 0)); animation: hfogA 110s ease-in-out infinite alternate-reverse; }
+@keyframes hfogA { from { transform: translate3d(-9vw, 0, 0) scale(1); } to { transform: translate3d(9vw, -4vh, 0) scale(1.12); } }
+@keyframes hfogB { from { transform: translate3d(8vw, 0, 0) scale(1.1); } to { transform: translate3d(-8vw, 3vh, 0) scale(.95); } }
+.hcandle { position: absolute; left: -10vw; top: -14vh; width: 70vw; height: 70vh; background: radial-gradient(closest-side, rgba(232, 162, 74, .26), rgba(232, 162, 74, .08) 55%, transparent); animation: hcandle 6.5s infinite; mix-blend-mode: screen; }
+@keyframes hcandle { 0%, 100% { opacity: .85; } 7% { opacity: .6; } 12% { opacity: .95; } 19% { opacity: .7; } 31% { opacity: 1; } 38% { opacity: .78; } 52% { opacity: .92; } 60% { opacity: .64; } 71% { opacity: .98; } 86% { opacity: .74; } }
+.hgrain { position: absolute; inset: -50%; background: url('/theme/grain.svg'); opacity: .1; animation: hgrain 1s steps(6) infinite; }
+@keyframes hgrain { 0% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -3%); } 60% { transform: translate(-2%, -1%); } 80% { transform: translate(3%, 3%); } 100% { transform: translate(0, 0); } }
+.hvig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 38%, rgba(0, 0, 0, .78) 100%); }
+.hwatch { position: absolute; left: var(--x, 4%); top: var(--y, 50%); display: flex; gap: 14px; opacity: 0; }
+.hwatch i { width: 7px; height: 3px; border-radius: 50%; background: #c43a36; box-shadow: 0 0 10px 3px rgba(196, 58, 54, .55); }
+.hwatch.open { animation: hwatch 5.5s ease-in-out 1; }
+@keyframes hwatch { 0%, 100% { opacity: 0; transform: scaleY(1); } 14% { opacity: .85; } 40% { opacity: .85; transform: scaleY(1); } 44% { transform: scaleY(.08); } 48% { transform: scaleY(1); } 78% { opacity: .85; } }
+
+body.horror, body.horror.light, body.appview.horror, body.appview.horror.light {
+  --paper: #060506; --card: rgba(16, 12, 13, .8); --ink: #e9e2d3; --muted: #a0958a; --line: rgba(233, 226, 211, .14);
+  --accent: #8f1d21; --accent-text: #d4574f; --accent-ink: #f6efe3; --good: #7fb89a; --warn: #e8a24a; --bad: #d4574f; --radius: 3px;
+  --c0: #e9e2d3; --c1: #d4574f; --c2: #e8a24a; --c3: #a0958a; --c4: #c9b99a; --c5: #7fb89a;
+  background: #060506; color: var(--ink); }
+body.horror #app { position: relative; z-index: 1; }
+body.horror ::selection { background: #8f1d21; color: #f6efe3; }
+body.horror :focus-visible { outline: 2px solid #e9e2d3; outline-offset: 2px; }
+body.horror h1, body.horror h2, body.horror .lbrand, body.horror .brand, body.horror .chathead h1, body.horror .eyebrow { font-family: 'Fell SC', Georgia, 'Times New Roman', serif; font-weight: 400; letter-spacing: .05em; }
+body.horror .chathead h1 { font-size: clamp(1.7rem, 3.4vw, 2.5rem); color: #f1e9d8; text-shadow: 0 0 22px rgba(232, 162, 74, .28); animation: hflick 9s infinite; }
+@keyframes hflick { 0%, 100% { opacity: 1; } 6% { opacity: .82; } 9% { opacity: 1; } 41% { opacity: .9; } 43% { opacity: .66; } 45% { opacity: 1; } 78% { opacity: .92; } }
+body.horror .topbar { position: relative; z-index: 30; background: rgba(6, 5, 6, .7); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-bottom: 1px solid rgba(233, 226, 211, .12); }
+body.horror .panel { background: rgba(14, 10, 11, .72); border: 1px solid rgba(233, 226, 211, .12); border-radius: 3px; box-shadow: inset 0 0 40px rgba(0, 0, 0, .55), 0 10px 40px rgba(0, 0, 0, .6); }
+body.horror .label, body.horror .chathead .label { color: #a0958a; letter-spacing: .2em; font-family: 'Fell SC', Georgia, serif; }
+body.horror .chathead .tagline { font-style: italic; color: #a0958a; }
+body.horror .motto { color: #a0958a; border-left-color: rgba(143, 29, 33, .7); }
+body.horror button { border-radius: 2px; border-color: rgba(233, 226, 211, .26); transition: color .5s ease, border-color .5s ease, background .5s ease, box-shadow .5s ease; }
+body.horror button:hover:not(:disabled) { border-color: #8f1d21; color: #f6efe3; background: rgba(143, 29, 33, .16); }
+body.horror button.primary, body.horror button.summon, body.horror button.send { background: #8f1d21; border-color: #8f1d21; color: #f6efe3; box-shadow: 0 0 0 rgba(143, 29, 33, 0); }
+body.horror button.primary:hover:not(:disabled), body.horror button.summon:hover:not(:disabled), body.horror button.send:hover:not(:disabled) { background: #a8262b; box-shadow: 0 0 22px rgba(143, 29, 33, .55); }
+body.horror input, body.horror textarea, body.horror select { background: rgba(4, 3, 4, .75); border-color: rgba(233, 226, 211, .2); border-radius: 2px; color: var(--ink); }
+body.horror input:focus, body.horror textarea:focus { border-color: #c9b99a; outline: none; box-shadow: 0 0 0 1px rgba(201, 185, 154, .5); }
+body.horror .roomlink { border: 1px solid transparent; border-left: 2px solid transparent; border-radius: 2px; transition: transform .6s ease, border-color .6s ease, background .6s ease; }
+body.horror .roomlink:hover { transform: translateX(4px); border-left-color: #8f1d21; background: rgba(143, 29, 33, .08); }
+body.horror .roomlink.on { border-left-color: #8f1d21; background: rgba(233, 226, 211, .05); }
+body.horror .msg { background: rgba(10, 8, 9, .6); border-color: rgba(233, 226, 211, .12); border-radius: 2px; }
+body.horror .msg.me, body.horror .msg.mine { border-left: 2px solid rgba(143, 29, 33, .8); }
+body.horror dialog, body.horror .acctmenu, body.horror .menu { background: #0b0809; color: var(--ink); border: 1px solid rgba(233, 226, 211, .2); border-radius: 3px; box-shadow: 0 20px 80px rgba(0, 0, 0, .85); }
+body.horror dialog::backdrop { background: rgba(2, 1, 2, .82); }
+body.horror .planbadge { background: rgba(143, 29, 33, .25); color: #e8b0a8; border-color: rgba(143, 29, 33, .6); }
+body.horror .messages, body.horror .side { scrollbar-color: #4a1a1c transparent; }
+/* landing page */
+body.horror .landing, body.horror .landing.ldark { background: transparent; color: var(--ink); }
+body.horror .landing .hero h1 { font-size: clamp(3rem, 9vw, 6.4rem); letter-spacing: .02em; line-height: .98; color: #f1e9d8; text-shadow: 0 0 40px rgba(232, 162, 74, .22); }
+body.horror .landing .hero h1 .fade { color: #8f1d21; }
+body.horror .landing .lead, body.horror .landing .eyebrow { color: #b4a99d; }
+body.horror .lnav button, body.horror .landing button { background: rgba(10, 8, 9, .7); color: var(--ink); border-color: rgba(233, 226, 211, .3); }
+body.horror button.dark { background: #8f1d21; border-color: #8f1d21; color: #f6efe3; }
+body.horror button.dark:hover { background: #a8262b; }
+body.horror .lnav nav a { color: #d8cfbf; }
+@media (prefers-reduced-motion: reduce) { .hfog, .hcandle, .hgrain, .hwatch.open, body.horror .chathead h1 { animation: none; } .hcandle { opacity: .8; } }
+body.horror .roomlink { --rc: #8f1d21 !important; }
+body.horror .proais-btn, body.horror button.proais-btn { background: rgba(232, 162, 74, .1); border-color: rgba(232, 162, 74, .55); color: #e8b66a; }
+body.horror .proais-btn:hover:not(:disabled) { background: rgba(232, 162, 74, .2); border-color: #e8a24a; color: #f6e2bf; box-shadow: 0 0 18px rgba(232, 162, 74, .3); }
+body.horror .panel { background: rgba(12, 8, 9, .5); }
+.hfog { filter: blur(24px); } .hfog.a { background: radial-gradient(closest-side, rgba(170, 160, 152, .30), rgba(170, 160, 152, 0)); }
+.hfog.b { background: radial-gradient(closest-side, rgba(150, 140, 135, .24), rgba(150, 140, 135, 0)); }
+.hcandle { background: radial-gradient(closest-side, rgba(232, 162, 74, .38), rgba(232, 162, 74, .12) 55%, transparent); }
+body.horror .roomlink.on { box-shadow: inset 2px 0 0 #8f1d21; }
+body.horror .roomlink .dot.here.on { background: #e8a24a; border-color: #e8a24a; box-shadow: 0 0 10px rgba(232, 162, 74, .7); animation: hcandle 6.5s infinite; }
+body.horror .dot.available { background: #a0958a; }
+/* Message text stays bone-white whatever colour a sender was given; names keep their colour. */
+body.horror .msg .text, body.horror .msg .text * { color: #ece5d6 !important; }
+body.horror .msg .who { font-family: 'Fell SC', Georgia, serif; font-weight: 400; letter-spacing: .06em; font-size: 1rem; }
+body.horror .msg .who { color: #e0907f !important; }
