@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.202
+
+- Haunted Hours: choosing "Raise the dead" now works even when the device is set to reduce motion (it is an explicit opt-in); before, those devices were silently kept calm and never saw the pop-up or the effects.
+
 ## 2.0.0-alpha.201
 
 - Haunted Hours: if you picked the theme before the motion effects existed, the "Before you enter" pop-up now appears in your next room, so the cemetery rise and the Ouija writing can turn on.

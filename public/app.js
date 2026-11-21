@@ -1184,7 +1184,7 @@ function horrorCemetery() {
 const horrorFx = () => { try { return localStorage.getItem('horrorfx'); } catch { return null; } };
 // The Ouija planchette writes new messages in Haunted Hours. On by default once you have agreed to the effects; Themes has a switch.
 const ouijaPref = () => { try { return localStorage.getItem('ouija') !== 'off'; } catch { return true; } };
-const ouijaOn = () => horrorOn() && horrorFx() === 'on' && !horrorCalm() && ouijaPref();
+const ouijaOn = () => horrorOn() && horrorFx() === 'on' && ouijaPref(); // choosing "Raise the dead" is an explicit opt-in, even with reduced motion set
 let ouijaMod = null;
 function ouijaWrite(el) {
   const t = el.querySelector('.text');
@@ -1202,7 +1202,7 @@ function horrorFinish() {
   for (const ev of ['pointerdown', 'keydown']) document.removeEventListener(ev, horrorFinish, true);
 }
 function horrorRise() {
-  if (!horrorOn() || horrorCalm() || horrorFx() !== 'on') return;
+  if (!horrorOn() || horrorFx() !== 'on') return;
   horrorFinish();
   const vh = window.innerHeight, els = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].filter((e) => e.getBoundingClientRect().height > 0);
   if (!els.length) return;
@@ -1236,7 +1236,7 @@ function horrorRise() {
 }
 // First time you pick Haunted Hours, ask before turning on the sudden motion, flicker and rumble.
 function horrorConsent() {
-  if (horrorCalm() || horrorFx()) return;
+  if (horrorFx()) return;
   const set = (v, rise) => { try { localStorage.setItem('horrorfx', v); } catch { /* storage unavailable */ } dialog.close(); applyPack(); if (rise) horrorRise(); };
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Before you enter'),
     h('p', {}, 'Haunted Hours uses sudden movement: when you open a room the screen starts wrecked, then rebuilds itself over a few seconds, with flicker, a low rumble something that watches from the edge, and new messages that a spirit writes out letter by letter. Tap anywhere to skip the rebuild.'),
@@ -1967,7 +1967,7 @@ function applyPack() {
   if (tokyoOn() && !tk) document.body.prepend(tokyoScene());
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
-  document.body.classList.toggle('horrorcalm', horrorOn() && (horrorCalm() || horrorFx() !== 'on'));
+  document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
   if (!horrorOn() && hs) { hs.remove(); clearTimeout(watchTimer); }
@@ -3424,7 +3424,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
-  if (horrorOn() && !horrorFx() && !horrorCalm() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
+  if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
   if (horrorOn() && entered) horrorRise();
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});
   view.messages.forEach(addMessage);
