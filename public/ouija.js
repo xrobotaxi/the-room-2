@@ -187,16 +187,29 @@ export async function ouija(el) {
       },
     }, '>');
     tl.to(pl, { rotation: rand(-14, 14), duration: carry, ease: 'power1.inOut' }, '<');
-    // 4. it lands: a flash, then it is just ink
+    // 4. it lands (placed exactly, whatever the frame rate did to the drag): a flash, then it is just ink
+    tl.set(el_, { x: 0, y: 0 }, '>');
     tl.to(el_, { scale: 1, color: c.f.color, textShadow: '0 0 0 rgba(0,0,0,0)', duration: 0.1, ease: 'power1.out' }, '>');
     tl.add(() => gsap.fromTo(pl, { scale: 1.06 }, { scale: 1, duration: 0.2, ease: 'power2.out', overwrite: 'auto' }), '<');
     if (Math.random() < 0.12) tl.to({}, { duration: rand(0.12, 0.4) }, '>'); // it stops, as if listening
   }
-  // The rest of a long message gathers in behind it.
+  // The rest of a long message: the planchette stops fetching and streaks along the text in reading order,
+  // and each letter appears as it passes under the glass. It ends at the last letter.
   if (n > walk) {
-    const rest = letters.slice(walk);
-    tl.to(rest, { opacity: 1, duration: 0.2, stagger: { each: Math.min(0.012, 0.6 / rest.length), from: 'start' }, ease: 'none' }, '>');
-    tl.set(rest, { color: (i) => chars[walk + i].f.color }, '>');
+    const rest = n - walk, sweep = { i: walk };
+    let shown = walk;
+    tl.to(sweep, {
+      i: n - 1, duration: Math.min(1.6, 0.35 + rest * 0.012), ease: 'power1.inOut',
+      onUpdate: () => {
+        if (!el.isConnected) return end();
+        const k = Math.min(n - 1, Math.round(sweep.i)), c = chars[k];
+        for (; shown <= k; shown++) gsap.set(letters[shown], { opacity: 1, scale: 1, x: 0, y: 0, color: chars[shown].f.color });
+        // glide toward the letter under the glass instead of jumping, so a line break reads as a swoop
+        cur.x += (c.x + c.w / 2 - cur.x) * 0.4; cur.y += (c.y + c.h / 2 - cur.y) * 0.4;
+        sync(); gsap.set(pl, { rotation: Math.sin(k * 0.9) * 7 });
+      },
+    }, '>');
+    tl.to(cur, { x: chars[n - 1].x + chars[n - 1].w / 2, y: chars[n - 1].y + chars[n - 1].h / 2, duration: 0.18, ease: 'power2.out', onUpdate: sync }, '>');
   }
   // The spell ends: it trembles, turns, and sinks into the dark.
   const cx = Math.min(reg.x1, cur.x + 0), cy = cur.y;

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.204
+
+- Ouija writing: after the planchette has fetched the first letters one by one, it now streaks along the rest of the text in reading order and each remaining letter appears as it passes; it fades out at the end of the text instead of stopping while the rest pops in. Also fixed a few letters that could be left off their spot mid-spell.
+
 ## 2.0.0-alpha.203
 
 - Haunted Hours: the right-hand column (In this room, Invite your assistants) now falls and rises with the rest of the room. It redraws itself just after the room opens, which used to wipe its fallen state.
