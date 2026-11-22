@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.276
+- Room 666: the second end bell (6 s left) is now the midnight bells, three slow tolls 2.3 s apart, in the loud church-bell sound.
+
 ## 2.0.0-alpha.275
 - Room 666: the end bells (12 s and 6 s left) are now a loud deep church bell, and the spooky track dips while it rings so it can be heard. At the crash the spinning ghost pointer is flung off the screen and is gone, so no cursor is left hanging in the ruin.
 
