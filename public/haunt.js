@@ -77,7 +77,7 @@ function lights(long = false) {
   const b = el('div', 'haunt-black' + (long ? ' long' : '') + (len === 5 ? ' l5' : '')); drop(b, len * 1000);
   if (soundsOn() && !long) play('snuff');
   later(() => ctx.dead?.(), 1800); // the name on the logo changes while the room is dark
-  if (++blackouts === 2) later(() => ctx.eye?.(), len * 1000 + 200); // after the second blackout the big eye appears
+  if (++blackouts === 2) later(() => ctx.eye?.(), 2400); // the big eye takes the logo's place while it is dark, so it is already there when the lights come back
 }
 function whisperWord() {
   if (Date.now() - lastKey < 8000) return; // not while someone is typing

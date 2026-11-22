@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.285
+- Haunted Hours: the logo's change into the big eye at the top now happens in the dark (2.4 s into the second blackout) so it is already there when the lights return.
+
 ## 2.0.0-alpha.284
 - Haunted Hours: removed the little cemetery door (arched keyhole) that appeared at random.
 
