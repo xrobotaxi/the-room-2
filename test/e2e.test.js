@@ -103,7 +103,7 @@ const verifySignature = (secret, entry) => {
 
 // ---- tests ----
 test('jump-scare files are served (script, figure frames, face, sounds)', async () => {
-  for (const [u, type] of [['/hscare.js', 'javascript'], ['/matrixfx.js', 'javascript'], ['/h666fx.js', 'javascript'], ['/haunt/nun_01.webp', 'image/webp'], ['/haunt/nun_10.webp', 'image/webp'], ['/haunt/face.webp', 'image/webp'], ['/haunt/scream.mp3', 'audio/mpeg'], ['/haunt/footsteps.mp3', 'audio/mpeg'], ['/haunt/whisper.mp3', 'audio/mpeg']]) {
+  for (const [u, type] of [['/hscare.js', 'javascript'], ['/matrixfx.js', 'javascript'], ['/h666fx.js', 'javascript'], ['/haunt/nun_01.webp', 'image/webp'], ['/haunt/nun_10.webp', 'image/webp'], ['/haunt/face.webp', 'image/webp'], ['/haunt/spooky4.mp3', 'audio'], ['/haunt/scream.mp3', 'audio/mpeg'], ['/haunt/footsteps.mp3', 'audio/mpeg'], ['/haunt/whisper.mp3', 'audio/mpeg']]) {
     const r = await fetch(base + u); assert.equal(r.status, 200, u); assert.match(r.headers.get('content-type'), new RegExp(type), u);
   }
   assert.equal((await fetch(base + '/haunt/../src/core.js')).status === 200 && (await (await fetch(base + '/haunt/../src/core.js')).text()).includes('createCore'), false);

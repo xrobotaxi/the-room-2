@@ -43,6 +43,11 @@ async function whisper(g = 0.6) {
   try { if (!whisperBuf) whisperBuf = await a.decodeAudioData(await (await fetch('/haunt/whisper.mp3')).arrayBuffer()); } catch { return; }
   const src = a.createBufferSource(), gn = a.createGain(); src.buffer = whisperBuf; gn.gain.value = g; src.connect(gn).connect(a.destination); src.start();
 }
+let spooky = null, spookySrc = null;
+async function spookyLoad() { const a = audio(); if (!a || spooky) return; try { spooky = await a.decodeAudioData(await (await fetch('/haunt/spooky4.mp3')).arrayBuffer()); } catch { /* optional sound */ } }
+function spookyPlay() { // the long spooky track, from 1:01 before the crash to the crash
+  const a = audio(); if (!a || !spooky) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = spooky; g.gain.value = 0.8; src.connect(g).connect(a.destination); src.start(); spookySrc = src;
+}
 function knocks(n, v = 0.5) { // heavy knocks on wood
   const a = audio(); if (!a) return;
   for (let i = 0; i < n; i++) { const t = a.currentTime + i * 0.42, o = a.createOscillator(), g = a.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.09); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.2); }
@@ -194,6 +199,8 @@ function begin() {
   later(595, flicker);
   later(610, () => ctx.say?.('THERE IS NO ROOM.'));
   later(618, () => { blackout(2.2); });
+  later(500, spookyLoad);
+  later(558.4, spookyPlay); // 1:01 left
   later(559, drain); // the last minute
   later(579, ghostSpin); // 40 seconds left
   later(589, () => { scene(); digits(); }); // 30 seconds left
@@ -202,7 +209,7 @@ function begin() {
 
 export function start(c) { if (on) return; ctx = c; on = true; ended = false; begin(); }
 export function stop() {
-  on = false; ended = false; clearInterval(beatIv); for (const t of timers) clearTimeout(t); timers.clear();
+  on = false; ended = false; clearInterval(beatIv); try { spookySrc?.stop(); } catch { /* not playing */ } spookySrc = null; for (const t of timers) clearTimeout(t); timers.clear();
   while (undo.length) { try { undo.pop()(); } catch { /* gone */ } }
   for (const n of nodes) n.remove(); nodes.clear(); document.querySelectorAll('.hclone.hsplit-b').forEach((n) => n.remove());
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
