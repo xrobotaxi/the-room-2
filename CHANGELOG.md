@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.301
+- The Matrix: leaving the white room is back to how it was: the code comes down and fades away, and the white room becomes the chat room (no flying letter or green screen).
+
 ## 2.0.0-alpha.300
 - The Matrix: every room now gets only the first message ("Wake up, Neo..."); only the room named 101 gets the whole sequence and the knock.
 
