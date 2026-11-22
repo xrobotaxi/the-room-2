@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.286
+- Room 666: when the room flickers away at the end and only the cemetery shows, she is standing on the star; she is gone when the chat comes back and is not there when the room breaks down.
+
 ## 2.0.0-alpha.285
 - Haunted Hours: the logo's change into the big eye at the top now happens in the dark (2.4 s into the second blackout) so it is already there when the lights return.
 

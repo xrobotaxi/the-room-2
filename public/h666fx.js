@@ -111,7 +111,7 @@ function rot() { // the other rooms in the list lose their names for a moment
   later(3.5, fix); undo.push(fix);
 }
 function crackSvg(count, big) { // glass cracks from an impact point near the middle of the chat window
-  const NS = 'http://www.w3.org/2000/svg'; let svg = document.querySelector('.h666crack');
+  let svg = document.querySelector('.h666crack');
   if (!svg) { svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'h666crack'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none'); document.body.append(svg); nodes.add(svg); svg.dataset.cx = String(rnd(38, 58)); svg.dataset.cy = String(rnd(34, 56)); }
   const cx = +svg.dataset.cx, cy = +svg.dataset.cy;
   for (let k = 0; k < count; k++) {
@@ -121,7 +121,15 @@ function crackSvg(count, big) { // glass cracks from an impact point near the mi
     later(k * 0.12 + 0.1, crackTick);
   }
 }
-function flicker() { let n = 0; const go = () => { cls('h666flick', n % 2 === 0); if (++n < 12) later(rnd(0.05, 0.2), go); else cls('h666flick', false); }; go(); }
+const NS = 'http://www.w3.org/2000/svg';
+function nunOnStar(on) { // she stands on the star in the cemetery picture: only seen while the room flickers away, never in the chat itself
+  const svg = document.querySelector('.hcpic'); svg?.querySelector('.h666nun')?.remove(); if (!on || !svg) return;
+  const vb = svg.viewBox.baseVal, g = vb.width < vb.height ? { x: 470, y: 1290, h: 470 } : { x: 836, y: 735, h: 330 };
+  const grp = document.createElementNS(NS, 'g'); grp.setAttribute('class', 'h666nun'); grp.setAttribute('transform', `translate(${g.x} ${g.y}) scale(${(g.h / 560).toFixed(4)})`);
+  const im = document.createElementNS(NS, 'image'); im.setAttribute('href', '/haunt/nun_01.webp'); im.setAttribute('x', -116); im.setAttribute('y', -560); im.setAttribute('width', 232); im.setAttribute('height', 560);
+  grp.append(im); svg.append(grp);
+}
+function flicker() { let n = 0; nunOnStar(true); const go = () => { cls('h666flick', n % 2 === 0); if (++n < 12) later(rnd(0.05, 0.2), go); else { cls('h666flick', false); nunOnStar(false); } }; go(); undo.push(() => nunOnStar(false)); }
 
 // ---------- the last minute ----------
 function puff() { // candles blown out: a rush of breath
@@ -244,4 +252,4 @@ export function stop() {
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }
-export function trigger(name) { ({ eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay })[name]?.(); } // used by tests
+export function trigger(name) { ({ eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests
