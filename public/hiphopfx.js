@@ -5,7 +5,7 @@ let running = false, scene = null, ac = null, iv = 0, nextAt = 0, step = 0, ctx 
 const cleanups = [];
 
 // The picture is a stack of registered layers (back to front): the street, four lit windows, steam, the lamp glow, and a crown in the sky.
-const WIN_CLIPS = ['inset(35.83% 76.89% 44.38% 19.33%)', 'inset(11.32% 54.91% 73.47% 41.83%)', 'inset(38.61% 48.60% 54.17% 46.98%)', 'inset(18.47% 49.27% 65.83% 47.59%)', 'inset(41.60% 43.05% 40.00% 53.11%)', 'inset(18.54% 43.60% 65.69% 53.17%)', 'inset(18.54% 37.73% 65.69% 59.01%)', 'inset(41.74% 37.09% 40.14% 59.13%)', 'inset(65.00% 37.09% 24.03% 59.71%)', 'inset(39.51% 22.38% 42.22% 74.22%)', 'inset(12.22% 17.99% 72.22% 79.07%)'];
+const WIN_CLIPS = ['inset(35.83% 76.89% 44.38% 19.33%)', 'inset(11.32% 54.91% 73.47% 41.83%)', 'inset(38.61% 48.60% 54.17% 46.98%)', 'inset(18.47% 49.27% 65.83% 47.59%)', 'inset(41.60% 43.02% 40.14% 53.14%)', 'inset(18.54% 43.60% 65.69% 53.17%)', 'inset(18.54% 37.73% 65.69% 59.01%)', 'inset(41.74% 37.09% 40.14% 59.13%)', 'inset(65.00% 37.09% 24.03% 59.71%)', 'inset(39.51% 22.38% 42.22% 74.22%)', 'inset(12.22% 17.99% 72.22% 79.07%)'];
 function city() {
   const box = document.createElement('div'); box.className = 'hhstack';
   const img = (name, cls) => { const i = document.createElement('img'); i.src = `/haunt/hiphop_${name}.webp`; i.alt = ''; i.decoding = 'async'; i.draggable = false; i.className = cls; box.append(i); return i; };

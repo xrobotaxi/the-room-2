@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.310
+- Old School Hip Hop: new street scene with better-proportioned kids on the stoop (same cab, lamp, windows, steam and crown).
+
 ## 2.0.0-alpha.309
 - Haunted Hours, room 666 (and the other room's jump scare): the face now arrives like the one in the Alexa maze. It slams in small and bright, overshoots, then creeps closer for the whole scare while the picture shakes, under a red vignette, with the bass hit and shriek under the scream and a phone buzz.
 
