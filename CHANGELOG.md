@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.299
+- Account menu: Themes now comes before Trophies.
+
 ## 2.0.0-alpha.298
 - Trophies: First Contact now needs a reply from another person ("Get a reply from somebody else"), not an assistant.
 
