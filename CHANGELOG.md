@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.256
+- Room 666 (Haunted) now escalates and ends in ruin: blood runs down the chat (1:30), times read 6:66 (2:30), the message box talks back (3:00), a heartbeat starts and speeds up (3:30), other room names rot (4:30), the walls lean in (9:00), glass cracks and blurred text (9:30), tremble and flicker (9:45), "THERE IS NO ROOM." then a blackout and a crash at about 10:20. The panels fall and stay down, the chat does nothing, and only the rooms list and top bar still work.
+
 ## 2.0.0-alpha.255
 
 - Haunted, room 666: new times. "We've been waiting." comes at 1:00 (it was 1:40). The first "midnight" (bells, long blackout, then the figure, the text, the walk and the face) starts at 5:00 (it was 6:00); the second is still at 66:00. Blackouts in room 666 last about 5 seconds (they were 7); the midnight blackouts stay 7.

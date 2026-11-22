@@ -79,6 +79,7 @@ function closeStream() { if (state.stream) { state.stream.close(); state.stream 
 
 // ---------- routing ----------
 async function route() {
+  if (h666.dead) h666Stop(); // leaving (or reopening) a ruined room starts it over
   closeStream();
   document.querySelector('.minimap')?.remove();
   if (dialog.open) dialog.close();
@@ -1424,18 +1425,26 @@ function h666Msg() { // a message arrived in the room
   else if (h666.count === 66) hauntMod?.then((m) => m.trigger('lights')).catch(() => {});
   else if (h666.count === 666) { if (jumpOn()) jumpMod?.then((m) => m.trigger('stage2')).catch(() => {}); else hauntMod?.then((m) => m.trigger('lights')).catch(() => {}); }
 }
+function h666Ruined() { // the room has ended: nothing in it works any more (the rooms list and the top bar still do, so you can leave)
+  h666.dead = true; h666.timers.forEach(clearTimeout); h666.timers = []; document.body.classList.remove('h666blind');
+  closeStream(); jumpMod?.then((m) => m.stop()).catch(() => {}); stopDictationNow();
+}
+const stopDictationNow = () => { try { document.querySelector('button.mic[aria-pressed="true"]')?.click(); } catch { /* ignore */ } };
 function h666Stop() {
+  h666fxMod?.then((m) => m.stop()).catch(() => {}); h666.dead = false;
   if (!h666.on) return; h666.on = false;
   h666.timers.forEach(clearTimeout); h666.timers = [];
   document.body.classList.remove('h666', 'h666blind'); h666.swallow = false; document.querySelector('.h666n')?.remove(); h666Title(false);
   if (h666.joinedByUs && ghost.joined && Date.now() - (ghost.t0 || 0) < 240000) { ghost.joined = false; document.body.classList.remove('hflip'); ghost.redraw?.(); }
   h666.joinedByUs = false;
 }
+let h666fxMod = null;
 function h666Sync(view) {
   if (view) { h666.name = view.room.name; h666.roomId = view.room.id; }
   if (!h666Ok()) { h666Stop(); return; }
   if (h666.on) return;
-  h666.on = true; document.body.classList.add('h666');
+  h666.on = true; h666.dead = false; document.body.classList.add('h666');
+  (h666fxMod ||= import('/h666fx.js')).then((m) => { if (h666.on) m.start({ say: ghostSay, soundOn, ruin: h666Ruined }); }).catch(() => {}); // the escalation and the ending (public/h666fx.js)
   try { h666.count = Number(localStorage.getItem('h666n:' + h666.roomId)) || 0; } catch { h666.count = 0; }
   document.querySelector('.horrorscene')?.append(h('div', { class: 'h666n', 'aria-hidden': 'true' }, String(h666.count)));
   const flick = () => h666After(5000 + Math.random() * 7000, () => { h666Title(true); h666After(380, () => h666Title(false)); flick(); });
@@ -3232,7 +3241,7 @@ async function renderRoom(roomId, rooms, notice) {
   ghost.redraw = () => { if (list.isConnected) drawSide(); };
   let liveNow = false; // after the first load: only messages arriving while you watch get the Future entrance
   const addMessage = (m) => {
-    if (seen.has(m.id)) return;
+    if (h666.dead || seen.has(m.id)) return;
     seen.add(m.id);
     // Notices ("X joined", "Y was dismissed", notes updated) show for about 2 seconds and then fade away, so they never pile up.
     // Ones that were already there when the page opened are not shown at all.
@@ -3320,6 +3329,7 @@ async function renderRoom(roomId, rooms, notice) {
   box.addEventListener('input', grow);
   let stopDictation = () => {};
   const sendMessage = async () => {
+    if (h666.dead) return; // the room is in ruin
     const text = box.value.trim();
     stopDictation(); // sending ends dictation, and late speech results must not refill the box
     if (!text) return;

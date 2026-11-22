@@ -1691,3 +1691,37 @@ body:not(.matrix) .mxopbtn, body:not(.matrix) .mxop { display: none; }
 .owngroup + .owngroup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line, rgba(128, 128, 128, .25)); }
 .ownbots { margin: 4px 0 0 18px; padding-left: 10px; border-left: 2px solid rgba(128, 128, 128, .3); }
 .ownbots.loose { margin-top: 8px; }
+
+/* ---- Room 666: escalation and the ending (public/h666fx.js) ---- */
+body.h666 .panel.chat { position: relative; }
+.h666drips { position: absolute; top: 0; left: 0; right: 0; height: 0; z-index: 7; pointer-events: none; }
+.h666drips i { position: absolute; top: 0; width: 4px; height: 0; background: linear-gradient(#7a0a0f, #c4161c); border-radius: 0 0 4px 4px; animation: h666drip var(--dur, 90s) linear forwards; }
+.h666drips i::after { content: ''; position: absolute; bottom: -5px; left: -1px; width: 6px; height: 8px; border-radius: 50%; background: #c4161c; }
+@keyframes h666drip { to { height: var(--len, 80px); } }
+.h666pulse { position: fixed; inset: 0; z-index: 2900; pointer-events: none; animation: h666beat var(--bp, 1.3s) ease-out infinite; }
+body:not(.h666beat) .h666pulse { display: none; }
+@keyframes h666beat { 0%, 46%, 100% { box-shadow: inset 0 0 90px rgba(150, 0, 0, 0); } 8% { box-shadow: inset 0 0 150px rgba(200, 10, 10, .5); } 20% { box-shadow: inset 0 0 100px rgba(150, 0, 0, .12); } 28% { box-shadow: inset 0 0 130px rgba(190, 10, 10, .38); } }
+body.h666tilt .shell > .panel.chat { transform: rotate(-2.6deg) translateY(8px); transition: transform 20s ease-in; }
+body.h666tilt .shell > .side > * { transform: rotate(1.6deg) translateX(10px); transition: transform 20s ease-in; }
+body.h666tilt .shell > .panel.rooms { transform: rotate(-1.2deg); transition: transform 20s ease-in; }
+body.h666tremble .shell { animation: h666trem .16s linear infinite; }
+@keyframes h666trem { 0%, 100% { translate: 0 0; } 25% { translate: -3px 1px; } 50% { translate: 2px -2px; } 75% { translate: -1px 2px; } }
+body.h666flick #app { opacity: .2; }
+body.h666quake #app { animation: h666quake .7s linear 1; }
+@keyframes h666quake { 0%, 100% { translate: 0 0; } 10% { translate: -18px 10px; } 20% { translate: 16px -12px; } 35% { translate: -12px 8px; } 50% { translate: 9px -6px; } 70% { translate: -4px 3px; } }
+.h666crack { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 2950; pointer-events: none; }
+.h666crack path { fill: none; stroke: rgba(240, 230, 220, .88); stroke-width: .16; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: h666draw .5s ease-out forwards; filter: drop-shadow(0 0 1px #000); }
+@keyframes h666draw { to { stroke-dashoffset: 0; } }
+.h666black { position: fixed; inset: 0; z-index: 3400; background: #000; pointer-events: none; opacity: 0; animation: h666bk 2.2s linear forwards; }
+@keyframes h666bk { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.h666flash { position: fixed; inset: 0; z-index: 3500; background: radial-gradient(circle, #fff, #ff5a4d 60%); pointer-events: none; animation: h666flash .4s ease-out forwards; }
+@keyframes h666flash { from { opacity: 1; } to { opacity: 0; } }
+.h666fall { animation: h666fall .9s cubic-bezier(.55, 0, 1, .5) var(--fd, 0s) both; transform-origin: 50% 100%; will-change: transform; }
+@keyframes h666fall { 82% { transform: translate(var(--fx), calc(var(--fy) - 8px)) rotate(var(--fr)); } 91% { transform: translate(var(--fx), calc(var(--fy) - 20px)) rotate(calc(var(--fr) * .96)); } to { transform: translate(var(--fx), var(--fy)) rotate(var(--fr)); filter: brightness(.35) saturate(.5); } }
+.hclone.hsplit-b { z-index: 6; }
+body.h666ruin .shell > .panel.chat, body.h666ruin .shell > .side, body.h666ruin .hclone { pointer-events: none; }
+.h666ash { position: fixed; top: -10px; width: var(--s, 3px); height: var(--s, 3px); border-radius: 50%; background: #6b6460; opacity: .6; z-index: 2800; pointer-events: none; animation: h666ash var(--d, 10s) linear infinite; }
+@keyframes h666ash { to { transform: translate(46px, 106vh); opacity: .1; } }
+.h666end { position: fixed; left: 0; right: 0; top: 36%; margin: 0; text-align: center; font: 400 2.3rem "IM Fell English SC", "Fell", Georgia, serif; letter-spacing: .22em; color: #b3141a; text-shadow: 0 0 18px #600; z-index: 2850; pointer-events: none; animation: h666endin 3s ease-out both; }
+.h666end.small { top: 46%; font-size: 1rem; letter-spacing: .14em; color: #8a8078; text-shadow: none; }
+@keyframes h666endin { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }

@@ -1,0 +1,131 @@
+// Room 666 (Haunted Hours): the room is taken over, gets worse for ten minutes, and ends in ruin. Everything is drawn on this page only.
+//
+//   1:30 blood begins to run down the chat window      2:30 every time reads 6:66 for a few seconds
+//   3:00 the message box talks back                    3:30 a heartbeat starts (it gets faster and louder all the way to the end)
+//   4:30 the other rooms in the list rot for a moment  9:00 the walls lean in; "It's coming down."
+//   9:30 cracks cross the screen, the words blur       9:45 the room trembles and flickers, more cracks
+//  10:00 Alexa says her line (app.js)                 10:10 "THERE IS NO ROOM."
+//  10:20 the lights die and the room crashes down into ruin: the same pieces that rose at the start fall and stay down.
+//        The rooms list and the top bar still work (so you can leave); the chat and the side column do nothing.
+// start(ctx) / stop(). ctx: { say(text), soundOn(), ruin() }
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789'.split('');
+let ctx = null, on = false, ac = null, beatIv = 0, period = 1.3, vol = 0.12, ended = false;
+const timers = new Set(), nodes = new Set(), undo = [];
+function later(sec, fn) { const t = setTimeout(() => { timers.delete(t); if (on) { try { fn(); } catch { /* an effect must never break the room */ } } }, sec * 1000); timers.add(t); return t; }
+function mk(tag, cls, html, parent = document.body) { const e = document.createElement(tag); if (cls) e.className = cls; e.setAttribute('aria-hidden', 'true'); if (html) e.innerHTML = html; parent.append(e); nodes.add(e); return e; }
+function cls(name, add = true) { document.body.classList.toggle(name, add); }
+
+// ---------- sound ----------
+function audio() { if (!ctx?.soundOn()) return null; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; } }
+function thump(v) { // one heartbeat: two soft low knocks
+  const a = audio(); if (!a) return;
+  for (const [at, g] of [[0, 1], [0.2, 0.7]]) {
+    const o = a.createOscillator(), gn = a.createGain(), t = a.currentTime + at; o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.14);
+    gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(v * g * 5, t + 0.015); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(gn).connect(a.destination); o.start(t); o.stop(t + 0.25);
+  }
+}
+function boom() { // the crash: a heavy impact, a rush of noise, and falling debris
+  const a = audio(); if (!a) return; const t = a.currentTime;
+  const o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(24, t + 0.9); og.gain.setValueAtTime(1, t); og.gain.exponentialRampToValueAtTime(0.001, t + 1.4); o.connect(og).connect(a.destination); o.start(t); o.stop(t + 1.5);
+  const len = a.sampleRate * 2, nb = a.createBuffer(1, len, a.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+  const n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); n.buffer = nb; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(140, t + 1.8); g.gain.value = 0.9; n.connect(f).connect(g).connect(a.destination); n.start(t);
+  for (let k = 0; k < 9; k++) { const at = t + 0.25 + rnd(0, 1.6), c = a.createOscillator(), cg = a.createGain(); c.type = 'square'; c.frequency.value = rnd(180, 700); cg.gain.setValueAtTime(0.0001, at); cg.gain.exponentialRampToValueAtTime(0.12, at + 0.005); cg.gain.exponentialRampToValueAtTime(0.0001, at + 0.05); c.connect(cg).connect(a.destination); c.start(at); c.stop(at + 0.08); }
+}
+function crackTick() { const a = audio(); if (!a) return; const t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = rnd(900, 2600); g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03); o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.04); }
+
+// ---------- the heartbeat ----------
+function setBeat(p, v) {
+  period = p; vol = v; document.body.style.setProperty('--bp', p + 's'); cls('h666beat', true); if (!document.querySelector('.h666pulse')) mk('div', 'h666pulse');
+  clearInterval(beatIv); beatIv = setInterval(() => { if (on && !ended) thump(vol); }, p * 1000); thump(vol);
+}
+
+// ---------- the escalation ----------
+function drips() {
+  const chat = document.querySelector('.panel.chat'); if (!chat) return;
+  const box = mk('div', 'h666drips', '', chat);
+  for (let i = 0; i < 9; i++) { const d = mk('i', '', '', box); d.style.left = rnd(4, 96) + '%'; d.style.setProperty('--len', rnd(36, 150).toFixed(0) + 'px'); d.style.setProperty('--dur', rnd(50, 140).toFixed(0) + 's'); d.style.animationDelay = rnd(0, 20).toFixed(1) + 's'; }
+}
+function stamps() { // every time of day turns to 6:66 for a few seconds
+  const ws = [...document.querySelectorAll('.msg .when')].filter((w) => /\d:\d\d/.test(w.textContent)); if (!ws.length) return;
+  const old = ws.map((w) => w.textContent); ws.forEach((w) => { w.textContent = '6:66 PM'; });
+  later(7, () => ws.forEach((w, i) => { if (w.textContent === '6:66 PM') w.textContent = old[i]; }));
+  undo.push(() => ws.forEach((w, i) => { if (w.textContent === '6:66 PM') w.textContent = old[i]; }));
+}
+function talkBack() { // the message box answers back
+  const box = document.querySelector('.composer textarea'); if (!box) return; const old = box.placeholder; let i = 0;
+  const words = ["Don't.", 'Leave.', 'We can see you.', 'Not yet.'];
+  const step = () => { if (!box.isConnected) return; box.placeholder = words[i++]; if (i < words.length) later(3.2, step); else later(3.2, () => { box.placeholder = old; }); };
+  step(); undo.push(() => { box.placeholder = old; });
+}
+function rot() { // the other rooms in the list lose their names for a moment
+  const names = [...document.querySelectorAll('.roomlink:not(.on) .rname')]; if (!names.length) return;
+  const old = names.map((n) => n.textContent), words = ['HELP', 'LEAVE', '666', 'NO', 'RUN', 'ALEXA'];
+  const iv = setInterval(() => names.forEach((n) => { n.textContent = words[Math.floor(Math.random() * words.length)]; }), 140);
+  const fix = () => { clearInterval(iv); names.forEach((n, i) => { n.textContent = old[i]; }); };
+  later(3.5, fix); undo.push(fix);
+}
+function crackSvg(count, big) { // glass cracks from an impact point near the middle of the chat window
+  const NS = 'http://www.w3.org/2000/svg'; let svg = document.querySelector('.h666crack');
+  if (!svg) { svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'h666crack'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none'); document.body.append(svg); nodes.add(svg); svg.dataset.cx = String(rnd(38, 58)); svg.dataset.cy = String(rnd(34, 56)); }
+  const cx = +svg.dataset.cx, cy = +svg.dataset.cy;
+  for (let k = 0; k < count; k++) {
+    let x = cx, y = cy, a = rnd(0, Math.PI * 2), d = `M${x.toFixed(1)} ${y.toFixed(1)}`; const steps = Math.round(rnd(5, big ? 14 : 9));
+    for (let s = 0; s < steps; s++) { a += rnd(-0.6, 0.6); const l = rnd(2, big ? 9 : 6); x += Math.cos(a) * l; y += Math.sin(a) * l; d += ` L${x.toFixed(1)} ${y.toFixed(1)}`; }
+    const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('pathLength', '1'); p.style.animationDelay = (k * 0.12).toFixed(2) + 's'; svg.append(p);
+    later(k * 0.12 + 0.1, crackTick);
+  }
+}
+function flicker() { let n = 0; const go = () => { cls('h666flick', n % 2 === 0); if (++n < 12) later(rnd(0.05, 0.2), go); else cls('h666flick', false); }; go(); }
+
+// ---------- the end ----------
+function blackout(sec) { const b = mk('div', 'h666black'); b.style.animationDuration = sec + 's'; later(sec, () => { b.remove(); nodes.delete(b); }); }
+function crash() {
+  ended = true; clearInterval(beatIv); cls('h666beat', false); cls('h666tremble', false); cls('h666flick', false);
+  boom(); cls('h666quake', true); later(0.9, () => cls('h666quake', false)); mk('div', 'h666flash'); later(0.4, () => document.querySelector('.h666flash')?.remove());
+  const vh = innerHeight, els = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].filter((e) => e.getBoundingClientRect().height > 0);
+  const fall = (el, dir) => {
+    const r = el.getBoundingClientRect(), tall = r.height > 300;
+    el.style.setProperty('--fy', Math.max(0, vh - r.bottom - rnd(0, 26)).toFixed(0) + 'px'); el.style.setProperty('--fx', ((dir || (Math.random() < 0.5 ? -1 : 1)) * rnd(10, 90)).toFixed(0) + 'px');
+    el.style.setProperty('--fr', ((dir || (Math.random() < 0.5 ? -1 : 1)) * (tall ? rnd(8, 26) : rnd(14, 60))).toFixed(0) + 'deg'); el.style.setProperty('--fd', rnd(0, 0.3).toFixed(2) + 's');
+    el.classList.add('h666fall'); undo.push(() => { el.classList.remove('h666fall', 'hsplit-a'); for (const k of ['--fx', '--fy', '--fr', '--fd']) el.style.removeProperty(k); });
+  };
+  const chat = els.find((e) => e.matches('.panel.chat'));
+  if (chat) { // the chat window breaks in two along the crack, and each half falls its own way
+    const r0 = chat.getBoundingClientRect(), b = chat.cloneNode(true);
+    b.classList.add('hclone', 'hsplit-b'); b.setAttribute('aria-hidden', 'true'); b.setAttribute('inert', '');
+    for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) b.style.setProperty(k, v + 'px');
+    chat.parentElement.append(b); nodes.add(b); chat.classList.add('hsplit-a'); fall(chat, -1); fall(b, 1);
+  }
+  els.filter((e) => e !== chat).forEach((e) => fall(e));
+  cls('h666ruin', true); ctx.ruin?.();
+  for (let i = 0; i < 46; i++) { const a = mk('i', 'h666ash'); a.style.left = rnd(0, 100) + '%'; a.style.setProperty('--d', rnd(7, 16).toFixed(1) + 's'); a.style.animationDelay = rnd(-12, 0).toFixed(1) + 's'; a.style.setProperty('--s', rnd(2, 6).toFixed(1) + 'px'); }
+  crackSvg(10, true);
+  later(2.5, () => { const t = mk('p', 'h666end', 'THIS ROOM IS DEAD.'); later(9, () => mk('p', 'h666end small', 'Choose another room.')); void t; });
+}
+function begin() {
+  later(90, drips);
+  later(150, stamps);
+  later(180, talkBack);
+  later(210, () => { setBeat(1.3, 0.1); ctx.say?.('Listen.'); });
+  later(270, rot);
+  later(300, () => setBeat(1.0, 0.14)); // the first midnight
+  later(420, () => setBeat(0.9, 0.16));
+  later(540, () => { setBeat(0.75, 0.2); cls('h666tilt', true); ctx.say?.("It's coming down."); stamps(); });
+  later(570, () => { setBeat(0.62, 0.25); crackSvg(6, false); cls('h666blind', true); later(20, () => cls('h666blind', false)); });
+  later(585, () => { setBeat(0.5, 0.3); cls('h666tremble', true); flicker(); crackSvg(7, false); });
+  later(595, flicker);
+  later(610, () => ctx.say?.('THERE IS NO ROOM.'));
+  later(618, () => { blackout(2.2); });
+  later(619.4, crash);
+}
+
+export function start(c) { if (on) return; ctx = c; on = true; ended = false; begin(); }
+export function stop() {
+  on = false; ended = false; clearInterval(beatIv); for (const t of timers) clearTimeout(t); timers.clear();
+  while (undo.length) { try { undo.pop()(); } catch { /* gone */ } }
+  for (const n of nodes) n.remove(); nodes.clear(); document.querySelectorAll('.hclone.hsplit-b').forEach((n) => n.remove());
+  for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind']) document.body.classList.remove(k);
+  document.body.style.removeProperty('--bp');
+}
