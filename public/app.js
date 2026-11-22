@@ -1847,7 +1847,7 @@ const TROPHIES = [
   { theme: 'tokyo', id: 'tk_stay', name: 'Night Shift', hint: 'Spend 10 minutes in Cyber Tokyo Rain.' },
   { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Cyberpunk 2.0.' },
   { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
-  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Someone is knocking at Neo\u2019s door. Remember the number on it.', secret: true },
+  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Knock, knock. Someone is knocking at Neo\u2019s door.', secret: true },
   { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
   { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'The one who haunts this place has a name.', secret: true },
   { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'The number of the beast.', secret: true },

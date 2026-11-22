@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.297
+- Trophies: the White Rabbit clue now reads "Knock, knock. Someone is knocking at Neo's door."
+
 ## 2.0.0-alpha.296
 - Trophies: the hidden trophy clues hint without saying how (for example, "Someone is knocking at Neo's door. Remember the number on it.").
 
