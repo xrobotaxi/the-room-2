@@ -212,36 +212,39 @@ function crash() {
   for (let i = 0; i < 46; i++) { const a = mk('i', 'h666ash'); a.style.left = rnd(0, 100) + '%'; a.style.setProperty('--d', rnd(7, 16).toFixed(1) + 's'); a.style.animationDelay = rnd(-12, 0).toFixed(1) + 's'; a.style.setProperty('--s', rnd(2, 6).toFixed(1) + 'px'); }
   later(2.5, () => { const t = mk('p', 'h666end', 'THIS ROOM IS DEAD.'); later(9, () => mk('p', 'h666end small', 'Choose another room.')); void t; });
 }
+// Every stretch of 20 s or more with nothing happening, from the start to 7:00, is cut by 10 s (10 cuts, so the whole room is 100 s shorter).
+const CUTS = [60, 90, 120, 150, 180, 240, 270, 300, 360, 420];
+const T = (t) => t - 10 * CUTS.filter((c) => t >= c).length;
 function begin() {
-  later(90, drips);
-  later(150, stamps);
-  later(180, talkBack);
-  later(210, () => { setBeat(1.3, 0.1); ctx.say?.('Listen.'); });
-  later(270, rot);
-  later(300, () => setBeat(1.0, 0.14)); // the first midnight
-  later(360, () => whisper(0.65)); // the whisper recording
-  later(390, () => { knocks(3, 0.5); ctx.caps?.(); ctx.say?.('YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW.'); }); // from here on she writes in capitals
-  later(558.4, () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:01 left, typed into your message box
-  later(607.4, () => bell(1)); // 12 s left: the bell rings again
-  later(613.4, () => bell(3, 2.3)); // 6 s left: the midnight bells, three slow tolls, right up to the crash
-  later(420, nameHe);
-  later(450, () => { cls('h666cold', true); whisper(0.3); }); // it stays cold and gray until the end
-  later(480, typing);
-  later(505, () => cls('h666vig', true));
-  later(525, () => { knocks(5, 0.8); cls('h666quake', true); later(0.7, () => cls('h666quake', false)); });
-  later(420, () => setBeat(0.9, 0.16));
-  later(540, () => { setBeat(0.75, 0.2); cls('h666tilt', true); ctx.say?.("It's coming down."); stamps(); });
-  later(570, () => { setBeat(0.62, 0.25); cls('h666blind', true); later(20, () => cls('h666blind', false)); });
-  later(585, () => { setBeat(0.5, 0.3); cls('h666tremble', true); flicker(); });
-  later(595, flicker);
-  later(610, () => ctx.say?.('THERE IS NO ROOM.'));
-  later(618, () => { blackout(2.2); });
-  later(300, spookyLoad);
-  later(558.4, spookyPlay); // 1:01 left
-  later(559, drain); // the last minute
-  later(579, ghostSpin); // 40 seconds left
-  later(589, () => { scene(); digits(); eyeSpin(); }); // 30 seconds left
-  later(619.4, crash);
+  later(T(90), drips);
+  later(T(150), stamps);
+  later(T(180), talkBack);
+  later(T(210), () => { setBeat(1.3, 0.1); ctx.say?.('Listen.'); });
+  later(T(270), rot);
+  later(T(300), () => setBeat(1.0, 0.14)); // the first midnight
+  later(T(360), () => whisper(0.65)); // the whisper recording
+  later(T(390), () => { knocks(3, 0.5); ctx.caps?.(); ctx.say?.('YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW.'); }); // from here on she writes in capitals
+  later(T(558.4), () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:01 left, typed into your message box
+  later(T(607.4), () => bell(1)); // 12 s left: the bell rings again
+  later(T(613.4), () => bell(3, 2.3)); // 6 s left: the midnight bells, three slow tolls, right up to the crash
+  later(T(420), nameHe);
+  later(T(450), () => { cls('h666cold', true); whisper(0.3); }); // it stays cold and gray until the end
+  later(T(480), typing);
+  later(T(505), () => cls('h666vig', true));
+  later(T(525), () => { knocks(5, 0.8); cls('h666quake', true); later(0.7, () => cls('h666quake', false)); });
+  later(T(420), () => setBeat(0.9, 0.16));
+  later(T(540), () => { setBeat(0.75, 0.2); cls('h666tilt', true); ctx.say?.("It's coming down."); stamps(); });
+  later(T(570), () => { setBeat(0.62, 0.25); cls('h666blind', true); later(20, () => cls('h666blind', false)); });
+  later(T(585), () => { setBeat(0.5, 0.3); cls('h666tremble', true); flicker(); });
+  later(T(595), flicker);
+  later(T(610), () => ctx.say?.('THERE IS NO ROOM.'));
+  later(T(618), () => { blackout(2.2); });
+  later(T(300), spookyLoad);
+  later(T(558.4), spookyPlay); // 1:01 left
+  later(T(559), drain); // the last minute
+  later(T(579), ghostSpin); // 40 seconds left
+  later(T(589), () => { scene(); digits(); eyeSpin(); }); // 30 seconds left
+  later(T(619.4), crash);
 }
 
 export function start(c) { if (on) return; ctx = c; on = true; ended = false; begin(); }

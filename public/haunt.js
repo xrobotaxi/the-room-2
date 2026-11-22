@@ -156,8 +156,9 @@ export function start(c) {
   if (!scaresOn()) { watcherOnly(); return; }
   watcher(); cursor();
   const early = c.f13?.() ? 60 : 0; // Friday the 13th: every blackout comes a minute early
-  once(240 - early, () => lights()); // first blackout at 4 minutes
-  if (!c.jump) once(600 - early, () => lights()); // second blackout at 10 minutes, and no more after that (the jump-scare sequence in hscare.js runs it when that is on)
+  once(240 - early, () => { if (!ctx.long?.()) lights(); }); // first blackout at 4 minutes (3:00 in room 666, whose first 7 minutes are tighter)
+  once(180 - early, () => { if (ctx.long?.()) lights(); });
+  if (!c.jump) { once(600 - early, () => { if (!ctx.long?.()) lights(); }); once(500 - early, () => { if (ctx.long?.()) lights(); }); } // second blackout at 10 minutes, and no more after that (the jump-scare sequence in hscare.js runs it when that is on)
   every(20, 40, 10, () => { const h = new Date(); const e = ctx.f13?.() ? 59 : 0, hh = (h.getHours() + (e ? 1 : 0)) % 24; if (h.getMinutes() === e && (hh === 0 || hh === 3)) midnight(); });
   every(35, 80, 40, ambient);
 }

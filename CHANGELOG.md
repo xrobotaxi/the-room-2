@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.288
+- Room 666: every quiet stretch of 20 s or more before 7:00 is now 10 s shorter (10 of them), so the whole room is 100 s shorter and the crash is at about 8:39. The last minutes are unchanged relative to the crash.
+
 ## 2.0.0-alpha.287
 - Room 666: at 7:30 the room goes cold and gray and now stays that way until the end.
 

@@ -78,14 +78,14 @@ function walk(ms) {
 
 // ---------- the steps ----------
 function stage0() { busy = true; ctx.lights?.(); later(() => figure(true), 1800); after(60, stage1); } // 10:00, in the dark of the second blackout
-function midnightStart() { // 12:00 a.m. and 3:00 a.m.: the bells and the long blackout come from haunt.js, so she appears after them
-  if (busy || !ready()) return; busy = true; later(() => figure(true), 17000); after(77, stage1);
+function midnightStart(tight = false) { // 12:00 a.m. and 3:00 a.m.: the bells and the long blackout come from haunt.js, so she appears after them
+  if (busy || !ready()) return; busy = true; later(() => figure(true), 17000); after(tight ? 67 : 77, () => stage1(true, tight));
 }
-function stage1(chain = true) { // 11:00
+function stage1(chain = true, tight = false) { // 11:00
   play('whisper', 0.55);
   ctx.say?.('YOU SHOULD GET OUT!');
   later(() => ctx.say?.('NOW!!!!!'), 1300);
-  if (chain) after(60, stage2);
+  if (chain) after(tight ? 50 : 60, stage2);
 }
 function stage2(chain = true) { // 12:00
   if (!fig.on || fig.pending) figure(true); // however she got missed before, she is in the cemetery now
@@ -137,7 +137,7 @@ function stage3() { // 13:00
 }
 export function trigger(name) { // used by tests and by the "Preview" button
   if (!running) return;
-  ({ figure: () => figure(true), stage1: () => stage1(false), stage2: () => stage2(false), stage3, midnight: midnightStart })[name]?.();
+  ({ figure: () => figure(true), stage1: () => stage1(false), stage2: () => stage2(false), stage3, midnight: () => midnightStart(), midnight666: () => midnightStart(true) })[name]?.();
 }
 export function preview() { // the whole thing in about 15 seconds, and it can be run again and again without leaving anything behind
   if (!running) return;

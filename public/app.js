@@ -1401,7 +1401,7 @@ const ghost = { joined: false, say: null, redraw: null, timers: [], on: false };
 function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; ghost.caps = false; document.body.classList.remove('hflip'); eyeStop(); bigEyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
 function ghostStart() {
   if (ghost.on) return; ghost.on = true; ghost.t0 = Date.now(); eyeStart();
-  const speak = (text) => { const go = () => { if (!ghost.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
+  const speak = (text) => { const go = () => { if (!ghost.on || h666.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
   ghost.timers.push(setTimeout(() => speak('We know what you did.'), 120000));
   ghost.timers.push(setTimeout(() => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }, 240000));
   ghost.timers.push(setTimeout(() => speak("You won't get away with it."), 600000));
@@ -1421,7 +1421,7 @@ function h666Title(flip) {
   const t = document.querySelector('.titlerow h1'); if (!t) return;
   if (flip) { h666.title = t.textContent; t.textContent = '999'; t.classList.add('h666flip'); } else { t.classList.remove('h666flip'); if (h666.title) t.textContent = h666.title; }
 }
-function h666Midnight() { hauntMod?.then((m) => m.midnightNow()).catch(() => {}); jumpMod?.then((m) => m.trigger('midnight')).catch(() => {}); }
+function h666Midnight() { hauntMod?.then((m) => m.midnightNow()).catch(() => {}); jumpMod?.then((m) => m.trigger('midnight666')).catch(() => {}); }
 function h666Msg() { // a message arrived in the room
   if (!h666.on) return;
   h666.count++; try { localStorage.setItem('h666n:' + h666.roomId, String(h666.count)); } catch { /* storage unavailable */ }
@@ -1458,9 +1458,11 @@ function h666Sync(view) {
   if (ghost.on) {
     if (!ghost.joined) { h666.joinedByUs = true; h666After(2500, () => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }); }
     h666After(12000, () => ghostSay('You named it.'));
-    h666After(60000, () => ghostSay("We've been waiting."));
+    h666After(50000, () => ghostSay("We've been waiting."));
+    h666After(90000, () => ghostSay('We know what you did.'));
+    h666After(500000, () => ghostSay("You won't get away with it."));
   }
-  h666After(5 * 60000, h666Midnight);
+  h666After(220000, h666Midnight);
   h666After(66 * 60000, h666Midnight);
   // The ghost takes over the room: now and then nobody's words can be read, and about once an hour the next Enter does nothing.
   const blind = () => h666After(4 * 60000 + Math.random() * 5 * 60000, () => { document.body.classList.add('h666blind'); h666After(14000 + Math.random() * 10000, () => { document.body.classList.remove('h666blind'); blind(); }); });
