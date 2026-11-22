@@ -107,7 +107,7 @@ async function route() {
     }
     if (me === undefined && path !== '/') throw new Error('We could not reach 2Bot2. Check your connection and refresh the page.');
     state.user = me;
-    if (state.user && !isPro()) applyPack(); // themes belong to Pro: drop a look this account no longer has
+    if (state.user && (!isPro() || !state.user.admin)) applyPack(); // themes belong to Pro: drop a look this account no longer has
     if (!state.user) return known ? renderLanding() : renderNotFound();
   }
   if (!known) return renderNotFound();
@@ -1109,8 +1109,9 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
+const BETA_PACKS = ['tokyo', 'rain', 'matrix', 'hiphop']; // still in testing: only the owner picks these; guests see them inside the owner's room
 const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop'];
-const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; if (state.user && !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) ? v : ''; } catch { return ''; } };
+const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; if (state.user && !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && (!BETA_PACKS.includes(v) || !state.user || state.user.admin) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
@@ -2672,10 +2673,10 @@ function themesDialog() {
     card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packName()) setPack(''); }),
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
-    card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
-    card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
-    card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
-    card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
+    !state.user?.admin ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
+    !state.user?.admin ? null : card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
+    !state.user?.admin ? null : card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
+    !state.user?.admin ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [

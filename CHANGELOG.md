@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.315
+
+- At launch Pro members pick Neon Coast, Haunted Hours or Future. Cyber Tokyo Rain, Cyberpunk 2.0, The Matrix and Old School Hip Hop are in testing: only the owner picks them, and guests in the owner's room can still show them.
+
 ## 2.0.0-alpha.314
 
 - Every theme except Standard is now a Pro feature. Free and Plus accounts see a short "Part of Pro" note when they pick one, and can still view any theme inside a Pro member's room.
