@@ -3472,10 +3472,7 @@ async function renderRoom(roomId, rooms, notice) {
     mic = h('button', { class: 'mic', type: 'button', 'aria-label': 'Dictate a message', 'aria-pressed': 'false', title: 'Dictate', onclick: () => {
       if (rec) return rec.stop();
       let busy = false, skip = 0;
-      if (matrixOn() && soundOn()) { // in The Matrix the mic is the phone: pick up, hear someone say hello, and they hang up
-        busy = true; if (mxMention?.isConnected) { mxMention.scrollIntoView({ block: 'center' }); mxMention = null; }
-        (matrixMod ||= import('/matrixfx.js')).then((x) => x.pickup(soundOn)).catch(() => {}).then(() => { busy = false; });
-      } else matrixMod?.then((x) => x.unring()).catch(() => {});
+      matrixMod?.then((x) => x.unring()).catch(() => {}); // a ringing mic (Matrix @mention) just stops; no hello
       rec = new Speech();
       rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
       base = box.value ? box.value.replace(/\s*$/, ' ') : '';
