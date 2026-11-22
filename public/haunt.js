@@ -95,7 +95,7 @@ function hidden(force) {
   } else {
     const g = document.querySelector('.hext .h' + kind); if (!g) return;
     if (kind === 'name') { const tx = g.querySelector('text'); if (tx) tx.textContent = (ctx.name || 'YOU').toUpperCase(); }
-    g.classList.add('on'); later(() => g.classList.remove('on'), kind === 'door' ? 9000 : 7000); if (soundsOn() && kind === 'door') play('creak');
+    g.classList.add('on'); later(() => g.classList.remove('on'), kind === 'door' ? 9000 : 7000);
   }
 }
 function midnight(force) {
@@ -108,7 +108,7 @@ function midnight(force) {
 }
 function ambient() {
   if (!ambientOn() || !soundsOn()) return;
-  play(pick(['breath', 'whisper', 'creak']));
+  play(pick(['breath', 'whisper']));
 }
 
 // ---------- the watcher, the cursor ----------

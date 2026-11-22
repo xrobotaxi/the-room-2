@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.280
+- Haunted Hours: removed the creak (it sounded like a foghorn) from the random ambient sounds and the cemetery door.
+
 ## 2.0.0-alpha.279
 - Haunted Hours: removed the crow (the three little honks) from the random ambient sounds and from the jump-scare fake-out (the branch now crosses the screen in silence).
 
