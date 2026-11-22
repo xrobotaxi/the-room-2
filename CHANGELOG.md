@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.274
+- Haunted Hours: removed the random words from your chat drifting across the screen, and the hidden messages that wrote your name ("I SEE YOU, <name>") and the name on the gravestone. The little door still appears now and then.
+
 ## 2.0.0-alpha.273
 - Haunted jump scare: the walking figure now shows in step with the sound. The black screen lifts for an instant on each of the four footsteps of the recording and she is one step closer each time, ending on the star. (Before, the flashes fell between the steps and the fourth step came after she had already arrived.)
 
