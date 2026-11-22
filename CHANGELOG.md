@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.321
+
+- Neon Coast on phones: the "Welcome to Miami" now plays on the first touch of the screen (a phone keeps sound locked until then) instead of needing the speaker button pressed twice.
+
 ## 2.0.0-alpha.320
 
 - Room 666 crash: "Choose another room." now appears 2 seconds after "THIS ROOM IS DEAD." (it used to take 9) and it is a button. Tapping it opens one of your other rooms, still in the Haunted theme. If 666 was your only room, you get the rooms page with a note to make a new one.

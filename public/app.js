@@ -2401,17 +2401,38 @@ function applyPack() {
 // Neon Coast welcome: a recorded "Welcome to Miami" (public/sounds/miami.mp3) plays when the room first loads in this theme, and when you
 // switch the theme on. It follows the sound button. It is played through the audio context, which phones allow after a tap.
 let radioStop = null, neonWelcomed = false, miamiBuf = null;
-function neonRadio() {
-  if (!soundOn()) return;
+let welcomeWaiting = false, unlockOff = null;
+function playMiami() {
   try {
-    if (radioStop) radioStop(); neonWelcomed = true;
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
     const ac = audioCtx; let src = null, dead = false;
     radioStop = () => { dead = true; try { src?.stop(); } catch { /* already stopped */ } radioStop = null; };
     (miamiBuf ? Promise.resolve(miamiBuf) : fetch('/sounds/miami.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? ac.decodeAudioData(b) : null)).then((b) => (miamiBuf = b)))
       .then((buf) => { if (dead || !buf) return; src = ac.createBufferSource(); src.buffer = buf; const g = ac.createGain(); g.gain.value = 1; src.connect(g).connect(ac.destination); src.onended = () => { if (!dead) radioStop = null; }; src.start(); })
       .catch(() => {});
+  } catch { /* sound is optional */ }
+}
+// Phones keep audio locked until the first touch. If the welcome could not start, the first touch anywhere (a tap, a swipe lift) unlocks the sound and plays it.
+function welcomeTry() {
+  if (!welcomeWaiting || !audioCtx) return;
+  audioCtx.resume().then(() => {
+    if (!welcomeWaiting || audioCtx.state !== 'running') return;
+    welcomeWaiting = false; unlockOff?.();
+    if (soundOn() && packOn()) playMiami();
+  }).catch(() => {});
+}
+function armAudioUnlock() {
+  if (unlockOff) return;
+  const evs = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+  evs.forEach((e) => addEventListener(e, welcomeTry, { capture: true, passive: true }));
+  unlockOff = () => { evs.forEach((e) => removeEventListener(e, welcomeTry, { capture: true })); unlockOff = null; };
+}
+function neonRadio() {
+  if (!soundOn()) return;
+  try {
+    if (radioStop) radioStop(); neonWelcomed = true; welcomeWaiting = false;
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'running') return playMiami();
+    welcomeWaiting = true; armAudioUnlock(); welcomeTry(); // locked (a phone before its first touch): wait for the first touch
   } catch { /* sound is optional */ }
 }
 
