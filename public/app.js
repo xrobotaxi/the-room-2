@@ -107,9 +107,10 @@ async function route() {
     }
     if (me === undefined && path !== '/') throw new Error('We could not reach 2Bot2. Check your connection and refresh the page.');
     state.user = me;
-    if (state.user && (!isPro() || !state.user.admin)) applyPack(); // themes belong to Pro: drop a look this account no longer has
+    packFix(); // themes belong to a signed-in Pro account: show or drop the saved look to match who is here
     if (!state.user) return known ? renderLanding() : renderNotFound();
   }
+  packFix();
   if (!known) return renderNotFound();
   if (state.user.choose_plan) return renderPlanPicker(path);
   if (!state.providers.length) {
@@ -1112,7 +1113,7 @@ const stars = (() => {
 const BETA_PACKS = ['tokyo', 'rain', 'hiphop']; // still in testing: only the owner picks these; guests see them inside the owner's room
 const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop'];
 const onPhone = () => Boolean(window.matchMedia?.('(max-width: 700px), (pointer: coarse) and (max-width: 950px)').matches); // Digital Rain is left off phones
-const packName = () => { if (shared.on) return PACKS.includes(shared.name) && !(shared.name === 'matrix' && onPhone()) ? shared.name : ''; if (state.user && !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && !(v === 'matrix' && onPhone()) && (!BETA_PACKS.includes(v) || !state.user || state.user.admin) ? v : ''; } catch { return ''; } };
+const packName = () => { if (shared.on) return PACKS.includes(shared.name) && !(shared.name === 'matrix' && onPhone()) ? shared.name : ''; if (!state.user || !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && !(v === 'matrix' && onPhone()) && (!BETA_PACKS.includes(v) || state.user.admin) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
@@ -2366,6 +2367,7 @@ function wallpaperDialog() {
     h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
+function packFix() { const want = packName(), have = PACKS.find((k) => document.body.classList.contains(k)) || ''; if (want !== have) applyPack(); }
 function applyPack() {
   const on = packOn();
   const was = document.body.classList.contains('neon');

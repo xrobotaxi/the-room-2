@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.319
+
+- Signing out now drops the saved theme: the homepage, sign-in and landing pages show the normal look (and logo) to anyone who is not signed in. Signing back in as Pro brings the theme back.
+
 ## 2.0.0-alpha.318
 
 - Digital Rain is not offered on phones (it is hidden from the theme list there, and a phone shows the normal look in a room that uses it). Computers and large tablets are unchanged.
