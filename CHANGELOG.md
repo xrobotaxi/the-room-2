@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.304
+- Old School Hip Hop now uses a real photographed Brooklyn brownstone block at night, in animated layers: the streetlamp flickers, four lit windows switch on and off on their own, steam rises off the manhole, and a gold crown floats in the sky. Still has the film grain, vignette and the vinyl beat.
+
 ## 2.0.0-alpha.303
 - Fixed: after a few idle minutes in Future, the whole page turned into the Neon Coast sunset. Future's idle ("cruise") mode used the same class name as Neon Coast's room-entry postcard, so the postcard's sunset background landed on the page. Future's idle mode now has its own name.
 

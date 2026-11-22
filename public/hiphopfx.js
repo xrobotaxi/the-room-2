@@ -1,66 +1,20 @@
-// Old School Hip Hop, Brooklyn: a brownstone block at night with stoops, a flickering streetlamp, a gold crown in the sky, film grain, and (when sound is on) vinyl crackle under a slow, dark boom-bap loop. Drawn on this page only. start({ soundOn }) / stop().
+// Old School Hip Hop, Brooklyn: a photographed brownstone block at night in animated layers (flickering lamp, windows that switch on and off, steam, a gold crown), film grain, and (when sound is on) vinyl crackle under a slow, dark boom-bap loop. Drawn on this page only. start({ soundOn }) / stop().
 
-const NS = 'http://www.w3.org/2000/svg';
 const BPM = 88, STEP = 60 / BPM / 4; // sixteenth notes
 let running = false, scene = null, ac = null, iv = 0, nextAt = 0, step = 0, ctx = null, unlock = null, crackleAt = 0;
 const cleanups = [];
 
-function svgEl(tag, attrs = {}, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.append(e); return e; }
-let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-
-function city() { // a Brooklyn brownstone block at night: stoops, a streetlamp, a crown in the sky
-  seed = 11;
-  const svg = svgEl('svg', { class: 'hhwall', viewBox: '0 0 1600 900', preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true' });
-  const defs = svgEl('defs', {}, svg);
-  const sky = svgEl('linearGradient', { id: 'hhsky', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-  for (const [o, c] of [[0, '#030408'], [.6, '#120d16'], [1, '#2a1a18']]) svgEl('stop', { offset: o, 'stop-color': c }, sky);
-  svgEl('rect', { width: 1600, height: 900, fill: 'url(#hhsky)' }, svg);
-  // a gold crown hanging in the sky
-  const cr = svgEl('g', { transform: 'translate(1180 70) scale(2.6)', opacity: .55 }, svg);
-  svgEl('path', { d: 'M0 44 L6 8 L24 28 L40 0 L56 28 L74 8 L80 44 Z', fill: '#c9a227', stroke: '#000', 'stroke-width': 1.5 }, cr);
-  svgEl('rect', { x: 0, y: 44, width: 80, height: 9, fill: '#e6c14a', stroke: '#000', 'stroke-width': 1.5 }, cr);
-  for (const x of [6, 40, 74]) svgEl('circle', { cx: x, cy: x === 40 ? 4 : 8, r: 3.5, fill: '#b3261e' }, cr);
-  // brownstones
-  const row = svgEl('g', {}, svg), lit = svgEl('g', { fill: '#ffc861' }, svg);
-  const cols = ['#3a1f1a', '#4a2a20', '#2f1a18', '#3d2519', '#35201c'];
-  const W = 230;
-  for (let i = 0, x = -30; x < 1640; i++, x += W) {
-    const top = 250 + Math.floor(rnd() * 3) * 30, col = cols[i % cols.length];
-    svgEl('rect', { x, y: top, width: W - 4, height: 790 - top, fill: col }, row);
-    svgEl('rect', { x: x - 6, y: top - 14, width: W + 8, height: 18, fill: '#1a0e0b' }, row); // cornice
-    for (let k = 0; k < 4; k++) svgEl('rect', { x: x + 14 + k * 54, y: top - 8, width: 30, height: 6, fill: '#2a1612' }, row);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) { // tall arched windows
-      const wx = x + 36 + c * 110, wy = top + 40 + r * 120;
-      svgEl('path', { d: `M${wx} ${wy + 84} V${wy + 22} a22 22 0 0 1 44 0 V${wy + 84} Z`, fill: '#0b0709', stroke: '#1d100c', 'stroke-width': 4 }, row);
-      if (rnd() > .6) svgEl('path', { d: `M${wx + 3} ${wy + 81} V${wy + 22} a19 19 0 0 1 38 0 V${wy + 81} Z`, opacity: .25 + rnd() * .5 }, lit);
-    }
-    if (i % 3 === 1) { const g = svgEl('g', { stroke: '#050405', 'stroke-width': 3, fill: 'none' }, row); // fire escape
-      for (const y of [top + 150, top + 270]) { svgEl('path', { d: `M${x + 20} ${y} H${x + W - 30}` }, g); svgEl('path', { d: `M${x + 20} ${y - 22} H${x + W - 30} M${x + 20} ${y} V${y - 22} M${x + W - 30} ${y} V${y - 22}`, 'stroke-width': 1.5 }, g); }
-      svgEl('path', { d: `M${x + W - 30} ${top + 150} L${x + 60} ${top + 270}`, 'stroke-width': 2 }, g); }
-    // stoop and door
-    const dx = x + 76;
-    svgEl('path', { d: `M${dx - 20} 790 V690 a40 40 0 0 1 80 0 V790 Z`, fill: '#070405', stroke: '#1d100c', 'stroke-width': 4 }, row);
-    svgEl('path', { d: `M${dx - 16} 690 a36 36 0 0 1 72 0 Z`, opacity: .5 }, lit);
-    for (let st = 0; st < 5; st++) svgEl('rect', { x: dx - 50 - st * 4, y: 790 - st * 20, width: 150 + st * 8, height: 20, fill: st % 2 ? '#1c1613' : '#241c18' }, row);
-    svgEl('path', { d: `M${dx - 54} 790 L${dx - 24} 690 M${dx - 24} 690 H${dx + 100}`, stroke: '#050405', 'stroke-width': 3, fill: 'none' }, row);
-  }
-  // sidewalk, curb, wet street
-  svgEl('rect', { x: 0, y: 810, width: 1600, height: 40, fill: '#1c1b20' }, svg);
-  svgEl('rect', { x: 0, y: 846, width: 1600, height: 6, fill: '#34323a' }, svg);
-  svgEl('rect', { x: 0, y: 852, width: 1600, height: 48, fill: '#0a0a0e' }, svg);
-  // a streetlamp with a pool of orange light that flickers
-  const lx = 840, lamp = svgEl('g', {}, svg);
-  svgEl('rect', { x: lx - 4, y: 330, width: 8, height: 490, fill: '#050406' }, lamp);
-  svgEl('path', { d: `M${lx} 336 q-4 -30 40 -34 h28 v10 h-24 q-30 4 -34 24 Z`, fill: '#050406' }, lamp);
-  svgEl('rect', { x: lx + 40, y: 312, width: 30, height: 8, fill: '#ffb347' }, lamp);
-  const gl = svgEl('radialGradient', { id: 'hhglow', cx: '50%', cy: '50%', r: '50%' }, defs);
-  svgEl('stop', { offset: 0, 'stop-color': '#ffb347', 'stop-opacity': '.55' }, gl); svgEl('stop', { offset: 1, 'stop-color': '#ffb347', 'stop-opacity': 0 }, gl);
-  svgEl('ellipse', { class: 'hhlamp', cx: lx + 56, cy: 330, rx: 360, ry: 330, fill: 'url(#hhglow)' }, svg);
-  svgEl('ellipse', { class: 'hhlamp', cx: lx + 56, cy: 872, rx: 300, ry: 30, fill: 'url(#hhglow)' }, svg);
-  const vg = svgEl('radialGradient', { id: 'hhvig', cx: '50%', cy: '55%', r: '75%' }, defs);
-  svgEl('stop', { offset: .5, 'stop-color': '#000', 'stop-opacity': 0 }, vg); svgEl('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': .7 }, vg);
-  svgEl('rect', { width: 1600, height: 900, fill: 'url(#hhvig)' }, svg);
-  return svg;
+// The picture is a stack of registered layers (back to front): the street, four lit windows, steam, the lamp glow, and a crown in the sky.
+const WIN_CLIPS = ['inset(0 78% 0 0)', 'inset(0 35% 0 22%)', 'inset(0 12% 0 65%)', 'inset(0 0 0 88%)'];
+function city() {
+  const box = document.createElement('div'); box.className = 'hhstack';
+  const img = (name, cls) => { const i = document.createElement('img'); i.src = `/haunt/hiphop_${name}.webp`; i.alt = ''; i.decoding = 'async'; i.draggable = false; i.className = cls; box.append(i); return i; };
+  img('clean', 'hhl hhbase');
+  WIN_CLIPS.forEach((c, k) => { const w = img('windows', `hhl hhwin hhwin${k}`); w.style.setProperty('clip-path', c); w.style.setProperty('-webkit-clip-path', c); });
+  img('steam', 'hhl hhsteam');
+  img('lamp', 'hhl hhlamp');
+  img('crown', 'hhcrown');
+  return box;
 }
 
 // ---------- a quiet boom-bap loop (follows the speaker button) ----------
