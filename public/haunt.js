@@ -71,11 +71,12 @@ export function replySound() { if (!running || !soundsOn()) return; play(Math.ra
 // ---------- the scares ----------
 let blackouts = 0;
 function lights(long = false) {
-  long = long || !!ctx.long?.(); // in room 666 every blackout is a long one
-  const b = el('div', 'haunt-black' + (long ? ' long' : '')); drop(b, (long ? 7 : 3.4) * 1000);
+  const room666 = !!ctx.long?.(); // in room 666 every blackout is a long one (about 5 seconds); the midnight ones are longer still (7)
+  const len = long ? 7 : room666 ? 5 : 3.4; long = long || room666;
+  const b = el('div', 'haunt-black' + (long ? ' long' : '') + (len === 5 ? ' l5' : '')); drop(b, len * 1000);
   if (soundsOn() && !long) play('snuff');
   later(() => ctx.dead?.(), 1800); // the name on the logo changes while the room is dark
-  if (++blackouts === 2) later(() => ctx.eye?.(), (long ? 7 : 3.4) * 1000 + 200); // after the second blackout the big eye appears
+  if (++blackouts === 2) later(() => ctx.eye?.(), len * 1000 + 200); // after the second blackout the big eye appears
 }
 function whisperWord() {
   if (Date.now() - lastKey < 8000) return; // not while someone is typing

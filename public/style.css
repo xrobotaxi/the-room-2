@@ -1366,6 +1366,7 @@ body.horrorcalm .hpent, body.horrorcalm .hpseg { animation: none !important; opa
 .haunt-layer { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
 .haunt-black { position: absolute; inset: 0; background: #000; opacity: 0; animation: hblack 3.2s linear forwards; }
 .haunt-black.long { animation-duration: 7s; }
+.haunt-black.long.l5 { animation-duration: 5s; }
 @keyframes hblack { 0% { opacity: 0; } 5% { opacity: 1; } 10% { opacity: .3; } 14% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
 .haunt-word { position: absolute; font-family: 'Fell SC', serif; letter-spacing: .2em; color: #d8c8b0; opacity: 0; filter: blur(2px); animation: hword 8s ease-in-out forwards; text-transform: lowercase; }
 @keyframes hword { 0% { opacity: 0; transform: translateY(8px); } 30% { opacity: .17; } 65% { opacity: .12; } 100% { opacity: 0; filter: blur(6px); } }

@@ -1404,7 +1404,7 @@ function ghostStart() {
 //  - Alexa is already in the room, and says "You named it."
 //  - the title sometimes flips to 999 (upside down); the room's tile in the rooms list is red and its number burns away
 //  - a red counter behind the cemetery counts the messages in the room; at 6 a bell tolls, at 66 the lights die, at 666 she walks to the star
-//  - every blackout is long, and at 6 and at 66 minutes in the room it is "midnight": bells, the long blackout and the jump-scare sequence
+//  - every blackout is long, and at 5 and at 66 minutes in the room it is "midnight": bells, the long blackout and the jump-scare sequence
 const h666 = { on: false, name: '', roomId: null, timers: [], count: 0, joinedByUs: false, title: '' };
 const nameIs666 = (n) => /^\s*666\s*$/.test(n || '');
 const h666Ok = () => nameIs666(h666.name) && horrorOn() && horrorFx() === 'on';
@@ -1443,9 +1443,9 @@ function h666Sync(view) {
   if (ghost.on) {
     if (!ghost.joined) { h666.joinedByUs = true; h666After(2500, () => { ghost.joined = true; document.body.classList.add('hflip'); ghost.redraw?.(); }); }
     h666After(12000, () => ghostSay('You named it.'));
-    h666After(100000, () => ghostSay("We've been waiting."));
+    h666After(60000, () => ghostSay("We've been waiting."));
   }
-  h666After(6 * 60000, h666Midnight);
+  h666After(5 * 60000, h666Midnight);
   h666After(66 * 60000, h666Midnight);
   // The ghost takes over the room: now and then nobody's words can be read, and about once an hour the next Enter does nothing.
   const blind = () => h666After(4 * 60000 + Math.random() * 5 * 60000, () => { document.body.classList.add('h666blind'); h666After(14000 + Math.random() * 10000, () => { document.body.classList.remove('h666blind'); blind(); }); });

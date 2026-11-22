@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.255
+
+- Haunted, room 666: new times. "We've been waiting." comes at 1:00 (it was 1:40). The first "midnight" (bells, long blackout, then the figure, the text, the walk and the face) starts at 5:00 (it was 6:00); the second is still at 66:00. Blackouts in room 666 last about 5 seconds (they were 7); the midnight blackouts stay 7.
+
 ## 2.0.0-alpha.254
 
 - Whose assistant is it (rooms with more than one person): an assistant's picture carries a small badge with its owner's initial, in the owner's color (in messages, the roster and the @ list); its messages show "Claude · Maria"; and the "In this room" panel groups each person with their own assistants under them, you first.
