@@ -91,6 +91,7 @@ async function route() {
   const target = (path.match(/^\/room\/([\w-]+)$/) || [])[1] || null;
   if (shared.on && shared.roomId !== target) sharedOff(); // leaving the room puts the guest's own look back
   if (h666.on && h666.roomId !== target) h666Stop();
+  if (alexaMaze.on && alexaMaze.roomId !== target) alexaStop();
   if (state.room && state.room.id !== target) {
     app.querySelector('.panel.chat')?.replaceChildren(h('p', { class: 'muted loadingline', role: 'status' }, 'Loading…'));
     app.querySelector('aside.side')?.replaceChildren();
@@ -1445,6 +1446,22 @@ function h666Stop() {
   h666.joinedByUs = false;
 }
 let h666fxMod = null;
+// Alexa's maze: a room named exactly "Alexa" in the Haunted theme (public/alexamaze.js). Nothing is sent to anyone.
+const alexaMaze = { on: false, roomId: null };
+const isAlexaName = (n) => /^\s*alexa\s*$/i.test(n || '');
+let alexaMod = null;
+function alexaSync(view) {
+  const ok = !!view?.room && isAlexaName(view.room.name) && horrorOn() && horrorFx() === 'on';
+  if (!ok) { alexaStop(); return; }
+  if (alexaMaze.on && alexaMaze.roomId === view.room.id) return;
+  alexaMaze.on = true; alexaMaze.roomId = view.room.id;
+  (alexaMod ||= import('/alexamaze.js')).then((m) => { if (alexaMaze.on) m.start({ soundOn, leave: alexaLeave }); }).catch(() => {});
+}
+function alexaStop() { if (!alexaMaze.on) return; alexaMaze.on = false; alexaMaze.roomId = null; alexaMod?.then((m) => m.stop()).catch(() => {}); }
+async function alexaLeave() { // after the maze (or a "no"): to another room, never an Alexa one
+  alexaStop();
+  try { const list = (await api('GET', '/api/rooms')).rooms || []; const r = list.find((x) => !isAlexaName(x.name)); go(r ? '/room/' + r.id : '/'); } catch { go('/'); }
+}
 function h666Sync(view) {
   if (view) { h666.name = view.room.name; h666.roomId = view.room.id; }
   if (!h666Ok()) { h666Stop(); return; }
@@ -3562,7 +3579,7 @@ async function renderRoom(roomId, rooms, notice) {
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
-    try { h666Sync(view); } catch {} // the room may have been renamed
+    try { h666Sync(view); } catch {} try { alexaSync(view); } catch {} // the room may have been renamed
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
@@ -3917,7 +3934,7 @@ async function renderRoom(roomId, rooms, notice) {
   drawSide();
   loadPro();
   themeFill = () => fill(themeSlot, themeBar(view));
-  sharedSync(view); reportTheme(); try { h666Sync(view); } catch {}
+  sharedSync(view); reportTheme(); try { h666Sync(view); } catch {} try { alexaSync(view); } catch {}
 
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {

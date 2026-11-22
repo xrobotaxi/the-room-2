@@ -1774,3 +1774,19 @@ body.h666spin .haunt-cursor { display: none !important; }
 .h666eyefly { animation: none !important; transform: scale(1); transition: translate 1.5s cubic-bezier(.6, 0, 1, .7), scale 1.5s ease-in; translate: 640px -720px; scale: 3.2; }
 
 .hbe-3d { display: block; width: 100%; height: 100%; }
+
+/* Alexa's maze (public/alexamaze.js) */
+.amz { position: fixed; inset: 0; z-index: 9000; background-color: rgba(0, 0, 0, 0); transition: background-color 7s ease-in; pointer-events: none; font-family: "Courier New", monospace; color: #cfc7b8; overflow: hidden; }
+.amz.dark { background-color: #000; } .amz.live { pointer-events: auto; } .amz.maze { touch-action: none; user-select: none; -webkit-user-select: none; }
+.amz.blind .amzstage, .amz.blind .amzhint { opacity: 0; transition: opacity .15s; }
+.amztext { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: min(640px, 86vw); text-align: center; font-size: clamp(16px, 2.4vw, 24px); line-height: 1.6; letter-spacing: .04em; }
+.amztext p { margin: .3em 0; } .amztext .alexa { color: #d8452d; }
+.amzin { display: block; margin: 1.2em auto 0; background: transparent; border: 0; border-bottom: 1px solid #6b2a1f; color: #f0e6d6; font: inherit; text-align: center; width: 9em; outline: none; caret-color: #d8452d; }
+.amzstage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; background-size: 100% 100%; background-color: #000; touch-action: none; }
+.amzstage.play { cursor: none; }
+.amzchar { position: absolute; left: -18px; top: -21px; width: 36px; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
+.amzhint { position: absolute; top: 10px; left: 0; width: 100%; text-align: center; color: #a79b88; font-size: 14px; opacity: .75; pointer-events: none; }
+.amzflash { position: absolute; inset: 0; background: #a00; opacity: 0; pointer-events: none; } .amzflash.hit { animation: amzhit .35s ease-out; } @keyframes amzhit { 0% { opacity: .55; } 100% { opacity: 0; } }
+.amzface { position: absolute; inset: 0; background: #000; opacity: 0; } .amzface img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.amzface.show { opacity: 1; animation: amzzoom 2.6s ease-out; } @keyframes amzzoom { 0% { transform: scale(1); } 100% { transform: scale(1.18); } }
+.amzleave { position: absolute; right: 14px; bottom: 12px; background: none; border: 0; color: #fff; opacity: .28; font: inherit; font-size: 12px; cursor: pointer; }

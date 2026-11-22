@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.291
+- Haunted Hours: Alexa's maze. A room named exactly Alexa fades to black and Alexa asks for help escaping. Yes puts you in a three-board Scary Maze (touch a side and you start over; mouse or finger); where the road narrows to a thread the jump scare lands. No: "Then I'll find another way", and the scare comes anyway. Either way you are then sent to another room.
+
 ## 2.0.0-alpha.290
 - Trophies: the Trophies item is in the account menu in every theme (it only showed in Neon Coast). Without Pro it says "Pro only" and the dialog explains. Trophies are earned only by Pro members, in their own theme, and every theme now has some: Cyber Tokyo Rain, Cyberpunk 2.0, The Matrix (including a hidden one for the White Rabbit knock) and Haunted Hours (including a hidden one for a dead room 666).
 

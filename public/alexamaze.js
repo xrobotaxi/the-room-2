@@ -1,0 +1,143 @@
+// Alexa's maze (Haunted Hours): a room named exactly "Alexa" fades to black and Alexa asks for help escaping, as she did the first time.
+// Say yes and you are in a Scary Maze: carry her through three boards without touching the sides (a touch sends you back to the start).
+// Where the road narrows to a thread on the last board, the jump scare lands. Say no and she "finds another way": the scare comes anyway.
+// Afterwards you are sent to another room. Drawn on this page only. start({ soundOn(), leave() }) / stop().
+
+const W = 1600, H = 900, R = 17; // the board, and the radius of the hit circle (34 px across)
+const BOARDS = [
+  { img: '/haunt/maze1.webp', start: [244, 696], circle: [244, 696, 115], rects: [[172, 150, 316, 712], [172, 150, 788, 294], [644, 150, 788, 648], [644, 504, 1208, 648], [1073, 217, 1199, 639], [1073, 217, 1663, 343]] },
+  { img: '/haunt/maze2.webp', start: [0, 280], rects: [[-63, 217, 1413, 343], [1287, 217, 1413, 507], [249, 381, 1413, 507], [258, 390, 366, 654], [258, 546, 1168, 654], [1060, 546, 1168, 809], [346, 701, 1168, 809], [346, 701, 454, 954]] },
+  { img: '/haunt/maze3.webp', start: [400, 0], rects: [[346, -54, 454, 254], [346, 146, 1382, 254], [1274, 146, 1382, 448], [484, 358, 1364, 430], [484, 358, 556, 626], [484, 554, 972, 626], [900, 554, 972, 792], [918, 738, 1322, 774]] },
+];
+const THREAD = [960, 738, 1322, 774]; // the thinnest part of the last board: stepping into it is the end
+
+let ctx = null, root = null, stage = null, chr = null, textBox = null, hint = null, flash = null, on = false;
+let ac = null, beatIv = 0, beatSec = 0, scream = null;
+let board = 0, x = 0, y = 0, mode = 'dark', fails = 0, scale = 1, ox = 0, oy = 0, lastAng = 0;
+const timers = new Set(), cleanups = [];
+const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (on) fn(); }, ms); timers.add(t); return t; };
+const mk = (tag, cls, parent = root) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
+const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
+
+function audio() {
+  if (!ctx?.soundOn()) return null;
+  try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; }
+}
+function tone(f0, f1, secs, peak, type = 'sine') {
+  const a = audio(); if (!a) return; const t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + secs);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + secs);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + secs + 0.05);
+}
+const thump = () => { tone(70, 40, 0.2, 0.5); setTimeout(() => tone(64, 38, 0.2, 0.3), 190); };
+function beat(sec) { if (sec === beatSec) return; beatSec = sec; clearInterval(beatIv); beatIv = 0; if (sec) beatIv = setInterval(() => { if (on) thump(); }, sec * 1000); }
+let faceSrc = '/haunt/face.webp';
+function preloadFace() { // her face: public/haunt/mazeface.webp when it exists, otherwise the nun's face from the other jump scare
+  const im = new Image(); im.onload = () => { faceSrc = '/haunt/mazeface.webp'; }; im.onerror = () => { const f = new Image(); f.src = '/haunt/face.webp'; }; im.src = '/haunt/mazeface.webp';
+}
+async function loadScream() { try { const a = audio(); if (a && !scream) scream = await a.decodeAudioData(await (await fetch('/haunt/scream.mp3')).arrayBuffer()); } catch { /* optional sound */ } }
+function playScream() { const a = audio(); if (!a || !scream) return; const s = a.createBufferSource(), g = a.createGain(); s.buffer = scream; g.gain.value = 0.9; s.connect(g).connect(a.destination); s.start(); }
+
+// ---------- the road ----------
+const inRect = (r, px, py) => px >= r[0] && px < r[2] && py >= r[1] && py < r[3];
+function onRoad(b, px, py) { const B = BOARDS[b]; if (B.circle && Math.hypot(px - B.circle[0], py - B.circle[1]) <= B.circle[2]) return true; return B.rects.some((r) => inRect(r, px, py)); }
+function fits(b, cx, cy) { // the whole hit circle must be on the road
+  if (!onRoad(b, cx, cy)) return false;
+  for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; if (!onRoad(b, cx + Math.cos(a) * R, cy + Math.sin(a) * R)) return false; }
+  return true;
+}
+
+// ---------- layout ----------
+function layout() {
+  if (!stage) return;
+  scale = Math.min(innerWidth / W, innerHeight / H); ox = (innerWidth - W * scale) / 2; oy = (innerHeight - H * scale) / 2;
+  stage.style.setProperty('transform', `translate(${ox}px, ${oy}px) scale(${scale})`);
+  if (hint) hint.textContent = mode === 'wait' ? (innerHeight > innerWidth ? 'Turn your phone sideways. ' : '') + 'Put your finger or cursor on her to begin.' : '';
+}
+function place() {
+  if (!chr) return;
+  chr.style.setProperty('transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${lastAng.toFixed(1)}deg)`);
+}
+function showBoard() { stage.style.setProperty('background-image', `url(${BOARDS[board].img})`); }
+
+// ---------- the story ----------
+function line(who, text, cls = '') { const p = mk('p', cls + (who ? ' alexa' : ''), textBox); let i = 0; const step = () => { p.textContent = text.slice(0, ++i); if (i < text.length) later(step, 55); }; step(); return text.length * 55; }
+function ask() {
+  mode = 'ask'; root.classList.add('live');
+  const d = line(true, 'You helped me escape the first time.');
+  later(() => { const d2 = line(true, "I'm stuck again. Will you help me get out?"); later(() => {
+    const form = mk('form', 'amzform', textBox), inp = mk('input', 'amzin', form); inp.setAttribute('autocomplete', 'off'); inp.setAttribute('aria-label', 'yes or no'); inp.placeholder = 'yes / no';
+    form.addEventListener('submit', (e) => { e.preventDefault(); const v = inp.value.trim().toLowerCase(); inp.value = '';
+      if (v === 'yes' || v === 'y') { form.remove(); yes(); } else if (v === 'no' || v === 'n') { form.remove(); no(); } else if (v) { const p = mk('p', 'alexa', textBox); p.textContent = 'Type yes or no.'; later(() => p.remove(), 2200); } });
+    inp.focus(); loadScream(); preloadFace();
+  }, d2 + 600); }, d + 700);
+}
+function no() { mode = 'scared'; line(true, "Then I'll find another way."); later(() => scare('I’m already out.'), 3200); }
+function yes() {
+  line(true, "Thank you. Don't touch the sides.");
+  later(() => { textBox.replaceChildren(); startMaze(); }, 3600);
+}
+
+// ---------- the maze ----------
+function startMaze() {
+  root.classList.add('maze'); stage = mk('div', 'amzstage'); chr = mk('img', 'amzchar', stage); chr.src = '/haunt/mazechar.webp'; chr.alt = ''; chr.setAttribute('aria-hidden', 'true');
+  hint = mk('div', 'amzhint'); flash = mk('div', 'amzflash');
+  root.prepend(stage); root.append(hint, flash);
+  listen(window, 'resize', layout);
+  listen(root, 'pointermove', onMove); listen(root, 'pointerdown', onDown); listen(root, 'pointerup', onUp); listen(root, 'pointercancel', onUp);
+  toStart(); beat(1.3);
+}
+function toStart() { board = 0; [x, y] = BOARDS[0].start; lastAng = 0; mode = 'wait'; stage.classList.remove('play'); showBoard(); place(); layout(); }
+const toBoard = (e) => [(e.clientX - ox) / scale, (e.clientY - oy) / scale];
+function onDown(e) { if (mode !== 'wait') return; const [px, py] = toBoard(e); if (Math.hypot(px - x, py - y) < (e.pointerType === 'touch' ? 80 : 40)) begin(); }
+function onUp(e) { if (e.pointerType === 'touch' && mode === 'play') { mode = 'wait'; stage.classList.remove('play'); layout(); } }
+function begin() { mode = 'play'; stage.classList.add('play'); hint.textContent = ''; }
+function onMove(e) {
+  const [px, py] = toBoard(e);
+  if (mode === 'wait') { if (e.pointerType !== 'touch' && Math.hypot(px - x, py - y) < 40) begin(); return; }
+  if (mode !== 'play') return;
+  const n = Math.max(1, Math.ceil(Math.hypot(px - x, py - y) / 4)); // every step of the way must stay on the road, so you cannot skip over a wall
+  let cx = x, cy = y;
+  for (let k = 1; k <= n; k++) {
+    const sx = x + (px - x) * k / n, sy = y + (py - y) * k / n;
+    if (!fits(board, sx, sy)) { hit(); return; }
+    cx = sx; cy = sy;
+    if (board === 2 && inRect(THREAD, cx, cy) && cx >= THREAD[0]) { x = cx; y = cy; place(); scare('Thank you for letting me out.'); return; }
+  }
+  if (Math.hypot(cx - x, cy - y) > 1) lastAng = Math.atan2(cy - y, cx - x) * 180 / Math.PI + 90;
+  x = cx; y = cy;
+  if (board === 0 && x >= W - 6) { board = 1; x -= W; showBoard(); beat(1.1); } // off the right edge onto the second board
+  else if (board === 1 && y >= H - 6) { board = 2; y -= H; showBoard(); beat(0.9); } // off the bottom onto the third
+  if (board === 2 && y > 540) beat(0.55);
+  place();
+}
+function hit() { // a touch on the side: back to the very beginning
+  fails++; flash.classList.remove('hit'); void flash.offsetWidth; flash.classList.add('hit'); tone(110, 45, 0.35, 0.6, 'sawtooth'); tone(900, 200, 0.12, 0.2, 'square');
+  toStart(); beat(1.3);
+}
+
+// ---------- the scare ----------
+function scare(after) {
+  mode = 'scared'; beat(0); stage?.classList.remove('play'); loadScream();
+  root.classList.add('blind'); hint && (hint.textContent = ''); textBox.replaceChildren();
+  later(() => { // a breath of silence in the dark, then her face and the scream arrive together
+    const f = mk('div', 'amzface'), img = mk('img', '', f); img.alt = ''; img.src = faceSrc;
+    f.classList.add('show'); playScream(); later(() => { f.remove(); line(true, after); later(() => ctx.leave?.(), 3400); }, 2600);
+  }, 900);
+}
+
+// ---------- start / stop ----------
+export function start(c) {
+  if (on) return; ctx = c; on = true; mode = 'dark'; fails = 0;
+  root = mk('div', 'amz', document.body); textBox = mk('div', 'amztext');
+  const bye = mk('button', 'amzleave'); bye.type = 'button'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
+  listen(window, 'keydown', (e) => { if (e.key === 'Escape') ctx.leave?.(); });
+  later(() => root.classList.add('dark'), 3000); // the room slowly goes black
+  later(ask, 11000);
+}
+export function stop() {
+  on = false; clearInterval(beatIv); beatIv = 0; beatSec = 0;
+  for (const t of timers) clearTimeout(t); timers.clear();
+  while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
+  root?.remove(); root = stage = chr = textBox = hint = flash = null;
+}
