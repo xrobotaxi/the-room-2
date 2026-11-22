@@ -1855,7 +1855,7 @@ const TROPHIES = [
   { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Cyberpunk 2.0.' },
   { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
   { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Knock, knock. Someone is knocking at Neo\u2019s door.', secret: true },
-  { theme: 'hiphop', id: 'hp_stay', name: 'Fresh', hint: 'Spend 10 minutes in Old School Hip Hop.' },
+  { theme: 'hiphop', id: 'hp_stay', name: 'Uptown', hint: 'Spend 10 minutes in Old School Hip Hop.' },
   { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
   { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'The one who haunts this place has a name.', secret: true },
   { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'The number of the beast.', secret: true },
@@ -2674,7 +2674,7 @@ function themesDialog() {
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
     card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain')),
     card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix')),
-    card('hiphop', 'Old School Hip Hop', 'An 80s and 90s block party: a brick wall with graffiti, a spinning record, a boombox on the beat and a quiet boom-bap loop.', 'sw-hiphop', () => setPack('hiphop')),
+    card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop')),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
