@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.302
+- New theme: Old School Hip Hop (80s and 90s). A brick wall with spray-paint tags, a spinning record, a boombox that thumps on the beat, a small equalizer along the bottom, hot pink, cyan and yellow with chunky hard shadows, and (when sound is on) a quiet boom-bap loop with a record scratch as you arrive. A trophy for staying 10 minutes. The account menu now names Haunted Hours too (it said Standard).
+
 ## 2.0.0-alpha.301
 - The Matrix: leaving the white room is back to how it was: the code comes down and fades away, and the white room becomes the chat room (no flying letter or green screen).
 

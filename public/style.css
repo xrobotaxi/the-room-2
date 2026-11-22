@@ -1796,3 +1796,44 @@ body.amzfade #app { opacity: 0; transition: opacity 5s ease-in; pointer-events: 
 @keyframes amzshake { 0% { translate: -7px 4px; } 100% { translate: 7px -5px; } }
 .amzleave { position: absolute; right: 14px; bottom: 12px; background: none; border: 0; color: #fff; opacity: .28; font: inherit; font-size: 12px; cursor: pointer; }
 body.amzfade .hfog, body.amzfade .hcandle, body.amzfade .hwatch { opacity: 0 !important; transition: opacity 5s ease-in !important; } /* Alexa's maze: fog, candle flames and the watcher fade with the rest, leaving only the star */
+
+/* ---- Old School Hip Hop: an 80s and 90s block party (public/hiphopfx.js) ---- */
+.sw-hiphop { background: repeating-linear-gradient(0deg, rgba(255, 46, 147, .35) 0 3px, transparent 3px 14px), linear-gradient(135deg, #3d1f27, #7a1fa0 55%, #ff2e93); }
+.hiphopscene { display: none; }
+body.appview.hiphop .hiphopscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #140a0f; }
+.hhwall { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hhrecord { position: absolute; right: 2.5vw; top: 14vh; width: min(16vw, 190px); aspect-ratio: 1; opacity: .9; animation: hhspin 1.8s linear infinite; filter: drop-shadow(0 0 14px rgba(255, 46, 147, .5)); }
+.hhrecord svg, .hhbox svg { display: block; width: 100%; height: 100%; }
+@keyframes hhspin { to { transform: rotate(360deg); } }
+.hhbox { position: absolute; left: 3vw; bottom: 7vh; width: min(24vw, 300px); opacity: .95; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .7)); }
+.hhspk { transform-box: fill-box; transform-origin: center; animation: hhthump .652s ease-out infinite; } /* 92 BPM: one beat is 0.652 s */
+@keyframes hhthump { 0% { transform: scale(1.1); } 40% { transform: scale(1); } 100% { transform: scale(1); } }
+.hhbars { display: none; }
+body.appview.hiphop .hhbars { display: flex; align-items: flex-end; gap: 3px; position: fixed; left: 0; right: 0; bottom: 0; height: 22px; padding: 0 6px; z-index: 40; pointer-events: none; }
+.hhbars i { flex: 1; background: var(--c); border-radius: 2px 2px 0 0; height: 100%; transform-origin: bottom; animation: hhbar var(--d) ease-in-out infinite alternate; opacity: .9; }
+@keyframes hhbar { from { transform: scaleY(.12); } to { transform: scaleY(1); } }
+body.appview.hiphop, body.appview.hiphop.light {
+  --paper: #140a0f; --card: rgba(28, 16, 28, .86); --ink: #fff5e1; --muted: #c9b6d9; --line: rgba(255, 245, 225, .2);
+  --accent: #ff2e93; --accent-text: #ffd400; --accent-ink: #1a0010; --good: #39ff14; --warn: #ffd400; --bad: #ff3b3b; --radius: 6px;
+  --c0: #ff2e93; --c1: #00e5ff; --c2: #ffd400; --c3: #39ff14; --c4: #ff7a00; --c5: #b66bff;
+  background: #140a0f; color: var(--ink); }
+body.appview.hiphop #app { position: relative; z-index: 1; }
+body.appview.hiphop .topbar { position: relative; z-index: 30; background: rgba(20, 8, 20, .88); border-bottom: 3px solid #ffd400; box-shadow: 0 3px 0 #ff2e93; }
+body.appview.hiphop .brandname, body.appview.hiphop .chathead h1, body.appview.hiphop h2 { font-family: Impact, "Arial Black", Haettenschweiler, sans-serif; text-transform: uppercase; letter-spacing: .06em; }
+body.appview.hiphop .brandname { color: #ffd400; text-shadow: 2px 2px 0 #ff2e93; }
+body.appview.hiphop .chathead h1 { color: #fff5e1; text-shadow: 3px 3px 0 #ff2e93, 6px 6px 0 #00e5ff; font-size: 2.1rem; }
+body.appview.hiphop .panel { background: rgba(28, 14, 28, .8); border: 3px solid #ffd400; border-radius: 6px; box-shadow: 6px 6px 0 #ff2e93; }
+body.appview.hiphop .panel.chat { border-color: #00e5ff; box-shadow: 6px 6px 0 #ff2e93, 12px 12px 0 rgba(255, 212, 0, .5); }
+body.appview.hiphop .label, body.appview.hiphop .chathead .label { color: #ffd400; letter-spacing: .2em; font-weight: 800; }
+body.appview.hiphop button { border: 2px solid #fff5e1; border-radius: 4px; color: var(--ink); font-weight: 700; box-shadow: 3px 3px 0 #000; }
+body.appview.hiphop button:hover:not(:disabled) { background: rgba(255, 46, 147, .25); border-color: #ffd400; transform: translate(-1px, -1px); }
+body.appview.hiphop button.primary, body.appview.hiphop button.summon, body.appview.hiphop button.send { background: #ff2e93; color: #1a0010; border-color: #000; text-transform: uppercase; letter-spacing: .04em; }
+body.appview.hiphop input, body.appview.hiphop textarea, body.appview.hiphop select { background: rgba(10, 4, 14, .9); border: 2px solid #00e5ff; border-radius: 4px; color: #fff5e1; }
+body.appview.hiphop input:focus, body.appview.hiphop textarea:focus { outline: none; border-color: #ffd400; box-shadow: 0 0 0 3px rgba(255, 212, 0, .3); }
+body.appview.hiphop .roomlink { border: 2px solid transparent; border-radius: 4px; }
+body.appview.hiphop .roomlink:hover { background: rgba(0, 229, 255, .12); }
+body.appview.hiphop .roomlink.on { border-color: #ffd400; background: rgba(255, 46, 147, .22); box-shadow: 3px 3px 0 #00e5ff; }
+body.appview.hiphop .roomlink .av { background: #ffd400; color: #1a0010; border: 2px solid #000; border-radius: 4px; font-family: Impact, "Arial Black", sans-serif; }
+body.appview.hiphop dialog, body.appview.hiphop .acctmenu { background: #1c0f1c; border: 3px solid #ffd400; border-radius: 6px; color: var(--ink); box-shadow: 8px 8px 0 #ff2e93; }
+body.appview.hiphop dialog::backdrop { background: rgba(10, 2, 12, .8); }
+body.appview.hiphop .msg .bubble, body.appview.hiphop .msg > .body { border-radius: 8px; }

@@ -1108,13 +1108,14 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix'];
+const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop'];
 const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
 const rainOn = () => packName() === 'rain';
 const matrixOn = () => packName() === 'matrix';
+const hiphopOn = () => packName() === 'hiphop';
 // Cyberpunk 2.0: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
 const rainImg = () => '/theme/cyberpunk-rain-' + (matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide') + '.svg';
@@ -1546,6 +1547,12 @@ function driftSync() {
 // Matrix (public/matrixfx.js): falling code behind everything, the room forming out of it when you walk in, new messages typed out letter by letter.
 let matrixMod = null;
 const mxSeen = new Set(); // rooms that have already had their entrance this visit
+// Old School Hip Hop (public/hiphopfx.js): brick wall, graffiti, a record, a boombox and a quiet beat; loaded only while that theme is on.
+let hhMod = null;
+function hiphopSync(restart) {
+  if (!hiphopOn()) { hhMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (hhMod ||= import('/hiphopfx.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn }); }).catch(() => {});
+}
 function matrixSync(restart) {
   if (!matrixOn()) { matrixMod?.then((m) => m.stop()).catch(() => {}); return; }
   (matrixMod ||= import('/matrixfx.js')).then((m) => { if (restart) m.stop(); m.start(); }).catch(() => {});
@@ -1848,13 +1855,14 @@ const TROPHIES = [
   { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Cyberpunk 2.0.' },
   { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
   { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Knock, knock. Someone is knocking at Neo\u2019s door.', secret: true },
+  { theme: 'hiphop', id: 'hp_stay', name: 'Fresh', hint: 'Spend 10 minutes in Old School Hip Hop.' },
   { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
   { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'The one who haunts this place has a name.', secret: true },
   { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'The number of the beast.', secret: true },
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some rooms do not let you stay to the end.', secret: true },
 ];
-const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', matrix: 'The Matrix', horror: 'Haunted Hours' };
-const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
+const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', matrix: 'The Matrix', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours' };
+const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], hiphop: ['hp_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
 let stayTimer = null, stayFor = '';
 function stayWatch() { // started whenever the theme is applied: staying in one theme long enough earns its trophy
   const name = packName(); if (stayFor === name) return; stayFor = name; clearTimeout(stayTimer); stayTimer = null;
@@ -2360,6 +2368,7 @@ function applyPack() {
   document.body.classList.toggle('tokyo', tokyoOn());
   document.body.classList.toggle('rain', rainOn());
   document.body.classList.toggle('matrix', matrixOn());
+  document.body.classList.toggle('hiphop', hiphopOn());
   { const ms = document.querySelector('.matrixscene'); if (matrixOn() && !ms) document.body.prepend(h('div', { class: 'matrixscene', 'aria-hidden': 'true' })); if (!matrixOn() && ms) ms.remove(); }
   const rs = document.querySelector('.rainscene');
   if (rainOn() && !rs) document.body.prepend(rainScene());
@@ -2374,7 +2383,7 @@ function applyPack() {
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
   stayWatch();
-  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0); setTimeout(matrixSync, 0);
+  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0); setTimeout(matrixSync, 0); setTimeout(hiphopSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = horrorImg(document.body.classList.contains('horrorcalm')); if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -2665,6 +2674,7 @@ function themesDialog() {
     card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
     card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain')),
     card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix')),
+    card('hiphop', 'Old School Hip Hop', 'An 80s and 90s block party: a brick wall with graffiti, a spinning record, a boombox on the beat and a quiet boom-bap loop.', 'sw-hiphop', () => setPack('hiphop')),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
@@ -2963,7 +2973,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : matrixOn() ? 'The Matrix' : futureOn() ? 'Future' : 'Standard')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : matrixOn() ? 'The Matrix' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() ? `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}` : 'Pro only')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
