@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.261
+- Matrix room 101: "Knock, knock, Neo." finishes typing, the knock sounds 1 s later, and the White Rabbit tile appears 1 s after the knock.
+
 ## 2.0.0-alpha.260
 - Room 666: after the ruin the rooms list and top bar stay standing (scorched) instead of falling off-screen, so Delete room and the other rooms stay reachable.
 
