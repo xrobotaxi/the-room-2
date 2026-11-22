@@ -1825,7 +1825,7 @@ body.appview.hiphop .topbar { position: relative; z-index: 30; background: rgba(
 body.appview.hiphop .brandname, body.appview.hiphop .chathead h1, body.appview.hiphop h2 { font-family: Impact, "Arial Narrow Bold", "Arial Black", Haettenschweiler, sans-serif; text-transform: uppercase; letter-spacing: .1em; font-weight: 400; }
 body.appview.hiphop .brandname { font-family: Georgia, serif; font-weight: 800; color: #f0d675; text-shadow: 0 2px 0 #000, 0 0 12px rgba(201, 162, 39, .35); }
 body.appview.hiphop .chathead h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 800; color: #f0d675; text-shadow: 0 2px 0 #000, 0 0 18px rgba(201, 162, 39, .4); font-size: 2rem; text-shadow: 0 2px 0 #000, 0 0 16px rgba(201, 162, 39, .3); }
-body.appview.hiphop .panel { background: rgba(8, 5, 6, .42); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); border: 1px solid rgba(201, 162, 39, .5); border-radius: 2px; box-shadow: 0 8px 28px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .8); }
+body.appview.hiphop .panel { background: rgba(8, 5, 6, .42); border: 1px solid rgba(201, 162, 39, .5); border-radius: 2px; box-shadow: 0 8px 28px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .8); }
 body.appview.hiphop .panel.chat { border-color: rgba(201, 162, 39, .6); }
 body.appview.hiphop .label, body.appview.hiphop .chathead .label { color: #9a817a; color: #a8893a; letter-spacing: .26em; font-weight: 700; }
 body.appview.hiphop button { border: 1px solid rgba(201, 162, 39, .5); border-radius: 2px; color: var(--ink); font-weight: 600; background: rgba(0, 0, 0, .5); box-shadow: none; }

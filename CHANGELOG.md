@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.308
+- Old School Hip Hop: sharper picture. The scene now uses the full 3440-pixel images at higher quality (they were shrunk and compressed), and the soft blur behind the panels is gone so the street shows through clearly.
+
 ## 2.0.0-alpha.307
 - Old School Hip Hop: new ultrawide (21:9) street scene that fills the whole screen on wide monitors, with kids heading up the stoop to a party and a yellow cab. Eleven windows and the doorway now switch on and off on their own, the lamp flickers, steam rises and the crown floats.
 
