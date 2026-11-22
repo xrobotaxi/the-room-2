@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.252
+
+- Matrix white room, the way out: after the typed line, green code rains down over the white. The camera stays still while one glowing character comes toward you, getting bigger and bigger (only the character moves, it is not a zoom of the screen) until its green surface fills the whole screen. The screen then clears through that green and you are back in the same chat room.
+
 ## 2.0.0-alpha.251
 
 - Haunted jump scare: the figure can no longer be missed. If the cemetery picture was being redrawn when she was due to appear (for example right after making a room), she was never switched on, so the walk ran with nobody in it and only the face came. She now waits for the picture and is switched on again when the walk starts.

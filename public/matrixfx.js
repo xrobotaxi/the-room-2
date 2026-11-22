@@ -328,12 +328,29 @@ export function construct(sound) {
     cancelAnimationFrame(raf2); cv.remove(); const cv2 = document.createElement('canvas'); cv2.className = 'mxwcode'; cv2.width = cv.width; cv2.height = cv.height; d.append(cv2);
     const x2 = cv2.getContext('2d'); x2.scale(D, D); const b2 = new Rain(W, H, D); for (let i = 0; i < 120; i++) b2.step();
     const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mc = mk.getContext('2d'); mc.scale(D, D); mc.fillStyle = '#000';
-    const cs = cells.map((q) => ({ x: q.x, y: q.y, t: Math.min(3.4, q.t * 0.65) })).sort((u, v) => u.t - v.t); let k = 0, l2 = 0; const s0 = performance.now(); alive = true;
+    const cs = cells.map((q) => ({ x: q.x, y: q.y, t: Math.min(1.5, q.t * 0.3) })).sort((u, v) => u.t - v.t); let k = 0, l2 = 0, coming = false; const s0 = performance.now(); alive = true;
+    // One glowing character comes at you while the camera stays still: only the character moves (it grows, because it is getting closer).
+    // Its thick green stroke ends up filling the whole screen; the screen then clears through that green and the room is there.
+    const comeAt = () => {
+      const G = 256, gc = document.createElement('canvas'); gc.width = gc.height = G; const g = gc.getContext('2d'); let at = null;
+      for (let tries = 0; tries < 30 && !at; tries++) {
+        g.clearRect(0, 0, G, G); g.save(); g.translate(G / 2, G / 2); g.scale(-1, 1); g.font = `700 200px ${FONT.slice(FONT.indexOf('"'))}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#00ff41'; g.strokeStyle = '#00ff41'; g.lineWidth = 16; g.lineJoin = 'round'; g.shadowColor = '#7dffa8'; g.shadowBlur = 0; const ch = glyph(); g.strokeText(ch, 0, 0); g.fillText(ch, 0, 0); g.restore();
+        const px = g.getImageData(0, 0, G, G).data, solid = (x, y) => { for (let dy = -6; dy <= 6; dy += 3) for (let dx = -6; dx <= 6; dx += 3) if (px[((y + dy) * G + x + dx) * 4 + 3] < 250) return false; return true; };
+        let best = 1e9; for (let y = 8; y < G - 8; y += 2) for (let x = 8; x < G - 8; x += 2) if (solid(x, y)) { const dd = Math.hypot(x - G / 2, y - G / 2); if (dd < best) { best = dd; at = [x, y]; } }
+      }
+      at ||= [G / 2, G / 2]; gc.className = 'mxcome'; gc.style.transformOrigin = `${at[0]}px ${at[1]}px`; d.append(gc);
+      const S = Math.ceil(Math.hypot(W, H) / 5); // the solid spot is at least about 12 px wide in the character, so by this scale it is wider than the screen
+      const place = `translate(${W / 2 - at[0]}px, ${H / 2 - at[1]}px)`; // the solid spot sits at the centre of the screen
+      whoosh(sound);
+      const an = gc.animate([{ transform: `${place} scale(0.12)`, opacity: 0.9 }, { transform: `${place} scale(0.5)`, opacity: 1, offset: 0.35 }, { transform: `${place} scale(${S})`, opacity: 1 }], { duration: 2600, easing: 'cubic-bezier(.6,0,.9,.5)', fill: 'forwards' });
+      an.onfinish = () => { alive = false; document.removeEventListener('keydown', onKey, true); d.classList.add('gone'); setTimeout(() => d.remove(), 1000); };
+    };
     const fr = (now) => {
       if (!d.isConnected) return; raf2 = requestAnimationFrame(fr); if (now - l2 < 33) return; l2 = now; const t = (now - s0) / 1000; b2.step();
       while (k < cs.length && cs[k].t <= t) { mc.fillRect(cs[k].x, cs[k].y, FS, FS); k++; }
       x2.globalCompositeOperation = 'source-over'; x2.clearRect(0, 0, W, H); x2.drawImage(mk, 0, 0, W, H); x2.globalCompositeOperation = 'source-in'; x2.drawImage(b2.cv, 0, 0, W, H); x2.globalCompositeOperation = 'source-over';
-      if (k >= cs.length) { cancelAnimationFrame(raf2); setTimeout(() => { alive = false; document.removeEventListener('keydown', onKey, true); whoosh(sound); d.classList.add('gone'); setTimeout(() => d.remove(), 1000); }, 700); }
+      if (k >= cs.length && !coming) { coming = true; setTimeout(comeAt, 900); } // the rain keeps falling for a moment, then the character comes
     };
     raf2 = requestAnimationFrame(fr);
   };
