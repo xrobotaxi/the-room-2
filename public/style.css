@@ -732,8 +732,8 @@ body.future .chathead .hud { display: flex; align-items: center; gap: 8px; margi
 @keyframes hudBlink { 50% { opacity: .45; } }
 /* 20. Cruise mode: idle for a while, the panels step back and the stars come forward */
 body.future .shell > nav, body.future .shell > aside, body.future .topbar { transition: opacity 2.5s ease; }
-body.future.cruise .shell > nav, body.future.cruise .shell > aside { opacity: .35; }
-body.future.cruise .topbar { opacity: .6; }
+body.future.drift .shell > nav, body.future.drift .shell > aside { opacity: .35; }
+body.future.drift .topbar { opacity: .6; }
 
 /* Future: messages fly past as they scroll off the top of the chat (CSS scroll-driven animation, where the browser has it) */
 @supports (animation-timeline: view()) {

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.303
+- Fixed: after a few idle minutes in Future, the whole page turned into the Neon Coast sunset. Future's idle ("cruise") mode used the same class name as Neon Coast's room-entry postcard, so the postcard's sunset background landed on the page. Future's idle mode now has its own name.
+
 ## 2.0.0-alpha.302
 - New theme: Old School Hip Hop, Brooklyn in the 90s and 2000s. A brownstone block at night with stoops, fire escapes and a flickering streetlamp, a gold crown in the sky, film grain and a dark vignette, gold serif titles on black with a knit-pattern stripe under the top bar, and (when sound is on) dusty vinyl crackle under a slow minor-key boom-bap loop. A trophy for staying 10 minutes. The account menu now names Haunted Hours too (it said Standard).
 

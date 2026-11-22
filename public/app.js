@@ -969,9 +969,9 @@ function futureToggle() {
 
 // Cruise mode (Future): after 90 seconds without touching anything the side panels dim and the stars brighten and pick up speed.
 let lastInput = Date.now();
-const wake = () => { lastInput = Date.now(); if (document.body.classList.contains('cruise')) { document.body.classList.remove('cruise'); powerUp(); } };
+const wake = () => { lastInput = Date.now(); if (document.body.classList.contains('drift')) { document.body.classList.remove('drift'); powerUp(); } };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, wake, { passive: true, capture: true });
-setInterval(() => { document.body.classList.toggle('cruise', document.body.classList.contains('future') && !document.hidden && Date.now() - lastInput > 90_000); }, 5000);
+setInterval(() => { document.body.classList.toggle('drift', document.body.classList.contains('future') && !document.hidden && Date.now() - lastInput > 90_000); }, 5000);
 
 // A soft light follows the pointer across the panels (CSS reads --mx / --my; only shown in Future).
 let lit = null;
@@ -1029,7 +1029,7 @@ const stars = (() => {
     const speed = still ? 0 : 0.035 + 0.09 * cruise + 0.075 * hum + 1.6 * Math.pow(warp, 2);
     ctx.clearRect(0, 0, w, hgt);
     scrollOff += (scrollPush - scrollOff) * Math.min(1, dt * 8); scrollPush *= 1 - Math.min(1, dt * 3);
-    cruise += ((document.body.classList.contains('cruise') ? 1 : 0) - cruise) * Math.min(1, dt * 0.8);
+    cruise += ((document.body.classList.contains('drift') ? 1 : 0) - cruise) * Math.min(1, dt * 0.8);
     const stretch = Math.min(1, Math.abs(scrollOff) / 30);
     for (const s of field) {
       s.pz = s.z;
