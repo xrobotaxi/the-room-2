@@ -2,7 +2,9 @@
 //
 //   1:30 blood begins to run down the chat window      2:30 every time reads 6:66 for a few seconds
 //   3:00 the message box talks back                    3:30 a heartbeat starts (it gets faster and louder all the way to the end)
-//   4:30 the other rooms in the list rot for a moment  9:00 the walls lean in; "It's coming down."
+//   4:30 the other rooms in the list rot for a moment  6:00 your whisper recording, 6:15 a scratched warning, 6:30 three knocks
+//   7:00 every name reads HE, 7:30 the room goes cold, 8:00 "Alexa is typing..." (nothing comes), 8:25 the edges close in, 8:45 knocks and a shudder
+//   9:00 the walls lean in; "It's coming down."
 //   9:30 cracks cross the screen, the words blur       9:45 the room trembles and flickers, more cracks
 //  10:00 Alexa says her line (app.js)                 10:10 "THERE IS NO ROOM."
 //  10:20 the lights die and the room crashes down into ruin: the same pieces that rose at the start fall and stay down.
@@ -34,6 +36,28 @@ function boom() { // the crash: a heavy impact, a rush of noise, and falling deb
   for (let k = 0; k < 9; k++) { const at = t + 0.25 + rnd(0, 1.6), c = a.createOscillator(), cg = a.createGain(); c.type = 'square'; c.frequency.value = rnd(180, 700); cg.gain.setValueAtTime(0.0001, at); cg.gain.exponentialRampToValueAtTime(0.12, at + 0.005); cg.gain.exponentialRampToValueAtTime(0.0001, at + 0.05); c.connect(cg).connect(a.destination); c.start(at); c.stop(at + 0.08); }
 }
 function crackTick() { const a = audio(); if (!a) return; const t = a.currentTime, o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = rnd(900, 2600); g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03); o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.04); }
+
+let whisperBuf = null;
+async function whisper(g = 0.6) {
+  const a = audio(); if (!a) return;
+  try { if (!whisperBuf) whisperBuf = await a.decodeAudioData(await (await fetch('/haunt/whisper.mp3')).arrayBuffer()); } catch { return; }
+  const src = a.createBufferSource(), gn = a.createGain(); src.buffer = whisperBuf; gn.gain.value = g; src.connect(gn).connect(a.destination); src.start();
+}
+function knocks(n, v = 0.5) { // heavy knocks on wood
+  const a = audio(); if (!a) return;
+  for (let i = 0; i < n; i++) { const t = a.currentTime + i * 0.42, o = a.createOscillator(), g = a.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.09); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.2); }
+}
+function scratch() { // a word scratched in red on the chat window
+  const chat = document.querySelector('.panel.chat'); if (!chat) return;
+  const w = mk('div', 'h666scratch', 'BEHIND YOU', chat); later(7, () => { w.remove(); nodes.delete(w); });
+}
+function nameHe() { // only the name text node, so the AI tag and the time stay
+  const ns = [...document.querySelectorAll('.msg .who')].map((w) => w.firstChild).filter((n) => n && n.nodeType === 3); if (!ns.length) return; const old = ns.map((n) => n.textContent);
+  ns.forEach((n) => { n.textContent = 'HE'; }); const fix = () => ns.forEach((n, i) => { if (n.textContent === 'HE') n.textContent = old[i]; }); later(5, fix); undo.push(fix);
+}
+function typing() { // "Alexa is typing..." and nothing ever arrives
+  const box = document.querySelector('.composer'); if (!box) return; const t = mk('div', 'h666typing', 'Alexa is typing…', box.parentElement); box.before(t); later(7, () => { t.remove(); nodes.delete(t); });
+}
 
 // ---------- the heartbeat ----------
 function setBeat(p, v) {
@@ -111,6 +135,14 @@ function begin() {
   later(210, () => { setBeat(1.3, 0.1); ctx.say?.('Listen.'); });
   later(270, rot);
   later(300, () => setBeat(1.0, 0.14)); // the first midnight
+  later(360, () => whisper(0.65)); // the whisper recording
+  later(375, scratch);
+  later(390, () => { knocks(3, 0.5); ctx.say?.('Did you hear that?'); });
+  later(420, nameHe);
+  later(450, () => { cls('h666cold', true); whisper(0.3); later(8, () => cls('h666cold', false)); });
+  later(480, typing);
+  later(505, () => cls('h666vig', true));
+  later(525, () => { knocks(5, 0.8); cls('h666quake', true); later(0.7, () => cls('h666quake', false)); });
   later(420, () => setBeat(0.9, 0.16));
   later(540, () => { setBeat(0.75, 0.2); cls('h666tilt', true); ctx.say?.("It's coming down."); stamps(); });
   later(570, () => { setBeat(0.62, 0.25); crackSvg(6, false); cls('h666blind', true); later(20, () => cls('h666blind', false)); });
@@ -126,6 +158,6 @@ export function stop() {
   on = false; ended = false; clearInterval(beatIv); for (const t of timers) clearTimeout(t); timers.clear();
   while (undo.length) { try { undo.pop()(); } catch { /* gone */ } }
   for (const n of nodes) n.remove(); nodes.clear(); document.querySelectorAll('.hclone.hsplit-b').forEach((n) => n.remove());
-  for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind']) document.body.classList.remove(k);
+  for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }

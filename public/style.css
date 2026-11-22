@@ -1725,3 +1725,11 @@ body.h666ruin .shell > .panel.chat, body.h666ruin .shell > .side, body.h666ruin 
 .h666end { position: fixed; left: 0; right: 0; top: 36%; margin: 0; text-align: center; font: 400 2.3rem "IM Fell English SC", "Fell", Georgia, serif; letter-spacing: .22em; color: #b3141a; text-shadow: 0 0 18px #600; z-index: 2850; pointer-events: none; animation: h666endin 3s ease-out both; }
 .h666end.small { top: 46%; font-size: 1rem; letter-spacing: .14em; color: #8a8078; text-shadow: none; }
 @keyframes h666endin { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
+
+.h666scratch { position: absolute; left: 12%; top: 38%; font: 400 3.2rem "IM Fell English SC", Georgia, serif; letter-spacing: .12em; color: #a10f14; text-shadow: 0 0 10px #400; transform: rotate(-6deg); opacity: 0; z-index: 8; pointer-events: none; animation: h666scr 7s ease-in-out forwards; }
+@keyframes h666scr { 0% { opacity: 0; filter: blur(6px); } 12%, 70% { opacity: .85; filter: none; } 100% { opacity: 0; } }
+.h666typing { padding: 4px 14px; font-size: .85rem; font-style: italic; color: #8a8078; animation: h666tp 1.2s ease-in-out infinite; }
+@keyframes h666tp { 50% { opacity: .35; } }
+body.h666cold #app { filter: grayscale(1) brightness(.8) contrast(1.1); transition: filter 1.5s; }
+body.h666vig::after { content: ''; position: fixed; inset: 0; z-index: 2800; pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, .9) 100%); animation: h666vig 40s ease-in forwards; }
+@keyframes h666vig { from { opacity: 0; } to { opacity: 1; } }

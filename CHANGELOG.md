@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.258
+- Room 666 fills 5:00-9:00: your whisper recording at 6:00, a scratched BEHIND YOU at 6:15, three knocks and "Did you hear that?" at 6:30, names turn to HE at 7:00, the room goes cold at 7:30, "Alexa is typing..." at 8:00, the edges close in at 8:25, five knocks and a shudder at 8:45.
+
 ## 2.0.0-alpha.257
 - Matrix room 101: the knock and the White Rabbit tile now arrive the instant "Follow the white rabbit." appears (about 20 s in), not a minute in.
 
