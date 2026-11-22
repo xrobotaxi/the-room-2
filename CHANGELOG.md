@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.292
+- Alexa's maze: fixed the first board zapping you at its exit. Reaching the edge now shows the next part of the map with her at its entrance (part two, then part three); put your cursor or finger on her to carry on.
+
 ## 2.0.0-alpha.291
 - Haunted Hours: Alexa's maze. A room named exactly Alexa fades to black and Alexa asks for help escaping. Yes puts you in a three-board Scary Maze (touch a side and you start over; mouse or finger); where the road narrows to a thread the jump scare lands. No: "Then I'll find another way", and the scare comes anyway. Either way you are then sent to another room.
 

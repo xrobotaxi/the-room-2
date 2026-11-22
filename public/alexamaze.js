@@ -52,7 +52,7 @@ function layout() {
   if (!stage) return;
   scale = Math.min(innerWidth / W, innerHeight / H); ox = (innerWidth - W * scale) / 2; oy = (innerHeight - H * scale) / 2;
   stage.style.setProperty('transform', `translate(${ox}px, ${oy}px) scale(${scale})`);
-  if (hint) hint.textContent = mode === 'wait' ? (innerHeight > innerWidth ? 'Turn your phone sideways. ' : '') + 'Put your finger or cursor on her to begin.' : '';
+  if (hint) hint.textContent = mode === 'wait' ? (innerHeight > innerWidth ? 'Turn your phone sideways. ' : '') + (board ? 'Put your finger or cursor on her to carry on.' : 'Put your finger or cursor on her to begin.') : '';
 }
 function place() {
   if (!chr) return;
@@ -102,14 +102,17 @@ function onMove(e) {
     const sx = x + (px - x) * k / n, sy = y + (py - y) * k / n;
     if (!fits(board, sx, sy)) { hit(); return; }
     cx = sx; cy = sy;
+    if (board === 0 && cx >= W - 6) { nextBoard(1, 0, cy, 90); return; } // off the right edge: the second board (the pointer cannot leave the window, so the edge counts a few pixels early)
+    if (board === 1 && cy >= H - 6) { nextBoard(2, cx, 0, 180); return; } // off the bottom: the third
     if (board === 2 && inRect(THREAD, cx, cy) && cx >= THREAD[0]) { x = cx; y = cy; place(); scare('Thank you for letting me out.'); return; }
   }
   if (Math.hypot(cx - x, cy - y) > 1) lastAng = Math.atan2(cy - y, cx - x) * 180 / Math.PI + 90;
   x = cx; y = cy;
-  if (board === 0 && x >= W - 6) { board = 1; x -= W; showBoard(); beat(1.1); } // off the right edge onto the second board
-  else if (board === 1 && y >= H - 6) { board = 2; y -= H; showBoard(); beat(0.9); } // off the bottom onto the third
   if (board === 2 && y > 540) beat(0.55);
   place();
+}
+function nextBoard(b, nx, ny, ang) { // the next part of the map appears with her at its entrance: move to her to carry on
+  board = b; x = nx; y = ny; lastAng = ang; mode = 'wait'; stage.classList.remove('play'); showBoard(); beat(b === 1 ? 1.1 : 0.9); place(); layout();
 }
 function hit() { // a touch on the side: back to the very beginning
   fails++; flash.classList.remove('hit'); void flash.offsetWidth; flash.classList.add('hit'); tone(110, 45, 0.35, 0.6, 'sawtooth'); tone(900, 200, 0.12, 0.2, 'square');
