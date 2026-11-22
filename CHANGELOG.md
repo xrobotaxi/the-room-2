@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.317
+
+- Digital Rain joins Neon Coast, Haunted Hours and Future as a launch theme. The Trophies list now shows only the themes a person can use (testing themes' trophies stay hidden except for the owner).
+
 ## 2.0.0-alpha.316
 
 - Renamed two testing themes: The Matrix is now Digital Rain and Cyberpunk 2.0 is now Neon Downpour. Removed the film quotes and Neo references from Digital Rain's messages, hints and trophy text.

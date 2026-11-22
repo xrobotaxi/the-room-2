@@ -1109,7 +1109,7 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const BETA_PACKS = ['tokyo', 'rain', 'matrix', 'hiphop']; // still in testing: only the owner picks these; guests see them inside the owner's room
+const BETA_PACKS = ['tokyo', 'rain', 'hiphop']; // still in testing: only the owner picks these; guests see them inside the owner's room
 const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop'];
 const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; if (state.user && !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && (!BETA_PACKS.includes(v) || !state.user || state.user.admin) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
@@ -1863,6 +1863,8 @@ const TROPHIES = [
   { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'The number of the beast.', secret: true },
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some rooms do not let you stay to the end.', secret: true },
 ];
+const trophyVisible = (th) => !BETA_PACKS.includes(th) || Boolean(state.user?.admin); // testing themes keep their trophies hidden from everyone but the owner
+const TV = () => TROPHIES.filter((t) => trophyVisible(t.theme));
 const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours' };
 const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], hiphop: ['hp_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
 let stayTimer = null, stayFor = '';
@@ -1885,12 +1887,12 @@ function unlock(id) {
 }
 function trophiesDialog() {
   if (!isPro() && !Object.keys(state.user.trophies || {}).length) { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Trophies'), h('p', {}, 'Trophies are earned in a Pro member\'s room. Ask a Pro member to invite you, show their theme, and look around.'),
-    h('p', { class: 'muted small' }, `Every theme has its own: ${Object.values(TROPHY_THEMES).join(', ')}. Some are hidden.`),
+    h('p', { class: 'muted small' }, `Every theme has its own: ${Object.keys(TROPHY_THEMES).filter(trophyVisible).map((k) => TROPHY_THEMES[k]).join(', ')}. Some are hidden.`),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
-  const mine = state.user.trophies || {}, got = TROPHIES.filter((t) => mine[t.id]).length;
-  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `Trophies  ${got}/${TROPHIES.length}`),
+  const mine = state.user.trophies || {}, got = TV().filter((t) => mine[t.id]).length;
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `Trophies  ${got}/${TV().length}`),
     h('p', { class: 'muted small' }, 'Each theme has its own. You earn a trophy while you are in that theme. Some are hidden.'),
-    h('div', { class: 'stack trophylist' }, Object.keys(TROPHY_THEMES).flatMap((th) => [
+    h('div', { class: 'stack trophylist' }, Object.keys(TROPHY_THEMES).filter(trophyVisible).flatMap((th) => [
       h('h3', { class: 'small' }, `${TROPHY_THEMES[th]}  ${TROPHIES.filter((t) => t.theme === th && mine[t.id]).length}/${TROPHIES.filter((t) => t.theme === th).length}`),
       ...TROPHIES.filter((t) => t.theme === th).map((t) => h('div', { class: 'trophyrow' + (mine[t.id] ? ' got' : '') },
         h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
@@ -2675,7 +2677,7 @@ function themesDialog() {
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
     !state.user?.admin ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
     !state.user?.admin ? null : card('rain', 'Neon Downpour', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
-    !state.user?.admin ? null : card('matrix', 'Digital Rain', 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
+    card('matrix', 'Digital Rain', 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
     !state.user?.admin ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
@@ -2976,7 +2978,7 @@ function accountMenu() {
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Neon Downpour' : matrixOn() ? 'Digital Rain' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}` : 'Pro rooms')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TV().filter((t) => (state.user.trophies || {})[t.id]).length}/${TV().length}` : 'Pro rooms')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
