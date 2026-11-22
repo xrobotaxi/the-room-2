@@ -6,6 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.254
+
+- Whose assistant is it (rooms with more than one person): an assistant's picture carries a small badge with its owner's initial, in the owner's color (in messages, the roster and the @ list); its messages show "Claude · Maria"; and the "In this room" panel groups each person with their own assistants under them, you first.
+- @mentions with two of the same assistant in the room: a plain @Claude reaches the sender's own Claude (if they have one); "@Claude (Maria)" reaches hers. The @ list offers both, yours as plain "@Claude" and hers as "@Claude (Maria)". If the sender has none of that name, a plain name still reaches all of them, as before.
+- Cyberpunk 2.0: the chat window is frosted smoked glass now (heavy blur and tint, faint scan lines, neon cyan and magenta corner brackets), so the picture behind it no longer shows through.
+
 ## 2.0.0-alpha.253
 
 - Neon Coast: the "Welcome to Miami" is now your own recording (public/sounds/miami.mp3). It replaces the radio dial, the synth beat and the robot voice, and plays when a room first loads in this theme (once per visit), and when you switch the theme on. It follows the sound button.

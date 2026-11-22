@@ -2173,3 +2173,49 @@ test('shared theme: a Pro owner\'s look is offered to guests; owner only; stops 
   assert.equal(await seen(guest), null, 'the owner is no longer on Pro');
   assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'tokyo' })).body.theme, null, 'a non-Pro owner stores nothing');
 });
+
+test('two people with the same assistant name: a plain @Claude goes to the sender\'s own; "@Claude (Maria)" goes to hers; messages and the roster say whose is whose', async () => {
+  const ed = await newPerson('Ed'), maria = await newPerson('Maria');
+  const room = (await ed.post('/api/rooms', { name: 'Twins' })).body.room;
+  const link = (await ed.post(`/api/rooms/${room.id}/invite-link`)).body.url;
+  assert.equal((await maria.post('/api/join', { code: link.split('/join/')[1] })).status, 200);
+  const seat = async (p, label) => {
+    const a = await connect(p, 'other', label);
+    await a.bot.tool('rooms_hello');
+    const s = await p.post(`/api/rooms/${room.id}/summon`, { connection_id: a.id });
+    await a.bot.tool('rooms_join', { room: room.id, invitation_id: s.body.invitation.id });
+    return a;
+  };
+  const eds = await seat(ed, 'Claude'), marias = await seat(maria, 'Claude');
+  const catchUp = () => Promise.all([eds, marias].map((a) => a.bot.tool('rooms_read', { room: room.id })));
+  const wait = (a, s) => a.bot.tool('rooms_wait', { room: room.id, timeout_s: s });
+  await catchUp();
+  // Ed writes a plain @Claude: only his own is woken.
+  let w = [wait(eds, 5), wait(marias, 1)];
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: '@Claude are you there?' });
+  let [a, b] = await Promise.all(w);
+  assert.equal(a.data.timed_out, false, "Ed's Claude is woken");
+  assert.equal(b.data.timed_out, true, "Maria's Claude is not");
+  await catchUp();
+  // Ed asks for hers by owner.
+  w = [wait(eds, 1), wait(marias, 5)];
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: '@Claude (Maria) and you?' });
+  [a, b] = await Promise.all(w);
+  assert.equal(b.data.timed_out, false, "Maria's Claude is woken");
+  assert.equal(a.data.timed_out, true, "Ed's Claude is not");
+  await catchUp();
+  // Maria's plain @Claude reaches hers, not Ed's.
+  w = [wait(eds, 1), wait(marias, 5)];
+  await maria.post(`/api/rooms/${room.id}/messages`, { text: '@Claude hello' });
+  [a, b] = await Promise.all(w);
+  assert.equal(b.data.timed_out, false);
+  assert.equal(a.data.timed_out, true);
+  // The assistant's own messages say whose it is, and the roster says who owns each of the others.
+  await marias.bot.tool('rooms_post', { room: room.id, text: 'Hi from Maria\'s Claude' });
+  const view = (await ed.get(`/api/rooms/${room.id}`)).body;
+  const posted = view.messages.filter((m) => m.kind === 'agent').at(-1);
+  assert.equal(posted.owner, 'Maria');
+  assert.ok(posted.owner_id);
+  assert.equal(view.other_agents.length, 1);
+  assert.equal(view.other_agents[0].owner_id, posted.owner_id);
+});

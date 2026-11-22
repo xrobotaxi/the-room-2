@@ -654,9 +654,13 @@ export function createCore({ db, box, cfg }) {
   // ---------- messages ----------
   const attachmentsOf = (messageId) => db.all('SELECT id, name, mime, size FROM attachments WHERE message_id = ? ORDER BY rowid', messageId)
     .map((a) => ({ id: a.id, name: a.name, type: a.mime, size: a.size, image: IMAGE_TYPES.has(a.mime), url: '/api/files/' + a.id }));
-  const fmt = (m) => ({ id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, attachments: attachmentsOf(m.id),
-    provider: m.sender_kind === 'agent' ? (db.get('SELECT provider FROM connections WHERE id = ?', m.sender_id)?.provider ?? null) : null, text: m.body, at: new Date(m.created).toISOString(),
-    ...(m.edited ? { edited: true } : {}), ...toOf(m) });
+  const fmt = (m) => {
+    // For an assistant's message, whose assistant it is: the page shows the owner next to the name in rooms shared with other people.
+    const conn = m.sender_kind === 'agent' ? db.get('SELECT c.provider, c.user_id AS owner_id, u.name AS owner FROM connections c JOIN users u ON u.id = c.user_id WHERE c.id = ?', m.sender_id) : null;
+    return { id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, attachments: attachmentsOf(m.id),
+      provider: m.sender_kind === 'agent' ? (conn?.provider ?? null) : null, ...(conn ? { owner: conn.owner, owner_id: conn.owner_id } : {}), text: m.body, at: new Date(m.created).toISOString(),
+      ...(m.edited ? { edited: true } : {}), ...toOf(m) };
+  };
 
 
 
@@ -670,7 +674,7 @@ export function createCore({ db, box, cfg }) {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   function presentNames(roomId) {
     const out = [];
-    const rows = db.all('SELECT c.id, c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL', roomId);
+    const rows = db.all('SELECT c.id, c.label, c.user_id AS owner, u.name AS owner_name FROM presence p JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id WHERE p.room_id = ? AND p.left_at IS NULL', roomId);
     // A first word ("grok" for "Grok bot") is a short name only when no one else here shares it: "@API ChatGPT" must not wake API Claude too.
     // Likewise the rest of the name ("grok" for "API Grok") when no one else here shares it.
     const shorts = (label) => { const w = label.split(/\s+/); return [w[0], w.length > 1 ? w.slice(1).join(' ') : ''].filter((x) => x.length >= 3); };
@@ -681,28 +685,44 @@ export function createCore({ db, box, cfg }) {
       if (!label) continue;
       const names = new Set([label, label.replace(/\s+/g, '')]);
       for (const f of shorts(label)) if (firsts[f] === 1) names.add(f);
-      for (const n of names) out.push({ id: c.id, name: n });
+      for (const n of names) out.push({ id: c.id, name: n, owner: c.owner });
+      // "@Claude (Maria)": the owner's name (or first name) picks one person's assistant when two people have the same one in the room.
+      const on = String(c.owner_name || '').trim().toLowerCase();
+      for (const q of new Set([on, on.split(/\s+/)[0]].filter(Boolean))) { out.push({ id: c.id, name: `${label} (${q})`, owner: c.owner, qual: true }); out.push({ id: c.id, name: `${label.replace(/\s+/g, '')} (${q})`, owner: c.owner, qual: true }); }
     }
     return out.sort((a, b) => b.name.length - a.name.length);
   }
-  function addressedTo(roomId, kind, body) {
+  function addressedTo(roomId, kind, body, senderId = null) {
     if (kind !== 'human' && kind !== 'agent') return null;
     const text = String(body || '');
     if (EVERYONE.test(text)) return null;
     const names = presentNames(roomId);
     if (!names.length) return null;
+    const senderUser = kind === 'human' ? senderId : db.get('SELECT user_id FROM connections WHERE id = ?', senderId)?.user_id;
     const hit = new Set();
-    for (const n of names) if (new RegExp('@' + esc(n.name) + '(?![\\p{L}\\p{N}_])', 'iu').test(text)) hit.add(n.id);
+    // Two people can have an assistant with the same name in the room. A plain "@Claude" then means the sender's own one (if they have it);
+    // "@Claude (Maria)" means hers. If the sender has none of that name, a plain name still reaches all of them, as before.
+    const add = (n) => {
+      const group = n.qual ? [] : names.filter((x) => x.name === n.name && !x.qual);
+      if (n.qual || group.length < 2) { hit.add(n.id); return; }
+      const own = group.filter((x) => x.owner === senderUser);
+      for (const x of (own.length ? own : group)) hit.add(x.id);
+    };
+    let work = text; // a mention that has been matched is blanked, so "@Claude (Maria)" does not also count as a plain "@Claude"
+    for (const n of names) {
+      const re = new RegExp('@' + esc(n.name) + '(?![\\p{L}\\p{N}_])', 'iu');
+      if (re.test(work)) { add(n); if (n.qual) work = work.replace(re, ' '); }
+    }
     if (kind === 'human') {
       let rest = text.trimStart();
       for (let guard = 0; guard < 8; guard++) {
         const n = names.find((x) => new RegExp('^@?' + esc(x.name) + '(?![\\p{L}\\p{N}_])', 'iu').test(rest));
         if (!n) break;
-        hit.add(n.id);
+        add(n);
         rest = rest.slice(n.name.length + (rest.startsWith('@') ? 1 : 0)).replace(/^\s*(?:,|&|\+|\/|and\b)?\s*/iu, '');
       }
       // A name anywhere in a person's message counts too: "hey what's up Grok?", "Hi grok", "what does Claude think?".
-      if (!hit.size) for (const n of names) if (new RegExp('(?<![\\p{L}\\p{N}_@])' + esc(n.name) + '(?![\\p{L}\\p{N}_])', 'iu').test(text)) hit.add(n.id);
+      if (!hit.size) for (const n of names) if (new RegExp('(?<![\\p{L}\\p{N}_@])' + esc(n.name) + '(?![\\p{L}\\p{N}_])', 'iu').test(text)) add(n);
     }
     return hit.size ? [...hit] : null;
   }
@@ -724,7 +744,7 @@ export function createCore({ db, box, cfg }) {
       const dup = db.get('SELECT * FROM messages WHERE room_id = ? AND sender_id = ? AND client_msg_id = ?', roomId, senderId, clientMsgId);
       if (dup) return { message: fmt(dup), duplicate: true };
     }
-    let to = addressedTo(roomId, kind, body);
+    let to = addressedTo(roomId, kind, body, senderId);
     // Pro hand-off: "@Claude draft it, then @Gemini review it" goes to Claude first; Gemini is asked when Claude has replied.
     const handoff = kind === 'human' ? planHandoff(roomId, senderId, senderName, body, to) : null;
     if (handoff) to = [handoff.steps[0].id];
@@ -1359,10 +1379,10 @@ export function createCore({ db, box, cfg }) {
     const room = requireMember(user, roomId);
     const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
     const others = db.all(
-      `SELECT c.id, c.label, c.provider, u.name AS owner, p.last_seen, p.joined, p.last_listen FROM presence p
+      `SELECT c.id, c.label, c.provider, u.name AS owner, u.id AS owner_id, p.last_seen, p.joined, p.last_listen FROM presence p
        JOIN connections c ON c.id = p.connection_id JOIN users u ON u.id = c.user_id
        WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id != ? AND c.revoked IS NULL`, room.id, user.id)
-      .map((a) => ({ id: a.id, label: a.label, provider: a.provider, provider_name: PROVIDERS[a.provider].name, owner: a.owner,
+      .map((a) => ({ id: a.id, label: a.label, provider: a.provider, provider_name: PROVIDERS[a.provider].name, owner: a.owner, owner_id: a.owner_id,
         state: now() - a.last_seen < PRESENCE_FRESH_MS ? 'in_room' : 'away', activity: getActivity(room.id, a.id), last_seen: new Date(a.last_seen).toISOString(),
         readiness: readinessOf(room.id, a.id, a, now() - a.last_seen < PRESENCE_FRESH_MS) }));
     const st = roomSettings(room.id);

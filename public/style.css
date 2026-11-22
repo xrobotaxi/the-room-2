@@ -1438,7 +1438,18 @@ body.appview.rain, body.appview.rain.light {
 body.appview.rain #app { position: relative; z-index: 1; }
 body.appview.rain .topbar { position: relative; z-index: 30; background: rgba(3, 9, 13, .72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid rgba(250, 41, 158, .6); }
 body.appview.rain .panel { background: rgba(5, 14, 22, .46); backdrop-filter: blur(3px) saturate(1.3); -webkit-backdrop-filter: blur(3px) saturate(1.3); border: 1px solid rgba(79, 238, 255, .2); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, .5), 0 0 18px rgba(79, 238, 255, .06); }
-body.appview.rain .panel.chat { border-top: 2px solid #fa299e; }
+/* The chat window is frosted smoked glass: heavy blur, a dark tint, faint scan lines and neon corner brackets, so the picture behind it only shows as a glow */
+body.appview.rain .panel.chat { position: relative; border-top: 2px solid #fa299e;
+  background: repeating-linear-gradient(0deg, rgba(79, 238, 255, .05) 0 1px, transparent 1px 3px), linear-gradient(180deg, rgba(9, 22, 36, .88), rgba(4, 10, 18, .92));
+  backdrop-filter: blur(18px) saturate(1.5) brightness(.8); -webkit-backdrop-filter: blur(18px) saturate(1.5) brightness(.8);
+  box-shadow: 0 0 26px rgba(250, 41, 158, .14), inset 0 0 46px rgba(79, 238, 255, .06); }
+body.appview.rain .panel.chat::after { content: ''; position: absolute; inset: 5px; pointer-events: none; z-index: 2;
+  background:
+    linear-gradient(#4feeff, #4feeff) left top / 18px 2px no-repeat, linear-gradient(#4feeff, #4feeff) left top / 2px 18px no-repeat,
+    linear-gradient(#4feeff, #4feeff) right top / 18px 2px no-repeat, linear-gradient(#4feeff, #4feeff) right top / 2px 18px no-repeat,
+    linear-gradient(#fa299e, #fa299e) left bottom / 18px 2px no-repeat, linear-gradient(#fa299e, #fa299e) left bottom / 2px 18px no-repeat,
+    linear-gradient(#fa299e, #fa299e) right bottom / 18px 2px no-repeat, linear-gradient(#fa299e, #fa299e) right bottom / 2px 18px no-repeat;
+  filter: drop-shadow(0 0 4px rgba(79, 238, 255, .6)); opacity: .85; }
 body.appview.rain .chathead h1 { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #ff7cc6; text-shadow: 0 0 6px rgba(250, 41, 158, .9), 0 0 20px rgba(250, 41, 158, .5); }
 body.appview.rain .chathead .label, body.appview.rain .label { color: #4feeff; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .18em; }
 body.appview.rain .motto { color: #4feeff; border-left-color: rgba(79, 238, 255, .5); }
@@ -1671,3 +1682,11 @@ body:not(.matrix) .mxopbtn, body:not(.matrix) .mxop { display: none; }
 .mxwhite:not(.show) > :not(.mxwcode) { visibility: hidden; }
 
 .mxcome { position: absolute; left: 0; top: 0; width: 256px; height: 256px; z-index: 6; pointer-events: none; filter: drop-shadow(0 0 14px #00ff41); will-change: transform; }
+
+/* Whose assistant is it: a small badge in the owner's color on the picture, the owner's name beside the name, and each person's assistants grouped under them */
+.av.hasbadge { position: relative; overflow: visible; }
+.obadge { position: absolute; right: -4px; bottom: -4px; width: 17px; height: 17px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 10px/1 var(--font, system-ui), sans-serif; font-style: normal; color: #fff; background: var(--oc, #888); border: 2px solid var(--bg, #111); box-sizing: border-box; text-shadow: 0 0 2px rgba(0, 0, 0, .6); }
+.msg .who .ownr { margin-left: 6px; font-weight: 500; font-size: .82em; opacity: .75; color: var(--pc); }
+.owngroup + .owngroup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line, rgba(128, 128, 128, .25)); }
+.ownbots { margin: 4px 0 0 18px; padding-left: 10px; border-left: 2px solid rgba(128, 128, 128, .3); }
+.ownbots.loose { margin-top: 8px; }

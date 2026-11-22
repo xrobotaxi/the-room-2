@@ -561,6 +561,14 @@ const mentionsMe = (text) => {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return [n, n.split(/\s+/)[0]].some((x) => x.length >= 2 && new RegExp('(^|\\s)@' + esc(x) + '(?![\\p{L}\\p{N}_])', 'iu').test(text));
 };
+// Rooms with more than one person in them: an assistant shows whose it is (a small badge in the owner's color, and the owner's name next to its name).
+let roomShared = false;
+const ownerColor = (id) => speakerColor({ kind: 'human', sender_id: id });
+function ownerBadge(av, ownerName, ownerId) {
+  if (!roomShared || !ownerName) return av;
+  const b = h('i', { class: 'obadge', title: `${ownerName}'s assistant`, 'aria-hidden': 'true' }, String(ownerName).trim().charAt(0).toUpperCase());
+  b.style.setProperty('--oc', ownerColor(ownerId)); av.classList.add('hasbadge'); av.append(b); return av;
+}
 const avatar = (name, kind = '', provider = '', userId = '') => {
   provider = API_LOGO[provider] || provider;
   if (userId && photos.get(userId)) {
@@ -725,9 +733,9 @@ async function zipFiles(files) {
 function messageEl(m, tools) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const el = h('div', { class: 'msg' }, avatar(m.from, m.kind === 'agent' ? 'ai' + (String(m.id).startsWith('ghost-') ? ' ghostav' : '') : '', m.provider, m.kind === 'human' ? m.sender_id : ''),
+  const el = h('div', { class: 'msg' }, ownerBadge(avatar(m.from, m.kind === 'agent' ? 'ai' + (String(m.id).startsWith('ghost-') ? ' ghostav' : '') : '', m.provider, m.kind === 'human' ? m.sender_id : ''), m.kind === 'agent' ? m.owner : '', m.owner_id),
     h('div', { class: 'grow' },
-      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), h('span', { class: 'when' }, time), m.edited ? h('span', { class: 'when' }, '(edited)') : null, (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null,
+      h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), m.kind === 'agent' && roomShared && m.owner ? h('span', { class: 'ownr' }, '\u00B7 ' + m.owner) : null, h('span', { class: 'when' }, time), m.edited ? h('span', { class: 'when' }, '(edited)') : null, (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null,
         tools ? h('span', { class: 'mtools' }, h('button', { type: 'button', class: 'quiet', onclick: () => tools.edit(m) }, 'Edit'), h('button', { type: 'button', class: 'quiet', onclick: () => tools.remove(m) }, 'Delete')) : null),
       h('div', { class: 'text' }, textWithDiagrams(m.text)),
       (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null));
@@ -3116,7 +3124,7 @@ async function renderRoom(roomId, rooms, notice) {
   let view = null;
   if (roomId) { try { view = await api('GET', '/api/rooms/' + roomId); } catch (e) { return renderRoom(null, rooms, e.message); } }
   notePhotos(view);
-  state.room = view ? view.room : null;
+  state.room = view ? view.room : null; roomShared = !!view && view.members.length > 1;
   const switched = lastRoomShown !== undefined && lastRoomShown !== roomId, entered = !!view && lastRoomShown !== roomId; lastRoomShown = roomId;
   speakers.clear();
 
@@ -3327,9 +3335,12 @@ async function renderRoom(roomId, rooms, notice) {
   const mp = { items: [], i: 0, at: -1 };
   const mentionables = () => {
     const seen = new Set();
-    const here = [...(view?.my_agents || []), ...(view?.other_agents || [])]
-      .filter((a) => (a.state === 'in_room' || a.state === 'away') && !seen.has(a.label.toLowerCase()) && seen.add(a.label.toLowerCase()))
-      .map((a) => ({ label: a.label, provider: a.provider, sub: a.owner ? `${a.owner}'s assistant` : 'Your assistant' }));
+    const pool = [...(view?.my_agents || []).map((a) => ({ ...a, mineBot: true })), ...(view?.other_agents || [])].filter((a) => a.state === 'in_room' || a.state === 'away');
+    const count = {}; for (const a of pool) { const k = a.label.toLowerCase(); count[k] = (count[k] || 0) + 1; }
+    // Two people with the same assistant in the room: yours keeps its plain name (a plain @Claude reaches yours), theirs is "@Claude (Maria)".
+    const here = pool.map((a) => ({ label: a.mineBot || count[a.label.toLowerCase()] < 2 ? a.label : `${a.label} (${a.owner})`, provider: a.provider, ownerName: a.mineBot ? state.user.name : a.owner, ownerId: a.mineBot ? state.user.id : a.owner_id,
+      sub: a.owner ? `${a.owner}'s assistant` : 'Your assistant' }))
+      .filter((x) => !seen.has(x.label.toLowerCase()) && seen.add(x.label.toLowerCase()));
     // The other people in this room can be @mentioned too (the host sees guests, a guest sees the host).
     const people = (view?.members || []).filter((u) => u.id !== state.user.id && !seen.has(String(u.name || '').toLowerCase()) && u.name)
       .map((u) => ({ label: u.name, person: true, userId: u.id, sub: u.role === 'owner' ? 'Room owner' : 'Person in this room' }));
@@ -3347,7 +3358,7 @@ async function renderRoom(roomId, rooms, notice) {
   const drawPick = () => {
     fill(picker, mp.items.map((it, i) => h('div', { class: 'mention' + (i === mp.i ? ' on' : ''), role: 'option', id: 'mention-' + i, 'aria-selected': String(i === mp.i),
       onmousedown: (e) => { e.preventDefault(); choose(it); } },
-      it.provider ? avatar(it.label, 'ai', it.provider) : it.person ? avatar(it.label, '', '', it.userId) : h('span', { class: 'av ai mention-all', 'aria-hidden': 'true' }, '@'),
+      it.provider ? ownerBadge(avatar(it.label, 'ai', it.provider), it.ownerName, it.ownerId) : it.person ? avatar(it.label, '', '', it.userId) : h('span', { class: 'av ai mention-all', 'aria-hidden': 'true' }, '@'),
       h('span', { class: 'grow' }, h('span', { class: 'mname' }, '@' + it.label), h('span', { class: 'muted small' }, it.sub)))),
       !mp.items.some((x) => x.provider) && mp.items.length <= 1 ? h('p', { class: 'muted small mention-note' }, 'No assistants are in the room yet. Summon one to @mention it by name.') : null);
     box.setAttribute('aria-activedescendant', 'mention-' + mp.i);
@@ -3780,17 +3791,30 @@ async function renderRoom(roomId, rooms, notice) {
       : view.room.role !== 'owner' && m.id === state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
         'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
         act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
-    const agent = (a) => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
-      h('div', { class: 'whorow' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
+    const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
+      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a), usageBars(a));
     const mine = listed();
+    roomShared = view.members.length > 1;
+    // Each person with their own assistants under them (you first, then the others in the order they joined).
+    const rosterGroups = () => {
+      const seenIds = new Set(), out = [];
+      const ordered = [...view.members].sort((x, y) => (y.id === state.user.id) - (x.id === state.user.id));
+      for (const m of ordered) {
+        const mineHere = m.id === state.user.id, bots = mineHere ? mine : view.other_agents.filter((o) => o.owner_id === m.id);
+        bots.forEach((b) => seenIds.add(b.id));
+        out.push(h('div', { class: 'owngroup' }, person(m), bots.length ? h('div', { class: 'ownbots' }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
+      }
+      for (const o of view.other_agents) if (!seenIds.has(o.id)) out.push(h('div', { class: 'ownbots loose' }, agent(o, o.owner, o.owner_id)));
+      return out;
+    };
     const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
     const waiting = mine.filter((a) => a.state === 'summoned');
     fill(notesSlot, notesPanel());
     fill(tasksSlot, tasksPanel());
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
-        view.members.map(person), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null, mine.map(agent), view.other_agents.map((o) => agent({ ...o, label: `${o.label} (${o.owner})` }))),
+        rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
