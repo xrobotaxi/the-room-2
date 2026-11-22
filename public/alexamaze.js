@@ -15,6 +15,7 @@ let ctx = null, root = null, stage = null, chr = null, textBox = null, hint = nu
 let ac = null, beatIv = 0, beatSec = 0, scream = null;
 let board = 0, x = 0, y = 0, mode = 'dark', fails = 0, scale = 1, ox = 0, oy = 0, lastAng = 0;
 const timers = new Set(), cleanups = [];
+let pad = null, padMode = false; const dirs = { u: 0, d: 0, l: 0, r: 0 }; const SPEED = 230; // a phone gets a wooden cross: hold a side to walk her that way (board pixels a second)
 const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (on) fn(); }, ms); timers.add(t); return t; };
 const mk = (tag, cls, parent = root) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
 const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
@@ -50,9 +51,15 @@ function fits(b, cx, cy) { // the whole hit circle must be on the road
 // ---------- layout ----------
 function layout() {
   if (!stage) return;
-  scale = Math.min(innerWidth / W, innerHeight / H); ox = (innerWidth - W * scale) / 2; oy = (innerHeight - H * scale) / 2;
+  let aw = innerWidth, ah = innerHeight;
+  if (padMode && pad) { // the wooden cross sits under the board when the phone is upright, and beside it when the phone is on its side
+    const wide = innerWidth > innerHeight, size = Math.round(wide ? Math.min(innerHeight * 0.78, 200) : Math.min(innerWidth * 0.62, 210));
+    pad.classList.toggle('pl', wide); pad.classList.toggle('pp', !wide); pad.style.setProperty('--ps', size + 'px');
+    if (wide) aw = innerWidth - size - 28; else ah = innerHeight - size - 22;
+  }
+  scale = Math.min(aw / W, ah / H); ox = (aw - W * scale) / 2; oy = (ah - H * scale) / 2;
   stage.style.setProperty('transform', `translate(${ox}px, ${oy}px) scale(${scale})`);
-  if (hint) hint.textContent = mode === 'wait' ? (innerHeight > innerWidth ? 'Turn your phone sideways. ' : '') + (board ? 'Put your finger or cursor on her to carry on.' : 'Put your finger or cursor on her to begin.') : '';
+  if (hint) hint.textContent = mode === 'wait' ? (padMode ? 'Use the wooden cross to carry her.' : (innerHeight > innerWidth ? 'Turn your phone sideways. ' : '') + (board ? 'Put your finger or cursor on her to carry on.' : 'Put your finger or cursor on her to begin.')) : '';
 }
 function place() {
   if (!chr) return;
@@ -83,6 +90,7 @@ function startMaze() {
   root.classList.add('maze'); stage = mk('div', 'amzstage'); chr = mk('img', 'amzchar', stage); chr.src = '/haunt/mazechar.webp'; chr.alt = ''; chr.setAttribute('aria-hidden', 'true');
   hint = mk('div', 'amzhint'); flash = mk('div', 'amzflash');
   root.prepend(stage); root.append(hint, flash);
+  padMode = Boolean(window.matchMedia?.('(pointer: coarse)').matches); if (padMode) buildPad();
   listen(window, 'resize', layout);
   listen(root, 'pointermove', onMove); listen(root, 'pointerdown', onDown); listen(root, 'pointerup', onUp); listen(root, 'pointercancel', onUp);
   toStart(); beat(1.3); music();
@@ -93,15 +101,20 @@ function music() { // the maze's music plays from the moment the game starts, ro
   try { tune = new Audio('/haunt/mazemusic.mp3'); tune.loop = true; tune.volume = 0.6; tune.play().catch(() => {}); } catch { tune = null; }
 }
 function musicOff() { try { tune?.pause(); } catch { /* gone */ } tune = null; }
-function toStart() { board = 0; [x, y] = BOARDS[0].start; lastAng = 0; mode = 'wait'; stage.classList.remove('play'); showBoard(); place(); layout(); }
+function stopDirs() { dirs.u = dirs.d = dirs.l = dirs.r = 0; pad?.querySelectorAll('.on').forEach((b) => b.classList.remove('on')); } // after a wall or a new board, lift your thumb and press again
+function toStart() { stopDirs(); board = 0; [x, y] = BOARDS[0].start; lastAng = 0; mode = 'wait'; stage.classList.remove('play'); showBoard(); place(); layout(); }
 const toBoard = (e) => [(e.clientX - ox) / scale, (e.clientY - oy) / scale];
-function onDown(e) { if (mode !== 'wait') return; const [px, py] = toBoard(e); if (Math.hypot(px - x, py - y) < (e.pointerType === 'touch' ? 80 : 40)) begin(); }
-function onUp(e) { if (e.pointerType === 'touch' && mode === 'play') { mode = 'wait'; stage.classList.remove('play'); layout(); } }
+function onDown(e) { if (padMode && e.pointerType === 'touch') return; if (mode !== 'wait') return; const [px, py] = toBoard(e); if (Math.hypot(px - x, py - y) < (e.pointerType === 'touch' ? 80 : 40)) begin(); }
+function onUp(e) { if (padMode) return; if (e.pointerType === 'touch' && mode === 'play') { mode = 'wait'; stage.classList.remove('play'); layout(); } }
 function begin() { mode = 'play'; stage.classList.add('play'); hint.textContent = ''; }
 function onMove(e) {
+  if (padMode && e.pointerType === 'touch') return;
   const [px, py] = toBoard(e);
   if (mode === 'wait') { if (e.pointerType !== 'touch' && Math.hypot(px - x, py - y) < 40) begin(); return; }
   if (mode !== 'play') return;
+  step(px, py);
+}
+function step(px, py) { // walk toward (px, py) a little at a time; every step must stay on the road
   const n = Math.max(1, Math.ceil(Math.hypot(px - x, py - y) / 4)); // every step of the way must stay on the road, so you cannot skip over a wall
   let cx = x, cy = y;
   for (let k = 1; k <= n; k++) {
@@ -117,8 +130,27 @@ function onMove(e) {
   if (board === 2 && y > 540) beat(0.55);
   place();
 }
+function buildPad() {
+  pad = mk('div', 'amzpad');
+  for (const k of ['', 'u', '', 'l', 'c', 'r', '', 'd', '']) {
+    if (!k) { mk('span', 'amzgap', pad); continue; }
+    if (k === 'c') { mk('span', 'amzhub', pad); continue; }
+    const b = mk('button', 'amzarm ' + k, pad); b.type = 'button'; b.setAttribute('aria-label', { u: 'up', d: 'down', l: 'left', r: 'right' }[k]);
+    const press = (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* ok */ } dirs[k] = 1; b.classList.add('on'); };
+    const lift = () => { dirs[k] = 0; b.classList.remove('on'); };
+    b.addEventListener('pointerdown', press); b.addEventListener('pointerup', lift); b.addEventListener('pointercancel', lift); b.addEventListener('lostpointercapture', lift); b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  let last = 0, raf = 0;
+  const frame = (t) => {
+    raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+    const dx = dirs.r - dirs.l, dy = dirs.d - dirs.u; if (!dx && !dy) return;
+    if (mode === 'wait') begin(); if (mode !== 'play') return;
+    const len = Math.hypot(dx, dy); step(x + dx / len * SPEED * dt, y + dy / len * SPEED * dt);
+  };
+  raf = requestAnimationFrame(frame); cleanups.push(() => cancelAnimationFrame(raf));
+}
 function nextBoard(b, nx, ny, ang) { // the next part of the map appears with her at its entrance: move to her to carry on
-  board = b; x = nx; y = ny; lastAng = ang; mode = 'wait'; stage.classList.remove('play'); showBoard(); beat(b === 1 ? 1.1 : 0.9); place(); layout();
+  stopDirs(); board = b; x = nx; y = ny; lastAng = ang; mode = 'wait'; stage.classList.remove('play'); showBoard(); beat(b === 1 ? 1.1 : 0.9); place(); layout();
 }
 function hit() { // a touch on the side: back to the very beginning
   fails++; flash.classList.remove('hit'); void flash.offsetWidth; flash.classList.add('hit'); tone(110, 45, 0.35, 0.6, 'sawtooth'); tone(900, 200, 0.12, 0.2, 'square');
@@ -160,5 +192,5 @@ export function stop() {
   on = false; musicOff(); clearInterval(beatIv); beatIv = 0; beatSec = 0;
   for (const t of timers) clearTimeout(t); timers.clear();
   while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
-  document.body.classList.remove('amzfade'); root?.remove(); root = stage = chr = textBox = hint = flash = null;
+  document.body.classList.remove('amzfade'); root?.remove(); root = stage = chr = textBox = hint = flash = pad = null; padMode = false; stopDirs();
 }

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.322
+
+- Alexa's scary maze on phones: a worn wooden cross (up, down, left, right) sits under the board, or beside it when the phone is on its side. Hold a side to walk her that way; it needs no turning of the phone. Computers still use the mouse.
+
 ## 2.0.0-alpha.321
 
 - Neon Coast on phones: the "Welcome to Miami" now plays on the first touch of the screen (a phone keeps sound locked until then) instead of needing the speaker button pressed twice.
