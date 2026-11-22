@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.295
+- Trophies: the hidden Matrix and Haunted Hours trophies now give a clue to how to get them (for example, "Someone is knocking on Neo's door. Try naming a room 101.").
+
 ## 2.0.0-alpha.294
 - Haunted Hours: the A on the Alexa room's tile is upside down. Two new hidden trophies for Pro members in Haunted Hours: naming a room Alexa (Say Her Name) and naming one 666 (Number of the Beast).
 

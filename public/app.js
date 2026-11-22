@@ -1847,11 +1847,11 @@ const TROPHIES = [
   { theme: 'tokyo', id: 'tk_stay', name: 'Night Shift', hint: 'Spend 10 minutes in Cyber Tokyo Rain.' },
   { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Cyberpunk 2.0.' },
   { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
-  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Someone is knocking.', secret: true },
+  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Someone is knocking on Neo\u2019s door. Try naming a room 101.', secret: true },
   { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
-  { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'Some names are not meant to be used.', secret: true },
-  { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'Some numbers are not meant to be used.', secret: true },
-  { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some room names should be left alone.', secret: true },
+  { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'Name a room after the one who haunts it.', secret: true },
+  { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'Name a room with the number of the beast.', secret: true },
+  { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Stay in the room with the number of the beast until it dies.', secret: true },
 ];
 const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', matrix: 'The Matrix', horror: 'Haunted Hours' };
 const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
