@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.316
+
+- Renamed two testing themes: The Matrix is now Digital Rain and Cyberpunk 2.0 is now Neon Downpour. Removed the film quotes and Neo references from Digital Rain's messages, hints and trophy text.
+
 ## 2.0.0-alpha.315
 
 - At launch Pro members pick Neon Coast, Haunted Hours or Future. Cyber Tokyo Rain, Cyberpunk 2.0, The Matrix and Old School Hip Hop are in testing: only the owner picks them, and guests in the owner's room can still show them.

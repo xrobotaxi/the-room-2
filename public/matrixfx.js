@@ -152,7 +152,7 @@ function rabbit() {
   b.style.left = rnd(8, 90) + 'vw'; document.body.append(b);
   b.onclick = () => {
     b.remove(); const box = document.querySelector('.composer textarea, textarea'); if (!box) return;
-    const line = 'Knock, knock, Neo.'; let i = 0; box.focus();
+    const line = 'Knock, knock.'; let i = 0; box.focus();
     const go = () => { if (!running) return; box.value = line.slice(0, ++i); box.dispatchEvent(new Event('input', { bubbles: true })); if (i < line.length) later(go, 90); };
     box.value = ''; go();
   };
@@ -164,7 +164,7 @@ function deja() {
   const msgs = [...document.querySelectorAll('.panel.chat .msg:not(.system)')]; const last = msgs[msgs.length - 1]; if (!last) return;
   document.body.classList.add('mxglitch'); later(() => document.body.classList.remove('mxglitch'), 900);
   const copy = last.cloneNode(true); copy.classList.add('mxdeja'); copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id')); last.after(copy);
-  const line = fx('mxline', '', 6500), msg = 'A déjà vu is usually a glitch in the Matrix.'; let i = 0;
+  const line = fx('mxline', '', 6500), msg = 'A déjà vu is usually a glitch in the code.'; let i = 0;
   const go = () => { line.textContent = msg.slice(0, ++i); if (i < msg.length && line.isConnected) later(go, 45); }; later(go, 700);
   later(() => copy.remove(), 6500);
 }

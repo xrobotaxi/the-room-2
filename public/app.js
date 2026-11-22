@@ -1118,7 +1118,7 @@ const horrorOn = () => packName() === 'horror';
 const rainOn = () => packName() === 'rain';
 const matrixOn = () => packName() === 'matrix';
 const hiphopOn = () => packName() === 'hiphop';
-// Cyberpunk 2.0: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
+// Neon Downpour: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
 const rainImg = () => '/theme/cyberpunk-rain-' + (matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide') + '.svg';
 function rainScene() {
@@ -1854,16 +1854,16 @@ const TROPHIES = [
   { theme: 'neon', id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
   { theme: 'neon', id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
   { theme: 'tokyo', id: 'tk_stay', name: 'Night Shift', hint: 'Spend 10 minutes in Cyber Tokyo Rain.' },
-  { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Cyberpunk 2.0.' },
-  { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
-  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Knock, knock. Someone is knocking at Neo\u2019s door.', secret: true },
+  { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Neon Downpour.' },
+  { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in Digital Rain.' },
+  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Knock, knock. Someone is knocking at your door.', secret: true },
   { theme: 'hiphop', id: 'hp_stay', name: 'Uptown', hint: 'Spend 10 minutes in Old School Hip Hop.' },
   { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
   { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'The one who haunts this place has a name.', secret: true },
   { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'The number of the beast.', secret: true },
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some rooms do not let you stay to the end.', secret: true },
 ];
-const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', matrix: 'The Matrix', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours' };
+const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours' };
 const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], hiphop: ['hp_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
 let stayTimer = null, stayFor = '';
 function stayWatch() { // started whenever the theme is applied: staying in one theme long enough earns its trophy
@@ -1900,7 +1900,7 @@ function trophiesDialog() {
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } tokyoSync(true); } }), h('span', {}, label))),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => tkMod?.then((m) => m.showMe()), 400); } }, 'Show me'))] : []),
     ...(rainOn() ? [
-      ...[['rainsee', true, 'Cyberpunk 2.0: falling rain over the whole screen'], ['rainhear', true, 'Cyberpunk 2.0: the sound of rain' + (soundOn() ? '' : ' (the speaker button in the top bar is off, so turn it on to hear it)')]].map(([k, d, label]) =>
+      ...[['rainsee', true, 'Neon Downpour: falling rain over the whole screen'], ['rainhear', true, 'Neon Downpour: the sound of rain' + (soundOn() ? '' : ' (the speaker button in the top bar is off, so turn it on to hear it)')]].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } rainSync(true); } }), h('span', {}, label)))] : []),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
@@ -2411,7 +2411,7 @@ function neonRadio() {
 }
 
 // ---------- Shared theme (guest side and owner side) ----------
-const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', horror: 'Haunted Hours', matrix: 'The Matrix', future: 'Future' };
+const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', horror: 'Haunted Hours', matrix: 'Digital Rain', future: 'Future' };
 const sget = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const sput = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage unavailable */ } };
 let themeFill = null, reportedTheme = '';
@@ -2674,8 +2674,8 @@ function themesDialog() {
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
     !state.user?.admin ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
-    !state.user?.admin ? null : card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
-    !state.user?.admin ? null : card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
+    !state.user?.admin ? null : card('rain', 'Neon Downpour', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
+    !state.user?.admin ? null : card('matrix', 'Digital Rain', 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
     !state.user?.admin ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
@@ -2975,7 +2975,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : matrixOn() ? 'The Matrix' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Neon Downpour' : matrixOn() ? 'Digital Rain' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}` : 'Pro rooms')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
@@ -3935,10 +3935,10 @@ async function renderRoom(roomId, rooms, notice) {
       }, 1700);
     };
     const is101 = /^\s*101\s*$/.test(view.room.name || '');
-    for (const line of is101 ? ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.'] : ['Wake up, Neo...']) { // only room 101 gets the whole sequence
+    for (const line of is101 ? ['Wake up...', 'The code has you...', 'Follow the white rabbit.', 'Knock, knock.'] : ['Wake up...']) { // only room 101 gets the whole sequence
       setTimeout(() => {
         if (!list.isConnected || !matrixOn()) return;
-        addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line });
+        addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'Digital Rain', provider: '', at: new Date().toISOString(), text: line });
         if (is101 && line.startsWith('Knock, knock')) knockNow();
       }, at); at += 5200;
     }
