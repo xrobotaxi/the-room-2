@@ -199,8 +199,9 @@ function begin() {
   later(360, () => whisper(0.65)); // the whisper recording
   later(375, scratch);
   later(390, () => { knocks(3, 0.5); ctx.caps?.(); ctx.say?.('YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW.'); }); // from here on she writes in capitals
-  later(544.4, () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:15 left, typed into your message box
+  later(558.4, () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:01 left, typed into your message box
   later(607.4, () => ctx.bell?.()); // 12 s left: the bell rings again
+  later(613.4, () => ctx.bell?.()); // 6 s left: and again
   later(420, nameHe);
   later(450, () => { cls('h666cold', true); whisper(0.3); later(8, () => cls('h666cold', false)); });
   later(480, typing);

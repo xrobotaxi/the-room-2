@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.272
+- Room 666: the typed line now comes with 1:01 left (was 1:15), and the bell rings again with 6 s left (as well as 12 s).
+
 ## 2.0.0-alpha.271
 - Room 666: at 6:30 Alexa says YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW. (replacing "Did you hear that?") and writes in capitals from then on; with 1:15 left her line THAT LAST NOTE ISN'T MINE. IT'S YOURS. is typed into your message box; the bell rings again with 12 s left.
 
