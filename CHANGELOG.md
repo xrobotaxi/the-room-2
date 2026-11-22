@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.281
+- Jump scare: removed the black branch flash before the scare and the pale hand and thud after it. The scare is now: silence, then the dark, her face and the scream together.
+
 ## 2.0.0-alpha.280
 - Haunted Hours: removed the creak (it sounded like a foghorn) from the random ambient sounds and the cemetery door.
 

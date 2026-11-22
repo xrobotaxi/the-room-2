@@ -121,7 +121,6 @@ function hand() { // a pale hand slides in from the edge of the screen and is go
 }
 function stage3() { // 13:00
   const body = document.body; body.classList.add('hj-silent'); // every other sound stops: she is standing on the star in the quiet
-  later(() => { flashBranch(); }, 2500); // the fake-out (a silent branch across the screen)
   later(() => { // the real one: the dark and her face arrive on the same frame, with the scream
     const d = add(el('div', 'hj-dark scare')), img = el('img', 'hj-face'); img.alt = ''; img.src = '/haunt/face.webp'; d.append(img);
     const a = audio(), when = a && bufs.scream ? a.currentTime + 0.12 : 0;
@@ -130,11 +129,10 @@ function stage3() { // 13:00
     const show = () => {
       if (!d.isConnected) return; d.classList.add('show'); figure(false);
       later(() => { d.remove(); nodes.delete(d); body.classList.remove('hj-silent'); }, 2600);
-      later(() => { thud(); hand(); }, 2600 + 3000); // the aftershock, once you think it is over
-      later(() => { busy = false; }, 2600 + 4200);
+      later(() => { busy = false; }, 2600 + 1200);
     };
     if (when) { const wait = () => { if (!d.isConnected) return; if (a.currentTime >= when + lag) show(); else raf = requestAnimationFrame(wait); }; raf = requestAnimationFrame(wait); later(show, 600); } else show();
-  }, 4000);
+  }, 2500);
   later(() => body.classList.remove('hj-silent'), 12000); // safety
 }
 export function trigger(name) { // used by tests and by the "Preview" button

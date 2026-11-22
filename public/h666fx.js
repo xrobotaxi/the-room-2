@@ -240,4 +240,4 @@ export function stop() {
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }
-export function trigger(name) { ({ eye: eyeSpin, scene, digits, spin: ghostSpin, drain })[name]?.(); } // used by tests
+export function trigger(name) { ({ eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay })[name]?.(); } // used by tests
