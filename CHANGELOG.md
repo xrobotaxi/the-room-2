@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.263
+- Fix: a room you renamed (for example to 666) showed under its old name in the Delete rooms list, and deleting it sent the old name. The list now follows renames.
+
 ## 2.0.0-alpha.262
 - Matrix monitor: the bezel is now beige with a green tint (like the film's monitor) and carries a "PanaSync/Pro P70" badge at the top left.
 

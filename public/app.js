@@ -3668,6 +3668,7 @@ async function renderRoom(roomId, rooms, notice) {
   document.addEventListener('future-switch', onFutureSwitch);
   const showRoomName = (n) => {
     view.room.name = n; titleEl.textContent = n;
+    const mine = rooms.find((r) => r.id === roomId); if (mine) mine.name = n; // keep the Delete rooms list (and the name it confirms with) current after a rename
     const link = left.querySelector(`[data-room="${roomId}"]`);
     if (link) { link.title = n; const rn = link.querySelector('.rname'); if (rn) rn.textContent = n; }
   };
