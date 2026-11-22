@@ -128,6 +128,7 @@ function stage3() { // 13:00
     const lag = when ? (a.outputLatency || a.baseLatency || 0) : 0;
     const show = () => {
       if (!d.isConnected) return; d.classList.add('show'); figure(false);
+      { const au = audio(); if (au) { const t = au.currentTime; tone(au, t, 62, 28, 0.9, 1.0); tone(au, t, 1500, 2800, 0.7, 0.3, 'sawtooth'); tone(au, t, 180, 90, 0.5, 0.5, 'square'); } try { navigator.vibrate?.([220, 50, 320]); } catch { /* not supported */ } } // a bass hit and a shriek under the scream, like the maze
       later(() => { d.remove(); nodes.delete(d); body.classList.remove('hj-silent'); }, 2600);
       later(() => { busy = false; }, 2600 + 1200);
     };

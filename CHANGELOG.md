@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.309
+- Haunted Hours, room 666 (and the other room's jump scare): the face now arrives like the one in the Alexa maze. It slams in small and bright, overshoots, then creeps closer for the whole scare while the picture shakes, under a red vignette, with the bass hit and shriek under the scream and a phone buzz.
+
 ## 2.0.0-alpha.308
 - Old School Hip Hop: sharper picture. The scene now uses the full 3440-pixel images at higher quality (they were shrunk and compressed), and the soft blur behind the panels is gone so the street shows through clearly.
 

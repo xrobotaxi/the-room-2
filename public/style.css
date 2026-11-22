@@ -1533,9 +1533,11 @@ body.hbe-on .topbar .brand .logo { visibility: hidden; }
 @keyframes hjout { 0%, 89% { opacity: 1; } 100% { opacity: 0; } }
 .hj-face { --s: 1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; scale: var(--s); }
 @media (orientation: portrait) { .hj-face { --s: .75; } }
-.hj-dark.show .hj-face { visibility: visible; animation: hjpop .16s ease-out; }
-@keyframes hjpop { from { scale: calc(var(--s) * 1.25); } to { scale: var(--s); } }
-@media (prefers-reduced-motion: reduce) { .hj-dark.show .hj-face { animation: none; } }
+.hj-dark.show .hj-face { visibility: visible; animation: hjlunge 2.6s linear both, hjshake .07s steps(2) infinite; }
+/* The maze's scare: the face slams in small and bright, overshoots, then creeps closer while the picture shakes, under a red vignette. */
+@keyframes hjlunge { 0% { scale: calc(var(--s) * .5); filter: brightness(3.2) contrast(1.5); } 3% { scale: calc(var(--s) * 1.14); filter: brightness(1.7) contrast(1.3); } 7% { scale: calc(var(--s) * 1.06); filter: brightness(1.1); } 100% { scale: calc(var(--s) * 1.5); filter: brightness(1) contrast(1.15); } }
+@keyframes hjshake { 0% { translate: -7px 4px; } 100% { translate: 7px -5px; } }
+.hj-dark.scare.show::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 40%, rgba(90, 0, 0, .55) 100%); pointer-events: none; }
 /* Haunted Hours: each room's letter is a Ouija-board tile, black lettering on tan wood */
 body.horror .roomlink .av { border-radius: 7px; color: #1b0f07; font-family: 'Fell SC', serif; font-weight: 700; font-size: 1.35rem; letter-spacing: 0; border: 1.5px solid #4a2f17;
   background: radial-gradient(circle at 22% 28%, rgba(120, 78, 36, .35) 0 2px, transparent 3px), radial-gradient(circle at 70% 66%, rgba(120, 78, 36, .3) 0 2px, transparent 3px), radial-gradient(circle at 78% 22%, rgba(120, 78, 36, .25) 0 1.5px, transparent 2.5px),
