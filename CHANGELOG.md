@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.307
+- Old School Hip Hop: new ultrawide (21:9) street scene that fills the whole screen on wide monitors, with kids heading up the stoop to a party and a yellow cab. Eleven windows and the doorway now switch on and off on their own, the lamp flickers, steam rises and the crown floats.
+
 ## 2.0.0-alpha.306
 - Old School Hip Hop: removed the colorful dotted stripe under the top bar (a thin gold line is left).
 
