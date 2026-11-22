@@ -1523,7 +1523,13 @@ body.hbe-on .topbar .brand .logo { visibility: hidden; }
 .hj-dark { position: fixed; inset: 0; z-index: 3000; background: #000; pointer-events: none; opacity: 0; }
 .hj-dark.walk { opacity: 1; } /* the walk (public/hscare.js) lifts and drops the dark in time with each footstep */
 @keyframes hjwalk { 0% { opacity: 0; } 4% { opacity: 1; } 20% { opacity: 1; } 23% { opacity: .1; } 27% { opacity: 1; } 42% { opacity: 1; } 45% { opacity: .08; } 49% { opacity: 1; } 64% { opacity: 1; } 67% { opacity: .05; } 71% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }
-.hj-dark.scare { opacity: 1; animation: hjout 4.5s linear forwards; }
+.hj-dark.scare { opacity: 0; }
+.hj-dark.scare.show { opacity: 1; animation: hjout 2.6s linear forwards; }
+.hj-branch { position: fixed; inset: 0; z-index: 3000; pointer-events: none; }
+.hj-branch svg { width: 100%; height: 100%; display: block; }
+.hj-hand { position: fixed; right: 0; top: 44%; width: min(36vw, 340px); z-index: 3000; pointer-events: none; animation: hjhand .9s ease-in-out forwards; }
+.hj-hand svg { display: block; width: 100%; filter: drop-shadow(0 0 8px #000); }
+@keyframes hjhand { 0% { transform: translateX(105%); } 25%, 65% { transform: translateX(0); } 100% { transform: translateX(105%); } }
 @keyframes hjout { 0%, 89% { opacity: 1; } 100% { opacity: 0; } }
 .hj-face { --s: 1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; scale: var(--s); }
 @media (orientation: portrait) { .hj-face { --s: .75; } }

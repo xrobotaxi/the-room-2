@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.278
+- Jump-scare finale reworked: all other sound cuts to silence for 2.5 s, a fake-out (crow screech and a black branch across the screen), then 1.5 s later the real scare: the dark, her face and the scream now arrive at the same instant (before, there were 2 s of black first). About 3 s after it is over, an aftershock: a thud and a pale hand slides in from the edge of the screen.
+
 ## 2.0.0-alpha.277
 - Jump-scare walk: four clear looks in the dark: far back in the cemetery, a little closer, closer still, then standing on the star (the first look used to be already part-way forward, so it read as three).
 

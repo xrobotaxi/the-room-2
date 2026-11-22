@@ -37,6 +37,7 @@ function drop(node, ms) { layer.append(node); later(() => node.remove(), ms); re
 // ---------- sound ----------
 function audio() {
   if (!ctx.soundOn()) return null;
+  if (document.body.classList.contains('hj-silent')) return null;
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; }
 }
 function noise(a, secs) {

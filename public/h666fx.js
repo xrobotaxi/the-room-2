@@ -20,7 +20,7 @@ function mk(tag, cls, html, parent = document.body) { const e = document.createE
 function cls(name, add = true) { document.body.classList.toggle(name, add); }
 
 // ---------- sound ----------
-function audio() { if (!ctx?.soundOn()) return null; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; } }
+function audio() { if (!ctx?.soundOn()) return null; if (document.body.classList.contains('hj-silent')) return null; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; } }
 function thump(v) { // one heartbeat: two soft low knocks
   const a = audio(); if (!a) return;
   for (const [at, g] of [[0, 1], [0.2, 0.7]]) {

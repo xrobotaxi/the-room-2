@@ -102,17 +102,41 @@ function stage2(chain = true) { // 12:00
   later(() => { d.style.transition = 'opacity 1s linear'; d.style.opacity = '0'; }, START + 2230 + 500);
   if (chain) after(60, stage3);
 }
+// ---------- the scare itself: silence, a fake-out, then the real one at the very instant it goes dark, and an aftershock ----------
+function synth(fn) { const a = audio(); if (a) try { fn(a, a.currentTime); } catch { /* optional sound */ } }
+function tone(a, t, f0, f1, secs, peak, type = 'sine', lp) {
+  const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + secs);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + secs);
+  let out = o; if (lp) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; o.connect(f); out = f; }
+  out.connect(g).connect(a.destination); o.start(t); o.stop(t + secs + 0.05);
+}
+const crow = () => synth((a, t) => { for (let i = 0; i < 3; i++) tone(a, t + i * 0.2, 520, 300, 0.17, 0.5, 'sawtooth', 1500); });
+const thud = () => synth((a, t) => { tone(a, t, 80, 38, 0.5, 0.55); tone(a, t + 0.02, 1400, 300, 0.08, 0.12, 'square'); });
+function flashBranch() { // a black branch lashes across the screen for a blink: a false alarm
+  const d = add(el('div', 'hj-branch')); d.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M104 8 C70 14 48 30 30 62 M70 18 C62 34 58 46 40 56 M92 22 C84 40 80 52 64 66 M100 40 C80 44 70 60 52 78" stroke="#000" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg>';
+  later(() => { d.remove(); nodes.delete(d); }, 300);
+}
+function hand() { // a pale hand slides in from the edge of the screen and is gone
+  const d = add(el('div', 'hj-hand')); d.innerHTML = '<svg viewBox="0 0 120 80"><g fill="#b8b0a2" stroke="#4a443c" stroke-width="1"><path d="M120 6 L52 12 Q44 13 45 18 Q46 22 54 22 L120 24Z"/><path d="M120 24 L40 30 Q31 31 32 36 Q33 41 42 41 L120 42Z"/><path d="M120 42 L44 49 Q35 50 36 55 Q37 59 46 59 L120 60Z"/><path d="M120 60 L56 66 Q48 67 49 72 Q50 76 58 76 L120 76Z"/></g></svg>';
+  later(() => { d.remove(); nodes.delete(d); }, 900);
+}
 function stage3() { // 13:00
-  const d = add(el('div', 'hj-dark scare')), img = el('img', 'hj-face'); img.alt = ''; img.src = '/haunt/face.webp'; d.append(img);
-  // The first 2 seconds are black; the scream and the face land together on the third second. The face is shown by the audio clock
-  // (plus the device's output delay) so the two stay together; with no sound it simply waits 2 seconds.
-  const a = audio(), when = a && bufs.scream ? a.currentTime + 2 : 0;
-  if (when) play('scream', 0.8, 2);
-  const lag = when ? (a.outputLatency || a.baseLatency || 0) : 0;
-  const show = () => d.classList.add('show');
-  if (when) { const wait = () => { if (!d.isConnected) return; if (a.currentTime >= when + lag) show(); else raf = requestAnimationFrame(wait); }; later(() => { raf = requestAnimationFrame(wait); }, 1700); later(show, 2400); } else later(show, 2000);
-  later(() => figure(false), 800); // she is gone when the lights return
-  later(() => { d.remove(); nodes.delete(d); busy = false; }, 4600);
+  const body = document.body; body.classList.add('hj-silent'); // every other sound stops: she is standing on the star in the quiet
+  later(() => { crow(); flashBranch(); }, 2500); // the fake-out
+  later(() => { // the real one: the dark and her face arrive on the same frame, with the scream
+    const d = add(el('div', 'hj-dark scare')), img = el('img', 'hj-face'); img.alt = ''; img.src = '/haunt/face.webp'; d.append(img);
+    const a = audio(), when = a && bufs.scream ? a.currentTime + 0.12 : 0;
+    if (when) play('scream', 0.85, 0.12);
+    const lag = when ? (a.outputLatency || a.baseLatency || 0) : 0;
+    const show = () => {
+      if (!d.isConnected) return; d.classList.add('show'); figure(false);
+      later(() => { d.remove(); nodes.delete(d); body.classList.remove('hj-silent'); }, 2600);
+      later(() => { thud(); hand(); }, 2600 + 3000); // the aftershock, once you think it is over
+      later(() => { busy = false; }, 2600 + 4200);
+    };
+    if (when) { const wait = () => { if (!d.isConnected) return; if (a.currentTime >= when + lag) show(); else raf = requestAnimationFrame(wait); }; raf = requestAnimationFrame(wait); later(show, 600); } else show();
+  }, 4000);
+  later(() => body.classList.remove('hj-silent'), 12000); // safety
 }
 export function trigger(name) { // used by tests and by the "Preview" button
   if (!running) return;
@@ -149,6 +173,7 @@ export function start(c) {
   tick();
 }
 export function stop() {
+  document.body.classList.remove('hj-silent');
   if (!running) return; running = false; busy = false; pv.clear();
   for (const t of timers) clearTimeout(t); timers.clear(); cancelAnimationFrame(raf); clearInterval(poll);
   for (const n of nodes) n.remove(); nodes.clear();
