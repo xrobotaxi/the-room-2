@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.318
+
+- Digital Rain is not offered on phones (it is hidden from the theme list there, and a phone shows the normal look in a room that uses it). Computers and large tablets are unchanged.
+
 ## 2.0.0-alpha.317
 
 - Digital Rain joins Neon Coast, Haunted Hours and Future as a launch theme. The Trophies list now shows only the themes a person can use (testing themes' trophies stay hidden except for the owner).
