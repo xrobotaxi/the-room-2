@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.257
+- Matrix room 101: the knock and the White Rabbit tile now arrive the instant "Follow the white rabbit." appears (about 20 s in), not a minute in.
+
 ## 2.0.0-alpha.256
 - Room 666 (Haunted) now escalates and ends in ruin: blood runs down the chat (1:30), times read 6:66 (2:30), the message box talks back (3:00), a heartbeat starts and speeds up (3:30), other room names rot (4:30), the walls lean in (9:00), glass cracks and blurred text (9:30), tremble and flicker (9:45), "THERE IS NO ROOM." then a blackout and a crash at about 10:20. The panels fall and stay down, the chat does nothing, and only the rooms list and top bar still work.
 

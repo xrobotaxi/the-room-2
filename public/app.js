@@ -3863,15 +3863,19 @@ async function renderRoom(roomId, rooms, notice) {
   liveNow = true;
   if (matrixOn() && entered && !mxWoke.has(roomId)) { // in every room, 10 seconds in, Neo's screen types its message; only a room named 101 gets the knock after that
     mxWoke.add(roomId); let at = 10000;
-    for (const line of ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.']) {
-      setTimeout(() => { if (list.isConnected && matrixOn()) addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line }); }, at); at += 5200;
-    }
-    if (/^\s*101\s*$/.test(view.room.name || '')) setTimeout(() => {
+    const knockNow = () => { // the moment "Follow the white rabbit." appears in room 101: the knock, then the tile
       try { localStorage.setItem('mxrabbit', '1'); } catch { /* storage unavailable */ }
       (matrixMod ||= import('/matrixfx.js')).then((x) => x.knock(soundOn)).catch(() => {});
       const nav = document.querySelector('nav.rooms'), el = mxRabbitRoom(rooms);
       if (nav && el && !nav.querySelector('.mxrabbitroom')) { el.classList.add('mxnew'); (nav.querySelector('.notesslot') || nav.querySelector('.delrooms'))?.before(el); }
-    }, 60000);
+    };
+    for (const line of ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.']) {
+      setTimeout(() => {
+        if (!list.isConnected || !matrixOn()) return;
+        addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line });
+        if (line.startsWith('Follow the white') && /^\s*101\s*$/.test(view.room.name || '')) knockNow();
+      }, at); at += 5200;
+    }
   }
 
   list.scrollTop = list.scrollHeight;
