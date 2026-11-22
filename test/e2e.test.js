@@ -2223,7 +2223,8 @@ test('two people with the same assistant name: a plain @Claude goes to the sende
 test('per-AI guides: public pages with Computer, iPhone and Android sections, a plan line and a last-checked date, and no private link', async () => {
   const ed = await newPerson('Ed');
   const list = (await ed.get('/api/providers')).body.providers;
-  for (const [slug, id, word] of [['claude', 'claude', 'Claude'], ['chatgpt', 'chatgpt_dot', 'ChatGPT'], ['gemini', 'gemini_spark', 'Gemini'], ['grok', 'grok_bot', 'Grok']]) {
+  for (const [slug, id, word] of [['claude', 'claude', 'Claude'], ['chatgpt', 'chatgpt_dot', 'ChatGPT'], ['gemini', 'gemini_spark', 'Gemini'], ['grok', 'grok_bot', 'Grok'],
+    ['muse', 'meta_muse', 'Muse'], ['cursor', 'cursor', 'Cursor'], ['deepseek', 'deepseek', 'DeepSeek'], ['copilot', 'copilot', 'Copilot'], ['kimi', 'kimi', 'Kimi'], ['perplexity', 'perplexity', 'Perplexity'], ['qwen', 'qwen', 'Qwen']]) {
     const r = await fetch(`${base}/guides/${slug}`);
     assert.equal(r.status, 200, slug);
     const html = await r.text();

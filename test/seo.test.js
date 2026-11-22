@@ -29,11 +29,11 @@ test('every public page has its H1 in the raw HTML, outside <noscript>, and none
   assert.match(home, /Ask all AIs the same question/);
 });
 
-test('the sitemap lists all 7 public pages plus the 4 AI guides, and robots.txt allows them', async () => {
+test('the sitemap lists all 7 public pages plus the 11 AI guides, and robots.txt allows them', async () => {
   const sm = await (await fetch(base + '/sitemap.xml')).text();
   for (const u of PUBLIC_PAGES) assert.ok(sm.includes(`<loc>${base}${u}</loc>`), u);
-  for (const g of ['claude', 'chatgpt', 'gemini', 'grok']) assert.ok(sm.includes(`<loc>${base}/guides/${g}</loc>`), g);
-  assert.equal((sm.match(/<loc>/g) || []).length, 11);
+  for (const g of ['claude', 'chatgpt', 'gemini', 'grok', 'muse', 'cursor', 'deepseek', 'copilot', 'kimi', 'perplexity', 'qwen']) assert.ok(sm.includes(`<loc>${base}/guides/${g}</loc>`), g);
+  assert.equal((sm.match(/<loc>/g) || []).length, 18);
   const robots = await (await fetch(base + '/robots.txt')).text();
   assert.match(robots, /Allow: \//);
   for (const u of PUBLIC_PAGES.slice(1)) assert.ok(!robots.includes('Disallow: ' + u), u);
