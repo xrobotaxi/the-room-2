@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.283
+- Room 666: removed the red "BEHIND YOU" scratch.
+
 ## 2.0.0-alpha.282
 - Room 666: the Spooky 6 track now loads early and loads again at 1:01 if it was not ready, so it always plays at the end.
 

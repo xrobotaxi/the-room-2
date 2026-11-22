@@ -212,7 +212,6 @@ function begin() {
   later(270, rot);
   later(300, () => setBeat(1.0, 0.14)); // the first midnight
   later(360, () => whisper(0.65)); // the whisper recording
-  later(375, scratch);
   later(390, () => { knocks(3, 0.5); ctx.caps?.(); ctx.say?.('YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW.'); }); // from here on she writes in capitals
   later(558.4, () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:01 left, typed into your message box
   later(607.4, () => bell(1)); // 12 s left: the bell rings again
