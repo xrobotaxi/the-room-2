@@ -1472,7 +1472,7 @@ function h666Sync(view) {
   if (!h666Ok()) { h666Stop(); return; }
   if (h666.on) return;
   h666.on = true; h666.dead = false; document.body.classList.add('h666');
-  (h666fxMod ||= import('/h666fx.js')).then((m) => { if (h666.on) m.start({ say: ghostSay, soundOn, ruin: h666Ruined, caps: () => { ghost.caps = true; }, bell: () => hauntMod?.then((x) => x.trigger('bell')).catch(() => {}) }); }).catch(() => {}); // the escalation and the ending (public/h666fx.js)
+  (h666fxMod ||= import('/h666fx.js')).then((m) => { if (h666.on) m.start({ say: ghostSay, soundOn, ruin: h666Ruined, leave: async () => { const cur = state.room?.id; h666Stop(); try { const { rooms } = await api('GET', '/api/rooms'), other = rooms.find((r) => r.id !== cur); if (other) return go('/room/' + other.id); history.pushState(null, '', '/'); renderRoom(null, rooms, 'That was your only room. Make a new one to keep going.'); } catch { go('/'); } }, caps: () => { ghost.caps = true; }, bell: () => hauntMod?.then((x) => x.trigger('bell')).catch(() => {}) }); }).catch(() => {}); // the escalation and the ending (public/h666fx.js)
   try { h666.count = Number(localStorage.getItem('h666n:' + h666.roomId)) || 0; } catch { h666.count = 0; }
   document.querySelector('.horrorscene')?.append(h('div', { class: 'h666n', 'aria-hidden': 'true' }, String(h666.count)));
   const flick = () => h666After(5000 + Math.random() * 7000, () => { h666Title(true); h666After(380, () => h666Title(false)); flick(); });

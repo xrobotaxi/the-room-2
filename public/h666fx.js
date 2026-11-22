@@ -210,7 +210,7 @@ function crash() {
   els.filter((e) => e.matches('.topbar, .topbar > *')).forEach((e) => { e.classList.add('h666scorch'); undo.push(() => e.classList.remove('h666scorch')); });
   cls('h666ruin', true); ctx.ruin?.();
   for (let i = 0; i < 46; i++) { const a = mk('i', 'h666ash'); a.style.left = rnd(0, 100) + '%'; a.style.setProperty('--d', rnd(7, 16).toFixed(1) + 's'); a.style.animationDelay = rnd(-12, 0).toFixed(1) + 's'; a.style.setProperty('--s', rnd(2, 6).toFixed(1) + 'px'); }
-  later(2.5, () => { const t = mk('p', 'h666end', 'THIS ROOM IS DEAD.'); later(9, () => mk('p', 'h666end small', 'Choose another room.')); void t; });
+  later(2.5, () => { mk('p', 'h666end', 'THIS ROOM IS DEAD.'); later(2, () => { const b = mk('button', 'h666end small h666leave', 'Choose another room.'); b.type = 'button'; b.removeAttribute('aria-hidden'); b.addEventListener('click', () => ctx?.leave?.()); }); });
 }
 // Every stretch of 20 s or more with nothing happening, from the start to 7:00, is cut by 10 s, and so is the lull after the scare (11 cuts: the whole room is 110 s shorter).
 const CUTS = [60, 90, 120, 150, 180, 240, 270, 300, 360, 420, 505]; // 505: the lull after the scare is cut by 10 s too

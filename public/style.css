@@ -1732,6 +1732,8 @@ body.h666ruin .shell > .panel.chat, body.h666ruin .shell > .side, body.h666ruin 
 .h666ash { position: fixed; top: -10px; width: var(--s, 3px); height: var(--s, 3px); border-radius: 50%; background: #6b6460; opacity: .6; z-index: 2800; pointer-events: none; animation: h666ash var(--d, 10s) linear infinite; }
 @keyframes h666ash { to { transform: translate(46px, 106vh); opacity: .1; } }
 .h666end { position: fixed; left: 0; right: 0; top: 36%; margin: 0; text-align: center; font: 400 2.3rem "Fell SC", Georgia, serif; letter-spacing: .22em; color: #b3141a; text-shadow: 0 0 18px #600; z-index: 2850; pointer-events: none; animation: h666endin 3s ease-out both; }
+.h666end.h666leave { left: 50%; right: auto; transform: translateX(-50%); width: max-content; background: none; border: 0; padding: .6rem 1.2rem; cursor: pointer; pointer-events: auto; text-decoration: underline; text-underline-offset: .35em; font-family: "Fell SC", Georgia, serif; }
+.h666end.h666leave:hover, .h666end.h666leave:focus-visible { color: #d8cfc4; outline: none; }
 .h666end.small { top: 46%; font-size: 1rem; letter-spacing: .14em; color: #8a8078; text-shadow: none; }
 @keyframes h666endin { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
 
