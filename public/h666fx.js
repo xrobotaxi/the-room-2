@@ -126,22 +126,12 @@ function ghostSpin() { // the ghost pointer lets go of yours and spins out of co
   };
   raf = requestAnimationFrame(frame); undo.push(() => cancelAnimationFrame(raf));
 }
-function eyeSpin() { // 30 s left: the eyeball at the top spins until you see its veined back; at 10 s left it flies off the screen for good
-  const ball = document.querySelector('.hbe-ball'), box = ball?.parentElement; if (!ball || !box) return;
-  let back = ball.querySelector('.h666eyeback');
-  if (!back) {
-    let v = ''; const R = (a, b) => a + Math.random() * (b - a);
-    for (let i = 0; i < 26; i++) { let a = R(0, 6.283), x = R(-6, 6), y = R(-6, 6), d = `M${x.toFixed(1)} ${y.toFixed(1)}`; for (let k = 0; k < 4; k++) { a += R(-0.7, 0.7); const l = R(6, 13); x += Math.cos(a) * l; y += Math.sin(a) * l; d += ` L${x.toFixed(1)} ${y.toFixed(1)}`; if (Math.hypot(x, y) > 46) break; } v += `<path d="${d}" stroke-width="${R(0.5, 1.7).toFixed(1)}"/>`; }
-    back = document.createElement('div'); back.className = 'h666eyeback'; back.setAttribute('aria-hidden', 'true');
-    back.innerHTML = `<svg viewBox="-50 -50 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="h666eb" cx=".45" cy=".4" r=".65"><stop offset="0" stop-color="#d9b8a6"/><stop offset=".6" stop-color="#a8564f"/><stop offset="1" stop-color="#5e1618"/></radialGradient></defs><circle r="47" fill="url(#h666eb)"/><g fill="none" stroke="#7a0d12" stroke-linecap="round" opacity=".9">${v}</g><circle r="6" cx="2" cy="-3" fill="#3a0809" opacity=".6"/></svg>`;
-    ball.append(back); nodes.add(back);
-  }
-  box.classList.add('h666eyestage'); ball.classList.add('h666eyespin');
-  let ang = 0, last = performance.now(), raf = 0; const t0 = last;
-  const frame = (t) => { if (!on) return; const dt = (t - last) / 1000; last = t; const k = (t - t0) / 1000; ang += dt * (120 + k * 55); ball.style.setProperty('rotate', `y ${ang.toFixed(1)}deg`); if (!ball.dataset.gone) raf = requestAnimationFrame(frame); };
-  raf = requestAnimationFrame(frame);
-  later(20, () => { ball.dataset.gone = '1'; cancelAnimationFrame(raf); ball.classList.add('h666eyefly'); ball.style.setProperty('rotate', `y ${(ang + 720).toFixed(0)}deg`); later(1.6, () => { ball.style.display = 'none'; }); });
-  undo.push(() => { cancelAnimationFrame(raf); ball.classList.remove('h666eyespin', 'h666eyefly'); box.classList.remove('h666eyestage'); ball.style.removeProperty('rotate'); ball.style.removeProperty('display'); delete ball.dataset.gone; });
+function eyeSpin() { // 30 s left: the eyeball at the top spins faster and faster, its veined back coming round; at 10 s left it flies off the screen for good
+  const ball = document.querySelector('.hbe-ball'); if (!ball) return;
+  const eye = ball._eye; let raf = 0;
+  if (eye) { const t0 = performance.now(); eye.look(0, 0); const ramp = () => { if (!on) return; eye.setSpin(150 + (performance.now() - t0) / 1000 * 70); if (!ball.dataset.gone) raf = requestAnimationFrame(ramp); }; raf = requestAnimationFrame(ramp); }
+  later(20, () => { ball.dataset.gone = '1'; cancelAnimationFrame(raf); ball.classList.add('h666eyefly'); later(1.6, () => { ball.style.display = 'none'; eye?.setSpin(0); }); });
+  undo.push(() => { cancelAnimationFrame(raf); ball.classList.remove('h666eyefly'); ball.style.removeProperty('display'); delete ball.dataset.gone; eye?.setSpin(0); eye?.look(0, 0); });
 }
 function scene() { // the moon goes black, the candles go out, and all that is left lit is the star on the ground
   const svg = document.querySelector('.hcpic'), pent = svg?.querySelector('.hpent'); if (!svg || !pent) return;

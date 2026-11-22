@@ -1766,3 +1766,5 @@ body.h666spin .haunt-cursor { display: none !important; }
 .h666eyeback svg { display: block; width: 100%; height: 100%; }
 .hbe-ball:not(.h666eyespin) .h666eyeback { display: none; }
 .h666eyefly { animation: none !important; transform: scale(1); transition: translate 1.5s cubic-bezier(.6, 0, 1, .7), scale 1.5s ease-in; translate: 640px -720px; scale: 3.2; }
+
+.hbe-3d { display: block; width: 100%; height: 100%; }

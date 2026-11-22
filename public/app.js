@@ -1372,7 +1372,12 @@ let bigEyeEl = null, bigEyeMove = null, bigEyeTimer = null;
 function bigEye() {
   if (bigEyeEl || !horrorOn()) return;
   const el = h('div', { class: 'hbe', 'aria-hidden': 'true' }, h('span', { class: 'hbe-d' }, h('span', {})), h('span', { class: 'hbe-ball' }));
-  el.querySelector('.hbe-ball').innerHTML = EYEBALL;
+  const ballEl = el.querySelector('.hbe-ball');
+  ballEl.innerHTML = EYEBALL; // the flat drawing shows if the 3D eyeball cannot start
+  import('/eyeball.js').then((m) => { // a real sphere (WebGL) with the texture wrapped round it
+    if (bigEyeEl !== el) return; const c = document.createElement('canvas'); c.width = c.height = 192; c.className = 'hbe-3d'; const api = m.create(c);
+    if (api) { ballEl.replaceChildren(c); ballEl._eye = api; }
+  }).catch(() => {});
   document.body.append(el); document.body.classList.add('hbe-on'); bigEyeEl = el;
   bigEyeTimer = setTimeout(() => {
     el.classList.add('open');
@@ -1380,6 +1385,7 @@ function bigEye() {
     bigEyeMove = (e) => {
       const r = ball.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 220);
       ball.style.setProperty('--ix', (dx / d * 17 * k).toFixed(1) + 'px'); ball.style.setProperty('--iy', (dy / d * 17 * k).toFixed(1) + 'px');
+      ball._eye?.look(dx / d * k, dy / d * k);
     };
     addEventListener('pointermove', bigEyeMove);
   }, 30000);
@@ -1387,7 +1393,7 @@ function bigEye() {
 function bigEyeStop() {
   clearTimeout(bigEyeTimer); bigEyeTimer = null;
   if (bigEyeMove) { removeEventListener('pointermove', bigEyeMove); bigEyeMove = null; }
-  bigEyeEl?.remove(); bigEyeEl = null; document.body.classList.remove('hbe-on');
+  bigEyeEl?.querySelector('.hbe-ball')?._eye?.stop(); bigEyeEl?.remove(); bigEyeEl = null; document.body.classList.remove('hbe-on');
 }
 function eyeStart() { if (eyeTimer) return; const next = () => { eyeTimer = setTimeout(() => { logoEye(); next(); }, 150000 + Math.random() * 150000); }; next(); }
 function eyeStop() { clearTimeout(eyeTimer); eyeTimer = null; document.querySelectorAll('.hlogo-eye').forEach((e) => e.remove()); }

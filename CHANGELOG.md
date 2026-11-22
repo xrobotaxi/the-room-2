@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.270
+- Haunted Hours: the top-middle eyeball is now a real 3D sphere (WebGL, wrapped in a veined eyeball texture) that turns to follow the pointer. In room 666 it spins faster and faster in the last 30 s, showing its bloodshot back, then flies off. The old flat drawing is the fallback.
+
 ## 2.0.0-alpha.269
 - Room 666: the last-minute spooky track is now Spooky 6 (replaces Spooky 4); same timing.
 
