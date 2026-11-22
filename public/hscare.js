@@ -89,8 +89,17 @@ function stage1(chain = true) { // 11:00
 }
 function stage2(chain = true) { // 12:00
   if (!fig.on || fig.pending) figure(true); // however she got missed before, she is in the cemetery now
-  const d = add(el('div', 'hj-dark walk')); later(() => { d.remove(); nodes.delete(d); }, 4800);
-  later(() => { play('footsteps', 0.5); walk(2800); }, 350);
+  // The screen is black. Each time her foot lands (the footsteps recording has steps at about 0.05, 0.7, 1.43 and 2.23 seconds) the dark
+  // lets go for an instant and shows her one step closer; after the fourth she is standing on the star and the dark fades away.
+  const g = geo(), d = add(el('div', 'hj-dark walk')), y0 = g ? g.y0 : 0, y1 = g ? g.y1 : 0;
+  later(() => { d.remove(); nodes.delete(d); }, 5200);
+  const START = 350, STEPS = [50, 700, 1430, 2230], FRAMES_AT = [3, 6, 4, 10], P = [0.22, 0.5, 0.78, 1];
+  later(() => play('footsteps', 0.5), START);
+  STEPS.forEach((t, k) => later(() => {
+    fig.y = y0 + (y1 - y0) * P[k]; fig.frame = FRAMES_AT[k]; fig.op = 0.55 + 0.4 * P[k]; place();
+    d.style.opacity = '0.04'; later(() => { d.style.opacity = k === STEPS.length - 1 ? '0.04' : '1'; }, 230);
+  }, START + t - 40));
+  later(() => { d.style.transition = 'opacity 1s linear'; d.style.opacity = '0'; }, START + 2230 + 500);
   if (chain) after(60, stage3);
 }
 function stage3() { // 13:00

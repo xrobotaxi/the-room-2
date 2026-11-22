@@ -1521,7 +1521,7 @@ body.hbe-on .topbar .brand .logo { visibility: hidden; }
 /* Haunted Hours jump scare (public/hscare.js) */
 .hnun { filter: brightness(.6) saturate(.75); pointer-events: none; }
 .hj-dark { position: fixed; inset: 0; z-index: 3000; background: #000; pointer-events: none; opacity: 0; }
-.hj-dark.walk { animation: hjwalk 4.6s linear forwards; }
+.hj-dark.walk { opacity: 1; } /* the walk (public/hscare.js) lifts and drops the dark in time with each footstep */
 @keyframes hjwalk { 0% { opacity: 0; } 4% { opacity: 1; } 20% { opacity: 1; } 23% { opacity: .1; } 27% { opacity: 1; } 42% { opacity: 1; } 45% { opacity: .08; } 49% { opacity: 1; } 64% { opacity: 1; } 67% { opacity: .05; } 71% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }
 .hj-dark.scare { opacity: 1; animation: hjout 4.5s linear forwards; }
 @keyframes hjout { 0%, 89% { opacity: 1; } 100% { opacity: 0; } }

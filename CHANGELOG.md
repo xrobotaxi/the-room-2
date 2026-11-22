@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.273
+- Haunted jump scare: the walking figure now shows in step with the sound. The black screen lifts for an instant on each of the four footsteps of the recording and she is one step closer each time, ending on the star. (Before, the flashes fell between the steps and the fourth step came after she had already arrived.)
+
 ## 2.0.0-alpha.272
 - Room 666: the typed line now comes with 1:01 left (was 1:15), and the bell rings again with 6 s left (as well as 12 s).
 
