@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.268
+- Room 666: with 30 s left the eyeball at the top spins, faster and faster, showing its red-veined back; with 10 s left it flies off the screen and is gone.
+
 ## 2.0.0-alpha.267
 - Room 666: the Spooky 4 track plays from 1:01 before the crash (about 9:18) and runs to the end; it stops if you leave the room.
 

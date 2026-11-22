@@ -15,7 +15,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789'.split('');
 let ctx = null, on = false, ac = null, beatIv = 0, period = 1.3, vol = 0.12, ended = false;
 const timers = new Set(), nodes = new Set(), undo = [];
-function later(sec, fn) { const t = setTimeout(() => { timers.delete(t); if (on) { try { fn(); } catch { /* an effect must never break the room */ } } }, sec * 1000); timers.add(t); return t; }
+function later(sec, fn) { const t = setTimeout(() => { timers.delete(t); if (on) { try { fn(); } catch (e) { console.warn('h666fx', e); } } }, sec * 1000); timers.add(t); return t; }
 function mk(tag, cls, html, parent = document.body) { const e = document.createElement(tag); if (cls) e.className = cls; e.setAttribute('aria-hidden', 'true'); if (html) e.innerHTML = html; parent.append(e); nodes.add(e); return e; }
 function cls(name, add = true) { document.body.classList.toggle(name, add); }
 
@@ -126,6 +126,23 @@ function ghostSpin() { // the ghost pointer lets go of yours and spins out of co
   };
   raf = requestAnimationFrame(frame); undo.push(() => cancelAnimationFrame(raf));
 }
+function eyeSpin() { // 30 s left: the eyeball at the top spins until you see its veined back; at 10 s left it flies off the screen for good
+  const ball = document.querySelector('.hbe-ball'), box = ball?.parentElement; if (!ball || !box) return;
+  let back = ball.querySelector('.h666eyeback');
+  if (!back) {
+    let v = ''; const R = (a, b) => a + Math.random() * (b - a);
+    for (let i = 0; i < 26; i++) { let a = R(0, 6.283), x = R(-6, 6), y = R(-6, 6), d = `M${x.toFixed(1)} ${y.toFixed(1)}`; for (let k = 0; k < 4; k++) { a += R(-0.7, 0.7); const l = R(6, 13); x += Math.cos(a) * l; y += Math.sin(a) * l; d += ` L${x.toFixed(1)} ${y.toFixed(1)}`; if (Math.hypot(x, y) > 46) break; } v += `<path d="${d}" stroke-width="${R(0.5, 1.7).toFixed(1)}"/>`; }
+    back = document.createElement('div'); back.className = 'h666eyeback'; back.setAttribute('aria-hidden', 'true');
+    back.innerHTML = `<svg viewBox="-50 -50 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="h666eb" cx=".45" cy=".4" r=".65"><stop offset="0" stop-color="#d9b8a6"/><stop offset=".6" stop-color="#a8564f"/><stop offset="1" stop-color="#5e1618"/></radialGradient></defs><circle r="47" fill="url(#h666eb)"/><g fill="none" stroke="#7a0d12" stroke-linecap="round" opacity=".9">${v}</g><circle r="6" cx="2" cy="-3" fill="#3a0809" opacity=".6"/></svg>`;
+    ball.append(back); nodes.add(back);
+  }
+  box.classList.add('h666eyestage'); ball.classList.add('h666eyespin');
+  let ang = 0, last = performance.now(), raf = 0; const t0 = last;
+  const frame = (t) => { if (!on) return; const dt = (t - last) / 1000; last = t; const k = (t - t0) / 1000; ang += dt * (120 + k * 55); ball.style.setProperty('rotate', `y ${ang.toFixed(1)}deg`); if (!ball.dataset.gone) raf = requestAnimationFrame(frame); };
+  raf = requestAnimationFrame(frame);
+  later(20, () => { ball.dataset.gone = '1'; cancelAnimationFrame(raf); ball.classList.add('h666eyefly'); ball.style.setProperty('rotate', `y ${(ang + 720).toFixed(0)}deg`); later(1.6, () => { ball.style.display = 'none'; }); });
+  undo.push(() => { cancelAnimationFrame(raf); ball.classList.remove('h666eyespin', 'h666eyefly'); box.classList.remove('h666eyestage'); ball.style.removeProperty('rotate'); ball.style.removeProperty('display'); delete ball.dataset.gone; });
+}
 function scene() { // the moon goes black, the candles go out, and all that is left lit is the star on the ground
   const svg = document.querySelector('.hcpic'), pent = svg?.querySelector('.hpent'); if (!svg || !pent) return;
   const NS = 'http://www.w3.org/2000/svg', vb = svg.viewBox.baseVal, bb = pent.getBBox(), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2, rx = bb.width * 0.62, ry = bb.height * 0.9;
@@ -203,7 +220,7 @@ function begin() {
   later(558.4, spookyPlay); // 1:01 left
   later(559, drain); // the last minute
   later(579, ghostSpin); // 40 seconds left
-  later(589, () => { scene(); digits(); }); // 30 seconds left
+  later(589, () => { scene(); digits(); eyeSpin(); }); // 30 seconds left
   later(619.4, crash);
 }
 
@@ -215,3 +232,4 @@ export function stop() {
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }
+export function trigger(name) { ({ eye: eyeSpin, scene, digits, spin: ghostSpin, drain })[name]?.(); } // used by tests
