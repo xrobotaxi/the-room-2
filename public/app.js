@@ -2318,90 +2318,20 @@ function applyPack() {
   if (on) { neonAllOn(); applyWallpaper(); } else neonAllOff();
   if (!on) { for (const s of ['.minimap', '.nbanner', '.phonestack', '.hypepick']) document.querySelector(s)?.remove(); document.body.style.removeProperty('--heat'); }
 }
-// Neon Coast, first time on: someone spins the radio dial through a few stations (static, a jingle, a chord stab, blips),
-// lands on one with a synth beat, and a robotic voice says "Welcome to Miami". Made on the spot (no sound files) and
-// it follows the sound button. The voice is the device's own speech voice, set low and slow so it sounds like a machine.
-let radioStop = null;
+// Neon Coast welcome: a recorded "Welcome to Miami" (public/sounds/miami.mp3) plays when the room first loads in this theme, and when you
+// switch the theme on. It follows the sound button. It is played through the audio context, which phones allow after a tap.
+let radioStop = null, neonWelcomed = false, miamiBuf = null;
 function neonRadio() {
   if (!soundOn()) return;
   try {
-    if (radioStop) radioStop();
+    if (radioStop) radioStop(); neonWelcomed = true;
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
-    const ac = audioCtx, t0 = ac.currentTime + 0.05, nodes = [];
-    const master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
-    const noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = noiseBuf.getChannelData(0);
-    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-    const stop = (n, at) => { try { n.stop(at); } catch { /* already stopped */ } nodes.push(n); };
-    // A burst of static whose pitch sweeps like a dial turning.
-    const sweep = (at, len, f0, f1, vol) => {
-      const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
-      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(f0, t0 + at); f.frequency.exponentialRampToValueAtTime(f1, t0 + at + len);
-      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.04); g.gain.setValueAtTime(vol, t0 + at + len - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
-      s.connect(f).connect(g).connect(master); s.start(t0 + at); stop(s, t0 + at + len + 0.05);
-    };
-    // A note through a "tinny radio" filter.
-    const note = (at, len, freq, type, vol, lo = 500, hi = 3200) => {
-      const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t0 + at);
-      const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = lo;
-      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = hi;
-      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
-      o.connect(hp).connect(lp).connect(g).connect(master); o.start(t0 + at); stop(o, t0 + at + len + 0.05);
-    };
-    // The dial: static, then a snippet of each station.
-    sweep(0.0, 0.55, 300, 2600, 0.16);
-    [440, 554.37, 659.25].forEach((f, i) => note(0.55 + i * 0.12, 0.16, f, 'square', 0.06));       // station 1: a jingle
-    sweep(0.95, 0.4, 3000, 700, 0.15);
-    [110, 164.81].forEach((f) => note(1.35, 0.4, f, 'sawtooth', 0.12, 80, 900));                    // station 2: a muffled chord
-    sweep(1.8, 0.45, 600, 3400, 0.17);
-    for (let i = 0; i < 5; i++) note(2.25 + i * 0.07, 0.04, 1200 + (i % 2) * 400, 'square', 0.05); // station 3: robot blips
-    sweep(2.7, 0.5, 3400, 900, 0.13);
-    sweep(3.15, 0.35, 900, 1400, 0.07);                                                               // settling on the station
-    // The station: a bass pulse and a slow arpeggio under the voice.
-    const T = 3.5, beat = 0.46;
-    for (let i = 0; i < 12; i++) {
-      const at = T + i * beat;
-      note(at, beat * 0.9, i % 4 === 3 ? 82.41 : 55, 'sawtooth', 0.2, 40, 420);
-      note(at + beat * 0.5, 0.18, [220, 261.63, 329.63, 392][i % 4] * (i % 8 > 3 ? 1.335 : 1), 'triangle', 0.07, 200, 5000);
-    }
-    master.gain.setValueAtTime(0.9, t0 + T + 4.2); master.gain.linearRampToValueAtTime(0.0001, t0 + T + 5.6);
-    // The voice.
-    // Phones only let speech start from a tap, so a silent word is spoken right now (inside the tap) to unlock it,
-    // and the real line follows when the dial lands. The utterance is kept in a variable so the browser does not drop it.
-    let spoke = false;
-    if (window.speechSynthesis) {
-      try { const prime = new SpeechSynthesisUtterance(' '); prime.volume = 0; speechSynthesis.cancel(); speechSynthesis.speak(prime); speechSynthesis.getVoices(); } catch { /* optional */ }
-    }
-    // If a recorded voice clip is on the site (/sounds/miami.mp3), that plays instead of the device voice. It is fetched
-    // now and played through the already-unlocked audio context, so phones allow it.
-    let clip = null;
-    fetch('/sounds/miami.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? ac.decodeAudioData(b) : null)).then((buf) => { clip = buf; }).catch(() => {});
-    const speak = () => {
-      if (spoke) return; spoke = true;
-      if (clip) {
-        const s = ac.createBufferSource(); s.buffer = clip; const g = ac.createGain(); g.gain.value = 1.4;
-        s.connect(g).connect(master); s.start(); nodes.push(s);
-        if (window.speechSynthesis) speechSynthesis.cancel();
-        return;
-      }
-      if (!window.speechSynthesis) return;
-      const u = new SpeechSynthesisUtterance('Welcome to Miami');
-      const vs = speechSynthesis.getVoices();
-      // A warm, low female voice: the best-sounding one the device has, spoken slowly with a soft, smoky pitch.
-      const en = vs.filter((x) => /^en/i.test(x.lang));
-      const want = [/ava|allison|samantha|serena|moira|tessa|karen|victoria|susan|zira|aria|jenny|sonia|libby|natasha|google (us|uk) english/i, /female|woman/i];
-      const rank = (x) => (/premium|enhanced|natural|neural|online/i.test(x.name) ? 0 : 1);
-      const pick = (re) => en.filter((x) => re.test(x.name)).sort((a, b) => rank(a) - rank(b))[0];
-      const v = pick(want[0]) || pick(want[1]) || en[0];
-      if (v) u.voice = v;
-      u.lang = (v && v.lang) || 'en-US'; u.pitch = 0.85; u.rate = 0.68; u.volume = 1;
-      window.__miami = u;
-      try { speechSynthesis.resume(); } catch { /* optional */ }
-      speechSynthesis.speak(u);
-    };
-    const timer = setTimeout(speak, (T + 0.2) * 1000);
-    radioStop = () => { clearTimeout(timer); nodes.forEach((n) => { try { n.stop(); } catch { /* already stopped */ } }); try { master.disconnect(); } catch { /* gone */ } if (window.speechSynthesis) speechSynthesis.cancel(); radioStop = null; };
-    setTimeout(() => { if (radioStop) radioStop = null; }, (T + 6) * 1000);
+    const ac = audioCtx; let src = null, dead = false;
+    radioStop = () => { dead = true; try { src?.stop(); } catch { /* already stopped */ } radioStop = null; };
+    (miamiBuf ? Promise.resolve(miamiBuf) : fetch('/sounds/miami.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? ac.decodeAudioData(b) : null)).then((b) => (miamiBuf = b)))
+      .then((buf) => { if (dead || !buf) return; src = ac.createBufferSource(); src.buffer = buf; const g = ac.createGain(); g.gain.value = 1; src.connect(g).connect(ac.destination); src.onended = () => { if (!dead) radioStop = null; }; src.start(); })
+      .catch(() => {});
   } catch { /* sound is optional */ }
 }
 
@@ -3890,6 +3820,7 @@ async function renderRoom(roomId, rooms, notice) {
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
+  if (packOn() && entered && !neonWelcomed) neonRadio(); // Neon Coast: the welcome plays the first time a room loads
   if (matrixOn() && entered && !mxSeen.has(roomId)) { mxSeen.add(roomId); matrixIntro(); } else if (matrixOn() && entered) matrixMod?.then((x) => x.glitch()).catch(() => {}); // once per room visit, like the Haunted rebuild
   h666.name = view.room.name; h666.roomId = roomId;
   if (horrorOn() && entered && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); } // once per room, not on every switch back

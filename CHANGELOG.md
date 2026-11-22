@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.253
+
+- Neon Coast: the "Welcome to Miami" is now your own recording (public/sounds/miami.mp3). It replaces the radio dial, the synth beat and the robot voice, and plays when a room first loads in this theme (once per visit), and when you switch the theme on. It follows the sound button.
+
 ## 2.0.0-alpha.252
 
 - Matrix white room, the way out: after the typed line, green code rains down over the white. The camera stays still while one glowing character comes toward you, getting bigger and bigger (only the character moves, it is not a zoom of the screen) until its green surface fills the whole screen. The screen then clears through that green and you are back in the same chat room.
