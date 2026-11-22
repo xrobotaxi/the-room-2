@@ -79,13 +79,13 @@ function walk(ms) {
 // ---------- the steps ----------
 function stage0() { busy = true; ctx.lights?.(); later(() => figure(true), 1800); after(60, stage1); } // 10:00, in the dark of the second blackout
 function midnightStart(tight = false) { // 12:00 a.m. and 3:00 a.m.: the bells and the long blackout come from haunt.js, so she appears after them
-  if (busy || !ready()) return; busy = true; later(() => figure(true), 17000); after(tight ? 67 : 77, () => stage1(true, tight));
+  if (busy || !ready()) return; busy = true; later(() => figure(true), 17000); after(tight ? 42 : 77, () => stage1(true, tight));
 }
 function stage1(chain = true, tight = false) { // 11:00
   play('whisper', 0.55);
   ctx.say?.('YOU SHOULD GET OUT!');
   later(() => ctx.say?.('NOW!!!!!'), 1300);
-  if (chain) after(tight ? 50 : 60, () => stage2(true, tight));
+  if (chain) after(tight ? 25.8 : 60, () => stage2(true, tight));
 }
 function stage2(chain = true, tight = false) { // 12:00
   if (!fig.on || fig.pending) figure(true); // however she got missed before, she is in the cemetery now
@@ -100,7 +100,7 @@ function stage2(chain = true, tight = false) { // 12:00
     d.style.opacity = '0.04'; later(() => { d.style.opacity = k === STEPS.length - 1 ? '0.04' : '1'; }, 230);
   }, START + t - 40));
   later(() => { d.style.transition = 'opacity 1s linear'; d.style.opacity = '0'; }, START + 2230 + 500);
-  if (chain) after(tight ? 30 : 60, stage3); // room 666: the scare comes 30 s after she reaches the star
+  if (chain) after(tight ? 21.5 : 60, stage3); // room 666: the scare comes 30 s after she reaches the star
 }
 // ---------- the scare itself: silence, a fake-out, then the real one at the very instant it goes dark, and an aftershock ----------
 function synth(fn) { const a = audio(); if (a) try { fn(a, a.currentTime); } catch { /* optional sound */ } }

@@ -214,7 +214,10 @@ function crash() {
 }
 // Every stretch of 20 s or more with nothing happening, from the start to 7:00, is cut by 10 s, and so is the lull after the scare (11 cuts: the whole room is 110 s shorter).
 const CUTS = [60, 90, 120, 150, 180, 240, 270, 300, 360, 420, 505]; // 505: the lull after the scare is cut by 10 s too
-const T = (t) => t - 10 * CUTS.filter((c) => t >= c).length;
+const OLD = (t) => t - 10 * CUTS.filter((c) => t >= c).length;
+// Every quiet stretch over 10 seconds before 7:00 is cut in half: each event keeps its place in the order, and these are where the old times land now.
+const MAP = [[0, 0], [12, 12], [50, 31], [70, 41], [90, 51], [110, 61], [130, 71], [160, 86], [180, 96], [200, 108.5], [220, 118.5], [237, 135.5], [270, 152], [287, 160.5], [300, 167.8], [320, 177.8], [337, 186.3], [350, 199.3], [367, 207.8], [380, 220.8], [395, 228.3], [415, 238.3]];
+const T = (t) => { const a = OLD(t); if (a >= 415) return a - 176.7; for (let i = 1; i < MAP.length; i++) if (a <= MAP[i][0]) { const [x0, y0] = MAP[i - 1], [x1, y1] = MAP[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a; };
 function begin() {
   later(T(90), drips);
   later(T(150), stamps);
