@@ -3841,6 +3841,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   app.replaceChildren(header, h('div', { class: 'shell' }, left,
     h('section', { class: 'panel chat' },
+      matrixOn() ? h('div', { class: 'mxlogo', 'aria-hidden': 'true' }, h('b', {}, 'PanaSync'), h('i', {}, '/Pro'), h('span', {}, 'P70')) : null, // the monitor's badge on the bezel
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
           pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),

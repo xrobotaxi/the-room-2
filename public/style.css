@@ -1587,15 +1587,15 @@ body.appview.matrix .brandname { font-family: inherit; letter-spacing: .12em; te
 
 /* Neo's monitor: a dark grey-green plastic bezel with a recessed ridge, a screen that bulges a little at the corners, scanlines,
    a faint glass reflection, a slow bar of light rolling down, and the pale green phosphor text of the film. */
-body.appview.matrix .panel.chat { position: relative; overflow: hidden; border: 22px solid; border-color: #3f493c #2e362b #232a21 #2e362b; border-radius: 40px; backdrop-filter: none; -webkit-backdrop-filter: none;
+body.appview.matrix .panel.chat { position: relative; border: 22px solid; border-color: #aeb08f #8f9174 #6f7159 #8f9174; border-radius: 40px; overflow: visible; backdrop-filter: none; -webkit-backdrop-filter: none;
   background: radial-gradient(ellipse at 50% 38%, #052414 0%, #010e06 62%, #000 100%);
   box-shadow: 0 0 0 2px #080b07, 0 16px 46px rgba(0, 0, 0, .85), 0 0 56px rgba(0, 255, 110, .13), inset 0 0 0 3px #080b07, inset 0 0 0 6px #1b2219, inset 0 0 90px rgba(0, 255, 110, .15), inset 0 0 26px rgba(0, 0, 0, .95); }
 body.appview.matrix .panel.chat::after { content: ''; position: absolute; inset: 0; border-radius: 18px; pointer-events: none; z-index: 6;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, rgba(0, 0, 0, 0) 1px 3px), radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, .6) 100%), linear-gradient(155deg, rgba(190, 255, 215, .08) 0%, rgba(190, 255, 215, 0) 26%);
   animation: mxflick 6s steps(1) infinite; }
-body.appview.matrix .panel.chat::before { content: ''; position: absolute; left: 0; right: 0; top: -90px; height: 90px; pointer-events: none; z-index: 5; background: linear-gradient(180deg, rgba(120, 255, 170, 0), rgba(120, 255, 170, .05), rgba(120, 255, 170, 0)); animation: mxroll 7.5s linear infinite; }
+body.appview.matrix .panel.chat::before { content: ''; position: absolute; inset: 0; border-radius: 18px; pointer-events: none; z-index: 5; background: linear-gradient(180deg, rgba(120, 255, 170, 0), rgba(120, 255, 170, .05), rgba(120, 255, 170, 0)) 0 -90px / 100% 90px no-repeat; animation: mxroll 7.5s linear infinite; }
 @keyframes mxflick { 0%, 100% { opacity: 1; } 41% { opacity: .93; } 42% { opacity: 1; } 77% { opacity: .9; } 78% { opacity: 1; } }
-@keyframes mxroll { from { transform: translateY(0); } to { transform: translateY(calc(100vh + 120px)); } }
+@keyframes mxroll { from { background-position: 0 -90px; } to { background-position: 0 100%; } }
 body.appview.matrix .panel.chat .chathead { border-bottom-color: rgba(125, 255, 176, .25); background: transparent; }
 body.appview.matrix .panel.chat .composer { background: transparent; border-top-color: rgba(125, 255, 176, .25); }
 body.appview.matrix .panel.chat .msg .text, body.appview.matrix .panel.chat .msg .who, body.appview.matrix .panel.chat .msg .to { color: #86ffb4 !important; text-shadow: 0 0 4px rgba(90, 255, 160, .85), 0 0 12px rgba(0, 255, 100, .35); }
@@ -1722,11 +1722,11 @@ body.h666quake #app { animation: h666quake .7s linear 1; }
 body.h666ruin .shell > .panel.chat, body.h666ruin .shell > .side, body.h666ruin .hclone { pointer-events: none; }
 .h666ash { position: fixed; top: -10px; width: var(--s, 3px); height: var(--s, 3px); border-radius: 50%; background: #6b6460; opacity: .6; z-index: 2800; pointer-events: none; animation: h666ash var(--d, 10s) linear infinite; }
 @keyframes h666ash { to { transform: translate(46px, 106vh); opacity: .1; } }
-.h666end { position: fixed; left: 0; right: 0; top: 36%; margin: 0; text-align: center; font: 400 2.3rem "IM Fell English SC", "Fell", Georgia, serif; letter-spacing: .22em; color: #b3141a; text-shadow: 0 0 18px #600; z-index: 2850; pointer-events: none; animation: h666endin 3s ease-out both; }
+.h666end { position: fixed; left: 0; right: 0; top: 36%; margin: 0; text-align: center; font: 400 2.3rem "Fell SC", Georgia, serif; letter-spacing: .22em; color: #b3141a; text-shadow: 0 0 18px #600; z-index: 2850; pointer-events: none; animation: h666endin 3s ease-out both; }
 .h666end.small { top: 46%; font-size: 1rem; letter-spacing: .14em; color: #8a8078; text-shadow: none; }
 @keyframes h666endin { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
 
-.h666scratch { position: absolute; left: 12%; top: 38%; font: 400 3.2rem "IM Fell English SC", Georgia, serif; letter-spacing: .12em; color: #a10f14; text-shadow: 0 0 10px #400; transform: rotate(-6deg); opacity: 0; z-index: 8; pointer-events: none; animation: h666scr 7s ease-in-out forwards; }
+.h666scratch { position: absolute; left: 12%; top: 38%; font: 400 3.2rem "Fell SC", Georgia, serif; letter-spacing: .12em; color: #a10f14; text-shadow: 0 0 10px #400; transform: rotate(-6deg); opacity: 0; z-index: 8; pointer-events: none; animation: h666scr 7s ease-in-out forwards; }
 @keyframes h666scr { 0% { opacity: 0; filter: blur(6px); } 12%, 70% { opacity: .85; filter: none; } 100% { opacity: 0; } }
 .h666typing { padding: 4px 14px; font-size: .85rem; font-style: italic; color: #8a8078; animation: h666tp 1.2s ease-in-out infinite; }
 @keyframes h666tp { 50% { opacity: .35; } }
@@ -1735,3 +1735,10 @@ body.h666vig::after { content: ''; position: fixed; inset: 0; z-index: 2800; poi
 @keyframes h666vig { from { opacity: 0; } to { opacity: 1; } }
 body.h666ruin .shell > .panel.rooms { transform: none !important; position: relative; z-index: 5; pointer-events: auto; }
 .h666scorch { filter: brightness(.55) sepia(.4); }
+
+/* the monitor's badge, printed on the bezel (top left) */
+body.appview.matrix .panel.chat .mxlogo { position: absolute; left: 6px; top: -19px; z-index: 7; pointer-events: none; display: flex; align-items: baseline; gap: 1px; font: italic 700 13px/1 "Arial Black", Impact, sans-serif; letter-spacing: .02em; color: rgba(40, 46, 28, .62); text-shadow: 0 1px 0 rgba(255, 255, 220, .25); }
+body.appview.matrix .panel.chat .mxlogo b { font-weight: 900; }
+body.appview.matrix .panel.chat .mxlogo i { font-weight: 700; margin-right: 8px; }
+body.appview.matrix .panel.chat .mxlogo span { font: 400 15px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .06em; color: rgba(60, 68, 44, .5); }
+@media (max-width: 800px) { body.appview.matrix .panel.chat .mxlogo { top: -9px; left: 4px; transform: scale(.6); transform-origin: left top; } }

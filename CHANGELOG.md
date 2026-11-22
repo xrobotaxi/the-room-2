@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.262
+- Matrix monitor: the bezel is now beige with a green tint (like the film's monitor) and carries a "PanaSync/Pro P70" badge at the top left.
+
 ## 2.0.0-alpha.261
 - Matrix room 101: "Knock, knock, Neo." finishes typing, the knock sounds 1 s later, and the White Rabbit tile appears 1 s after the knock.
 
