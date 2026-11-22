@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.265
+- The Matrix: the dictation button shows a phone handset instead of a microphone.
+
 ## 2.0.0-alpha.264
 - Delete rooms now also lists the rooms you were invited into, greyed out, with "made by <name>, so only they can delete it".
 

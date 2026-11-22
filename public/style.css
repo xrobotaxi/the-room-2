@@ -1742,3 +1742,9 @@ body.appview.matrix .panel.chat .mxlogo b { font-weight: 900; }
 body.appview.matrix .panel.chat .mxlogo i { font-weight: 700; margin-right: 8px; }
 body.appview.matrix .panel.chat .mxlogo span { font: 400 15px/1 "Arial Narrow", Arial, sans-serif; letter-spacing: .06em; color: rgba(60, 68, 44, .5); }
 @media (max-width: 800px) { body.appview.matrix .panel.chat .mxlogo { top: -9px; left: 4px; transform: scale(.6); transform-origin: left top; } }
+
+/* The Matrix: the dictation button is a phone */
+button.mic .phonesvg { display: none; width: 20px; height: 20px; fill: currentColor; transform: rotate(-8deg); }
+body.matrix button.mic .micsvg { display: none; }
+body.matrix button.mic .phonesvg { display: block; }
+body.matrix button.mic[aria-pressed="true"] .phonesvg { color: #00ff41; filter: drop-shadow(0 0 5px #00ff41); }
