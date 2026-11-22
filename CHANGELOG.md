@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.282
+- Room 666: the Spooky 6 track now loads early and loads again at 1:01 if it was not ready, so it always plays at the end.
+
 ## 2.0.0-alpha.281
 - Jump scare: removed the black branch flash before the scare and the pale hand and thud after it. The scare is now: silence, then the dark, her face and the scream together.
 

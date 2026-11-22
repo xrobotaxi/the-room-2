@@ -43,10 +43,15 @@ async function whisper(g = 0.6) {
   try { if (!whisperBuf) whisperBuf = await a.decodeAudioData(await (await fetch('/haunt/whisper.mp3')).arrayBuffer()); } catch { return; }
   const src = a.createBufferSource(), gn = a.createGain(); src.buffer = whisperBuf; gn.gain.value = g; src.connect(gn).connect(a.destination); src.start();
 }
-let spooky = null, spookySrc = null, spookyGain = null;
-async function spookyLoad() { const a = audio(); if (!a || spooky) return; try { spooky = await a.decodeAudioData(await (await fetch('/haunt/spooky6.mp3')).arrayBuffer()); } catch { /* optional sound */ } }
-function spookyPlay() { // the long spooky track, from 1:01 before the crash to the crash
-  const a = audio(); if (!a || !spooky) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = spooky; g.gain.value = 0.8; src.connect(g).connect(a.destination); src.start(); spookySrc = src; spookyGain = g;
+let spooky = null, spookySrc = null, spookyGain = null, spookyBusy = false;
+async function spookyLoad() { // fetched ahead of time; decoding does not depend on the sound gate, so it is ready when needed
+  if (spooky || spookyBusy) return; spookyBusy = true;
+  try { const a = ac ||= new (window.AudioContext || window.webkitAudioContext)(); spooky = await a.decodeAudioData(await (await fetch('/haunt/spooky6.mp3')).arrayBuffer()); } catch { /* optional sound */ }
+  spookyBusy = false;
+}
+async function spookyPlay() { // the long spooky track, from 1:01 before the crash to the crash
+  if (!spooky) await spookyLoad();
+  const a = audio(); if (!a || !spooky || !on || ended) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = spooky; g.gain.value = 0.8; src.connect(g).connect(a.destination); src.start(); spookySrc = src; spookyGain = g;
 }
 function bell(n = 1, gap = 2.6) { // a loud, deep church bell, and the spooky track ducks so it can be heard over it
   const a = audio(); if (!a) return; const t = a.currentTime;
@@ -224,7 +229,7 @@ function begin() {
   later(595, flicker);
   later(610, () => ctx.say?.('THERE IS NO ROOM.'));
   later(618, () => { blackout(2.2); });
-  later(500, spookyLoad);
+  later(300, spookyLoad);
   later(558.4, spookyPlay); // 1:01 left
   later(559, drain); // the last minute
   later(579, ghostSpin); // 40 seconds left
