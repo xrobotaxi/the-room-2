@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.284
+- Haunted Hours: removed the little cemetery door (arched keyhole) that appeared at random.
+
 ## 2.0.0-alpha.283
 - Room 666: removed the red "BEHIND YOU" scratch.
 

@@ -146,7 +146,7 @@ export function trigger(name) { // used by tests and by "Scare me now"
   ({ lights: () => lights(), bell: () => { if (soundsOn()) play('bell'); }, word: whisperWord, msg: () => hidden('message'), name: () => hidden('name'), door: () => hidden('door'), midnight })[name]?.();
 }
 export function scareNow() {
-  const act = pick([() => lights(), () => hidden('door')]);
+  const act = () => lights();
   lastKey = 0; act();
 }
 export function start(c) {
@@ -158,7 +158,6 @@ export function start(c) {
   const early = c.f13?.() ? 60 : 0; // Friday the 13th: every blackout comes a minute early
   once(240 - early, () => lights()); // first blackout at 4 minutes
   if (!c.jump) once(600 - early, () => lights()); // second blackout at 10 minutes, and no more after that (the jump-scare sequence in hscare.js runs it when that is on)
-  every(160, 320, 120, () => hidden('door')); // only the little door now: no more words or your name written on the screen
   every(20, 40, 10, () => { const h = new Date(); const e = ctx.f13?.() ? 59 : 0, hh = (h.getHours() + (e ? 1 : 0)) % 24; if (h.getMinutes() === e && (hh === 0 || hh === 3)) midnight(); });
   every(35, 80, 40, ambient);
 }
