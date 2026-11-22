@@ -52,6 +52,11 @@ function knocks(n, v = 0.5) { // heavy knocks on wood
   const a = audio(); if (!a) return;
   for (let i = 0; i < n; i++) { const t = a.currentTime + i * 0.42, o = a.createOscillator(), g = a.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.09); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.2); }
 }
+function typeBox(text) { // the ghost types into your message box
+  const box = document.querySelector('.composer textarea'); if (!box) return; let i = 0; box.value = '';
+  const step = () => { if (!box.isConnected) return; box.value = text.slice(0, ++i); box.dispatchEvent(new Event('input', { bubbles: true })); if (i < text.length) later(0.09, step); };
+  step();
+}
 function scratch() { // a word scratched in red on the chat window
   const chat = document.querySelector('.panel.chat'); if (!chat) return;
   const w = mk('div', 'h666scratch', 'BEHIND YOU', chat); later(7, () => { w.remove(); nodes.delete(w); });
@@ -193,7 +198,9 @@ function begin() {
   later(300, () => setBeat(1.0, 0.14)); // the first midnight
   later(360, () => whisper(0.65)); // the whisper recording
   later(375, scratch);
-  later(390, () => { knocks(3, 0.5); ctx.say?.('Did you hear that?'); });
+  later(390, () => { knocks(3, 0.5); ctx.caps?.(); ctx.say?.('YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW.'); }); // from here on she writes in capitals
+  later(544.4, () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:15 left, typed into your message box
+  later(607.4, () => ctx.bell?.()); // 12 s left: the bell rings again
   later(420, nameHe);
   later(450, () => { cls('h666cold', true); whisper(0.3); later(8, () => cls('h666cold', false)); });
   later(480, typing);

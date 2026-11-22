@@ -1398,7 +1398,7 @@ function bigEyeStop() {
 function eyeStart() { if (eyeTimer) return; const next = () => { eyeTimer = setTimeout(() => { logoEye(); next(); }, 150000 + Math.random() * 150000); }; next(); }
 function eyeStop() { clearTimeout(eyeTimer); eyeTimer = null; document.querySelectorAll('.hlogo-eye').forEach((e) => e.remove()); }
 const ghost = { joined: false, say: null, redraw: null, timers: [], on: false };
-function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; document.body.classList.remove('hflip'); eyeStop(); bigEyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
+function ghostStop() { ghost.timers.forEach(clearTimeout); ghost.timers = []; ghost.on = false; ghost.caps = false; document.body.classList.remove('hflip'); eyeStop(); bigEyeStop(); if (hdead) deadName(false); if (ghost.joined) { ghost.joined = false; ghost.redraw?.(); } }
 function ghostStart() {
   if (ghost.on) return; ghost.on = true; ghost.t0 = Date.now(); eyeStart();
   const speak = (text) => { const go = () => { if (!ghost.on) return; if (ghost.say) ghost.say(text); else ghost.timers.push(setTimeout(go, 10000)); }; go(); };
@@ -1450,7 +1450,7 @@ function h666Sync(view) {
   if (!h666Ok()) { h666Stop(); return; }
   if (h666.on) return;
   h666.on = true; h666.dead = false; document.body.classList.add('h666');
-  (h666fxMod ||= import('/h666fx.js')).then((m) => { if (h666.on) m.start({ say: ghostSay, soundOn, ruin: h666Ruined }); }).catch(() => {}); // the escalation and the ending (public/h666fx.js)
+  (h666fxMod ||= import('/h666fx.js')).then((m) => { if (h666.on) m.start({ say: ghostSay, soundOn, ruin: h666Ruined, caps: () => { ghost.caps = true; }, bell: () => hauntMod?.then((x) => x.trigger('bell')).catch(() => {}) }); }).catch(() => {}); // the escalation and the ending (public/h666fx.js)
   try { h666.count = Number(localStorage.getItem('h666n:' + h666.roomId)) || 0; } catch { h666.count = 0; }
   document.querySelector('.horrorscene')?.append(h('div', { class: 'h666n', 'aria-hidden': 'true' }, String(h666.count)));
   const flick = () => h666After(5000 + Math.random() * 7000, () => { h666Title(true); h666After(380, () => h666Title(false)); flick(); });
@@ -1488,7 +1488,7 @@ function ghostAnswer(text) {
   ghost.timers.push(setTimeout(() => { ghostSay(out); if (dark) ghost.timers.push(setTimeout(() => hauntMod?.then((hm) => hm.trigger('lights')).catch(() => {}), 2500)); }, 2000 + Math.random() * 2000));
 }
 
-function ghostSay(text) { if (f13()) text += f13Sign();  let n = 0; const go = () => { if (!ghost.on) return; if (ghost.say?.(text)) return; if (++n < 6) ghost.timers.push(setTimeout(go, 5000)); }; go(); }
+function ghostSay(text) { if (f13()) text += f13Sign(); if (ghost.caps) text = text.toUpperCase();  let n = 0; const go = () => { if (!ghost.on) return; if (ghost.say?.(text)) return; if (++n < 6) ghost.timers.push(setTimeout(go, 5000)); }; go(); }
 // The jump scare (public/hscare.js) is its own opt-in: a face and a sudden loud scream. A guest in a shared Haunted room is asked separately.
 const jumpOn = () => horrorOn() && horrorFx() === 'on' && scaresPref('scares', true) && (shared.on && shared.name === 'horror' ? shared.jump : scaresPref('jscare', false));
 let jumpMod = null;

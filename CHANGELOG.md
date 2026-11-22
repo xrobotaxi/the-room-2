@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.271
+- Room 666: at 6:30 Alexa says YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW. (replacing "Did you hear that?") and writes in capitals from then on; with 1:15 left her line THAT LAST NOTE ISN'T MINE. IT'S YOURS. is typed into your message box; the bell rings again with 12 s left.
+
 ## 2.0.0-alpha.270
 - Haunted Hours: the top-middle eyeball is now a real 3D sphere (WebGL, wrapped in a veined eyeball texture) that turns to follow the pointer. In room 666 it spins faster and faster in the last 30 s, showing its bloodshot back, then flies off. The old flat drawing is the fallback.
 
