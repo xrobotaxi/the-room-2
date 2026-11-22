@@ -225,7 +225,7 @@ function begin() {
   later(607.4, () => bell(1)); // 12 s left: the bell rings again
   later(613.4, () => bell(3, 2.3)); // 6 s left: the midnight bells, three slow tolls, right up to the crash
   later(420, nameHe);
-  later(450, () => { cls('h666cold', true); whisper(0.3); later(8, () => cls('h666cold', false)); });
+  later(450, () => { cls('h666cold', true); whisper(0.3); }); // it stays cold and gray until the end
   later(480, typing);
   later(505, () => cls('h666vig', true));
   later(525, () => { knocks(5, 0.8); cls('h666quake', true); later(0.7, () => cls('h666quake', false)); });

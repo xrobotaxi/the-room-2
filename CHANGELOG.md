@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.287
+- Room 666: at 7:30 the room goes cold and gray and now stays that way until the end.
+
 ## 2.0.0-alpha.286
 - Room 666: when the room flickers away at the end and only the cemetery shows, she is standing on the star; she is gone when the chat comes back and is not there when the room breaks down.
 
