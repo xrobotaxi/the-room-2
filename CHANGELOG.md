@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.300
+- The Matrix: every room now gets only the first message ("Wake up, Neo..."); only the room named 101 gets the whole sequence and the knock.
+
 ## 2.0.0-alpha.299
 - Account menu: Themes now comes before Trophies.
 

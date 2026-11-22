@@ -3922,11 +3922,12 @@ async function renderRoom(roomId, rooms, notice) {
         }, 1000);
       }, 1700);
     };
-    for (const line of ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.']) {
+    const is101 = /^\s*101\s*$/.test(view.room.name || '');
+    for (const line of is101 ? ['Wake up, Neo...', 'The Matrix has you...', 'Follow the white rabbit.', 'Knock, knock, Neo.'] : ['Wake up, Neo...']) { // only room 101 gets the whole sequence
       setTimeout(() => {
         if (!list.isConnected || !matrixOn()) return;
         addMessage({ id: 'mx-' + Math.random().toString(36).slice(2), kind: 'agent', from: 'The Matrix', provider: '', at: new Date().toISOString(), text: line });
-        if (line.startsWith('Knock, knock') && /^\s*101\s*$/.test(view.room.name || '')) knockNow();
+        if (is101 && line.startsWith('Knock, knock')) knockNow();
       }, at); at += 5200;
     }
   }
