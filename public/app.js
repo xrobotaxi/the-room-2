@@ -1831,7 +1831,7 @@ function fireworks() {
 
 // ---- Neon Coast trophies and hidden extras ----
 const TROPHIES = [
-  { theme: 'neon', id: 'first_contact', name: 'First Contact', hint: 'Get a reply from an assistant.' },
+  { theme: 'neon', id: 'first_contact', name: 'First Contact', hint: 'Get a reply from somebody else.' },
   { theme: 'neon', id: 'full_house', name: 'Full House', hint: 'Have 3 assistants in one room.' },
   { theme: 'neon', id: 'block_party', name: 'Block Party', hint: 'Get the heat meter up to BLOCK PARTY.' },
   { theme: 'neon', id: 'night_owl', name: 'Night Owl', hint: 'Send a message after midnight.' },
@@ -3313,7 +3313,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && packOn()) {
       neonLive(m);
       if (m.kind === 'system' && /\bjoined\.?$/.test(m.text || '')) neonEvent('summon');
-      if (m.kind === 'agent') unlock('first_contact');
+      if (m.kind === 'human' && m.sender_id !== state.user.id) unlock('first_contact'); // a reply from another person, not an assistant
       if (m.kind === 'human' && m.sender_id === state.user.id) { if (new Date().getHours() < 5) unlock('night_owl'); phraseEgg(m.text || ''); }
       if (m.kind !== 'system' && stamps.filter((t) => Date.now() - t < 600_000).length >= 4) unlock('block_party');
     }

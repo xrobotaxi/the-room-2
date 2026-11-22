@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.298
+- Trophies: First Contact now needs a reply from another person ("Get a reply from somebody else"), not an assistant.
+
 ## 2.0.0-alpha.297
 - Trophies: the White Rabbit clue now reads "Knock, knock. Someone is knocking at Neo's door."
 
