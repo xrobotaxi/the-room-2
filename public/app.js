@@ -1460,7 +1460,7 @@ function h666Sync(view) {
     h666After(12000, () => ghostSay('You named it.'));
     h666After(50000, () => ghostSay("We've been waiting."));
     h666After(90000, () => ghostSay('We know what you did.'));
-    h666After(500000, () => ghostSay("You won't get away with it."));
+    h666After(490000, () => ghostSay("You won't get away with it."));
   }
   h666After(220000, h666Midnight);
   h666After(66 * 60000, h666Midnight);

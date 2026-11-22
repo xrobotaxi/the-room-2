@@ -85,9 +85,9 @@ function stage1(chain = true, tight = false) { // 11:00
   play('whisper', 0.55);
   ctx.say?.('YOU SHOULD GET OUT!');
   later(() => ctx.say?.('NOW!!!!!'), 1300);
-  if (chain) after(tight ? 50 : 60, stage2);
+  if (chain) after(tight ? 50 : 60, () => stage2(true, tight));
 }
-function stage2(chain = true) { // 12:00
+function stage2(chain = true, tight = false) { // 12:00
   if (!fig.on || fig.pending) figure(true); // however she got missed before, she is in the cemetery now
   // The screen is black. Each time her foot lands (the footsteps recording has steps at about 0.05, 0.7, 1.43 and 2.23 seconds) the dark
   // lets go for an instant and shows her one step closer; after the fourth she is standing on the star and the dark fades away.
@@ -100,7 +100,7 @@ function stage2(chain = true) { // 12:00
     d.style.opacity = '0.04'; later(() => { d.style.opacity = k === STEPS.length - 1 ? '0.04' : '1'; }, 230);
   }, START + t - 40));
   later(() => { d.style.transition = 'opacity 1s linear'; d.style.opacity = '0'; }, START + 2230 + 500);
-  if (chain) after(60, stage3);
+  if (chain) after(tight ? 30 : 60, stage3); // room 666: the scare comes 30 s after she reaches the star
 }
 // ---------- the scare itself: silence, a fake-out, then the real one at the very instant it goes dark, and an aftershock ----------
 function synth(fn) { const a = audio(); if (a) try { fn(a, a.currentTime); } catch { /* optional sound */ } }

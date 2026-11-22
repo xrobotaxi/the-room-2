@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.289
+- Room 666: the jump scare now comes 30 s after she reaches the star (was 60 s), and the quiet stretch after it is 10 s shorter. The crash is now at about 8:29.
+
 ## 2.0.0-alpha.288
 - Room 666: every quiet stretch of 20 s or more before 7:00 is now 10 s shorter (10 of them), so the whole room is 100 s shorter and the crash is at about 8:39. The last minutes are unchanged relative to the crash.
 

@@ -212,8 +212,8 @@ function crash() {
   for (let i = 0; i < 46; i++) { const a = mk('i', 'h666ash'); a.style.left = rnd(0, 100) + '%'; a.style.setProperty('--d', rnd(7, 16).toFixed(1) + 's'); a.style.animationDelay = rnd(-12, 0).toFixed(1) + 's'; a.style.setProperty('--s', rnd(2, 6).toFixed(1) + 'px'); }
   later(2.5, () => { const t = mk('p', 'h666end', 'THIS ROOM IS DEAD.'); later(9, () => mk('p', 'h666end small', 'Choose another room.')); void t; });
 }
-// Every stretch of 20 s or more with nothing happening, from the start to 7:00, is cut by 10 s (10 cuts, so the whole room is 100 s shorter).
-const CUTS = [60, 90, 120, 150, 180, 240, 270, 300, 360, 420];
+// Every stretch of 20 s or more with nothing happening, from the start to 7:00, is cut by 10 s, and so is the lull after the scare (11 cuts: the whole room is 110 s shorter).
+const CUTS = [60, 90, 120, 150, 180, 240, 270, 300, 360, 420, 505]; // 505: the lull after the scare is cut by 10 s too
 const T = (t) => t - 10 * CUTS.filter((c) => t >= c).length;
 function begin() {
   later(T(90), drips);
