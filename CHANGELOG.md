@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.277
+- Jump-scare walk: four clear looks in the dark: far back in the cemetery, a little closer, closer still, then standing on the star (the first look used to be already part-way forward, so it read as three).
+
 ## 2.0.0-alpha.276
 - Room 666: the second end bell (6 s left) is now the midnight bells, three slow tolls 2.3 s apart, in the loud church-bell sound.
 

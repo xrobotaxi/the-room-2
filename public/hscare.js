@@ -93,7 +93,7 @@ function stage2(chain = true) { // 12:00
   // lets go for an instant and shows her one step closer; after the fourth she is standing on the star and the dark fades away.
   const g = geo(), d = add(el('div', 'hj-dark walk')), y0 = g ? g.y0 : 0, y1 = g ? g.y1 : 0;
   later(() => { d.remove(); nodes.delete(d); }, 5200);
-  const START = 350, STEPS = [50, 700, 1430, 2230], FRAMES_AT = [3, 6, 4, 10], P = [0.22, 0.5, 0.78, 1];
+  const START = 350, STEPS = [50, 700, 1430, 2230], FRAMES_AT = [1, 3, 6, 10], P = [0, 0.34, 0.67, 1]; // four looks: far back, a little closer, closer still, then standing on the star
   later(() => play('footsteps', 0.5), START);
   STEPS.forEach((t, k) => later(() => {
     fig.y = y0 + (y1 - y0) * P[k]; fig.frame = FRAMES_AT[k]; fig.op = 0.55 + 0.4 * P[k]; place();
