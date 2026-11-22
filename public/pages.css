@@ -31,3 +31,13 @@ footer a { color:var(--muted); }
 .stepline { margin: 14px 0 4px; font-weight: 700; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 .nextstep { border: 1px solid var(--line); border-left: 4px solid var(--accent-fill); border-radius: 10px; padding: 4px 16px 10px; margin: 12px 0 22px; }
 .nextstep .small { font-size: .88rem; color: var(--muted); margin-top: 6px; }
+
+/* Per-AI guide pages (/guides/<slug>) */
+.gplan { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent-fill); border-radius: 10px; padding: 10px 14px; }
+.gjump { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.gjump a { border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; text-decoration: none; color: var(--ink); background: var(--card); }
+.gjump a:hover { border-color: var(--accent); }
+.gsec { scroll-margin-top: 12px; }
+.gunsure { background: var(--ph-bg); color: var(--ph-ink); border-radius: 10px; padding: 2px 16px 10px; margin-top: 26px; }
+.gunsure a { color: inherit; }
+.small { font-size: .9rem; }

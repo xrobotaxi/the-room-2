@@ -2219,3 +2219,25 @@ test('two people with the same assistant name: a plain @Claude goes to the sende
   assert.equal(view.other_agents.length, 1);
   assert.equal(view.other_agents[0].owner_id, posted.owner_id);
 });
+
+test('per-AI guides: public pages with Computer, iPhone and Android sections, a plan line and a last-checked date, and no private link', async () => {
+  const ed = await newPerson('Ed');
+  const list = (await ed.get('/api/providers')).body.providers;
+  for (const [slug, id, word] of [['claude', 'claude', 'Claude'], ['chatgpt', 'chatgpt_dot', 'ChatGPT'], ['gemini', 'gemini_spark', 'Gemini'], ['grok', 'grok_bot', 'Grok'],
+    ['muse', 'meta_muse', 'Muse'], ['cursor', 'cursor', 'Cursor'], ['deepseek', 'deepseek', 'DeepSeek'], ['copilot', 'copilot', 'Copilot'], ['kimi', 'kimi', 'Kimi'], ['perplexity', 'perplexity', 'Perplexity'], ['qwen', 'qwen', 'Qwen']]) {
+    const r = await fetch(`${base}/guides/${slug}`);
+    assert.equal(r.status, 200, slug);
+    const html = await r.text();
+    assert.ok(html.includes(`<h1>Connect ${word}</h1>`), slug);
+    for (const part of ['Computer (Windows or Mac)', 'iPhone', 'Android', 'What you need:', 'Where you add it:', 'Last checked ', 'If it does not work', 'Not confirmed yet']) assert.ok(html.includes(part), `${slug} has ${part}`);
+    assert.ok(!html.includes('/mcp/c/'), 'no private link on a public page');
+    const p = list.find((x) => x.id === id);
+    assert.equal(p.guide.url, `/guides/${slug}`);
+    assert.match(p.guide.checked, /^\d{4}-\d{2}-\d{2}$/);
+    const made = await ed.post('/api/connections', { provider: id, label: word + ' guide' });
+    assert.equal(made.status, 200);
+    assert.ok(made.body.setup[0].copy.includes('/mcp') && made.body.setup[0].link.href === `/guides/${slug}`, id + ' setup links to its guide and carries the private link');
+  }
+  assert.equal((await fetch(`${base}/guides/nope`)).status, 404);
+  assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`<loc>${base}/guides/claude</loc>`));
+});

@@ -8,6 +8,7 @@ import { OAuthError } from './oauth.js';
 import { createGoogle } from './google.js';
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
+import { guidePage, guideSlugs } from './guides.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
@@ -86,7 +87,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
-  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/docs', '/support', '/privacy', '/terms'];
+  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
   const llmsTxt = () => `# 2Bot2
@@ -441,6 +442,15 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       }
       if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
+      // One guide per AI: computer, iPhone and Android steps. Public, and never holds a private link.
+      const gm = /^\/guides\/([a-z]+)$/.exec(p);
+      if (gm) {
+        const html = guidePage(gm[1], cfg.publicUrl);
+        if (!html) return send(res, 404, { error: { code: 'not_found', message: 'No such guide.' } });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+          'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'", ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}) });
+        return res.end(html);
+      }
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
       if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/alexamaze.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
