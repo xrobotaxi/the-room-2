@@ -3602,7 +3602,8 @@ async function renderRoom(roomId, rooms, notice) {
       dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, mineRooms.length === 1 ? 'Delete room' : 'Delete rooms'),
         h('p', { class: 'muted' }, mineRooms.length === 1 ? 'This is the room you made:' : 'Check the rooms you want to delete.'),
         h('div', { class: 'stack proais' }, boxes.map((b) => h('label', { class: 'proai' }, b.cb, avatar(b.r.name, 'shape'), h('span', { class: 'grow' }, b.r.name)))),
-        rooms.some((r) => r.role !== 'owner') ? h('p', { class: 'muted small' }, 'Rooms shared with you are not listed: only the person who made a room can delete it. To leave one, open it and press Leave room next to your name.') : null,
+        rooms.some((r) => r.role !== 'owner') ? h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Not yours to delete: only the person who made a room can delete it. To leave one, open it and press Leave room next to your name.'),
+          rooms.filter((r) => r.role !== 'owner').map((r) => h('div', { class: 'proai muted' }, avatar(r.name, 'shape'), h('span', { class: 'grow' }, r.name, h('span', { class: 'small' }, ' \u00B7 made by ' + (r.owner_name || 'someone else') + ', so only they can delete it'))))) : null,
         msg, h('div', { class: 'row' }, del, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
       if (!dialog.open) dialog.showModal();
     };

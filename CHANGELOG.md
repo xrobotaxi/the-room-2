@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.264
+- Delete rooms now also lists the rooms you were invited into, greyed out, with "made by <name>, so only they can delete it".
+
 ## 2.0.0-alpha.263
 - Fix: a room you renamed (for example to 666) showed under its old name in the Delete rooms list, and deleting it sent the old name. The list now follows renames.
 
