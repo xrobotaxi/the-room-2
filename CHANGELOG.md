@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.305
+- Old School Hip Hop: the whole street now fits on wide screens (it was cropped too far in, so the streetlamp was cut off), with a soft blurred copy filling the sides. Phones and tall windows still fill the screen. The lamp flicker is stronger and more frequent.
+
 ## 2.0.0-alpha.304
 - Old School Hip Hop now uses a real photographed Brooklyn brownstone block at night, in animated layers: the streetlamp flickers, four lit windows switch on and off on their own, steam rises off the manhole, and a gold crown floats in the sky. Still has the film grain, vignette and the vinyl beat.
 

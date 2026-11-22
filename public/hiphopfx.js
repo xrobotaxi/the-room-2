@@ -9,6 +9,7 @@ const WIN_CLIPS = ['inset(0 78% 0 0)', 'inset(0 35% 0 22%)', 'inset(0 12% 0 65%)
 function city() {
   const box = document.createElement('div'); box.className = 'hhstack';
   const img = (name, cls) => { const i = document.createElement('img'); i.src = `/haunt/hiphop_${name}.webp`; i.alt = ''; i.decoding = 'async'; i.draggable = false; i.className = cls; box.append(i); return i; };
+  const fill = document.createElement('img'); fill.src = '/haunt/hiphop_clean.webp'; fill.alt = ''; fill.className = 'hhfill'; scene.prepend(fill); cleanups.push(() => fill.remove());
   img('clean', 'hhl hhbase');
   WIN_CLIPS.forEach((c, k) => { const w = img('windows', `hhl hhwin hhwin${k}`); w.style.setProperty('clip-path', c); w.style.setProperty('-webkit-clip-path', c); });
   img('steam', 'hhl hhsteam');
