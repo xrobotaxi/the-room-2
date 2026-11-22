@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.279
+- Haunted Hours: removed the crow (the three little honks) from the random ambient sounds and from the jump-scare fake-out (the branch now crosses the screen in silence).
+
 ## 2.0.0-alpha.278
 - Jump-scare finale reworked: all other sound cuts to silence for 2.5 s, a fake-out (crow screech and a black branch across the screen), then 1.5 s later the real scare: the dark, her face and the scream now arrive at the same instant (before, there were 2 s of black first). About 3 s after it is over, an aftershock: a thud and a pale hand slides in from the edge of the screen.
 

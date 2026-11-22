@@ -108,7 +108,7 @@ function midnight(force) {
 }
 function ambient() {
   if (!ambientOn() || !soundsOn()) return;
-  play(pick(['breath', 'whisper', 'creak', 'crow']));
+  play(pick(['breath', 'whisper', 'creak']));
 }
 
 // ---------- the watcher, the cursor ----------

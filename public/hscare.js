@@ -110,7 +110,6 @@ function tone(a, t, f0, f1, secs, peak, type = 'sine', lp) {
   let out = o; if (lp) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; o.connect(f); out = f; }
   out.connect(g).connect(a.destination); o.start(t); o.stop(t + secs + 0.05);
 }
-const crow = () => synth((a, t) => { for (let i = 0; i < 3; i++) tone(a, t + i * 0.2, 520, 300, 0.17, 0.5, 'sawtooth', 1500); });
 const thud = () => synth((a, t) => { tone(a, t, 80, 38, 0.5, 0.55); tone(a, t + 0.02, 1400, 300, 0.08, 0.12, 'square'); });
 function flashBranch() { // a black branch lashes across the screen for a blink: a false alarm
   const d = add(el('div', 'hj-branch')); d.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M104 8 C70 14 48 30 30 62 M70 18 C62 34 58 46 40 56 M92 22 C84 40 80 52 64 66 M100 40 C80 44 70 60 52 78" stroke="#000" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg>';
@@ -122,7 +121,7 @@ function hand() { // a pale hand slides in from the edge of the screen and is go
 }
 function stage3() { // 13:00
   const body = document.body; body.classList.add('hj-silent'); // every other sound stops: she is standing on the star in the quiet
-  later(() => { crow(); flashBranch(); }, 2500); // the fake-out
+  later(() => { flashBranch(); }, 2500); // the fake-out (a silent branch across the screen)
   later(() => { // the real one: the dark and her face arrive on the same frame, with the scream
     const d = add(el('div', 'hj-dark scare')), img = el('img', 'hj-face'); img.alt = ''; img.src = '/haunt/face.webp'; d.append(img);
     const a = audio(), when = a && bufs.scream ? a.currentTime + 0.12 : 0;
