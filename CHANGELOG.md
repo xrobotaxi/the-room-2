@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.275
+- Room 666: the end bells (12 s and 6 s left) are now a loud deep church bell, and the spooky track dips while it rings so it can be heard. At the crash the spinning ghost pointer is flung off the screen and is gone, so no cursor is left hanging in the ruin.
+
 ## 2.0.0-alpha.274
 - Haunted Hours: removed the random words from your chat drifting across the screen, and the hidden messages that wrote your name ("I SEE YOU, <name>") and the name on the gravestone. The little door still appears now and then.
 

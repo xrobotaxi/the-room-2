@@ -43,10 +43,15 @@ async function whisper(g = 0.6) {
   try { if (!whisperBuf) whisperBuf = await a.decodeAudioData(await (await fetch('/haunt/whisper.mp3')).arrayBuffer()); } catch { return; }
   const src = a.createBufferSource(), gn = a.createGain(); src.buffer = whisperBuf; gn.gain.value = g; src.connect(gn).connect(a.destination); src.start();
 }
-let spooky = null, spookySrc = null;
+let spooky = null, spookySrc = null, spookyGain = null;
 async function spookyLoad() { const a = audio(); if (!a || spooky) return; try { spooky = await a.decodeAudioData(await (await fetch('/haunt/spooky6.mp3')).arrayBuffer()); } catch { /* optional sound */ } }
 function spookyPlay() { // the long spooky track, from 1:01 before the crash to the crash
-  const a = audio(); if (!a || !spooky) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = spooky; g.gain.value = 0.8; src.connect(g).connect(a.destination); src.start(); spookySrc = src;
+  const a = audio(); if (!a || !spooky) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = spooky; g.gain.value = 0.8; src.connect(g).connect(a.destination); src.start(); spookySrc = src; spookyGain = g;
+}
+function bell(n = 1) { // a loud, deep church bell, and the spooky track ducks so it can be heard over it
+  const a = audio(); if (!a) return; const t = a.currentTime;
+  if (spookyGain) { spookyGain.gain.cancelScheduledValues(t); spookyGain.gain.setValueAtTime(spookyGain.gain.value, t); spookyGain.gain.linearRampToValueAtTime(0.18, t + 0.15); spookyGain.gain.setValueAtTime(0.18, t + 4.2); spookyGain.gain.linearRampToValueAtTime(0.8, t + 5.5); }
+  for (let k = 0; k < n; k++) { const at = t + k * 2.6; for (const [m, v] of [[1, 1], [2.0, 0.6], [2.76, 0.5], [5.4, 0.3], [0.5, 0.8]]) { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = 130 * m; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5 * v, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 5 / (0.6 + m * 0.35)); o.connect(g).connect(a.destination); o.start(at); o.stop(at + 6); } }
 }
 function knocks(n, v = 0.5) { // heavy knocks on wood
   const a = audio(); if (!a) return;
@@ -164,8 +169,13 @@ function digits() { // everything with writing on it spins through letters and n
 
 // ---------- the end ----------
 function blackout(sec) { const b = mk('div', 'h666black'); b.style.animationDuration = sec + 's'; later(sec, () => { b.remove(); nodes.delete(b); }); }
+function cursorOff() { // the spinning ghost pointer is flung off the screen when the room crashes, and is gone
+  const c = document.querySelector('.h666cursor'); if (!c) return;
+  c.style.transition = 'transform 1s cubic-bezier(.5, 0, 1, .6), opacity 1s ease-in'; c.style.transform = `translate(${innerWidth + 500}px, -400px) rotate(1800deg) scale(7)`; c.style.opacity = '0';
+  later(1.2, () => c.remove());
+}
 function crash() {
-  ended = true; clearInterval(beatIv); cls('h666beat', false); cls('h666tremble', false); cls('h666flick', false);
+  ended = true; cursorOff(); clearInterval(beatIv); cls('h666beat', false); cls('h666tremble', false); cls('h666flick', false);
   boom(); cls('h666quake', true); later(0.9, () => cls('h666quake', false)); mk('div', 'h666flash'); later(0.4, () => document.querySelector('.h666flash')?.remove());
   const vh = innerHeight, els = [...document.querySelectorAll('.shell > .panel, .shell > .side > *, .topbar > *')].filter((e) => e.getBoundingClientRect().height > 0);
   const fall = (el, dir) => {
@@ -200,8 +210,8 @@ function begin() {
   later(375, scratch);
   later(390, () => { knocks(3, 0.5); ctx.caps?.(); ctx.say?.('YOU LEFT ME IN THE DARK. I CAN SEE JUST FINE NOW.'); }); // from here on she writes in capitals
   later(558.4, () => typeBox('THAT LAST NOTE ISN\u2019T MINE. IT\u2019S YOURS.')); // 1:01 left, typed into your message box
-  later(607.4, () => ctx.bell?.()); // 12 s left: the bell rings again
-  later(613.4, () => ctx.bell?.()); // 6 s left: and again
+  later(607.4, () => bell(1)); // 12 s left: the bell rings again
+  later(613.4, () => bell(1)); // 6 s left: and again
   later(420, nameHe);
   later(450, () => { cls('h666cold', true); whisper(0.3); later(8, () => cls('h666cold', false)); });
   later(480, typing);
