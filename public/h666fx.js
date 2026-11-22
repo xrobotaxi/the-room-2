@@ -103,6 +103,48 @@ function crackSvg(count, big) { // glass cracks from an impact point near the mi
 }
 function flicker() { let n = 0; const go = () => { cls('h666flick', n % 2 === 0); if (++n < 12) later(rnd(0.05, 0.2), go); else cls('h666flick', false); }; go(); }
 
+// ---------- the last minute ----------
+function puff() { // candles blown out: a rush of breath
+  const a = audio(); if (!a) return; const t = a.currentTime, len = a.sampleRate * 1.4, nb = a.createBuffer(1, len, a.sampleRate), d = nb.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
+  const n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); n.buffer = nb; f.type = 'bandpass'; f.frequency.value = 900; g.gain.value = 0.35; n.connect(f).connect(g).connect(a.destination); n.start(t);
+}
+function drain() { cls('h666gray', true); } // all the colour leaves the tiles (the lettering stays)
+function ghostSpin() { // the ghost pointer lets go of yours and spins out of control
+  const orig = document.querySelector('.haunt-cursor'); if (!orig) return;
+  cls('h666spin', true);
+  const g = mk('div', 'h666cursor', orig.innerHTML); let t0 = performance.now(), raf = 0;
+  const frame = (t) => {
+    if (!on || ended) return; const k = (t - t0) / 1000, sp = 1 + k * 0.5;
+    const x = innerWidth / 2 + Math.sin(k * 2.1 * sp) * innerWidth * 0.4 + Math.sin(k * 7.3) * 60, y = innerHeight / 2 + Math.cos(k * 1.7 * sp) * innerHeight * 0.38 + Math.cos(k * 9.1) * 50;
+    g.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) rotate(${(k * 540 * sp).toFixed(0)}deg) scale(${(1 + Math.min(k, 30) * 0.08).toFixed(2)})`; raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame); undo.push(() => cancelAnimationFrame(raf));
+}
+function scene() { // the moon goes black, the candles go out, and all that is left lit is the star on the ground
+  const svg = document.querySelector('.hcpic'), pent = svg?.querySelector('.hpent'); if (!svg || !pent) return;
+  const NS = 'http://www.w3.org/2000/svg', vb = svg.viewBox.baseVal, bb = pent.getBBox(), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2, rx = bb.width * 0.62, ry = bb.height * 0.9;
+  const add = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.insertBefore(e, parent === svg ? pent : null); nodes.add(e); return e; };
+  const defs = add('defs', {}); const rg = document.createElementNS(NS, 'radialGradient'); rg.setAttribute('id', 'h666g'); rg.innerHTML = '<stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#222"/><stop offset="1" stop-color="#fff"/>'; defs.append(rg);
+  const mask = document.createElementNS(NS, 'mask'); mask.setAttribute('id', 'h666m'); mask.setAttribute('maskUnits', 'userSpaceOnUse'); mask.setAttribute('x', '0'); mask.setAttribute('y', '0'); mask.setAttribute('width', vb.width); mask.setAttribute('height', vb.height);
+  mask.innerHTML = `<rect width="${vb.width}" height="${vb.height}" fill="#fff"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#h666g)"/>`; defs.append(mask);
+  if (vb.width > vb.height) add('circle', { class: 'h666moon', cx: '835', cy: '300', r: '64', fill: '#030203' }); // the moon in the picture (wide view)
+  add('rect', { class: 'h666dim', x: '0', y: '0', width: vb.width, height: vb.height, fill: '#000', mask: 'url(#h666m)' });
+  puff();
+}
+function digits() { // everything with writing on it spins through letters and numbers, then settles on 666
+  const roots = document.querySelectorAll('.topbar, .shell'), items = [];
+  for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const p = n.parentElement; if (!p || /^(SCRIPT|STYLE|TEXTAREA|OPTION)$/.test(p.tagName) || !n.nodeValue.trim() || p.closest('.h666end')) continue; items.push([n, n.nodeValue]); if (items.length > 700) break; } }
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', t0 = performance.now(); let iv = 0;
+  const restore = () => { clearInterval(iv); for (const [n, o] of items) if (n.isConnected) n.nodeValue = o; };
+  undo.push(restore);
+  iv = setInterval(() => {
+    if (!on) return; const p = Math.min(1, (performance.now() - t0) / 18000);
+    for (const [n, o] of items) { if (!n.isConnected) continue; if (p >= 1) { n.nodeValue = o.replace(/\S+/g, '666'); continue; } n.nodeValue = o.replace(/\S/g, () => (Math.random() < p * p ? '6' : A[Math.floor(Math.random() * A.length)])); }
+    if (p >= 1) clearInterval(iv);
+  }, 80);
+}
+
 // ---------- the end ----------
 function blackout(sec) { const b = mk('div', 'h666black'); b.style.animationDuration = sec + 's'; later(sec, () => { b.remove(); nodes.delete(b); }); }
 function crash() {
@@ -122,11 +164,12 @@ function crash() {
     for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) b.style.setProperty(k, v + 'px');
     chat.parentElement.append(b); nodes.add(b); chat.classList.add('hsplit-a'); fall(chat, -1); fall(b, 1);
   }
-  els.filter((e) => e !== chat && !e.matches('.panel.rooms, .topbar, .topbar > *')).forEach((e) => fall(e)); // the rooms list and top bar stay standing (scorched), so you can leave or delete the room
-  els.filter((e) => e.matches('.panel.rooms, .topbar, .topbar > *')).forEach((e) => { e.classList.add('h666scorch'); undo.push(() => e.classList.remove('h666scorch')); });
+  const left = els.find((e) => e.matches('.shell > .panel.rooms'));
+  if (left) { left.classList.add('h666collapse'); undo.push(() => left.classList.remove('h666collapse')); } // the left column tips over and slides out of the frame; only its bottom corner is left
+  els.filter((e) => e !== chat && e !== left && !e.matches('.topbar, .topbar > *')).forEach((e) => fall(e)); // the top bar stays standing (scorched) so you can still leave
+  els.filter((e) => e.matches('.topbar, .topbar > *')).forEach((e) => { e.classList.add('h666scorch'); undo.push(() => e.classList.remove('h666scorch')); });
   cls('h666ruin', true); ctx.ruin?.();
   for (let i = 0; i < 46; i++) { const a = mk('i', 'h666ash'); a.style.left = rnd(0, 100) + '%'; a.style.setProperty('--d', rnd(7, 16).toFixed(1) + 's'); a.style.animationDelay = rnd(-12, 0).toFixed(1) + 's'; a.style.setProperty('--s', rnd(2, 6).toFixed(1) + 'px'); }
-  crackSvg(10, true);
   later(2.5, () => { const t = mk('p', 'h666end', 'THIS ROOM IS DEAD.'); later(9, () => mk('p', 'h666end small', 'Choose another room.')); void t; });
 }
 function begin() {
@@ -146,11 +189,14 @@ function begin() {
   later(525, () => { knocks(5, 0.8); cls('h666quake', true); later(0.7, () => cls('h666quake', false)); });
   later(420, () => setBeat(0.9, 0.16));
   later(540, () => { setBeat(0.75, 0.2); cls('h666tilt', true); ctx.say?.("It's coming down."); stamps(); });
-  later(570, () => { setBeat(0.62, 0.25); crackSvg(6, false); cls('h666blind', true); later(20, () => cls('h666blind', false)); });
-  later(585, () => { setBeat(0.5, 0.3); cls('h666tremble', true); flicker(); crackSvg(7, false); });
+  later(570, () => { setBeat(0.62, 0.25); cls('h666blind', true); later(20, () => cls('h666blind', false)); });
+  later(585, () => { setBeat(0.5, 0.3); cls('h666tremble', true); flicker(); });
   later(595, flicker);
   later(610, () => ctx.say?.('THERE IS NO ROOM.'));
   later(618, () => { blackout(2.2); });
+  later(559, drain); // the last minute
+  later(579, ghostSpin); // 40 seconds left
+  later(589, () => { scene(); digits(); }); // 30 seconds left
   later(619.4, crash);
 }
 
@@ -159,6 +205,6 @@ export function stop() {
   on = false; ended = false; clearInterval(beatIv); for (const t of timers) clearTimeout(t); timers.clear();
   while (undo.length) { try { undo.pop()(); } catch { /* gone */ } }
   for (const n of nodes) n.remove(); nodes.clear(); document.querySelectorAll('.hclone.hsplit-b').forEach((n) => n.remove());
-  for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig']) document.body.classList.remove(k);
+  for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }

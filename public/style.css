@@ -1733,7 +1733,6 @@ body.h666ruin .shell > .panel.chat, body.h666ruin .shell > .side, body.h666ruin 
 body.h666cold #app { filter: grayscale(1) brightness(.8) contrast(1.1); transition: filter 1.5s; }
 body.h666vig::after { content: ''; position: fixed; inset: 0; z-index: 2800; pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, .9) 100%); animation: h666vig 40s ease-in forwards; }
 @keyframes h666vig { from { opacity: 0; } to { opacity: 1; } }
-body.h666ruin .shell > .panel.rooms { transform: none !important; position: relative; z-index: 5; pointer-events: auto; }
 .h666scorch { filter: brightness(.55) sepia(.4); }
 
 /* the monitor's badge, printed on the bezel (top left) */
@@ -1748,3 +1747,14 @@ button.mic .phonesvg { display: none; width: 20px; height: 20px; fill: currentCo
 body.matrix button.mic .micsvg { display: none; }
 body.matrix button.mic .phonesvg { display: block; }
 body.matrix button.mic[aria-pressed="true"] .phonesvg { color: #00ff41; filter: drop-shadow(0 0 5px #00ff41); }
+
+body.h666gray .shell > .panel, body.h666gray .shell > .side > *, body.h666gray .topbar > * { filter: grayscale(1); transition: filter 18s linear; }
+body.h666spin .haunt-cursor { display: none !important; }
+.h666cursor { position: fixed; left: 0; top: 0; width: 20px; height: 28px; z-index: 3000; pointer-events: none; transform-origin: 3px 2px; filter: drop-shadow(0 0 6px rgba(190, 20, 20, .8)); }
+.h666cursor svg { display: block; }
+.h666moon { opacity: 0; animation: h666moonb 3s ease-in forwards; }
+@keyframes h666moonb { to { opacity: 1; } }
+.h666dim { opacity: 0; animation: h666dim 10s ease-in forwards; }
+@keyframes h666dim { to { opacity: .95; } }
+.h666collapse { transform-origin: 0 100%; animation: h666coll 1.3s cubic-bezier(.5, 0, 1, .6) forwards; pointer-events: none; }
+@keyframes h666coll { 60% { transform: rotate(-16deg) translate(-8%, 2%); } to { transform: rotate(-38deg) translate(-96%, 6%); filter: brightness(.35); } }

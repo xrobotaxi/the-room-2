@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.266
+- Room 666 ending: no more white crack lines; colour drains from the tiles for the last minute; at 40 s left the ghost pointer breaks free and spins wildly; at 30 s left the moon goes black, the candles go out, everything darkens except the star on the ground, and all writing spins through letters and settles on 666; at the crash the left column tips over and slides out of the frame. The ruined room is left dark with only the star lit.
+
 ## 2.0.0-alpha.265
 - The Matrix: the dictation button shows a phone handset instead of a microphone.
 
