@@ -108,7 +108,7 @@ function blackout(sec) { const b = mk('div', 'h666black'); b.style.animationDura
 function crash() {
   ended = true; clearInterval(beatIv); cls('h666beat', false); cls('h666tremble', false); cls('h666flick', false);
   boom(); cls('h666quake', true); later(0.9, () => cls('h666quake', false)); mk('div', 'h666flash'); later(0.4, () => document.querySelector('.h666flash')?.remove());
-  const vh = innerHeight, els = [...document.querySelectorAll('.topbar > *, .shell > .panel, .shell > .side > *')].filter((e) => e.getBoundingClientRect().height > 0);
+  const vh = innerHeight, els = [...document.querySelectorAll('.shell > .panel, .shell > .side > *, .topbar > *')].filter((e) => e.getBoundingClientRect().height > 0);
   const fall = (el, dir) => {
     const r = el.getBoundingClientRect(), tall = r.height > 300;
     el.style.setProperty('--fy', Math.max(0, vh - r.bottom - rnd(0, 26)).toFixed(0) + 'px'); el.style.setProperty('--fx', ((dir || (Math.random() < 0.5 ? -1 : 1)) * rnd(10, 90)).toFixed(0) + 'px');
@@ -122,7 +122,8 @@ function crash() {
     for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) b.style.setProperty(k, v + 'px');
     chat.parentElement.append(b); nodes.add(b); chat.classList.add('hsplit-a'); fall(chat, -1); fall(b, 1);
   }
-  els.filter((e) => e !== chat).forEach((e) => fall(e));
+  els.filter((e) => e !== chat && !e.matches('.panel.rooms, .topbar, .topbar > *')).forEach((e) => fall(e)); // the rooms list and top bar stay standing (scorched), so you can leave or delete the room
+  els.filter((e) => e.matches('.panel.rooms, .topbar, .topbar > *')).forEach((e) => { e.classList.add('h666scorch'); undo.push(() => e.classList.remove('h666scorch')); });
   cls('h666ruin', true); ctx.ruin?.();
   for (let i = 0; i < 46; i++) { const a = mk('i', 'h666ash'); a.style.left = rnd(0, 100) + '%'; a.style.setProperty('--d', rnd(7, 16).toFixed(1) + 's'); a.style.animationDelay = rnd(-12, 0).toFixed(1) + 's'; a.style.setProperty('--s', rnd(2, 6).toFixed(1) + 'px'); }
   crackSvg(10, true);

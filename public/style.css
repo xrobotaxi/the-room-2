@@ -1733,3 +1733,5 @@ body.h666ruin .shell > .panel.chat, body.h666ruin .shell > .side, body.h666ruin 
 body.h666cold #app { filter: grayscale(1) brightness(.8) contrast(1.1); transition: filter 1.5s; }
 body.h666vig::after { content: ''; position: fixed; inset: 0; z-index: 2800; pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, .9) 100%); animation: h666vig 40s ease-in forwards; }
 @keyframes h666vig { from { opacity: 0; } to { opacity: 1; } }
+body.h666ruin .shell > .panel.rooms { transform: none !important; position: relative; z-index: 5; pointer-events: auto; }
+.h666scorch { filter: brightness(.55) sepia(.4); }

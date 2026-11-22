@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.260
+- Room 666: after the ruin the rooms list and top bar stay standing (scorched) instead of falling off-screen, so Delete room and the other rooms stay reachable.
+
 ## 2.0.0-alpha.259
 - Removed the Matrix "hello" pick-up effect from the dictation mic; clicking it now just starts dictation.
 
