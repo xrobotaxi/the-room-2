@@ -1431,7 +1431,7 @@ function h666Msg() { // a message arrived in the room
   else if (h666.count === 66) hauntMod?.then((m) => m.trigger('lights')).catch(() => {});
   else if (h666.count === 666) { if (jumpOn()) jumpMod?.then((m) => m.trigger('stage2')).catch(() => {}); else hauntMod?.then((m) => m.trigger('lights')).catch(() => {}); }
 }
-function h666Ruined() { // the room has ended: nothing in it works any more (the rooms list and the top bar still do, so you can leave)
+function h666Ruined() { unlock('hh_dead'); // the room has ended: nothing in it works any more (the rooms list and the top bar still do, so you can leave)
   h666.dead = true; h666.timers.forEach(clearTimeout); h666.timers = []; document.body.classList.remove('h666blind');
   closeStream(); jumpMod?.then((m) => m.stop()).catch(() => {}); stopDictationNow();
 }
@@ -1814,39 +1814,57 @@ function fireworks() {
 
 // ---- Neon Coast trophies and hidden extras ----
 const TROPHIES = [
-  { id: 'first_contact', name: 'First Contact', hint: 'Get a reply from an assistant.' },
-  { id: 'full_house', name: 'Full House', hint: 'Have 3 assistants in one room.' },
-  { id: 'block_party', name: 'Block Party', hint: 'Get the heat meter up to BLOCK PARTY.' },
-  { id: 'night_owl', name: 'Night Owl', hint: 'Send a message after midnight.' },
-  { id: 'hype_man', name: 'Hype Man', hint: 'Use all four reactions on messages.' },
-  { id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
-  { id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
-  { id: 'boss', name: 'Boss', hint: 'Earn enough respect.', secret: true },
-  { id: 'mission_ctrl', name: 'Mission Complete', hint: 'Pass every mission.', secret: true },
-  { id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
-  { id: 'triple_x', name: 'Triple X', hint: 'Some room names are classified.', secret: true },
-  { id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
-  { id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
+  { theme: 'neon', id: 'first_contact', name: 'First Contact', hint: 'Get a reply from an assistant.' },
+  { theme: 'neon', id: 'full_house', name: 'Full House', hint: 'Have 3 assistants in one room.' },
+  { theme: 'neon', id: 'block_party', name: 'Block Party', hint: 'Get the heat meter up to BLOCK PARTY.' },
+  { theme: 'neon', id: 'night_owl', name: 'Night Owl', hint: 'Send a message after midnight.' },
+  { theme: 'neon', id: 'hype_man', name: 'Hype Man', hint: 'Use all four reactions on messages.' },
+  { theme: 'neon', id: 'dj', name: 'DJ', hint: 'Tune through every station.' },
+  { theme: 'neon', id: 'secret_agent', name: 'Secret Agent', hint: 'The dice has a secret.', secret: true },
+  { theme: 'neon', id: 'boss', name: 'Boss', hint: 'Earn enough respect.', secret: true },
+  { theme: 'neon', id: 'mission_ctrl', name: 'Mission Complete', hint: 'Pass every mission.', secret: true },
+  { theme: 'neon', id: 'seven_words', name: 'George Carlin', hint: 'George Carlin would be proud.', secret: true },
+  { theme: 'neon', id: 'triple_x', name: 'Triple X', hint: 'Some room names are classified.', secret: true },
+  { theme: 'neon', id: 'magic_words', name: 'Magic Words', hint: 'Some phrases do something when you send them.', secret: true },
+  { theme: 'neon', id: 'cheat_code', name: 'Old School', hint: 'You may know a famous code.', secret: true },
+  { theme: 'tokyo', id: 'tk_stay', name: 'Night Shift', hint: 'Spend 10 minutes in Cyber Tokyo Rain.' },
+  { theme: 'rain', id: 'rain_stay', name: 'Soaked', hint: 'Spend 10 minutes in Cyberpunk 2.0.' },
+  { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
+  { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Someone is knocking.', secret: true },
+  { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
+  { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some room names should be left alone.', secret: true },
 ];
+const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', matrix: 'The Matrix', horror: 'Haunted Hours' };
+const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
+let stayTimer = null, stayFor = '';
+function stayWatch() { // started whenever the theme is applied: staying in one theme long enough earns its trophy
+  const name = packName(); if (stayFor === name) return; stayFor = name; clearTimeout(stayTimer); stayTimer = null;
+  const st = STAY_MIN[name]; if (st) stayTimer = setTimeout(() => unlock(st[0]), st[1] * 60_000);
+}
 function unlock(id) {
-  if (!packOn() || !state.user) return;
-  const t = TROPHIES.find((x) => x.id === id); if (!t) return;
+  if (!isPro() || !state.user) return; // trophies are for Pro members
+  const t = TROPHIES.find((x) => x.id === id); if (!t || t.theme !== packName()) return; // each one is earned in its own theme
   const mine = state.user.trophies || (state.user.trophies = {});
   if (mine[id]) return;
   mine[id] = new Date().toISOString();
   post('/api/trophy', { id }).catch(() => {});
   document.querySelector('.trophycard')?.remove();
   const el = h('div', { class: 'trophycard', role: 'status' }, h('span', { class: 'tcicon', 'aria-hidden': 'true' }, '\u{1F3C6}'), h('span', { class: 'tctext' }, h('em', {}, 'ACHIEVEMENT UNLOCKED'), h('strong', {}, t.name)));
-  document.body.append(el); neonSting('big');
+  document.body.append(el); if (packOn()) neonSting('big');
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 3800);
 }
 function trophiesDialog() {
+  if (!isPro()) { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Trophies'), h('p', {}, 'Trophies are only available for Pro members.'),
+    h('p', { class: 'muted small' }, `Every theme has its own: ${Object.values(TROPHY_THEMES).join(', ')}. Some are hidden.`),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
   const mine = state.user.trophies || {}, got = TROPHIES.filter((t) => mine[t.id]).length;
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `Trophies  ${got}/${TROPHIES.length}`),
-    h('p', { class: 'muted small' }, 'Earned in Neon Coast. Some are hidden.'),
-    h('div', { class: 'stack trophylist' }, TROPHIES.map((t) => h('div', { class: 'trophyrow' + (mine[t.id] ? ' got' : '') },
-      h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
-      h('span', { class: 'grow' }, h('strong', {}, mine[t.id] || !t.secret ? t.name : '???'), h('span', { class: 'muted small' }, mine[t.id] ? 'Unlocked ' + ago(mine[t.id]) : t.hint))))),
+    h('p', { class: 'muted small' }, 'Each theme has its own. You earn a trophy while you are in that theme. Some are hidden.'),
+    h('div', { class: 'stack trophylist' }, Object.keys(TROPHY_THEMES).flatMap((th) => [
+      h('h3', { class: 'small' }, `${TROPHY_THEMES[th]}  ${TROPHIES.filter((t) => t.theme === th && mine[t.id]).length}/${TROPHIES.filter((t) => t.theme === th).length}`),
+      ...TROPHIES.filter((t) => t.theme === th).map((t) => h('div', { class: 'trophyrow' + (mine[t.id] ? ' got' : '') },
+        h('span', { class: 'tcicon', 'aria-hidden': 'true' }, mine[t.id] ? '\u{1F3C6}' : '\u{1F512}'),
+        h('span', { class: 'grow' }, h('strong', {}, mine[t.id] || !t.secret ? t.name : '???'), h('span', { class: 'muted small' }, mine[t.id] ? 'Unlocked ' + ago(mine[t.id]) : t.hint))))])),
     ...(tokyoOn() ? [
       ...[['tkfx', true, 'Cyber Tokyo: extra animations (a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Cyber Tokyo: rain and distant thunder sound']].map(([k, d, label]) =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } tokyoSync(true); } }), h('span', {}, label))),
@@ -2335,6 +2353,7 @@ function applyPack() {
   if (!tokyoOn() && tk) tk.remove();
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
+  stayWatch();
   setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0); setTimeout(matrixSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = horrorImg(document.body.classList.contains('horrorcalm')); if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
@@ -2924,7 +2943,7 @@ function accountMenu() {
     h('div', { class: 'acctwho' }, h('div', { class: 'acctname' }, state.user.name), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
-    packOn() ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}`)) : null,
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() ? `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}` : 'Pro only')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : matrixOn() ? 'The Matrix' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
@@ -3871,7 +3890,7 @@ async function renderRoom(roomId, rooms, notice) {
   liveNow = true;
   if (matrixOn() && entered && !mxWoke.has(roomId)) { // in every room, 10 seconds in, Neo's screen types its message; only a room named 101 gets the knock after that
     mxWoke.add(roomId); let at = 10000;
-    const knockNow = () => { // "Knock, knock, Neo." finishes typing (~0.7 s), then 1 s later the knock, and 1 s after that the White Rabbit tile
+    const knockNow = () => { unlock('mx_rabbit'); // "Knock, knock, Neo." finishes typing (~0.7 s), then 1 s later the knock, and 1 s after that the White Rabbit tile
       setTimeout(() => {
         if (!list.isConnected || !matrixOn()) return;
         (matrixMod ||= import('/matrixfx.js')).then((x) => x.knock(soundOn)).catch(() => {});

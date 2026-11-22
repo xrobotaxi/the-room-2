@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.290
+- Trophies: the Trophies item is in the account menu in every theme (it only showed in Neon Coast). Without Pro it says "Pro only" and the dialog explains. Trophies are earned only by Pro members, in their own theme, and every theme now has some: Cyber Tokyo Rain, Cyberpunk 2.0, The Matrix (including a hidden one for the White Rabbit knock) and Haunted Hours (including a hidden one for a dead room 666).
+
 ## 2.0.0-alpha.289
 - Room 666: the jump scare now comes 30 s after she reaches the star (was 60 s), and the quiet stretch after it is 10 s shorter. The crash is now at about 8:29.
 
