@@ -1824,7 +1824,7 @@ body.appview.hiphop, body.appview.hiphop.light {
   background: #07060a; color: var(--ink); }
 body.appview.hiphop #app { position: relative; z-index: 1; }
 body.appview.hiphop::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4000; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .45) 100%); }
-body.appview.hiphop .topbar { position: relative; z-index: 30; background: rgba(4, 3, 4, .5); border-bottom: 5px solid transparent; border-image: repeating-linear-gradient(90deg, #b3261e 0 14px, #c9a227 14px 28px, #1d6b4a 28px 42px, #e9e2d0 42px 56px, #2a4a8a 56px 70px) 1; box-shadow: 0 2px 0 #000, 0 6px 18px rgba(0, 0, 0, .6); }
+body.appview.hiphop .topbar { position: relative; z-index: 30; background: rgba(4, 3, 4, .5); border-bottom: 1px solid rgba(201, 162, 39, .5); box-shadow: 0 2px 0 #000, 0 6px 18px rgba(0, 0, 0, .6); }
 body.appview.hiphop .brandname, body.appview.hiphop .chathead h1, body.appview.hiphop h2 { font-family: Impact, "Arial Narrow Bold", "Arial Black", Haettenschweiler, sans-serif; text-transform: uppercase; letter-spacing: .1em; font-weight: 400; }
 body.appview.hiphop .brandname { font-family: Georgia, serif; font-weight: 800; color: #f0d675; text-shadow: 0 2px 0 #000, 0 0 12px rgba(201, 162, 39, .35); }
 body.appview.hiphop .chathead h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 800; color: #f0d675; text-shadow: 0 2px 0 #000, 0 0 18px rgba(201, 162, 39, .4); font-size: 2rem; text-shadow: 0 2px 0 #000, 0 0 16px rgba(201, 162, 39, .3); }

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.306
+- Old School Hip Hop: removed the colorful dotted stripe under the top bar (a thin gold line is left).
+
 ## 2.0.0-alpha.305
 - Old School Hip Hop: the whole street now fits on wide screens (it was cropped too far in, so the streetlamp was cut off), with a soft blurred copy filling the sides. Phones and tall windows still fill the screen. The lamp flicker is stronger and more frequent.
 
