@@ -107,6 +107,7 @@ async function route() {
     }
     if (me === undefined && path !== '/') throw new Error('We could not reach 2Bot2. Check your connection and refresh the page.');
     state.user = me;
+    if (state.user && !isPro()) applyPack(); // themes belong to Pro: drop a look this account no longer has
     if (!state.user) return known ? renderLanding() : renderNotFound();
   }
   if (!known) return renderNotFound();
@@ -1109,7 +1110,7 @@ const stars = (() => {
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
 const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop'];
-const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) ? v : ''; } catch { return ''; } };
+const packName = () => { if (shared.on) return PACKS.includes(shared.name) ? shared.name : ''; if (state.user && !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
@@ -1870,7 +1871,7 @@ function stayWatch() { // started whenever the theme is applied: staying in one 
 }
 const nameTrophies = (n) => { if (isAlexaName(n)) unlock('hh_alexa'); if (nameIs666(n)) unlock('hh_666'); }; // naming a room Alexa or 666 (in Haunted Hours)
 function unlock(id) {
-  if (!isPro() || !state.user) return; // trophies are for Pro members
+  if (!state.user || !(isPro() || (shared.on && state.room?.pro_room))) return; // trophies: Pro members, or anyone inside a Pro member's room using its theme
   const t = TROPHIES.find((x) => x.id === id); if (!t || t.theme !== packName()) return; // each one is earned in its own theme
   const mine = state.user.trophies || (state.user.trophies = {});
   if (mine[id]) return;
@@ -1882,7 +1883,7 @@ function unlock(id) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 3800);
 }
 function trophiesDialog() {
-  if (!isPro()) { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Trophies'), h('p', {}, 'Trophies are only available for Pro members.'),
+  if (!isPro() && !Object.keys(state.user.trophies || {}).length) { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Trophies'), h('p', {}, 'Trophies are earned in a Pro member\'s room. Ask a Pro member to invite you, show their theme, and look around.'),
     h('p', { class: 'muted small' }, `Every theme has its own: ${Object.values(TROPHY_THEMES).join(', ')}. Some are hidden.`),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
   const mine = state.user.trophies || {}, got = TROPHIES.filter((t) => mine[t.id]).length;
@@ -2497,8 +2498,8 @@ function setPack(name) {
 }
 // ---------- Pro tools: Settings switches, room recap, search across rooms, tasks, flowcharts in chat, Future colors ----------
 const pref = (k) => state.user?.prefs?.[k] !== false;
-function upsell(what) {
-  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Part of Pro'), h('p', {}, `${what} is a Pro tool.`),
+function upsell(what, kind = 'tool') {
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Part of Pro'), h('p', {}, `${what} is a Pro ${kind}.`), kind === 'theme' ? h('p', { class: 'muted small' }, 'You can still see any theme inside a Pro member\'s room.') : null,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
   if (!dialog.open) dialog.showModal();
 }
@@ -2664,18 +2665,18 @@ function textWithDiagrams(text) {
 
 function themesDialog() {
   const current = packName() || (futureOn() ? 'future' : 'standard');
-  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); endShared(); onpick(); } },
+  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); if (locked) return upsell(title, 'theme'); endShared(); onpick(); } },
     h('span', { class: 'swatch ' + swatch }), h('span', { class: 'grow' }, h('strong', {}, title, locked ? h('span', { class: 'muted small' }, '  (Pro)') : null, current === id ? h('span', { class: 'planbadge' }, 'On') : null), h('span', { class: 'muted small' }, sub)));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Themes'),
-    h('p', { class: 'muted small' }, 'Pick a look for your whole room. Everyone in the room keeps their own.'),
+    h('p', { class: 'muted small' }, isPro() ? 'Pick a look for your whole room. Everyone in the room keeps their own.' : 'Themes come with Pro. Inside a Pro member\'s room you can show their theme.'),
     card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packName()) setPack(''); }),
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
-    card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon')),
-    card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo')),
-    card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain')),
-    card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix')),
-    card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop')),
-    card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror')),
+    card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
+    card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
+    card('rain', 'Cyberpunk 2.0', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
+    card('matrix', 'The Matrix', 'Falling green code, your room forming out of it, and the chat on Neo\'s old CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
+    card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
+    card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
       ...[['scares', true, 'Haunted Hours: extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then'], ['jscare', false, 'Haunted Hours: the jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) =>
@@ -2974,7 +2975,7 @@ function accountMenu() {
     state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Cyberpunk 2.0' : matrixOn() ? 'The Matrix' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() ? `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}` : 'Pro only')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TROPHIES.filter((t) => (state.user.trophies || {})[t.id]).length}/${TROPHIES.length}` : 'Pro rooms')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),

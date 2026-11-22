@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.314
+
+- Every theme except Standard is now a Pro feature. Free and Plus accounts see a short "Part of Pro" note when they pick one, and can still view any theme inside a Pro member's room.
+- Trophies can now be earned by anyone while they are in a Pro member's room using its theme, not only by Pro members.
+
 ## 2.0.0-alpha.313
 
 - Setup guides: every AI in the Connect list now has its own guide page (/guides/claude, /guides/chatgpt, /guides/gemini, /guides/grok, /guides/perplexity, /guides/muse, /guides/cursor, /guides/copilot, /guides/deepseek, /guides/kimi, /guides/qwen) with Computer, iPhone and Android steps, a "what you need" plan line, a "last checked" date and a list of what is not confirmed yet. The setup window now links to the guide and shows the plan line. Each guide also says where you add it and has an "If it does not work" table. Steps follow the vendors' own pages as of November 21, 2026: ChatGPT no longer needs Developer mode and is added on the web only; Claude Free can have one custom connector; Gemini is Settings, Connected Apps, Add a custom app on the website; Grok bot (desktop app form, or ask the bot) and Grok chat (grok.com/connectors) are shown separately. Copilot, DeepSeek, Kimi and Qwen guides say plainly that the chat app cannot take your own server and which separate tool can; Qwen no longer claims Qwen Chat has an MCP setting.
