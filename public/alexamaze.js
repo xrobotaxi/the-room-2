@@ -85,8 +85,14 @@ function startMaze() {
   root.prepend(stage); root.append(hint, flash);
   listen(window, 'resize', layout);
   listen(root, 'pointermove', onMove); listen(root, 'pointerdown', onDown); listen(root, 'pointerup', onUp); listen(root, 'pointercancel', onUp);
-  toStart(); beat(1.3);
+  toStart(); beat(1.3); music();
 }
+let tune = null;
+function music() { // the maze's music plays from the moment the game starts, round and round, until the scare cuts it dead
+  if (!ctx?.soundOn() || tune) return;
+  try { tune = new Audio('/haunt/mazemusic.mp3'); tune.loop = true; tune.volume = 0.6; tune.play().catch(() => {}); } catch { tune = null; }
+}
+function musicOff() { try { tune?.pause(); } catch { /* gone */ } tune = null; }
 function toStart() { board = 0; [x, y] = BOARDS[0].start; lastAng = 0; mode = 'wait'; stage.classList.remove('play'); showBoard(); place(); layout(); }
 const toBoard = (e) => [(e.clientX - ox) / scale, (e.clientY - oy) / scale];
 function onDown(e) { if (mode !== 'wait') return; const [px, py] = toBoard(e); if (Math.hypot(px - x, py - y) < (e.pointerType === 'touch' ? 80 : 40)) begin(); }
@@ -116,14 +122,14 @@ function nextBoard(b, nx, ny, ang) { // the next part of the map appears with he
 }
 function hit() { // a touch on the side: back to the very beginning
   fails++; flash.classList.remove('hit'); void flash.offsetWidth; flash.classList.add('hit'); tone(110, 45, 0.35, 0.6, 'sawtooth'); tone(900, 200, 0.12, 0.2, 'square');
-  toStart(); beat(1.3);
+  toStart(); beat(1.3); music();
 }
 
 // ---------- the scare ----------
 // As in the Scary Maze: no warning of any kind. While you are concentrating on the narrowest part, the picture and the scream arrive on the same frame, the face lunges at you and shakes, and it ends in a hard cut.
 function boom() { tone(62, 28, 0.9, 1.0); tone(1500, 2800, 0.7, 0.3, 'sawtooth'); tone(180, 90, 0.5, 0.5, 'square'); } // a bass hit and a shriek under the scream
 function scare(after) {
-  mode = 'scared'; beat(0); stage?.classList.remove('play'); root.classList.add('blind'); textBox.replaceChildren();
+  mode = 'scared'; musicOff(); beat(0); stage?.classList.remove('play'); root.classList.add('blind'); textBox.replaceChildren();
   const f = mk('div', 'amzface show'), img = mk('img', '', f); img.alt = ''; img.src = faceSrc;
   playScream(); boom(); try { navigator.vibrate?.([220, 50, 320]); } catch { /* not supported */ }
   later(() => { f.remove(); root.classList.add('cut'); line(true, after); later(() => ctx.leave?.(), 3400); }, 2800);
@@ -151,7 +157,7 @@ export function start(c) {
   later(ask, 14700);
 }
 export function stop() {
-  on = false; clearInterval(beatIv); beatIv = 0; beatSec = 0;
+  on = false; musicOff(); clearInterval(beatIv); beatIv = 0; beatSec = 0;
   for (const t of timers) clearTimeout(t); timers.clear();
   while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
   document.body.classList.remove('amzfade'); root?.remove(); root = stage = chr = textBox = hint = flash = null;

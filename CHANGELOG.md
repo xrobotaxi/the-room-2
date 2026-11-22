@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.312
+- Alexa maze: the maze music ("Alexa Scary Maze 2") plays from the moment the game starts, looping, and cuts dead when the jump scare hits (or when you leave).
+
 ## 2.0.0-alpha.311
 - Haunted Hours, room 666: every quiet stretch longer than 10 seconds before the 7-minute mark is cut in half (a 38-second wait is now 19, a 20-second one 10). The order of events is the same, and everything after that point moves up to match, so the room now ends about 3 minutes earlier. Walk to the jump scare is now about 21 seconds.
 
