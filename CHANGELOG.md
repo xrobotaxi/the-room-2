@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.294
+- Haunted Hours: the A on the Alexa room's tile is upside down. Two new hidden trophies for Pro members in Haunted Hours: naming a room Alexa (Say Her Name) and naming one 666 (Number of the Beast).
+
 ## 2.0.0-alpha.293
 - Alexa's maze: the room now fades out in the right order (the page and the picture go dark, the star on the floor is the last thing lit, then it goes too). The way down from part two is taken from 80 px before the edge (a taskbar was stopping the cursor), and the way across from part one from 30 px before it. The jump scare has no warning now: no pause, no fade, the face lunges and shakes on the same frame as the scream, with a bass hit and a shriek under it, and ends in a hard cut.
 

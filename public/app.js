@@ -800,7 +800,7 @@ function newRoomDialog() {
   const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); }
+    try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); nameTrophies(room.name); }
     catch (ex) { err.textContent = ex.message; up.hidden = ex.code !== 'plan_limit'; }
   } }, h('h2', {}, 'New room'), h('div', {}, h('label', { for: 'roomname' }, 'Room name'), name), err,
     h('div', { class: 'row' }, up, h('button', { class: 'primary', type: 'submit' }, 'Create room'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
@@ -1849,6 +1849,8 @@ const TROPHIES = [
   { theme: 'matrix', id: 'mx_stay', name: 'Jacked In', hint: 'Spend 10 minutes in The Matrix.' },
   { theme: 'matrix', id: 'mx_rabbit', name: 'Follow the White Rabbit', hint: 'Someone is knocking.', secret: true },
   { theme: 'horror', id: 'hh_stay', name: 'Night Watch', hint: 'Spend 5 minutes in Haunted Hours.' },
+  { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'Some names are not meant to be used.', secret: true },
+  { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'Some numbers are not meant to be used.', secret: true },
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some room names should be left alone.', secret: true },
 ];
 const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Cyberpunk 2.0', matrix: 'The Matrix', horror: 'Haunted Hours' };
@@ -1858,6 +1860,7 @@ function stayWatch() { // started whenever the theme is applied: staying in one 
   const name = packName(); if (stayFor === name) return; stayFor = name; clearTimeout(stayTimer); stayTimer = null;
   const st = STAY_MIN[name]; if (st) stayTimer = setTimeout(() => unlock(st[0]), st[1] * 60_000);
 }
+const nameTrophies = (n) => { if (isAlexaName(n)) unlock('hh_alexa'); if (nameIs666(n)) unlock('hh_666'); }; // naming a room Alexa or 666 (in Haunted Hours)
 function unlock(id) {
   if (!isPro() || !state.user) return; // trophies are for Pro members
   const t = TROPHIES.find((x) => x.id === id); if (!t || t.theme !== packName()) return; // each one is earned in its own theme
@@ -3677,7 +3680,7 @@ async function renderRoom(roomId, rooms, notice) {
     name.value = view.room.name;
     dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
-      try { const rn = (await post(`/api/rooms/${roomId}/rename`, { name: name.value })).room.name; showRoomName(rn); if (/^\s*xxx\s*$/i.test(rn)) unlock('triple_x'); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
+      try { const rn = (await post(`/api/rooms/${roomId}/rename`, { name: name.value })).room.name; showRoomName(rn); if (/^\s*xxx\s*$/i.test(rn)) unlock('triple_x'); nameTrophies(rn); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
     } }, h('h2', {}, 'Rename room'), h('div', {}, h('label', { for: 'newroomname' }, 'Room name'), name), msg,
     h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
     dialog.showModal(); name.focus(); name.select();

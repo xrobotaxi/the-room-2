@@ -302,7 +302,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- Pro tools: tasks, hand-offs, recap, search ----------
   const isPro = (userId) => planOf(userId) === 'pro';
   // Neon Coast trophies (achievements), kept on the account so they follow the person between devices.
-  const TROPHY_IDS = ['first_contact', 'full_house', 'block_party', 'night_owl', 'secret_agent', 'hype_man', 'dj', 'sonar', 'magic_words', 'cheat_code', 'seven_words', 'too_cool', 'boss', 'mission_ctrl', 'triple_x', 'tk_stay', 'rain_stay', 'mx_stay', 'mx_rabbit', 'hh_stay', 'hh_dead'];
+  const TROPHY_IDS = ['first_contact', 'full_house', 'block_party', 'night_owl', 'secret_agent', 'hype_man', 'dj', 'sonar', 'magic_words', 'cheat_code', 'seven_words', 'too_cool', 'boss', 'mission_ctrl', 'triple_x', 'tk_stay', 'rain_stay', 'mx_stay', 'mx_rabbit', 'hh_stay', 'hh_dead', 'hh_alexa', 'hh_666'];
   function trophiesOf(json) { let t = {}; try { t = json ? JSON.parse(json) : {}; } catch { t = {}; } const out = {}; for (const id of TROPHY_IDS) if (typeof t[id] === 'string') out[id] = t[id]; return out; }
   function addTrophy(user, id) {
     if (!TROPHY_IDS.includes(id)) throw new AppError(400, 'bad_trophy', 'Unknown trophy.');

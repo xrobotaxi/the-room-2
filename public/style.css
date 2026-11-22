@@ -1555,6 +1555,7 @@ body.h666 .hpent { filter: drop-shadow(0 0 8px #ff2a1f); }
 body.horror .roomlink[title="666"] .av { border-color: #6b0f0f; background: radial-gradient(circle at 30% 30%, rgba(255, 70, 40, .35), transparent 60%), linear-gradient(145deg, #b5502f, #7e2a16); box-shadow: inset 0 0 8px rgba(255, 60, 20, .7), 0 0 9px rgba(200, 30, 20, .65); animation: h666burn 7s ease-in-out infinite; }
 @keyframes h666burn { 0%, 100% { color: #2a0a06; text-shadow: 0 0 4px #ff3a1a; } 50% { color: rgba(40, 10, 6, .12); text-shadow: 0 0 10px #ff3a1a, 0 0 2px #ff7a3a; } }
 body.horrorcalm .roomlink[title="666"] .av { animation: none; }
+body.horror .roomlink[title="alexa" i] .av { transform: rotate(180deg); } /* the A on Alexa's room is upside down */
 
 /* ---- The Matrix: falling code, and the chat on Neo's CRT monitor (public/matrixfx.js) ---- */
 .sw-matrix { background: repeating-linear-gradient(90deg, rgba(0, 255, 65, .55) 0 2px, transparent 2px 7px), linear-gradient(180deg, #000, #021a0a 60%, #00ff41 130%); }
