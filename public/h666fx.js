@@ -44,7 +44,7 @@ async function whisper(g = 0.6) {
   const src = a.createBufferSource(), gn = a.createGain(); src.buffer = whisperBuf; gn.gain.value = g; src.connect(gn).connect(a.destination); src.start();
 }
 let spooky = null, spookySrc = null;
-async function spookyLoad() { const a = audio(); if (!a || spooky) return; try { spooky = await a.decodeAudioData(await (await fetch('/haunt/spooky4.mp3')).arrayBuffer()); } catch { /* optional sound */ } }
+async function spookyLoad() { const a = audio(); if (!a || spooky) return; try { spooky = await a.decodeAudioData(await (await fetch('/haunt/spooky6.mp3')).arrayBuffer()); } catch { /* optional sound */ } }
 function spookyPlay() { // the long spooky track, from 1:01 before the crash to the crash
   const a = audio(); if (!a || !spooky) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = spooky; g.gain.value = 0.8; src.connect(g).connect(a.destination); src.start(); spookySrc = src;
 }

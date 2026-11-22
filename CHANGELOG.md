@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.269
+- Room 666: the last-minute spooky track is now Spooky 6 (replaces Spooky 4); same timing.
+
 ## 2.0.0-alpha.268
 - Room 666: with 30 s left the eyeball at the top spins, faster and faster, showing its red-veined back; with 10 s left it flies off the screen and is gone.
 
