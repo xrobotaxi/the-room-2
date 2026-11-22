@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.293
+- Alexa's maze: the room now fades out in the right order (the page and the picture go dark, the star on the floor is the last thing lit, then it goes too). The way down from part two is taken from 80 px before the edge (a taskbar was stopping the cursor), and the way across from part one from 30 px before it. The jump scare has no warning now: no pause, no fade, the face lunges and shakes on the same frame as the scream, with a bass hit and a shriek under it, and ends in a hard cut.
+
 ## 2.0.0-alpha.292
 - Alexa's maze: fixed the first board zapping you at its exit. Reaching the edge now shows the next part of the map with her at its entrance (part two, then part three); put your cursor or finger on her to carry on.
 

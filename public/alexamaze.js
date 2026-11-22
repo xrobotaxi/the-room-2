@@ -102,8 +102,8 @@ function onMove(e) {
     const sx = x + (px - x) * k / n, sy = y + (py - y) * k / n;
     if (!fits(board, sx, sy)) { hit(); return; }
     cx = sx; cy = sy;
-    if (board === 0 && cx >= W - 6) { nextBoard(1, 0, cy, 90); return; } // off the right edge: the second board (the pointer cannot leave the window, so the edge counts a few pixels early)
-    if (board === 1 && cy >= H - 6) { nextBoard(2, cx, 0, 180); return; } // off the bottom: the third
+    if (board === 0 && cx >= W - 30) { nextBoard(1, 0, cy, 90); return; } // off the right edge: the second board (the pointer cannot leave the window, so the edge counts a few pixels early)
+    if (board === 1 && cy >= H - 80) { nextBoard(2, cx, 0, 180); return; } // off the bottom: the third
     if (board === 2 && inRect(THREAD, cx, cy) && cx >= THREAD[0]) { x = cx; y = cy; place(); scare('Thank you for letting me out.'); return; }
   }
   if (Math.hypot(cx - x, cy - y) > 1) lastAng = Math.atan2(cy - y, cx - x) * 180 / Math.PI + 90;
@@ -120,27 +120,39 @@ function hit() { // a touch on the side: back to the very beginning
 }
 
 // ---------- the scare ----------
+// As in the Scary Maze: no warning of any kind. While you are concentrating on the narrowest part, the picture and the scream arrive on the same frame, the face lunges at you and shakes, and it ends in a hard cut.
+function boom() { tone(62, 28, 0.9, 1.0); tone(1500, 2800, 0.7, 0.3, 'sawtooth'); tone(180, 90, 0.5, 0.5, 'square'); } // a bass hit and a shriek under the scream
 function scare(after) {
-  mode = 'scared'; beat(0); stage?.classList.remove('play'); loadScream();
-  root.classList.add('blind'); hint && (hint.textContent = ''); textBox.replaceChildren();
-  later(() => { // a breath of silence in the dark, then her face and the scream arrive together
-    const f = mk('div', 'amzface'), img = mk('img', '', f); img.alt = ''; img.src = faceSrc;
-    f.classList.add('show'); playScream(); later(() => { f.remove(); line(true, after); later(() => ctx.leave?.(), 3400); }, 2600);
-  }, 900);
+  mode = 'scared'; beat(0); stage?.classList.remove('play'); root.classList.add('blind'); textBox.replaceChildren();
+  const f = mk('div', 'amzface show'), img = mk('img', '', f); img.alt = ''; img.src = faceSrc;
+  playScream(); boom(); try { navigator.vibrate?.([220, 50, 320]); } catch { /* not supported */ }
+  later(() => { f.remove(); root.classList.add('cut'); line(true, after); later(() => ctx.leave?.(), 3400); }, 2800);
 }
 
 // ---------- start / stop ----------
+function fade() {
+  document.body.classList.add('amzfade'); // the whole page (panels, top bar, everything) fades over 5 s
+  const svg = document.querySelector('.hcpic'), pent = svg?.querySelector('.hpent'); if (!svg || !pent) return;
+  const NS = 'http://www.w3.org/2000/svg', vb = svg.viewBox.baseVal, bb = pent.getBBox(), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2, rx = bb.width * 0.62, ry = bb.height * 0.9;
+  const defs = document.createElementNS(NS, 'defs'); defs.innerHTML = `<radialGradient id="amzg"><stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#222"/><stop offset="1" stop-color="#fff"/></radialGradient><mask id="amzm" maskUnits="userSpaceOnUse" x="0" y="0" width="${vb.width}" height="${vb.height}"><rect width="${vb.width}" height="${vb.height}" fill="#fff"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#amzg)"/></mask>`;
+  const dim = document.createElementNS(NS, 'rect'); for (const [k, v] of Object.entries({ x: 0, y: 0, width: vb.width, height: vb.height, fill: '#000', mask: 'url(#amzm)', class: 'amzdim' })) dim.setAttribute(k, v);
+  dim.style.setProperty('opacity', '0'); dim.style.setProperty('transition', 'opacity 5s ease-in');
+  svg.insertBefore(defs, pent); svg.insertBefore(dim, pent); cleanups.push(() => { defs.remove(); dim.remove(); pent.style.removeProperty('opacity'); pent.style.removeProperty('transition'); });
+  void dim.getBoundingClientRect(); dim.style.setProperty('opacity', '1'); // everything in the picture goes dark except the star
+  later(() => { pent.style.setProperty('transition', 'opacity 3s ease-in'); pent.style.setProperty('opacity', '0'); }, 7000); // then the star goes out
+}
 export function start(c) {
   if (on) return; ctx = c; on = true; mode = 'dark'; fails = 0;
   root = mk('div', 'amz', document.body); textBox = mk('div', 'amztext');
   const bye = mk('button', 'amzleave'); bye.type = 'button'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
   listen(window, 'keydown', (e) => { if (e.key === 'Escape') ctx.leave?.(); });
-  later(() => root.classList.add('dark'), 3000); // the room slowly goes black
-  later(ask, 11000);
+  later(fade, 3000); // the room fades out, and the star on the floor is the last thing left
+  later(() => { root.classList.add('dark'); }, 13200); // ...and then that goes too
+  later(ask, 14700);
 }
 export function stop() {
   on = false; clearInterval(beatIv); beatIv = 0; beatSec = 0;
   for (const t of timers) clearTimeout(t); timers.clear();
   while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
-  root?.remove(); root = stage = chr = textBox = hint = flash = null;
+  document.body.classList.remove('amzfade'); root?.remove(); root = stage = chr = textBox = hint = flash = null;
 }

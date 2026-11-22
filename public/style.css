@@ -1778,7 +1778,8 @@ body.h666spin .haunt-cursor { display: none !important; }
 /* Alexa's maze (public/alexamaze.js) */
 .amz { position: fixed; inset: 0; z-index: 9000; background-color: rgba(0, 0, 0, 0); transition: background-color 7s ease-in; pointer-events: none; font-family: "Courier New", monospace; color: #cfc7b8; overflow: hidden; }
 .amz.dark { background-color: #000; } .amz.live { pointer-events: auto; } .amz.maze { touch-action: none; user-select: none; -webkit-user-select: none; }
-.amz.blind .amzstage, .amz.blind .amzhint { opacity: 0; transition: opacity .15s; }
+.amz.blind .amzstage, .amz.blind .amzhint { display: none; } .amz.cut { background-color: #000; transition: none; }
+body.amzfade #app { opacity: 0; transition: opacity 5s ease-in; pointer-events: none; }
 .amztext { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: min(640px, 86vw); text-align: center; font-size: clamp(16px, 2.4vw, 24px); line-height: 1.6; letter-spacing: .04em; }
 .amztext p { margin: .3em 0; } .amztext .alexa { color: #d8452d; }
 .amzin { display: block; margin: 1.2em auto 0; background: transparent; border: 0; border-bottom: 1px solid #6b2a1f; color: #f0e6d6; font: inherit; text-align: center; width: 9em; outline: none; caret-color: #d8452d; }
@@ -1787,6 +1788,10 @@ body.h666spin .haunt-cursor { display: none !important; }
 .amzchar { position: absolute; left: -18px; top: -21px; width: 36px; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
 .amzhint { position: absolute; top: 10px; left: 0; width: 100%; text-align: center; color: #a79b88; font-size: 14px; opacity: .75; pointer-events: none; }
 .amzflash { position: absolute; inset: 0; background: #a00; opacity: 0; pointer-events: none; } .amzflash.hit { animation: amzhit .35s ease-out; } @keyframes amzhit { 0% { opacity: .55; } 100% { opacity: 0; } }
-.amzface { position: absolute; inset: 0; background: #000; opacity: 0; } .amzface img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.amzface.show { opacity: 1; animation: amzzoom 2.6s ease-out; } @keyframes amzzoom { 0% { transform: scale(1); } 100% { transform: scale(1.18); } }
+.amzface { position: absolute; inset: 0; background: #000; overflow: hidden; } .amzface img { width: 100%; height: 100%; object-fit: cover; display: block; animation: amzshake .07s steps(2) infinite; }
+.amzface::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 40%, rgba(90, 0, 0, .55) 100%); pointer-events: none; }
+.amzface.show { animation: amzscare 2.8s linear both; }
+@keyframes amzscare { 0% { transform: scale(.5); filter: brightness(3.2) contrast(1.5); } 3% { transform: scale(1.14); filter: brightness(1.7) contrast(1.3); } 7% { transform: scale(1.06); filter: brightness(1.1); } 100% { transform: scale(1.5); filter: brightness(1) contrast(1.15); } }
+@keyframes amzshake { 0% { translate: -7px 4px; } 100% { translate: 7px -5px; } }
 .amzleave { position: absolute; right: 14px; bottom: 12px; background: none; border: 0; color: #fff; opacity: .28; font: inherit; font-size: 12px; cursor: pointer; }
+body.amzfade .hfog, body.amzfade .hcandle, body.amzfade .hwatch { opacity: 0 !important; transition: opacity 5s ease-in !important; } /* Alexa's maze: fog, candle flames and the watcher fade with the rest, leaving only the star */
