@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.338
+- Big photos are shrunk to 2048 px before upload, so assistants can open them, and the phone's rotation is applied so they are not sideways.
+
 ## 2.0.0-alpha.337
 - Attaching a picture or file no longer sends it at once: it waits above the message bar, you can type a note, remove it, then press Send.
 

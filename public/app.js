@@ -3550,6 +3550,20 @@ async function renderRoom(roomId, rooms, notice) {
     }
     drawStaged();
   };
+  // Big phone photos are shrunk before upload (2048 px on the long side) so assistants can open them, and the
+  // phone's rotation is baked in so they are not seen sideways.
+  const shrinkPhoto = async (f) => {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1_000_000) return f;
+    try {
+      const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86));
+      if (!blob || blob.size >= f.size) return f;
+      return new File([blob], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+    } catch { return f; }
+  };
   const sendFiles = async (files, caption = '') => {
     files = [...files];
     if (!files.length) return;
@@ -3558,7 +3572,7 @@ async function renderRoom(roomId, rooms, notice) {
     try {
       if (caption.length > 800) { await post(`/api/rooms/${roomId}/messages`, { text: caption, client_msg_id: crypto.randomUUID() }); caption = ''; }
       while (files.length) {
-        const f = files[0];
+        const f = await shrinkPhoto(files[0]);
         const r = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', credentials: 'same-origin',
           headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-caption': encodeURIComponent(caption) }, body: f });
         const body = await r.json().catch(() => ({}));
