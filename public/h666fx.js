@@ -217,7 +217,10 @@ const CUTS = [60, 90, 120, 150, 180, 240, 270, 300, 360, 420, 505]; // 505: the 
 const OLD = (t) => t - 10 * CUTS.filter((c) => t >= c).length;
 // Every quiet stretch over 10 seconds before 7:00 is cut in half: each event keeps its place in the order, and these are where the old times land now.
 const MAP = [[0, 0], [12, 12], [50, 31], [70, 41], [90, 51], [110, 61], [130, 71], [160, 86], [180, 96], [200, 108.5], [220, 118.5], [237, 135.5], [270, 152], [287, 160.5], [300, 167.8], [320, 177.8], [337, 186.3], [350, 199.3], [367, 207.8], [380, 220.8], [395, 228.3], [415, 238.3]];
-const T = (t) => { const a = OLD(t); if (a >= 415) return a - 176.7; for (let i = 1; i < MAP.length; i++) if (a <= MAP[i][0]) { const [x0, y0] = MAP[i - 1], [x1, y1] = MAP[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a; };
+const T0 = (t) => { const a = OLD(t); if (a >= 415) return a - 176.7; for (let i = 1; i < MAP.length; i++) if (a <= MAP[i][0]) { const [x0, y0] = MAP[i - 1], [x1, y1] = MAP[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a; };
+// Then the long empty stretches are halved and the 10-second gaps cut to 8 (the room now runs 4:13.5 to the crash): where each moment above lands now.
+const GAPS = [[0, 0], [12, 6], [31, 15.5], [41, 23.5], [51, 31.5], [61, 39.5], [71, 47.5], [86, 55], [96, 63], [108.5, 75.5], [118.5, 83.5], [135.5, 100.5], [152, 108.75], [160.5, 117.25], [167.8, 124.55], [177.8, 132.55], [186.3, 141.05], [199.3, 147.55], [201.3, 156.05], [220.8, 165.8], [228.3, 173.3], [238.3, 181.3], [253.3, 188.8], [271.7, 198], [272.3, 198.6], [283.3, 204.1], [292.3, 213.1], [298.3, 219.1], [302.3, 223.1], [308.3, 229.1], [313.3, 234.1], [320.7, 241.5], [323.3, 244.1], [326.7, 247.5], [331.3, 252.1], [332.7, 253.5]];
+const T = (t) => { const a = T0(t); for (let i = 1; i < GAPS.length; i++) if (a <= GAPS[i][0]) { const [x0, y0] = GAPS[i - 1], [x1, y1] = GAPS[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a - 332.7 + 253.5; };
 function begin() {
   later(T(90), drips);
   later(T(150), stamps);
@@ -243,7 +246,7 @@ function begin() {
   later(T(610), () => ctx.say?.('THERE IS NO ROOM.'));
   later(T(618), () => { blackout(2.2); });
   later(T(300), spookyLoad);
-  later(T(558.4), spookyPlay); // 1:01 left
+  later(T(619.4) - 60.5, spookyPlay); // the 60-second track ends right at the crash
   later(T(559), drain); // the last minute
   later(T(579), ghostSpin); // 40 seconds left
   later(T(589), () => { scene(); digits(); eyeSpin(); }); // 30 seconds left
