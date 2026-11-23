@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.333
+- Neon Coast has a new, more realistic wallpaper: the same sunset, sun and palms with modern glass towers instead of blocks. It keeps the neon grid, darkens at night, and adds twinkling windows, stars, a pulsing sun glow and drifting mist. (To get the old drawn sunset back, set `wallpaperId` in app.js to `'classic'`.)
+
 ## 2.0.0-alpha.332
 - Change name: a small pencil icon beside your name at the top of the account menu replaces the separate menu item.
 

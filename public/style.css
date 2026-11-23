@@ -1160,6 +1160,10 @@ body.neonnight .neonscene.wpstagebg::after { background: rgba(6, 0, 28, .4); }
 .wpstage-in > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wpfxsvg { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; overflow: hidden; }
 .wpfxsvg .wpa-bulb.nofilter { filter: none; }
+.neonscene.wpstagebg.wpkeepgrid .nsgrid { display: block; }
+.wpm-win { opacity: 0; animation: wpmWin 6s steps(1) infinite; animation-delay: var(--d); }
+@keyframes wpmWin { 0% { opacity: 0; } 18% { opacity: .85; } 52% { opacity: .2; } 70% { opacity: .9; } 100% { opacity: 0; } }
+.wpm-star { animation: wpTwinkle 3.4s ease-in-out infinite; animation-delay: var(--d); }
 .wpf-pulse { animation: wpfPulse 5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes wpfPulse { from { opacity: .35; transform: scale(.94); } to { opacity: .95; transform: scale(1.06); } }
 .wpf-flicker { animation: wpaSign 4.2s ease-in-out infinite; animation-delay: var(--d); }

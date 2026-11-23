@@ -2310,6 +2310,18 @@ function wpFxAvenue() {
     <rect class="wpf-mist" x="300" y="500" width="1000" height="50" rx="25" fill="url(#fxMist)"/><rect class="wpf-mist b" x="500" y="520" width="900" height="40" rx="20" fill="url(#fxMist)"/>
     ${bars}${cars}</svg>`;
 }
+const WP_WINS = [[1349,645],[218,608],[380,621],[1290,687],[1521,688],[1239,609],[1518,641],[1518,635],[380,613],[292,544],[232,604],[1518,648],[1525,648],[143,687],[1532,688],[1525,632],[1279,573],[1216,656],[1290,675],[206,602]]; // window positions on the modern Neon Coast picture, in its 1600 x 900 space
+function wpFxModern() {
+  const R = wpRng(777);
+  const win = WP_WINS.map(([x, y], i) => `<rect class="wpm-win" x="${x - 3}" y="${y - 4}" width="6" height="8" rx="1" fill="${['#ffd36b', '#ff9ad0', '#9ff0ff'][i % 3]}" data-v="--d:${(R() * 7).toFixed(1)}s"/>`).join('');
+  const stars = Array.from({ length: 34 }, () => `<circle class="wpm-star" cx="${(R() * 1600).toFixed(0)}" cy="${(R() * 330).toFixed(0)}" r="${(0.9 + R() * 1.3).toFixed(1)}" fill="#fff" data-v="--d:${(R() * 4).toFixed(1)}s"/>`).join('');
+  return `<svg class="wpfxsvg" viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>
+    <radialGradient id="fmSun" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#ff9ad0" stop-opacity=".55"/><stop offset="1" stop-color="#ff4fa8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fmMist" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb0e0" stop-opacity="0"/><stop offset=".5" stop-color="#ffb0e0" stop-opacity=".5"/><stop offset="1" stop-color="#ffb0e0" stop-opacity="0"/></linearGradient></defs>
+    ${stars}<circle class="wpf-pulse" cx="800" cy="640" r="300" fill="url(#fmSun)"/>
+    <rect class="wpf-mist" x="250" y="590" width="1100" height="46" rx="23" fill="url(#fmMist)"/><rect class="wpf-mist b" x="450" y="620" width="900" height="36" rx="18" fill="url(#fmMist)"/>
+    ${win}</svg>`;
+}
 function wpFxHarbor() {
   const R = wpRng(909);
   const bulbs = [[285, 1248], [372, 1280], [457, 1301], [540, 1316], [647, 1327], [750, 1330], [865, 1323], [1047, 1300], [1141, 1320], [1260, 1333], [1376, 1340], [1509, 1337], [1632, 1330], [1754, 1316], [1908, 1322], [2029, 1316], [2146, 1304], [2238, 1289], [2325, 1267], [2401, 1240]]
@@ -2335,19 +2347,20 @@ const WALLPAPERS = [
   { id: 'classic', name: 'Original sunset' },
   { id: 'bay', name: 'Purple bay', file: 'bay' },
   { id: 'pastel', name: 'Pastel Miami', file: 'pastel' },
+  { id: 'modern', name: 'Neon Coast (modern)', stage: 'modern', fx: wpFxModern },
   { id: 'avenue', name: 'Neon Avenue (new)', stage: 'avenue', fx: wpFxAvenue, thumb: 'avenue' },
   { id: 'harbor', name: 'Tropical Harbor (new)', stage: 'harbor', fx: wpFxHarbor, thumb: 'harbor' },
   { id: 'boulevard', name: 'Neon Boulevard', art: wpBoulevard, thumb: 'boulevard' },
   { id: 'marina', name: 'Marina Dusk', art: wpMarina, thumb: 'marina' },
 ];
-const wallpaperId = () => 'classic'; // the picker is removed; Neon Coast always uses its original scene
+const wallpaperId = () => 'modern'; // the picker is removed; Neon Coast uses the modern picture (set this back to 'classic' for the original drawn sunset)
 function applyWallpaper() {
   const scene = document.querySelector('.neonscene:not(.tokyoscene)'); if (!scene) return;
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
   scene.classList.toggle('wp', Boolean(w.file));
   scene.classList.toggle('wpsvg', Boolean(w.art));
   scene.querySelector('.wpart')?.remove(); scene.querySelector('.wpstage')?.remove();
-  scene.classList.toggle('wpstagebg', Boolean(w.stage));
+  scene.classList.toggle('wpstagebg', Boolean(w.stage)); scene.classList.toggle('wpkeepgrid', w.id === 'modern');
   if (w.stage) {
     const holder = document.createElement('div'); holder.innerHTML = w.fx();
     const svg = holder.firstElementChild;
