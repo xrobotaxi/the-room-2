@@ -1790,6 +1790,11 @@ body.amzfade #app { opacity: 0; transition: opacity 5s ease-in; pointer-events: 
 .amzin { display: block; margin: 1.2em auto 0; background: transparent; border: 0; border-bottom: 1px solid #6b2a1f; color: #f0e6d6; font: inherit; text-align: center; width: 9em; outline: none; caret-color: #d8452d; }
 .amzstage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; background-size: 100% 100%; background-color: #000; touch-action: none; }
 .amzstage.play { cursor: none; }
+.amzglow { position: absolute; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; animation: amzflick 1.2s ease-in-out infinite; }
+.amzglow.candle { background: radial-gradient(circle, rgba(255, 238, 180, .95) 0, rgba(255, 200, 100, .75) 4%, rgba(255, 150, 50, .42) 16%, rgba(255, 110, 30, .16) 36%, rgba(255, 90, 20, 0) 62%); }
+.amzglow.bulb { background: radial-gradient(circle, rgba(255, 240, 190, .8) 0, rgba(255, 205, 110, .55) 8%, rgba(255, 160, 60, .3) 24%, rgba(255, 120, 30, .1) 46%, rgba(255, 100, 20, 0) 64%); animation-name: amzbulb; animation-timing-function: steps(1, end); }
+@keyframes amzflick { 0% { opacity: .85; transform: scale(1); } 14% { opacity: .55; transform: scale(.92); } 31% { opacity: 1; transform: scale(1.08); } 47% { opacity: .62; transform: scale(.95); } 66% { opacity: .95; transform: scale(1.05); } 82% { opacity: .5; transform: scale(.9); } 100% { opacity: .85; transform: scale(1); } }
+@keyframes amzbulb { 0%, 100% { opacity: 1; } 7% { opacity: .85; } 9% { opacity: .2; } 11% { opacity: .95; } 13% { opacity: .35; } 15% { opacity: 1; } 46% { opacity: .9; } 48% { opacity: .3; } 50% { opacity: 1; } 71% { opacity: .75; } 72.5% { opacity: .15; } 74% { opacity: .9; } 75.5% { opacity: .25; } 77% { opacity: 1; } }
 .amzchar { position: absolute; left: -18px; top: -21px; width: 36px; pointer-events: none; will-change: transform; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
 .amzhint { position: absolute; top: 10px; left: 0; width: 100%; text-align: center; color: #a79b88; font-size: 14px; opacity: .75; pointer-events: none; }
 .amzflash { position: absolute; inset: 0; background: #a00; opacity: 0; pointer-events: none; } .amzflash.hit { animation: amzhit .35s ease-out; } @keyframes amzhit { 0% { opacity: .55; } 100% { opacity: 0; } }

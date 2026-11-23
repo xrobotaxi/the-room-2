@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.326
+
+- Alexa's maze: the six candles around the start point of board 1 flicker, and on board 3 the lamp over the front door of the house flickers like a failing bulb.
+
 ## 2.0.0-alpha.325
 
 - Alexa's maze: a soft typewriter tick plays for each letter she types (it follows the speaker button). A touch also wakes the sound on phones.

@@ -9,6 +9,12 @@ const BOARDS = [
   { img: '/haunt/maze2.webp', start: [0, 280], rects: [[-63, 217, 1413, 343], [1287, 217, 1413, 507], [249, 381, 1413, 507], [258, 390, 366, 654], [258, 546, 1168, 654], [1060, 546, 1168, 809], [346, 701, 1168, 809], [346, 701, 454, 954]] },
   { img: '/haunt/maze3.webp', start: [400, 0], rects: [[346, -54, 454, 254], [346, 146, 1382, 254], [1274, 146, 1382, 448], [484, 358, 1364, 430], [484, 358, 556, 626], [484, 554, 972, 626], [900, 554, 972, 792], [918, 738, 1322, 774]] },
 ];
+// Lights that flicker on the boards (board pixels: centre x, y, glow size). Board 1: the six candles around the start. Board 3: the lamp over the front door.
+const GLOWS = [
+  [[148, 573, 96, 'candle'], [341, 574, 96, 'candle'], [90, 678, 96, 'candle'], [401, 673, 96, 'candle'], [144, 790, 96, 'candle'], [351, 786, 96, 'candle']],
+  [],
+  [[1389, 713, 230, 'bulb']],
+];
 const THREAD = [960, 738, 1322, 774]; // the thinnest part of the last board: stepping into it is the end
 
 let ctx = null, root = null, stage = null, chr = null, textBox = null, hint = null, flash = null, on = false;
@@ -67,7 +73,16 @@ function place() {
   if (!chr) return;
   chr.style.setProperty('transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${lastAng.toFixed(1)}deg)`);
 }
-function showBoard() { stage.style.setProperty('background-image', `url(${BOARDS[board].img})`); }
+function showBoard() {
+  stage.style.setProperty('background-image', `url(${BOARDS[board].img})`);
+  stage.querySelectorAll('.amzglow').forEach((g) => g.remove());
+  GLOWS[board].forEach(([gx, gy, size, kind], i) => {
+    const g = document.createElement('i'); g.className = 'amzglow ' + kind; g.setAttribute('aria-hidden', 'true');
+    g.style.setProperty('left', (gx - size / 2) + 'px'); g.style.setProperty('top', (gy - size / 2) + 'px'); g.style.setProperty('width', size + 'px'); g.style.setProperty('height', size + 'px');
+    g.style.setProperty('animation-duration', (kind === 'bulb' ? 3.7 : 0.9 + ((i * 37) % 11) / 10) + 's'); g.style.setProperty('animation-delay', '-' + ((i * 53) % 17) / 10 + 's');
+    stage.insertBefore(g, chr);
+  });
+}
 
 // ---------- the story ----------
 function line(who, text, cls = '') { const p = mk('p', cls + (who ? ' alexa' : ''), textBox); let i = 0; const step = () => { p.textContent = text.slice(0, ++i); if (who && text[i - 1] !== ' ') key(); if (i < text.length) later(step, 55); }; step(); return text.length * 55; }
