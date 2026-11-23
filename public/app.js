@@ -748,6 +748,19 @@ function messageEl(m, tools) {
 }
 
 // Choose a profile picture: shrunk to 256 px in the browser, then stored with the account.
+function nameDialog() {
+  const err = h('p', { class: 'error', role: 'alert' });
+  const inp = h('input', { type: 'text', id: 'newname', value: state.user.name, maxlength: 60, autocomplete: 'name', 'aria-label': 'Your name', required: true });
+  dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    try { const r = await api('PUT', '/api/name', { name: inp.value }); state.user.name = r.name; dialog.close(); route(); }
+    catch (ex) { err.textContent = ex.message; }
+  } }, h('h2', {}, 'Change your name'),
+  h('p', { class: 'muted small' }, 'This is the name people see in rooms and on your new messages. Messages you already sent keep the name they were sent with.'),
+  h('label', { for: 'newname' }, 'Name'), inp, err,
+  h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+  dialog.showModal(); inp.focus(); inp.select();
+}
 function pictureRow() {
   const status = h('span', { class: 'muted small' }, state.user.avatar_v ? 'Picture set.' : 'No picture yet.');
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', 'aria-label': 'Profile picture' });
@@ -3004,6 +3017,7 @@ function accountMenu() {
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Neon Downpour' : matrixOn() ? 'Digital Rain' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TV().filter((t) => (state.user.trophies || {})[t.id]).length}/${TV().length}` : 'Pro rooms')),
     h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
+    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); nameDialog(); } }, h('span', {}, 'Change name')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
     state.user.usage_meter ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); usageDialog(); } }, h('span', {}, 'Usage bars')) : null,

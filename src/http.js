@@ -324,6 +324,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'oauth', 'apps')) return send(res, 200, { apps: oauth.listGrants(user.id) });
     if (is('POST', 'oauth', 'apps', '*', 'revoke')) { await readJson(req); return send(res, 200, oauth.revokeGrant(user.id, parts[2])); }
     if (is('POST', 'oauth', 'consent')) { const b = await readJson(req); return send(res, 200, oauth.consent(user.id, b.request, b.approve === true)); }
+    if (is('PUT', 'name')) return send(res, 200, core.setName(user, (await readJson(req)).name));
     if (is('PUT', 'avatar')) return send(res, 200, core.setAvatar(user, (await readJson(req)).image));
     if (is('GET', 'avatars', '*')) {
       const a = core.getAvatar(parts[1]);

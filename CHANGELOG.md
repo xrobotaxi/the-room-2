@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.330
+
+- You can now change your name: Account menu, then Change name. It updates the name shown in rooms and on new messages (messages already sent keep the name they had).
+
 ## 2.0.0-alpha.329
 
 - Room 666 is tighter again: the long empty stretches are halved and the 10-second gaps cut to 8. The room now runs 4:13.5 to the crash (it was 5:32.7). The last spooky track now starts 60.5 s before the crash so it still ends on it.

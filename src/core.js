@@ -1821,6 +1821,13 @@ export function createCore({ db, box, cfg }) {
     db.run('UPDATE users SET avatar = ?, avatar_mime = ?, avatar_v = ? WHERE id = ?', buf, m[1], v, user.id);
     return { avatar_v: v };
   }
+  // Change the name shown on your messages and in rooms (same rules as at sign-up).
+  function setName(user, name) {
+    name = String(name || '').trim().slice(0, 60);
+    if (!name) throw new AppError(400, 'bad_name', 'Enter your name.');
+    db.run('UPDATE users SET name = ? WHERE id = ?', name, user.id);
+    return { name };
+  }
   const getAvatar = (userId) => { const r = db.get('SELECT avatar, avatar_mime FROM users WHERE id = ?', String(userId)); return r?.avatar ? { mime: r.avatar_mime, data: Buffer.from(r.avatar) } : null; };
 
   const BRIEFING_MAX = 6000;
@@ -2232,6 +2239,6 @@ export function createCore({ db, box, cfg }) {
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
-    agentHello, setAvatar, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
+    agentHello, setAvatar, setName, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };
 }

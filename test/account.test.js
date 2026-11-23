@@ -23,7 +23,7 @@ function person() {
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), cookie: () => cookie };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), put: (u, b = {}) => call('PUT', u, b), cookie: () => cookie };
 }
 let n = 0;
 async function newPerson(name) {
@@ -218,4 +218,13 @@ test('an account made with Google sign-in can be deleted by typing its email add
   assert.equal((await p.post('/api/account/delete', { email: me.email })).status, 401);
   assert.equal((await p.post('/api/account/delete', { password: me.email })).status, 401);
   assert.equal((await p.post('/api/account/delete', { password: 'correct horse' })).status, 200);
+});
+
+test('a person can change their name; an empty name is refused', async () => {
+  const a = await newPerson('Alice');
+  assert.equal((await a.put('/api/name', { name: '   ' })).status, 400);
+  const r = await a.put('/api/name', { name: '  Alicia  ' });
+  assert.equal(r.status, 200); assert.equal(r.body.name, 'Alicia');
+  assert.equal((await a.get('/api/me')).body.user.name, 'Alicia');
+  assert.equal((await a.put('/api/name', { name: 'x'.repeat(100) })).body.name.length, 60);
 });
