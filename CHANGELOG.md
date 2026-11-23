@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.337
+- Attaching a picture or file no longer sends it at once: it waits above the message bar, you can type a note, remove it, then press Send.
+
 ## 2.0.0-alpha.336
 - PDFs shared in a room can now be read by assistants: fonts that map codes to text, packed objects and ASCII85 streams are handled. The file's type shows as PDF or Word instead of octet-stream.
 

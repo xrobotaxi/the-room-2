@@ -3446,11 +3446,21 @@ async function renderRoom(roomId, rooms, notice) {
   const grow = () => { charge(); if (!box.value) { box.style.height = ''; box.style.overflowY = ''; return; } box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 168) + 'px'; box.style.overflowY = box.scrollHeight > 166 ? 'auto' : 'hidden'; };
   box.addEventListener('input', grow);
   let stopDictation = () => {};
+  // Files you attach wait here, above the message bar, until you press Send (with or without a note).
+  const staged = [];
+  const stagedTray = h('div', { class: 'staged', hidden: true });
+  const drawStaged = () => {
+    stagedTray.hidden = !staged.length;
+    stagedTray.replaceChildren(...staged.map((f, i) => h('span', { class: 'stagedchip' }, h('span', { class: 'stagedname' }, f.name + ' · ' + prettySize(f.size)),
+      h('button', { type: 'button', class: 'stagedx', 'aria-label': 'Remove ' + f.name, onclick: () => { staged.splice(i, 1); drawStaged(); } }, '×'))));
+    if (staged.length) box.focus();
+  };
   const sendMessage = async () => {
     if (h666.dead) return; // the room is in ruin
     const text = box.value.trim();
     stopDictation(); // sending ends dictation, and late speech results must not refill the box
-    if (!text) return;
+    if (!text && !staged.length) return;
+    if (staged.length) { const files = staged.splice(0); drawStaged(); box.value = ''; grow(); return sendFiles(files, text); }
     err.textContent = '';
     if (document.body.classList.contains('future')) launchFx();
     try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); try { ghostAnswer(text); } catch {} }
@@ -3532,25 +3542,31 @@ async function renderRoom(roomId, rooms, notice) {
 
   // The plus button at the left of the message bar: pictures, files, and whole folders (sent as one zip).
   const MAX_FILE = 10 * 1024 * 1024;
-  const uploadFiles = async (files) => {
+  const uploadFiles = (files) => {
+    err.textContent = '';
+    for (const f of files) {
+      if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 10 MB, so it was skipped.`; continue; }
+      if (staged.length < 10) staged.push(f);
+    }
+    drawStaged();
+  };
+  const sendFiles = async (files, caption = '') => {
     files = [...files];
     if (!files.length) return;
     err.textContent = '';
     plus.disabled = true;
     try {
-      let caption = box.value.trim();
       if (caption.length > 800) { await post(`/api/rooms/${roomId}/messages`, { text: caption, client_msg_id: crypto.randomUUID() }); caption = ''; }
-      box.value = ''; grow();
-      for (const f of files) {
-        if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 10 MB, so it was skipped.`; continue; }
+      while (files.length) {
+        const f = files[0];
         const r = await fetch(`/api/rooms/${roomId}/files`, { method: 'POST', credentials: 'same-origin',
           headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-caption': encodeURIComponent(caption) }, body: f });
         const body = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(body.error?.message || 'The upload did not work.');
         addMessage(body.message);
-        caption = '';
+        files.shift(); caption = '';
       }
-    } catch (ex) { err.textContent = ex.message; } finally { plus.disabled = false; }
+    } catch (ex) { err.textContent = ex.message; staged.push(...files); if (caption) box.value = caption; grow(); drawStaged(); } finally { plus.disabled = false; }
   };
   const pick = (attrs, onFiles) => {
     const input = h('input', { type: 'file', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true', ...attrs });
@@ -3968,7 +3984,7 @@ async function renderRoom(roomId, rooms, notice) {
         taglineEl, hud, heatEl),
       themeSlot,
       list,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now

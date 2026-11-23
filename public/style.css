@@ -1891,3 +1891,10 @@ body.appview.hiphop .messages { scrollbar-color: rgba(201, 162, 39, .5) transpar
 .reactpick[hidden] { display: none; }
 .reactpick button { border: 0; background: transparent; font-size: 1.25rem; line-height: 1; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
 .reactpick button:hover { background: rgba(255, 255, 255, .15); }
+
+.staged { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 6px); display: flex; flex-wrap: wrap; gap: 6px; z-index: 19; }
+.staged[hidden] { display: none; }
+.stagedchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.stagedname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.stagedx { border: 0; background: transparent; color: inherit; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.stagedx:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
