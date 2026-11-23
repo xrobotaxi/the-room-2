@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.323
+
+- Alexa's maze on phones: a 120-second countdown sits between the board and the wooden cross. It starts with her first step and keeps running through the boards; at zero she is gone and the scare comes. Computers have no timer.
+
 ## 2.0.0-alpha.322
 
 - Alexa's scary maze on phones: a worn wooden cross (up, down, left, right) sits under the board, or beside it when the phone is on its side. Hold a side to walk her that way; it needs no turning of the phone. Computers still use the mouse.

@@ -15,7 +15,8 @@ let ctx = null, root = null, stage = null, chr = null, textBox = null, hint = nu
 let ac = null, beatIv = 0, beatSec = 0, scream = null;
 let board = 0, x = 0, y = 0, mode = 'dark', fails = 0, scale = 1, ox = 0, oy = 0, lastAng = 0;
 const timers = new Set(), cleanups = [];
-let pad = null, padMode = false; const dirs = { u: 0, d: 0, l: 0, r: 0 }; const SPEED = 230; // a phone gets a wooden cross: hold a side to walk her that way (board pixels a second)
+let pad = null, padMode = false, clock = null, deadline = 0, clockIv = 0; const LIMIT = 120; // phones also get a 120-second countdown
+const dirs = { u: 0, d: 0, l: 0, r: 0 }; const SPEED = 230; // a phone gets a wooden cross: hold a side to walk her that way (board pixels a second)
 const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (on) fn(); }, ms); timers.add(t); return t; };
 const mk = (tag, cls, parent = root) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
 const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
@@ -54,8 +55,8 @@ function layout() {
   let aw = innerWidth, ah = innerHeight;
   if (padMode && pad) { // the wooden cross sits under the board when the phone is upright, and beside it when the phone is on its side
     const wide = innerWidth > innerHeight, size = Math.round(wide ? Math.min(innerHeight * 0.78, 200) : Math.min(innerWidth * 0.62, 210));
-    pad.classList.toggle('pl', wide); pad.classList.toggle('pp', !wide); pad.style.setProperty('--ps', size + 'px');
-    if (wide) aw = innerWidth - size - 28; else ah = innerHeight - size - 22;
+    for (const el of [pad, clock]) { el?.classList.toggle('pl', wide); el?.classList.toggle('pp', !wide); el?.style.setProperty('--ps', size + 'px'); }
+    if (wide) aw = innerWidth - size - 28; else ah = innerHeight - size - 22 - 44; // upright: board, then the timer, then the cross
   }
   scale = Math.min(aw / W, ah / H); ox = (aw - W * scale) / 2; oy = (ah - H * scale) / 2;
   stage.style.setProperty('transform', `translate(${ox}px, ${oy}px) scale(${scale})`);
@@ -106,7 +107,7 @@ function toStart() { stopDirs(); board = 0; [x, y] = BOARDS[0].start; lastAng = 
 const toBoard = (e) => [(e.clientX - ox) / scale, (e.clientY - oy) / scale];
 function onDown(e) { if (padMode && e.pointerType === 'touch') return; if (mode !== 'wait') return; const [px, py] = toBoard(e); if (Math.hypot(px - x, py - y) < (e.pointerType === 'touch' ? 80 : 40)) begin(); }
 function onUp(e) { if (padMode) return; if (e.pointerType === 'touch' && mode === 'play') { mode = 'wait'; stage.classList.remove('play'); layout(); } }
-function begin() { mode = 'play'; stage.classList.add('play'); hint.textContent = ''; }
+function begin() { mode = 'play'; stage.classList.add('play'); hint.textContent = ''; if (padMode) startClock(); }
 function onMove(e) {
   if (padMode && e.pointerType === 'touch') return;
   const [px, py] = toBoard(e);
@@ -130,8 +131,17 @@ function step(px, py) { // walk toward (px, py) a little at a time; every step m
   if (board === 2 && y > 540) beat(0.55);
   place();
 }
+const fmt = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+function startClock() { // starts with her first step; when it runs out she is gone
+  if (deadline || !clock) return; deadline = Date.now() + LIMIT * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); clock.textContent = fmt(left); clock.classList.toggle('low', left <= 10);
+    if (left <= 0 && mode !== 'scared') { clearInterval(clockIv); scare('I couldn’t wait any longer.'); }
+  };
+  clockIv = setInterval(tick, 250); cleanups.push(() => clearInterval(clockIv)); tick();
+}
 function buildPad() {
-  pad = mk('div', 'amzpad');
+  pad = mk('div', 'amzpad'); clock = mk('div', 'amztimer'); clock.setAttribute('role', 'timer'); clock.textContent = fmt(LIMIT);
   for (const k of ['', 'u', '', 'l', 'c', 'r', '', 'd', '']) {
     if (!k) { mk('span', 'amzgap', pad); continue; }
     if (k === 'c') { mk('span', 'amzhub', pad); continue; }
@@ -161,7 +171,7 @@ function hit() { // a touch on the side: back to the very beginning
 // As in the Scary Maze: no warning of any kind. While you are concentrating on the narrowest part, the picture and the scream arrive on the same frame, the face lunges at you and shakes, and it ends in a hard cut.
 function boom() { tone(62, 28, 0.9, 1.0); tone(1500, 2800, 0.7, 0.3, 'sawtooth'); tone(180, 90, 0.5, 0.5, 'square'); } // a bass hit and a shriek under the scream
 function scare(after) {
-  mode = 'scared'; musicOff(); beat(0); stage?.classList.remove('play'); root.classList.add('blind'); textBox.replaceChildren();
+  mode = 'scared'; clearInterval(clockIv); musicOff(); beat(0); stage?.classList.remove('play'); root.classList.add('blind'); textBox.replaceChildren();
   const f = mk('div', 'amzface show'), img = mk('img', '', f); img.alt = ''; img.src = faceSrc;
   playScream(); boom(); try { navigator.vibrate?.([220, 50, 320]); } catch { /* not supported */ }
   later(() => { f.remove(); root.classList.add('cut'); line(true, after); later(() => ctx.leave?.(), 3400); }, 2800);
@@ -192,5 +202,5 @@ export function stop() {
   on = false; musicOff(); clearInterval(beatIv); beatIv = 0; beatSec = 0;
   for (const t of timers) clearTimeout(t); timers.clear();
   while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
-  document.body.classList.remove('amzfade'); root?.remove(); root = stage = chr = textBox = hint = flash = pad = null; padMode = false; stopDirs();
+  document.body.classList.remove('amzfade'); root?.remove(); root = stage = chr = textBox = hint = flash = pad = clock = null; padMode = false; deadline = 0; clearInterval(clockIv); stopDirs();
 }

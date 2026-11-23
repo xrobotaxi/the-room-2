@@ -1813,6 +1813,12 @@ body.amzfade #app { opacity: 0; transition: opacity 5s ease-in; pointer-events: 
 .amzpad .amzarm::before { content: ""; position: absolute; width: 8%; height: 8%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9c9488, #3a352f 70%); }
 .amzpad .u::before { left: 46%; top: 8%; } .amzpad .d::before { left: 46%; bottom: 8%; } .amzpad .l::before { top: 46%; left: 8%; } .amzpad .r::before { top: 46%; right: 8%; }
 .amzpad .amzarm.on { filter: brightness(1.55) saturate(1.2); box-shadow: inset 0 0 0 2px #1b0d04, inset 0 0 22px rgba(0, 0, 0, .8); } .amzpad .amzarm.on::after { background: #7a1710; opacity: 1; }
+.amztimer { position: absolute; z-index: 3; width: var(--ps, 190px); text-align: center; font: 600 28px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; color: #b9a88f; text-shadow: 0 0 10px rgba(0, 0, 0, .9); pointer-events: none; font-variant-numeric: tabular-nums; }
+.amztimer.pp { left: 50%; transform: translateX(-50%); bottom: calc(var(--ps, 190px) + 18px + env(safe-area-inset-bottom)); }
+.amztimer.pl { right: calc(14px + env(safe-area-inset-right)); top: calc(50% - var(--ps, 190px) / 2 - 38px); }
+.amztimer.low { color: #d8452d; animation: amztick 1s steps(2, jump-none) infinite; }
+@keyframes amztick { 50% { opacity: .35; } }
+.amz.blind .amztimer { display: none; }
 .amz.blind .amzpad { display: none; }
 .amzleave { position: absolute; right: 14px; bottom: 12px; background: none; border: 0; color: #fff; opacity: .28; font: inherit; font-size: 12px; cursor: pointer; }
 body.amzfade .hfog, body.amzfade .hcandle, body.amzfade .hwatch { opacity: 0 !important; transition: opacity 5s ease-in !important; } /* Alexa's maze: fog, candle flames and the watcher fade with the rest, leaving only the star */
