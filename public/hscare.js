@@ -156,14 +156,14 @@ export function start(c) {
   preload();
   const wake = () => { if (ac?.state === 'suspended') ac.resume(); };
   for (const ev of ['pointerdown', 'keydown']) { document.addEventListener(ev, wake, true); listeners.push(() => document.removeEventListener(ev, wake, true)); }
-  after(ctx.f13?.() ? 540 : 600, () => { if (!ctx.is666?.()) stage0(); }); // a room named 666 has its own times (6 and 66 minutes in)
+  // The jump scare now belongs to the room named 666 alone (it has its own times, driven from the page). Other rooms no longer get the 10-minute build-up.
   const tick = () => { // at 12:00 a.m. and 3:00 a.m. the sequence starts again, once per hour
     later(() => {
       const d = new Date();
       const e = ctx.f13?.() ? 59 : 0, hh = (d.getHours() + (e ? 1 : 0)) % 24;
       if (d.getMinutes() === e && (hh === 0 || hh === 3)) {
         const key = 'jumpmid:' + d.toDateString() + d.getHours();
-        try { if (!sessionStorage.getItem(key) && ready() && !busy) { sessionStorage.setItem(key, '1'); midnightStart(); } } catch { /* storage unavailable */ }
+        try { if (!sessionStorage.getItem(key) && ready() && !busy && ctx.is666?.()) { sessionStorage.setItem(key, '1'); midnightStart(); } } catch { /* storage unavailable */ }
       }
       tick();
     }, 20000 + Math.random() * 15000);

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.327
+
+- Haunted Hours jump scare (the face and scream) now only happens in the room named 666. Other rooms no longer get the slow build-up at 10 to 13 minutes or the midnight and 3 a.m. version. Alexa's room keeps its own scare at the end of the maze.
+
 ## 2.0.0-alpha.326
 
 - Alexa's maze: the six candles around the start point of board 1 flicker, and on board 3 the lamp over the front door of the house flickers like a failing bulb.
