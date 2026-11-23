@@ -31,6 +31,7 @@ function tone(f0, f1, secs, peak, type = 'sine') {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + secs);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + secs + 0.05);
 }
+const key = () => tone(1500 + Math.random() * 900, 520, 0.035, 0.05, 'square'); // a soft typewriter tick for each letter she types
 const thump = () => { tone(70, 40, 0.2, 0.5); setTimeout(() => tone(64, 38, 0.2, 0.3), 190); };
 function beat(sec) { if (sec === beatSec) return; beatSec = sec; clearInterval(beatIv); beatIv = 0; if (sec) beatIv = setInterval(() => { if (on) thump(); }, sec * 1000); }
 let faceSrc = '/haunt/face.webp';
@@ -69,7 +70,7 @@ function place() {
 function showBoard() { stage.style.setProperty('background-image', `url(${BOARDS[board].img})`); }
 
 // ---------- the story ----------
-function line(who, text, cls = '') { const p = mk('p', cls + (who ? ' alexa' : ''), textBox); let i = 0; const step = () => { p.textContent = text.slice(0, ++i); if (i < text.length) later(step, 55); }; step(); return text.length * 55; }
+function line(who, text, cls = '') { const p = mk('p', cls + (who ? ' alexa' : ''), textBox); let i = 0; const step = () => { p.textContent = text.slice(0, ++i); if (who && text[i - 1] !== ' ') key(); if (i < text.length) later(step, 55); }; step(); return text.length * 55; }
 function ask() {
   mode = 'ask'; root.classList.add('live');
   const d = line(true, 'You helped me escape the first time.');
@@ -194,6 +195,7 @@ export function start(c) {
   root = mk('div', 'amz', document.body); textBox = mk('div', 'amztext');
   const bye = mk('button', 'amzleave'); bye.type = 'button'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
   listen(window, 'keydown', (e) => { if (e.key === 'Escape') ctx.leave?.(); });
+  for (const ev of ['pointerdown', 'touchend']) listen(window, ev, () => { audio(); }, { passive: true }); // a phone keeps sound locked until the first touch
   later(fade, 3000); // the room fades out, and the star on the floor is the last thing left
   later(() => { root.classList.add('dark'); }, 13200); // ...and then that goes too
   later(ask, 14700);

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.325
+
+- Alexa's maze: a soft typewriter tick plays for each letter she types (it follows the speaker button). A touch also wakes the sound on phones.
+
 ## 2.0.0-alpha.324
 
 - Alexa's maze on phones: the countdown is now 60 seconds. If time runs out you go back to the very beginning of the first board and the clock starts over at 1:00 with your first step (no scare). A wall still sends you back too, but it does not reset the clock.
