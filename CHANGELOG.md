@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.331
+- Room 666: while she stands on the star she raises her arms, drags the chat toward her (it tilts back and darkens), holds it, then lets go and it snaps back with a thud. One switch (`PULL` in hscare.js) turns it off.
+
 ## 2.0.0-alpha.330
 
 - You can now change your name: Account menu, then Change name. It updates the name shown in rooms and on new messages (messages already sent keep the name they had).
