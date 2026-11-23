@@ -2282,3 +2282,12 @@ test('per-AI guides: public pages with Computer, iPhone and Android sections, a 
   assert.equal((await fetch(`${base}/guides/nope`)).status, 404);
   assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`<loc>${base}/guides/claude</loc>`));
 });
+
+test('pdf text: reads browser-printed (font-mapped) and ASCII85 PDFs', async () => {
+  const { pdfText } = await import('../src/pdf.js');
+  const fs = await import('node:fs');
+  const a = pdfText(fs.readFileSync(new URL('./fixtures/chrome.pdf', import.meta.url)));
+  assert.match(a, /Immunization Record/); assert.match(a, /Jane Doe/);
+  const b = pdfText(fs.readFileSync(new URL('./fixtures/reportlab.pdf', import.meta.url)));
+  assert.match(b, /Hello reportlab/); assert.match(b, /Second line/);
+});

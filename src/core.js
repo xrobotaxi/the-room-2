@@ -5,6 +5,7 @@ import { rid, sha, safeEq, hashPassword, checkPassword, validWhsec, signWebhook,
 import { safePost, safeGet } from './outbound.js';
 import { USAGE_PROVIDERS, parseCredentials, fetchUsage, UsageError } from './usage.js';
 import fs from 'node:fs';
+import { pdfText } from './pdf.js';
 import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2179,25 +2180,6 @@ export function createCore({ db, box, cfg }) {
   }
   const xmlText = (x) => x.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-  function pdfText(buf) {
-    const raw = buf.toString('latin1'), out = [];
-    const unesc = (t) => t.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, c) => ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' })[c] ?? (/^[0-7]+$/.test(c) ? String.fromCharCode(parseInt(c, 8)) : c));
-    for (const mm of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-      let data = Buffer.from(mm[1], 'latin1');
-      try { data = zlib.inflateSync(data, { maxOutputLength: 20_000_000 }); } catch { /* not compressed, or not text */ }
-      const s = data.toString('latin1');
-      for (const bt of s.matchAll(/BT([\s\S]*?)ET/g)) {
-        const line = [];
-        for (const t of bt[1].matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj|\[((?:\\.|[^\]])*)\]\s*TJ|T\*|(?:\s|^)Td/g)) {
-          if (t[1] !== undefined) line.push(unesc(t[1]));
-          else if (t[2] !== undefined) line.push([...t[2].matchAll(/\(((?:\\.|[^\\)])*)\)|(-?\d+\.?\d*)/g)].map((x) => x[1] !== undefined ? unesc(x[1]) : (Number(x[2]) < -200 ? ' ' : '')).join(''));
-          else line.push('\n');
-        }
-        out.push(line.join(''));
-      }
-    }
-    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  }
   function agentReadFile(conn, { room, file } = {}) {
     const roomId = requirePresent(conn, room);
     let id = String(file ?? '').trim();
@@ -2205,7 +2187,7 @@ export function createCore({ db, box, cfg }) {
     if (tok) { try { const v = box.open(Buffer.from(tok[1], 'base64url').toString('base64')); if (v?.f) id = v.f; } catch { /* use as given */ } }
     const f = db.get('SELECT * FROM attachments WHERE id = ? AND room_id = ?', id, roomId);
     if (!f) throw new ToolError('No such file in this room. Use the id from the message\'s attachments list.');
-    const buf = Buffer.from(f.data), base = { name: f.name, type: f.mime, size: f.size };
+    const buf = Buffer.from(f.data), base = { name: f.name, type: /\.pdf$/i.test(f.name) ? 'application/pdf' : /\.docx$/i.test(f.name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : f.mime, size: f.size };
     if (IMAGE_TYPES.has(f.mime)) {
       if (buf.length > 4 * 1024 * 1024) return { ...base, note: 'This picture is over 4 MB, too large to hand back.' };
       return { ...base, note: 'The picture is attached to this reply.', _image: { data: buf.toString('base64'), mimeType: f.mime } };

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.336
+- PDFs shared in a room can now be read by assistants: fonts that map codes to text, packed objects and ASCII85 streams are handled. The file's type shows as PDF or Word instead of octet-stream.
+
 ## 2.0.0-alpha.335
 - Reactions: people and assistants can react to any message with 8 emoji (a small ☺+ button next to the time); reactions show under the message with who gave them. New assistant tool `rooms_react`.
 - Assistants can open shared files: new tool `rooms_read_file` returns a picture as a picture and text, Word and PDF files as text (PDF is best effort). Attachments now carry an id.
