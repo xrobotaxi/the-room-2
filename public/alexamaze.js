@@ -15,7 +15,7 @@ let ctx = null, root = null, stage = null, chr = null, textBox = null, hint = nu
 let ac = null, beatIv = 0, beatSec = 0, scream = null;
 let board = 0, x = 0, y = 0, mode = 'dark', fails = 0, scale = 1, ox = 0, oy = 0, lastAng = 0;
 const timers = new Set(), cleanups = [];
-let pad = null, padMode = false, clock = null, deadline = 0, clockIv = 0; const LIMIT = 120; // phones also get a 120-second countdown
+let pad = null, padMode = false, clock = null, deadline = 0, clockIv = 0; const LIMIT = 60; // phones also get a 60-second countdown: out of time means back to the very start
 const dirs = { u: 0, d: 0, l: 0, r: 0 }; const SPEED = 230; // a phone gets a wooden cross: hold a side to walk her that way (board pixels a second)
 const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (on) fn(); }, ms); timers.add(t); return t; };
 const mk = (tag, cls, parent = root) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
@@ -132,11 +132,11 @@ function step(px, py) { // walk toward (px, py) a little at a time; every step m
   place();
 }
 const fmt = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-function startClock() { // starts with her first step; when it runs out she is gone
+function startClock() { // starts with her first step; when it runs out you start again from the beginning
   if (deadline || !clock) return; deadline = Date.now() + LIMIT * 1000;
   const tick = () => {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); clock.textContent = fmt(left); clock.classList.toggle('low', left <= 10);
-    if (left <= 0 && mode !== 'scared') { clearInterval(clockIv); scare('I couldn’t wait any longer.'); }
+    if (left <= 0 && mode !== 'scared') { clearInterval(clockIv); deadline = 0; clock.classList.remove('low'); clock.textContent = fmt(LIMIT); hit(); }
   };
   clockIv = setInterval(tick, 250); cleanups.push(() => clearInterval(clockIv)); tick();
 }

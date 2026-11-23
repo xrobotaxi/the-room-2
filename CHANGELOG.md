@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.324
+
+- Alexa's maze on phones: the countdown is now 60 seconds. If time runs out you go back to the very beginning of the first board and the clock starts over at 1:00 with your first step (no scare). A wall still sends you back too, but it does not reset the clock.
+
 ## 2.0.0-alpha.323
 
 - Alexa's maze on phones: a 120-second countdown sits between the board and the wooden cross. It starts with her first step and keeps running through the boards; at zero she is gone and the scare comes. Computers have no timer.
