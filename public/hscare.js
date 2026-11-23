@@ -100,7 +100,7 @@ function stage2(chain = true, tight = false) { // 12:00
     d.style.opacity = '0.04'; later(() => { d.style.opacity = k === STEPS.length - 1 ? '0.04' : '1'; }, 230);
   }, START + t - 40));
   later(() => { d.style.transition = 'opacity 1s linear'; d.style.opacity = '0'; }, START + 2230 + 500);
-  if (chain) after(tight ? 21.5 : 60, stage3); // room 666: the scare comes 30 s after she reaches the star
+  if (chain) after(tight ? 12.5 : 60, stage3); // room 666: the scare comes about 12 s after she reaches the star
 }
 // ---------- the scare itself: silence, a fake-out, then the real one at the very instant it goes dark, and an aftershock ----------
 function synth(fn) { const a = audio(); if (a) try { fn(a, a.currentTime); } catch { /* optional sound */ } }

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.328
+
+- Room 666: the wait between her standing on the star and the jump scare is 9 seconds shorter (about 12.5 s instead of 21.5 s).
+
 ## 2.0.0-alpha.327
 
 - Haunted Hours jump scare (the face and scream) now only happens in the room named 666. Other rooms no longer get the slow build-up at 10 to 13 minutes or the midnight and 3 a.m. version. Alexa's room keeps its own scare at the end of the maze.
