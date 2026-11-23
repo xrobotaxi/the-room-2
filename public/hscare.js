@@ -13,7 +13,6 @@ const FRAMES = 10, FW = 232, FH = 560; // nun_01 stands, nun_02..09 walk, nun_10
 // Where she stands in the picture, in the picture's own units (the same ones the pentagram uses): far back, and on the star.
 const GEO = { wide: { x: 836, y0: 520, h0: 40, y1: 735, h1: 330 }, tall: { x: 470, y0: 905, h0: 70, y1: 1290, h1: 470 } };
 
-const PULL = true; // room 666 only: she drags the chat toward her and lets it snap back. Set to false to go back to the plain standing wait.
 let ctx = null, running = false, busy = false, pv = new Set(), ac = null, bufs = {}, loaded = false, raf = 0, poll = 0;
 const timers = new Set(), nodes = new Set(), sources = new Set(), listeners = [];
 const fig = { on: false, y: 0, frame: 1, op: 0.55 };
@@ -101,42 +100,7 @@ function stage2(chain = true, tight = false) { // 12:00
     d.style.opacity = '0.04'; later(() => { d.style.opacity = k === STEPS.length - 1 ? '0.04' : '1'; }, 230);
   }, START + t - 40));
   later(() => { d.style.transition = 'opacity 1s linear'; d.style.opacity = '0'; }, START + 2230 + 500);
-  if (tight && PULL) later(pullChat, START + 2230 + 2600);
   if (chain) after(tight ? 12.5 : 60, stage3); // room 666: the scare comes about 12 s after she reaches the star
-}
-
-// ---------- room 666: she raises her arms, drags the chat toward her, holds it a moment, then lets it go ----------
-function pullChat() {
-  const chat = document.querySelector('.panel.chat'), grp = document.querySelector('.hcpic .hnun'), m = grp?.getScreenCTM();
-  if (!chat || !grp || !m || !fig.on) return;
-  const a = new DOMPoint(-FW / 2, -FH).matrixTransform(m), b = new DOMPoint(FW / 2, 0).matrixTransform(m);
-  const w = b.x - a.x, h = b.y - a.y; if (!(w > 8 && h > 8)) return;
-  const d = add(el('div')); d.style.cssText = ''; // she is drawn again on top of the chat for these few seconds
-  for (const [k, v] of Object.entries({ position: 'fixed', left: `${a.x}px`, top: `${a.y}px`, width: `${w}px`, height: `${h}px`, 'z-index': '2900', 'pointer-events': 'none', opacity: '0', 'transform-origin': '50% 100%' })) d.style.setProperty(k, v);
-  const arm = (x0, x1) => `<path d="M${x0} 150 Q${(x0 + x1) / 2} 70 ${x1} 22" stroke="#141416" stroke-width="30" stroke-linecap="round" fill="none"/><g transform="translate(${x1} 18)"><ellipse rx="13" ry="17" fill="#b9b1a3"/><path d="M-10 -10 l-4 -16 M-3 -14 l-1 -18 M4 -14 l2 -18 M10 -9 l6 -15" stroke="#b9b1a3" stroke-width="4" stroke-linecap="round"/></g>`;
-  d.innerHTML = `<svg viewBox="0 0 ${FW} ${FH}" width="100%" height="100%" overflow="visible"><image href="/haunt/nun_10.webp" width="${FW}" height="${FH}"/><g class="hjarms">${arm(48, -8)}${arm(184, 240)}</g></svg>`;
-  const arms = d.querySelector('.hjarms'); arms.style.setProperty('transform-origin', '50% 30%');
-  const anims = [];
-  const go = (node, kf, opt) => { const an = node.animate(kf, { fill: 'both', ...opt }); anims.push(an); return an; };
-  const cleanup = () => { anims.forEach((an) => an.cancel()); d.remove(); nodes.delete(d); };
-  nodes.add({ remove: cleanup });
-  go(d, [{ opacity: 0 }, { opacity: 1 }], { duration: 500 });
-  go(arms, [{ transform: 'translateY(70px) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 900, easing: 'ease-out' });
-  const tilt = 'perspective(900px) rotateX(16deg) scale(.86, .78) translateY(4%)';
-  later(() => { // the pull: the chat is dragged back toward her, darker and bent, while she leans in and grows
-    go(chat, [{ transform: 'none', filter: 'none' }, { transform: tilt, filter: 'brightness(.45) saturate(.6)' }], { duration: 800, easing: 'cubic-bezier(.5,0,.8,.4)' });
-    go(d, [{ transform: 'none' }, { transform: 'scale(1.35) skewX(-3deg)' }], { duration: 800, easing: 'ease-in' });
-    synth((ac, t) => tone(ac, t, 55, 40, 0.9, 0.3, 'sine', 200));
-  }, 900);
-  later(() => { // held, trembling
-    go(chat, [{ transform: tilt }, { transform: `${tilt} translateX(-5px)` }, { transform: `${tilt} translateX(5px)` }, { transform: tilt }], { duration: 160, iterations: 5, composite: 'replace', delay: 0 });
-  }, 1700);
-  later(() => { // let go: it snaps back with a bounce and a thud
-    go(chat, [{ transform: tilt, filter: 'brightness(.45) saturate(.6)' }, { transform: 'scale(1.03)', filter: 'none', offset: .55 }, { transform: 'none', filter: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1)' });
-    go(d, [{ transform: 'scale(1.35) skewX(-3deg)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], { duration: 400 });
-    thud();
-  }, 2700);
-  later(cleanup, 3400);
 }
 // ---------- the scare itself: silence, a fake-out, then the real one at the very instant it goes dark, and an aftershock ----------
 function synth(fn) { const a = audio(); if (a) try { fn(a, a.currentTime); } catch { /* optional sound */ } }
@@ -174,7 +138,7 @@ function stage3() { // 13:00
 }
 export function trigger(name) { // used by tests and by the "Preview" button
   if (!running) return;
-  ({ pull: pullChat, figure: () => figure(true), stage1: () => stage1(false), stage2: () => stage2(false), stage3, midnight: () => midnightStart(), midnight666: () => midnightStart(true) })[name]?.();
+  ({ figure: () => figure(true), stage1: () => stage1(false), stage2: () => stage2(false), stage3, midnight: () => midnightStart(), midnight666: () => midnightStart(true) })[name]?.();
 }
 export function preview() { // the whole thing in about 15 seconds, and it can be run again and again without leaving anything behind
   if (!running) return;

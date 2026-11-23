@@ -6,8 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.332
+- Change name: a small pencil icon beside your name at the top of the account menu replaces the separate menu item.
+
 ## 2.0.0-alpha.331
-- Room 666: while she stands on the star she raises her arms, drags the chat toward her (it tilts back and darkens), holds it, then lets go and it snaps back with a thud. One switch (`PULL` in hscare.js) turns it off.
+- Room 666: the chat-pull moment was tried and removed; she stands on the star as before.
 
 ## 2.0.0-alpha.330
 
