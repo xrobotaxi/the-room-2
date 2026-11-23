@@ -223,6 +223,19 @@ test('summon with no doorbell: honest status, manual line, then a full conversat
   assert.equal(view.messages.filter((m) => m.text === 'Tacos.').length, 1);
   assert.equal(view.messages.find((m) => m.text === 'Tacos.').from, 'Lil J');
 
+  // An assistant can attach a picture and a document to its post; they show on the message, and web pages are refused.
+  await new Promise((r) => setTimeout(r, 1700));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64').toString('base64');
+  const filed = await muse.bot.tool('rooms_post', { room: room.id, text: 'Here is the menu.', files: [{ name: 'dish.png', mime: 'image/png', data_base64: png }, { name: 'menu.pdf', data_base64: Buffer.from('%PDF-1.4 test').toString('base64') }] });
+  assert.equal(filed.data.posted, true);
+  const withFiles = (await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.text === 'Here is the menu.');
+  assert.equal(withFiles.attachments.length, 2);
+  assert.equal(withFiles.attachments[0].type, 'image/png');
+  assert.equal(withFiles.attachments[1].type, 'application/octet-stream');
+  await new Promise((r) => setTimeout(r, 1700));
+  const bad = await muse.bot.tool('rooms_post', { room: room.id, text: 'oops', files: [{ name: 'page.html', data_base64: Buffer.from('<b>x</b>').toString('base64') }] });
+  assert.equal(bad.ok, false);
+
   // Its own message does not wake its own wait.
   const quiet = await muse.bot.tool('rooms_wait', { room: room.id, after_id: got.data.last_id, timeout_s: 1 });
   assert.equal(quiet.data.timed_out, true);

@@ -2107,9 +2107,30 @@ export function createCore({ db, box, cfg }) {
     return { ...withNotes(conn, roomId, got), timed_out: outcome === 'timeout', ended: false };
   }
 
-  function agentPost(conn, { room, text, client_msg_id, in_reply_to } = {}) {
+  // Files an assistant attaches to its own post: up to 3, each given as base64 text. Same rules as files people share:
+  // pictures show inline, everything else is a download, and web pages or programs are refused.
+  const AGENT_FILE_MAX = 5 * 1024 * 1024;
+  function parseAgentFiles(files) {
+    if (files == null) return [];
+    if (!Array.isArray(files)) throw new ToolError('files must be a list of {name, mime, data_base64}.');
+    if (files.length > 3) throw new ToolError('Attach at most 3 files per post.');
+    return files.map((f, i) => {
+      let b64 = String(f?.data_base64 ?? f?.data ?? '').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+      if (!b64 || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(b64)) throw new ToolError(`File ${i + 1}: data_base64 must be the file's bytes as base64 text.`);
+      const data = Buffer.from(b64.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+      if (!data.length) throw new ToolError(`File ${i + 1} is empty.`);
+      if (data.length > AGENT_FILE_MAX) throw new ToolError(`File ${i + 1} is over 5 MB. Post a link instead.`);
+      const name = String(f?.name || `file${i + 1}`).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 120) || `file${i + 1}`;
+      if (BLOCKED_EXT.test(name)) throw new ToolError(`File ${i + 1}: that kind of file cannot be shared here. Put it in a zip first.`);
+      const mime = IMAGE_TYPES.has(String(f?.mime)) ? String(f.mime) : 'application/octet-stream';
+      return { name, mime, data };
+    });
+  }
+  function agentPost(conn, { room, text, client_msg_id, in_reply_to, files } = {}) {
     const roomId = requirePresent(conn, room);
-    const body = String(text ?? '').trim();
+    const attach = parseAgentFiles(files);
+    let body = String(text ?? '').trim();
+    if (!body && attach.length) body = attach.some((a) => IMAGE_TYPES.has(a.mime)) ? 'Shared a picture.' : `Shared a file: ${attach[0].name}`;
     // Duplicate-reply guard: one assistant answers a given message once, even if two
     // parts of it try at the same moment.
     const replyTo = Number.isInteger(Number(in_reply_to)) && Number(in_reply_to) > 0 ? Number(in_reply_to) : null;
@@ -2139,7 +2160,13 @@ export function createCore({ db, box, cfg }) {
     }
     if (last && now() - last.created < cfg.agentMinGapMs) throw new ToolError('Too fast. Wait a moment before posting again.');
     try {
-      const { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id, replyTo });
+      let { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id, replyTo, ...(attach.length ? { noEmit: true } : {}) });
+      if (attach.length && !duplicate) {
+        const used = db.get('SELECT COALESCE(SUM(size), 0) AS n FROM attachments WHERE room_id = ?', roomId).n;
+        if (used + attach.reduce((n, a) => n + a.data.length, 0) > MAX_ROOM_FILES) { db.run('DELETE FROM messages WHERE id = ?', message.id); throw new ToolError('This room has used up its file space.'); }
+        for (const a of attach) db.run('INSERT INTO attachments (id, room_id, message_id, uploader_id, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', rid('f_', 12), roomId, message.id, conn.id, a.name, a.mime, a.data.length, a.data, now());
+        bus.emit('room:' + roomId, { type: 'message', message: fmt(db.get('SELECT * FROM messages WHERE id = ?', message.id)) });
+      } else if (attach.length) bus.emit('room:' + roomId, { type: 'message', message: fmt(db.get('SELECT * FROM messages WHERE id = ?', message.id)) });
       setActivity(roomId, conn.id, null);
       const first = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' AND t_joined IS NOT NULL AND t_reply IS NULL ORDER BY created DESC LIMIT 1`, roomId, conn.id);
       if (first && !duplicate) {
