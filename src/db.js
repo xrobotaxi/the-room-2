@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY, room_id TEXT NOT NULL, message_id INTEGER NOT NULL, uploader_id TEXT NOT NULL,
   name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS attachments_message ON attachments (message_id);
+
+-- Emoji reactions on messages, from people (who_id = user id) and assistants (who_id = connection id).
+CREATE TABLE IF NOT EXISTS reactions (
+  room_id TEXT NOT NULL, message_id INTEGER NOT NULL, who_id TEXT NOT NULL, who_name TEXT NOT NULL, emoji TEXT NOT NULL, created INTEGER NOT NULL,
+  PRIMARY KEY (message_id, who_id, emoji));
 CREATE INDEX IF NOT EXISTS attachments_room ON attachments (room_id);
 
 -- A summon. "delivered" means a doorbell accepted it, not that the assistant joined.

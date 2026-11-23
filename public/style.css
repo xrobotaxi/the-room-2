@@ -1879,3 +1879,15 @@ body.appview.hiphop .roomlink .av { background: #000; color: #c9a227; border: 1p
 body.appview.hiphop dialog, body.appview.hiphop .acctmenu { background: #0a0807; border: 1px solid #c9a227; border-radius: 2px; color: var(--ink); box-shadow: 0 0 0 1px #000, 0 20px 50px rgba(0, 0, 0, .85); }
 body.appview.hiphop dialog::backdrop { background: rgba(0, 0, 0, .82); }
 body.appview.hiphop .messages { scrollbar-color: rgba(201, 162, 39, .5) transparent; }
+
+/* Reactions under a message */
+.reacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.react { border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .07); color: inherit; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: .85rem; line-height: 1.5; cursor: pointer; }
+.react:hover { background: rgba(255, 255, 255, .14); }
+.react.on { border-color: var(--pc, #ff2e93); background: rgba(255, 46, 147, .2); }
+.reactbtn { font-size: .8rem; opacity: .55; padding: 0 6px; }
+.reactbtn:hover, .reactbtn:focus-visible { opacity: 1; }
+.reactpick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding: 4px 6px; width: fit-content; border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px; background: rgba(10, 4, 24, .85); }
+.reactpick[hidden] { display: none; }
+.reactpick button { border: 0; background: transparent; font-size: 1.25rem; line-height: 1; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.reactpick button:hover { background: rgba(255, 255, 255, .15); }

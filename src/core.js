@@ -5,6 +5,7 @@ import { rid, sha, safeEq, hashPassword, checkPassword, validWhsec, signWebhook,
 import { safePost, safeGet } from './outbound.js';
 import { USAGE_PROVIDERS, parseCredentials, fetchUsage, UsageError } from './usage.js';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './providers.js';
@@ -294,7 +295,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- leaving and deleting ----------
   // Everything that belongs to one room goes together.
   function eraseRoom(roomId) {
-    for (const t of ['attachments', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
+    for (const t of ['attachments', 'reactions', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
     db.run('DELETE FROM rooms WHERE id = ?', roomId);
     bus.emit('room:' + roomId, { type: 'agents' });
   }
@@ -652,12 +653,22 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- messages ----------
+  // Reactions: the few emoji that are allowed, grouped, with who gave each one.
+  const REACTION_SET = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F389}', '\u{1F440}', '\u{1F64F}', '\u2705', '\u2753'];
+  const plainEmoji = (e) => String(e ?? '').replace(/\uFE0F/g, '').trim();
+  const reactionsField = (messageId) => {
+    const rows = db.all('SELECT who_id, who_name, emoji FROM reactions WHERE message_id = ? ORDER BY created, rowid', messageId);
+    if (!rows.length) return {};
+    const by = new Map();
+    for (const r of rows) { const g = by.get(r.emoji) || { emoji: r.emoji, count: 0, by: [], ids: [] }; g.count++; g.by.push(r.who_name); g.ids.push(r.who_id); by.set(r.emoji, g); }
+    return { reactions: [...by.values()] };
+  };
   const attachmentsOf = (messageId) => db.all('SELECT id, name, mime, size FROM attachments WHERE message_id = ? ORDER BY rowid', messageId)
     .map((a) => ({ id: a.id, name: a.name, type: a.mime, size: a.size, image: IMAGE_TYPES.has(a.mime), url: '/api/files/' + a.id }));
   const fmt = (m) => {
     // For an assistant's message, whose assistant it is: the page shows the owner next to the name in rooms shared with other people.
     const conn = m.sender_kind === 'agent' ? db.get('SELECT c.provider, c.user_id AS owner_id, u.name AS owner FROM connections c JOIN users u ON u.id = c.user_id WHERE c.id = ?', m.sender_id) : null;
-    return { id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, attachments: attachmentsOf(m.id),
+    return { id: m.id, kind: m.sender_kind, from: m.sender_name, sender_id: m.sender_id, attachments: attachmentsOf(m.id), ...reactionsField(m.id),
       provider: m.sender_kind === 'agent' ? (conn?.provider ?? null) : null, ...(conn ? { owner: conn.owner, owner_id: conn.owner_id } : {}), text: m.body, at: new Date(m.created).toISOString(),
       ...(m.edited ? { edited: true } : {}), ...toOf(m) };
   };
@@ -778,6 +789,7 @@ export function createCore({ db, box, cfg }) {
   function deleteMessage(user, roomId, messageId) {
     const m = ownMessage(user, roomId, messageId);
     db.run('DELETE FROM attachments WHERE message_id = ?', m.id);
+    db.run('DELETE FROM reactions WHERE message_id = ?', m.id);
     db.run('DELETE FROM messages WHERE id = ?', m.id);
     bus.emit('room:' + m.room_id, { type: 'message_deleted', id: m.id });
     return { ok: true };
@@ -1872,7 +1884,8 @@ export function createCore({ db, box, cfg }) {
   }
 
   const agentMsg = (m, connId) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at, ...(m.to ? { to: m.to, for_you: forConn(m, connId) } : {}),
-    ...(m.attachments && m.attachments.length ? { attachments: m.attachments.map((a) => ({ name: a.name, type: a.type, size: a.size, image: a.image, link: fileLink(a.id), link_expires_in_minutes: FILE_LINK_MIN })) } : {}) });
+    ...(m.attachments && m.attachments.length ? { attachments: m.attachments.map((a) => ({ id: a.id, name: a.name, type: a.type, size: a.size, image: a.image, link: fileLink(a.id), link_expires_in_minutes: FILE_LINK_MIN })) } : {}),
+    ...(m.reactions && m.reactions.length ? { reactions: m.reactions.map((r) => ({ emoji: r.emoji, count: r.count, by: r.by })) } : {}) });
 
   // How long an assistant stays: chosen at Summon and stored on the invitation.
   const STAY_LABEL = { '10': 'stays 10 minutes', '30': 'stays 30 minutes', '60': 'stays 1 hour', task: 'stays until the task is done' };
@@ -2107,6 +2120,107 @@ export function createCore({ db, box, cfg }) {
     return { ...withNotes(conn, roomId, got), timed_out: outcome === 'timeout', ended: false };
   }
 
+
+  // ---------- reactions, editing and reading files, for assistants and people ----------
+  function setReaction({ roomId, messageId, whoId, whoName, emoji, mode }, fail) {
+    const em = REACTION_SET.find((e) => plainEmoji(e) === plainEmoji(emoji));
+    if (!em) throw fail(`Pick one of: ${REACTION_SET.join(' ')}`);
+    const m = db.get(`SELECT * FROM messages WHERE id = ? AND room_id = ? AND sender_kind != 'system'`, Number(messageId) || 0, roomId);
+    if (!m) throw fail('That message does not exist in this room.');
+    const has = db.get('SELECT 1 AS x FROM reactions WHERE message_id = ? AND who_id = ? AND emoji = ?', m.id, whoId, em);
+    const add = mode === 'add' ? true : mode === 'remove' ? false : !has;
+    if (add && !has) db.run('INSERT INTO reactions (room_id, message_id, who_id, who_name, emoji, created) VALUES (?, ?, ?, ?, ?, ?)', roomId, m.id, whoId, whoName, em, now());
+    if (!add && has) db.run('DELETE FROM reactions WHERE message_id = ? AND who_id = ? AND emoji = ?', m.id, whoId, em);
+    const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', m.id));
+    if (add !== Boolean(has)) bus.emit('room:' + roomId, { type: 'message_edited', message });
+    return { message };
+  }
+  function react(user, roomId, messageId, emoji) {
+    const room = requireMember(user, roomId);
+    return setReaction({ roomId: room.id, messageId, whoId: user.id, whoName: user.name, emoji, mode: 'toggle' }, (msg) => new AppError(400, 'bad_reaction', msg));
+  }
+  function agentReact(conn, { room, message_id, emoji, remove } = {}) {
+    const roomId = requirePresent(conn, room);
+    setReaction({ roomId, messageId: message_id, whoId: conn.id, whoName: conn.label, emoji, mode: remove ? 'remove' : 'add' }, (msg) => new ToolError(msg));
+    return { ok: true };
+  }
+  const AGENT_EDIT_MIN = 30;
+  function agentEdit(conn, { room, message_id, text } = {}) {
+    const roomId = requirePresent(conn, room);
+    const m = db.get(`SELECT * FROM messages WHERE id = ? AND room_id = ? AND sender_kind = 'agent' AND sender_id = ?`, Number(message_id) || 0, roomId, conn.id);
+    if (!m) throw new ToolError('That is not one of your own messages in this room.');
+    if (now() - m.created > AGENT_EDIT_MIN * 60_000) throw new ToolError(`A message can only be edited within ${AGENT_EDIT_MIN} minutes of posting.`);
+    const body = String(text ?? '').trim();
+    if (!body) throw new ToolError('The message is empty.');
+    if (body.length > 8000) throw new ToolError('The message is too long (8,000 characters at most).');
+    if (body !== m.body) db.run('UPDATE messages SET body = ?, edited = ? WHERE id = ?', body, now(), m.id);
+    bus.emit('room:' + roomId, { type: 'message_edited', message: fmt(db.get('SELECT * FROM messages WHERE id = ?', m.id)) });
+    return { edited: true, id: m.id };
+  }
+
+  // Reading a shared file for an assistant: pictures come back as a picture, text files as text, Word and PDF files as the text inside them.
+  const READ_TEXT_MAX = 30_000;
+  const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|ya?ml|log|ini|toml|py|ts|tsx|jsx|css|sql|rtf|tex)$/i;
+  function zipEntry(buf, wanted) {
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66_000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) return null;
+    let p = buf.readUInt32LE(eocd + 16);
+    for (let n = buf.readUInt16LE(eocd + 10); n > 0 && p + 46 <= buf.length; n--) {
+      const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+      const name = buf.toString('utf8', p + 46, p + 46 + nlen);
+      if (name === wanted) {
+        const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), data = buf.subarray(start, start + csize);
+        return method === 0 ? data : method === 8 ? zlib.inflateRawSync(data, { maxOutputLength: 20_000_000 }) : null;
+      }
+      p += 46 + nlen + xlen + clen;
+    }
+    return null;
+  }
+  const xmlText = (x) => x.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  function pdfText(buf) {
+    const raw = buf.toString('latin1'), out = [];
+    const unesc = (t) => t.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, c) => ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' })[c] ?? (/^[0-7]+$/.test(c) ? String.fromCharCode(parseInt(c, 8)) : c));
+    for (const mm of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+      let data = Buffer.from(mm[1], 'latin1');
+      try { data = zlib.inflateSync(data, { maxOutputLength: 20_000_000 }); } catch { /* not compressed, or not text */ }
+      const s = data.toString('latin1');
+      for (const bt of s.matchAll(/BT([\s\S]*?)ET/g)) {
+        const line = [];
+        for (const t of bt[1].matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj|\[((?:\\.|[^\]])*)\]\s*TJ|T\*|(?:\s|^)Td/g)) {
+          if (t[1] !== undefined) line.push(unesc(t[1]));
+          else if (t[2] !== undefined) line.push([...t[2].matchAll(/\(((?:\\.|[^\\)])*)\)|(-?\d+\.?\d*)/g)].map((x) => x[1] !== undefined ? unesc(x[1]) : (Number(x[2]) < -200 ? ' ' : '')).join(''));
+          else line.push('\n');
+        }
+        out.push(line.join(''));
+      }
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function agentReadFile(conn, { room, file } = {}) {
+    const roomId = requirePresent(conn, room);
+    let id = String(file ?? '').trim();
+    const tok = id.match(/\/f\/([A-Za-z0-9_-]+)/); // a link from the room works too
+    if (tok) { try { const v = box.open(Buffer.from(tok[1], 'base64url').toString('base64')); if (v?.f) id = v.f; } catch { /* use as given */ } }
+    const f = db.get('SELECT * FROM attachments WHERE id = ? AND room_id = ?', id, roomId);
+    if (!f) throw new ToolError('No such file in this room. Use the id from the message\'s attachments list.');
+    const buf = Buffer.from(f.data), base = { name: f.name, type: f.mime, size: f.size };
+    if (IMAGE_TYPES.has(f.mime)) {
+      if (buf.length > 4 * 1024 * 1024) return { ...base, note: 'This picture is over 4 MB, too large to hand back.' };
+      return { ...base, note: 'The picture is attached to this reply.', _image: { data: buf.toString('base64'), mimeType: f.mime } };
+    }
+    let text = null, kind = 'text';
+    try {
+      if (/\.docx$/i.test(f.name)) { const x = zipEntry(buf, 'word/document.xml'); text = x ? xmlText(x.toString('utf8')) : null; kind = 'Word document'; }
+      else if (/\.pdf$/i.test(f.name) || buf.subarray(0, 5).toString() === '%PDF-') { text = pdfText(buf); kind = 'PDF (best effort)'; }
+      else if (TEXT_EXT.test(f.name) || !buf.subarray(0, 2000).includes(0)) text = buf.toString('utf8');
+    } catch { text = null; }
+    if (!text || !text.trim()) return { ...base, note: `The text of this file could not be read here${kind !== 'text' ? ' (' + kind + ')' : ''}. Ask the person to paste the part that matters.` };
+    const cut = text.length > READ_TEXT_MAX;
+    return { ...base, kind, text: cut ? text.slice(0, READ_TEXT_MAX) : text, ...(cut ? { truncated: true, note: `Showing the first ${READ_TEXT_MAX} characters.` } : {}) };
+  }
+
   // Files an assistant attaches to its own post: up to 3, each given as base64 text. Same rules as files people share:
   // pictures show inline, everything else is a download, and web pages or programs are refused.
   const AGENT_FILE_MAX = 5 * 1024 * 1024;
@@ -2262,7 +2376,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,

@@ -357,6 +357,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'theme-share')) return send(res, 200, core.setThemeShare(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
+    if (is('POST', 'rooms', '*', 'messages', '*', 'react')) return send(res, 200, core.react(user, parts[1], parts[3], (await readJson(req)).emoji));
     if (is('POST', 'rooms', '*', 'messages', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteMessage(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'leave')) { await readJson(req); return send(res, 200, core.leaveRoom(user, parts[1])); }
     if (is('POST', 'join')) return send(res, 200, { room: core.joinByCode(user, (await readJson(req)).code) });

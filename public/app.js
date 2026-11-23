@@ -734,15 +734,19 @@ async function zipFiles(files) {
   return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
 }
 
-function messageEl(m, tools) {
+const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F389}', '\u{1F440}', '\u{1F64F}', '\u2705', '\u2753'];
+function messageEl(m, tools, rx) {
   if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const el = h('div', { class: 'msg' }, ownerBadge(avatar(m.from, m.kind === 'agent' ? 'ai' + (String(m.id).startsWith('ghost-') ? ' ghostav' : '') : '', m.provider, m.kind === 'human' ? m.sender_id : ''), m.kind === 'agent' ? m.owner : '', m.owner_id),
     h('div', { class: 'grow' },
       h('div', { class: 'who' }, m.from, m.kind === 'agent' && h('span', { class: 'tag' }, 'AI'), m.kind === 'agent' && roomShared && m.owner ? h('span', { class: 'ownr' }, '\u00B7 ' + m.owner) : null, h('span', { class: 'when' }, time), m.edited ? h('span', { class: 'when' }, '(edited)') : null, (m.to && m.to.length) ? h('span', { class: 'to' }, ' to ' + m.to.join(', ')) : null,
+        rx ? h('button', { type: 'button', class: 'quiet reactbtn', title: 'React', 'aria-label': 'React to this message', onclick: (e) => { const pick = e.currentTarget.closest('.grow').querySelector('.reactpick'); pick.hidden = !pick.hidden; } }, '\u263A+') : null,
         tools ? h('span', { class: 'mtools' }, h('button', { type: 'button', class: 'quiet', onclick: () => tools.edit(m) }, 'Edit'), h('button', { type: 'button', class: 'quiet', onclick: () => tools.remove(m) }, 'Delete')) : null),
       h('div', { class: 'text' }, textWithDiagrams(m.text)),
-      (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null));
+      (m.attachments || []).length ? h('div', { class: 'atts' }, ...m.attachments.map(attachmentEl)) : null,
+      (m.reactions || []).length ? h('div', { class: 'reacts' }, ...m.reactions.map((r) => h('button', { type: 'button', class: 'react' + (r.ids.includes(state.user?.id) ? ' on' : ''), title: r.by.join(', '), 'aria-label': `${r.emoji} ${r.count}: ${r.by.join(', ')}`, onclick: () => rx?.toggle(m, r.emoji) }, `${r.emoji} ${r.count}`))) : null,
+      rx ? h('div', { class: 'reactpick', hidden: true }, REACTIONS.map((e) => h('button', { type: 'button', 'aria-label': 'React ' + e, onclick: () => rx.toggle(m, e) }, e))) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
   return el;
 }
@@ -3331,7 +3335,8 @@ async function renderRoom(roomId, rooms, notice) {
       async () => { try { await post(`/api/rooms/${roomId}/messages/${m.id}/delete`); removeMessage(m.id); dialog.close(); } catch (ex) { dialog.close(); err.textContent = ex.message; } },
       () => dialog.close()),
   };
-  const elFor = (m) => messageEl(m, m.kind === 'human' && m.sender_id === state.user.id ? tools : null);
+  const rx = { toggle: async (m, e) => { try { await post(`/api/rooms/${roomId}/messages/${m.id}/react`, { emoji: e }); } catch (ex) { err.textContent = ex.message; } } };
+  const elFor = (m) => messageEl(m, m.kind === 'human' && m.sender_id === state.user.id ? tools : null, rx);
   // Draw a message again after it was edited.
   const showMessage = (m) => { const old = els.get(m.id); if (!old) return; const el = elFor(m); old.replaceWith(el); els.set(m.id, el); };
   const hud = h('p', { class: 'hud', 'aria-hidden': 'true' });

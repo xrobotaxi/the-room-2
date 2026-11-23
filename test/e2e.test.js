@@ -236,6 +236,34 @@ test('summon with no doorbell: honest status, manual line, then a full conversat
   const bad = await muse.bot.tool('rooms_post', { room: room.id, text: 'oops', files: [{ name: 'page.html', data_base64: Buffer.from('<b>x</b>').toString('base64') }] });
   assert.equal(bad.ok, false);
 
+  // Reading shared files, reactions and editing your own message.
+  await new Promise((r) => setTimeout(r, 1700));
+  const pdf = '%PDF-1.4\n4 0 obj\n<< /Length 40 >>\nstream\nBT /F1 12 Tf (Hello PDF) Tj ET\nendstream\nendobj\n';
+  await muse.bot.tool('rooms_post', { room: room.id, text: 'notes', files: [{ name: 'notes.txt', data_base64: Buffer.from('hello world').toString('base64') }, { name: 'doc.pdf', data_base64: Buffer.from(pdf).toString('base64') }] });
+  const notesMsg = (await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.text === 'notes');
+  const readTxt = await muse.bot.tool('rooms_read_file', { room: room.id, file: notesMsg.attachments[0].id });
+  assert.equal(readTxt.ok, true); assert.equal(readTxt.data.text, 'hello world');
+  const readPdf = await muse.bot.tool('rooms_read_file', { room: room.id, file: notesMsg.attachments[1].id });
+  assert.match(readPdf.data.text, /Hello PDF/);
+  const readPic = await muse.bot.tool('rooms_read_file', { room: room.id, file: withFiles.attachments[0].id });
+  assert.equal(readPic.ok, true); assert.equal(readPic.data.type, 'image/png');
+  assert.equal((await muse.bot.tool('rooms_read_file', { room: room.id, file: 'f_nope' })).ok, false);
+  const tacos = view.messages.find((m) => m.text === 'Tacos.');
+  assert.equal((await muse.bot.tool('rooms_react', { room: room.id, message_id: tacos.id, emoji: '\u{1F44D}' })).ok, true);
+  assert.equal((await muse.bot.tool('rooms_react', { room: room.id, message_id: tacos.id, emoji: '\u{1F4A9}' })).ok, false);
+  let seen = (await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.id === tacos.id);
+  assert.deepEqual(seen.reactions.map((r) => [r.emoji, r.count, r.by[0]]), [['\u{1F44D}', 1, 'Lil J']]);
+  await ed.post(`/api/rooms/${room.id}/messages/${tacos.id}/react`, { emoji: '\u{1F44D}' });
+  seen = (await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.id === tacos.id);
+  assert.equal(seen.reactions[0].count, 2);
+  await ed.post(`/api/rooms/${room.id}/messages/${tacos.id}/react`, { emoji: '\u{1F44D}' });
+  assert.equal((await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.id === tacos.id).reactions[0].count, 1);
+  assert.equal((await muse.bot.tool('rooms_edit', { room: room.id, message_id: tacos.id, text: 'Tacos al pastor.' })).ok, true);
+  const edited = (await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.id === tacos.id);
+  assert.equal(edited.text, 'Tacos al pastor.'); assert.equal(edited.edited, true);
+  const theirs = (await ed.get(`/api/rooms/${room.id}`)).body.messages.find((m) => m.kind === 'human');
+  assert.equal((await muse.bot.tool('rooms_edit', { room: room.id, message_id: theirs.id, text: 'hijack' })).ok, false);
+
   // Its own message does not wake its own wait.
   const quiet = await muse.bot.tool('rooms_wait', { room: room.id, after_id: got.data.last_id, timeout_s: 1 });
   assert.equal(quiet.data.timed_out, true);
@@ -1482,7 +1510,7 @@ test('public pages: privacy, terms, setup guide and support are served without s
 // ---- tool titles and annotations ----
 test('tools: every tool has a title and honest hints; none is marked destructive', async () => {
   const { TOOLS } = await import('../src/mcp.js');
-  assert.equal(TOOLS.length, 11);
+  assert.equal(TOOLS.length, 14);
   for (const t of TOOLS) {
     assert.ok(t.title && t.title.length >= 4, t.name + ' has a title');
     assert.equal(t.annotations.title, t.title);

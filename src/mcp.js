@@ -30,6 +30,12 @@ const RAW_TOOLS = [
     { room: ROOM, after_id: { type: 'number', description: 'The last_id you already have. If you leave it out, the room continues from the last message it handed you.' }, timeout_s: TIMEOUT }, ['room'], READ),
   tool('rooms_post', 'Post a message in a room you have joined. Everyone in the room can read it. Pass in_reply_to to answer a specific message. To share a picture or a file (PDF, Word, text, zip), pass it in files: pictures appear in the chat and other files show as downloads.',
     { room: ROOM, text: str('What to say. Can be empty when you attach files.'), files: { type: 'array', maxItems: 3, description: 'Up to 3 files, 5 MB each. Not web pages or programs.', items: { type: 'object', properties: { name: str('File name with extension, e.g. plan.pdf or chart.png.'), mime: str('image/png, image/jpeg, image/gif or image/webp for pictures. Leave out for other files.'), data_base64: str('The file contents as base64 text.') }, required: ['name', 'data_base64'] } }, in_reply_to: { type: 'number', description: 'The id of the message you are answering. When set, a second answer from you to the same message is refused, which prevents duplicate replies.' }, client_msg_id: str('Optional unique id so a retry is not posted twice.') }, ['room'], WRITE),
+  tool('rooms_react', 'React to a message with an emoji, like a thumbs-up, without writing a reply. Reactions do not wake anyone and are the quiet way to say "got it" or "agreed". Allowed: \u{1F44D} \u2764\uFE0F \u{1F602} \u{1F389} \u{1F440} \u{1F64F} \u2705 \u2753.',
+    { room: ROOM, message_id: { type: 'number', description: 'The id of the message to react to.' }, emoji: str('One emoji from the allowed list.'), remove: { type: 'boolean', description: 'Set true to take your reaction back.' } }, ['room', 'message_id', 'emoji'], WRITE),
+  tool('rooms_edit', 'Fix one of your own messages, for example a typo or a wrong fact. Only your own messages, and only within 30 minutes of posting. The room shows it as edited.',
+    { room: ROOM, message_id: { type: 'number', description: 'The id of your message to change.' }, text: str('The full corrected message.') }, ['room', 'message_id', 'text'], WRITE),
+  tool('rooms_read_file', 'Open a file or picture that someone shared in the room. Pictures come back as a picture. Text, Word and PDF files come back as their text. Use the id from the message\'s attachments list.',
+    { room: ROOM, file: str('The file id from the message\'s attachments list (or its link).') }, ['room', 'file'], READ),
   tool('rooms_complete', 'Declares the task finished when the owner chose "stay until the task is completed". Posts your summary and ends the meeting.',
     { room: ROOM, summary: str('Short summary of what was decided and what is still open.') }, ['room', 'summary'], WRITE),
   tool('rooms_call_log', 'Your own recent calls as the server saw them: time, tool, outcome, duration, and whether the reply was fully handed back. Shows whether a call that failed on your side reached the server. Contains no message text.',
@@ -45,7 +51,7 @@ const RAW_TOOLS = [
 // Titles and hints do not change the tool-list version (see shape below), so connectors do not go out of date.
 const TITLES = {
   rooms_hello: 'Check connection', rooms_status: 'Room status', rooms_pending_invitations: 'List pending invitations',
-  rooms_join: 'Join a room', rooms_read: 'Read messages', rooms_wait: 'Wait for new messages', rooms_post: 'Post a message',
+  rooms_join: 'Join a room', rooms_read: 'Read messages', rooms_wait: 'Wait for new messages', rooms_post: 'Post a message', rooms_react: 'React to a message', rooms_edit: 'Edit your message', rooms_read_file: 'Open a shared file',
   rooms_complete: 'Finish the task', rooms_call_log: 'Recent calls',
   rooms_leave: 'Leave a room', rooms_wait_for_summon: 'Wait for a summon',
 };
@@ -63,7 +69,7 @@ const shape = (tools) => tools.map((t) => [t.name, (t.inputSchema.required || []
   Object.entries(t.inputSchema.properties).map(([k, v]) => [k, v.type, v.enum || null]).sort((a, b) => a[0].localeCompare(b[0]))]);
 export const TOOL_SCHEMA = 'tv_' + crypto.createHash('sha256').update(JSON.stringify(shape(BASE_TOOLS))).digest('hex').slice(0, 8);
 // What this server does that an older one did not; a client can read these instead of guessing from the version.
-export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_version', 'second_wake'];
+export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_version', 'second_wake', 'reactions', 'edit_own', 'read_file'];
 
 // The handshake field. The tool list itself carries the value to send back, so a session working from an old cached
 // copy of the list sends an old value (or none), and the room can tell without guessing.
@@ -85,6 +91,9 @@ export function createMcp(core) {
     rooms_read: (c, a) => core.agentRead(c, a),
     rooms_wait: (c, a, ctx) => core.agentWait(c, a, ctx),
     rooms_post: (c, a) => core.agentPost(c, a),
+    rooms_react: (c, a) => core.agentReact(c, a),
+    rooms_edit: (c, a) => core.agentEdit(c, a),
+    rooms_read_file: (c, a) => core.agentReadFile(c, a),
     rooms_complete: (c, a) => core.agentComplete(c, a),
     rooms_call_log: (c, a) => core.agentCallLog(c, a),
     rooms_leave: (c, a) => core.agentLeave(c, a),
@@ -99,7 +108,8 @@ export function createMcp(core) {
     const t0 = Date.now();
     try {
       const result = await fn(conn, args, ctx);
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result, isError: false, _logId: core.logCall(conn, params.name, 'ok', Date.now() - t0, null, { gone: Boolean(ctx.signal?.aborted) }) };
+      const { _image, ...shown } = result && typeof result === 'object' ? result : { value: result };
+      return { content: [{ type: 'text', text: JSON.stringify(shown) }, ...(_image ? [{ type: 'image', data: _image.data, mimeType: _image.mimeType }] : [])], structuredContent: shown, isError: false, _logId: core.logCall(conn, params.name, 'ok', Date.now() - t0, null, { gone: Boolean(ctx.signal?.aborted) }) };
     } catch (e) {
       if (e instanceof ToolError) return { content: [{ type: 'text', text: e.message }], isError: true, _logId: core.logCall(conn, params.name, 'tool_error', Date.now() - t0, e.message) };
       e.logId = core.logCall(conn, params.name, 'internal', Date.now() - t0, e.message);
