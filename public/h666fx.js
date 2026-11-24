@@ -208,7 +208,8 @@ function hanging(x, y, h) { // a long dark shape with a head, a bent neck and ar
     `<path d="M${P(-3, 6)} L${P(4, 6)} L${P(5, 24)} L${P(3, 38)} L${P(-1, 40)} L${P(-3, 24)} Z"/>` +
     `<path d="M${P(-3, 8)} L${P(-6.5, 24)} L${P(-5, 25)} L${P(-2, 12)} Z M${P(4, 8)} L${P(7, 23)} L${P(5.6, 24.4)} L${P(2.6, 12)} Z"/>`;
 }
-function skyFx() {
+function skyFx(ambient = false) { // ambient: the same sky in every haunted room (bats, clouds, the red moon), without the tree figure and the 666 story
+  if (skyOn) { if (ambient) return; skyUndo?.(); }
   const svgNow = () => document.querySelector('.hcpic'); let g = null, bats = [], clouds = [], bloodT = 0, nextBat = 0, nextCloud = 0, nextBlood = 0, t0 = performance.now(), cfg = null, lastBuild = 0, dark = null, bloodDisc = null, bloodGlow = null;
   const build = () => {
     const svg = svgNow(); if (!svg) return false; const vb = svg.viewBox.baseVal, pent = svg.querySelector('.hpent'); cfg = vb.width > vb.height ? SKY.wide : SKY.tall;
@@ -220,8 +221,8 @@ function skyFx() {
       `<circle class="h666bg" cx="${mx}" cy="${my}" r="${(mr * 2.6).toFixed(1)}" fill="url(#h666rg)" opacity="0"/>` +
       `<circle class="h666bd" cx="${mx}" cy="${my}" r="${(mr * 1.01).toFixed(1)}" fill="#d4140d" opacity="0"/>` +
       `<g class="h666cl"></g><g class="h666bt"></g>` +
-      `<g filter="url(#h666tb)" opacity=".8"><path d="${tr.b}" fill="none" stroke="#050304" stroke-width="3" stroke-linecap="round"/><g><animateTransform attributeName="transform" type="rotate" values="-2.6 ${tr.rx} ${tr.ry};2.6 ${tr.rx} ${tr.ry};-2.6 ${tr.rx} ${tr.ry}" dur="6.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"/>` +
-      `<path d="M${tr.rx} ${tr.ry} L${tr.rx} ${tr.fy}" stroke="#0a0506" stroke-width=".7"/><g fill="#050304">${hanging(tr.rx, tr.fy, tr.fh)}</g></g></g>` +
+      (ambient ? '' : `<g filter="url(#h666tb)" opacity=".8"><path d="${tr.b}" fill="none" stroke="#050304" stroke-width="3" stroke-linecap="round"/><g><animateTransform attributeName="transform" type="rotate" values="-2.6 ${tr.rx} ${tr.ry};2.6 ${tr.rx} ${tr.ry};-2.6 ${tr.rx} ${tr.ry}" dur="6.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"/>` +
+      `<path d="M${tr.rx} ${tr.ry} L${tr.rx} ${tr.fy}" stroke="#0a0506" stroke-width=".7"/><g fill="#050304">${hanging(tr.rx, tr.fy, tr.fh)}</g></g></g>`) +
       `<rect class="h666dk" x="0" y="0" width="${vb.width}" height="${vb.height}" fill="#000" opacity="0"/>`;
     svg.insertBefore(g, pent || null); dark = g.querySelector('.h666dk'); bloodDisc = g.querySelector('.h666bd'); bloodGlow = g.querySelector('.h666bg'); bats = []; clouds = []; return true;
   };
@@ -239,10 +240,10 @@ function skyFx() {
   };
   let last = performance.now(), cover = 0;
   const frame = (now) => {
-    if (!skyOn || !on) return; skyRaf = requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; const t = (now - t0) / 1000;
-    if (!g || !g.isConnected) { if (now - lastBuild > 700) { lastBuild = now; build(); } if (!g?.isConnected) return; }
+    if (!skyOn || (!on && !ambient)) return; skyRaf = requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; const t = (now - t0) / 1000;
+    if (!g || !g.isConnected) { if (ambient && now - lastBuild > 20000 && !svgNow()) { skyUndo?.(); return; } if (now - lastBuild > 700) { lastBuild = now; build(); } if (!g?.isConnected) return; }
     const [mx, my, mr] = cfg.moon;
-    if (t > nextBat) { const n = 1 + (Math.random() < 0.4) + (Math.random() < 0.15); for (let i = 0; i < n; i++) later(i * 0.7, () => { if (skyOn && g?.isConnected) bat(); }); nextBat = t + rnd(9, 24); }
+    if (t > nextBat) { const n = 1 + (Math.random() < 0.4) + (Math.random() < 0.15); for (let i = 0; i < n; i++) (ambient ? ((f, d) => setTimeout(f, d * 1000)) : later)(i * 0.7, () => { if (skyOn && g?.isConnected) bat(); }); nextBat = t + rnd(9, 24); }
     if (t > nextCloud) { cloud(); nextCloud = t + rnd(40, 70); }
     for (const b of bats) { b.x += b.vx * dt; const k = (now - b.born) / 1000, fl = Math.sin(k * b.f + b.ph); b.L.setAttribute('transform', `scale(1 ${(0.25 + 0.75 * fl).toFixed(2)})`); b.R.setAttribute('transform', `scale(1 ${(0.25 + 0.75 * fl).toFixed(2)})`);
       b.el.setAttribute('transform', `translate(${b.x.toFixed(1)} ${(b.y + Math.sin(k * 1.7 + b.ph) * b.bob).toFixed(1)}) scale(${b.sz.toFixed(2)} ${b.sz.toFixed(2)}) rotate(${(Math.sin(k * 1.7 + b.ph) * 8).toFixed(1)})`); }
@@ -256,8 +257,8 @@ function skyFx() {
     if (bloodT) { const k = (now - bloodT) / 1000, a = k < 4 ? k / 4 : k < 11 ? 1 : k < 17 ? 1 - (k - 11) / 6 : 0; bloodDisc.setAttribute('opacity', (a * 0.9).toFixed(3)); bloodGlow.setAttribute('opacity', (a * 0.8).toFixed(3)); if (k >= 17) bloodT = 0; }
   };
   skyApi = { cloud: () => g?.isConnected && cloud(), blood: () => { bloodT = performance.now(); }, bat: () => g?.isConnected && bat() };
-  nextBat = 3; nextCloud = 22; nextBlood = 50; skyOn = true; build(); skyRaf = requestAnimationFrame(frame);
-  skyUndo = () => { skyOn = false; cancelAnimationFrame(skyRaf); document.querySelector('.hcpic .h666sky')?.remove(); }; undo.push(skyUndo);
+  nextBat = 3; nextCloud = 22; nextBlood = 50; skyOn = true; build(); lastBuild = performance.now(); skyRaf = requestAnimationFrame(frame);
+  skyUndo = () => { skyOn = false; cancelAnimationFrame(skyRaf); document.querySelector('.hcpic .h666sky')?.remove(); }; if (!ambient) undo.push(skyUndo);
 }
 function skyStop() { if (!skyOn) return; skyUndo?.(); } // the lights have died: no more bats, clouds or red moon
 
@@ -299,39 +300,49 @@ function glassBreak() { // four layers, as sound designers build glass: a tick a
   for (let k = 0; k < 26; k++) { const at = t + 0.25 + Math.pow(k / 26, 1.6) * 2.4 + rnd(0, 0.05), f = rnd(2800, 9000), c = a.createOscillator(), cg = a.createGain(); c.type = 'sine'; c.frequency.value = f; // the tail: pieces landing and ringing
     cg.gain.setValueAtTime(0.0001, at); cg.gain.exponentialRampToValueAtTime(rnd(0.05, 0.16) * (1 - k / 40), at + 0.004); cg.gain.exponentialRampToValueAtTime(0.0001, at + rnd(0.12, 0.35)); c.connect(cg).connect(out); c.start(at); c.stop(at + 0.4); }
 }
-function shards() { // loose pieces of glass break away from the screen and fall, turning as they go; a few are left lying at the bottom
-  const g = []; const n = 30;
+function shards(r) { // small loose pieces of glass break away from the chat board only and fall, turning as they go; a few are left lying at the bottom
+  const g = []; const n = 22;
   for (let i = 0; i < n; i++) {
-    const w = rnd(34, 150), h = rnd(30, 130), x = rnd(0, innerWidth - w * 0.5), y = rnd(-20, innerHeight * 0.55), e = mk('div', 'h666shard');
-    const pts = Array.from({ length: 3 + (Math.random() < 0.5 ? 1 : 0) }, (_, k, A) => { const a = (k / A.length) * Math.PI * 2 + rnd(-0.5, 0.5), r = rnd(0.55, 1); return `${(50 + Math.cos(a) * 50 * r).toFixed(0)}% ${(50 + Math.sin(a) * 50 * r).toFixed(0)}%`; });
+    const w = rnd(22, 90), h = rnd(20, 80), x = rnd(r.left, r.right - w), y = rnd(r.top, r.bottom - h), e = mk('div', 'h666shard');
+    const pts = Array.from({ length: 3 + (Math.random() < 0.5 ? 1 : 0) }, (_, k, A) => { const a = (k / A.length) * Math.PI * 2 + rnd(-0.5, 0.5), rr = rnd(0.55, 1); return `${(50 + Math.cos(a) * 50 * rr).toFixed(0)}% ${(50 + Math.sin(a) * 50 * rr).toFixed(0)}%`; });
     e.style.setProperty('left', x + 'px'); e.style.setProperty('top', y + 'px'); e.style.setProperty('width', w + 'px'); e.style.setProperty('height', h + 'px'); e.style.setProperty('clip-path', `polygon(${pts.join(',')})`);
-    const rest = innerHeight - y - h * 0.5 - rnd(0, 26), keep = i % 6 === 0, dur = rnd(0.9, 1.9) * 1000, dx = rnd(-60, 60), rot = rnd(-200, 200);
-    const an = e.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 0.95 }, { transform: `translate(${dx * 0.4}px, ${rest * 0.12}px) rotate(${rot * 0.2}deg)`, opacity: 0.95, offset: 0.35 }, { transform: `translate(${dx}px, ${rest}px) rotate(${rot}deg)`, opacity: keep ? 0.7 : 0 }], { duration: dur, delay: rnd(0, 700), easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'forwards' });
-    g.push(an);
+    const rest = innerHeight - y - h * 0.5 - rnd(0, 26), keep = i % 5 === 0, dur = rnd(0.9, 1.9) * 1000, dx = rnd(-60, 60), rot = rnd(-200, 200);
+    g.push(e.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 0.95 }, { transform: `translate(${dx * 0.4}px, ${rest * 0.12}px) rotate(${rot * 0.2}deg)`, opacity: 0.95, offset: 0.35 }, { transform: `translate(${dx}px, ${rest}px) rotate(${rot}deg)`, opacity: keep ? 0.7 : 0 }], { duration: dur, delay: rnd(0, 500), easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'forwards' }));
   }
   undo.push(() => g.forEach((an) => an.cancel()));
+}
+function breakBoard(chat, fall) { // the chat board cracks and falls apart in jagged pieces, each with a bright broken edge, each falling its own way until it lies on the floor
+  const r0 = chat.getBoundingClientRect(), C = 4, R = 3, j = (v, m) => v + rnd(-m, m), P = [];
+  for (let i = 0; i <= C; i++) { P[i] = []; for (let k = 0; k <= R; k++) P[i][k] = [i === 0 ? 0 : i === C ? 100 : j(i * 100 / C, 8), k === 0 ? 0 : k === R ? 100 : j(k * 100 / R, 9)]; }
+  const edge = new Map(), mid = (a, b) => { const key = a.join() + '|' + b.join(), key2 = b.join() + '|' + a.join(); if (edge.has(key)) return edge.get(key); if (edge.has(key2)) return edge.get(key2); const m = [(a[0] + b[0]) / 2 + rnd(-3, 3), (a[1] + b[1]) / 2 + rnd(-3, 3)]; edge.set(key, m); return m; };
+  const cells = []; for (let i = 0; i < C; i++) for (let k = 0; k < R; k++) { const q = [P[i][k], P[i + 1][k], P[i + 1][k + 1], P[i][k + 1]], poly = []; for (let n = 0; n < 4; n++) { poly.push(q[n]); const a = q[n], b = q[(n + 1) % 4]; if (!((a[0] === 0 && b[0] === 0) || (a[0] === 100 && b[0] === 100) || (a[1] === 0 && b[1] === 0) || (a[1] === 100 && b[1] === 100))) poly.push(mid(a, b)); } cells.push(poly); }
+  const rim = (poly) => `<svg class="hpiece" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${poly.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="rgba(10,14,20,.8)" stroke-width="7" vector-effect="non-scaling-stroke"/><polygon points="${poly.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="rgba(225,242,250,.75)" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg>`;
+  cells.forEach((poly, n) => {
+    const el = n === 0 ? chat : chat.cloneNode(true), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, bot = Math.max(...ys);
+    if (n) { el.classList.add('hclone', 'hsplit-b'); el.setAttribute('aria-hidden', 'true'); el.setAttribute('inert', '');
+      for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) el.style.setProperty(k, v + 'px');
+      const sc = chat.querySelector('canvas.h666blood'), dc = el.querySelector('canvas.h666blood'); try { dc?.getContext('2d').drawImage(sc, 0, 0); } catch { /* no blood to copy */ }
+      chat.parentElement.append(el); nodes.add(el); }
+    el.insertAdjacentHTML('beforeend', rim(poly)); el.style.setProperty('clip-path', `polygon(${poly.map((p) => `${p[0].toFixed(1)}% ${p[1].toFixed(1)}%`).join(',')})`); el.style.setProperty('transform-origin', `${cx.toFixed(0)}% ${cy.toFixed(0)}%`);
+    const dir = cx < 50 ? -1 : 1; fall(el, dir, vh0 => Math.max(0, innerHeight - (r0.top + r0.height * bot / 100) - rnd(0, 18)));
+  });
+  undo.push(() => { chat.style.removeProperty('clip-path'); chat.style.removeProperty('transform-origin'); chat.querySelector(':scope > .hpiece')?.remove(); });
 }
 function crash() {
   ended = true; cursorOff(); clearInterval(beatIv); cls('h666beat', false); cls('h666tremble', false); cls('h666flick', false);
   boom(); cls('h666quake', true); later(0.9, () => cls('h666quake', false)); mk('div', 'h666flash'); later(0.4, () => document.querySelector('.h666flash')?.remove());
   const vh = innerHeight, els = [...document.querySelectorAll('.shell > .panel, .shell > .side > *, .topbar > *')].filter((e) => e.getBoundingClientRect().height > 0);
-  const fall = (el, dir) => {
+  const fall = (el, dir, fyOf) => {
     const r = el.getBoundingClientRect(), tall = r.height > 300;
-    el.style.setProperty('--fy', Math.max(0, vh - r.bottom - rnd(0, 26)).toFixed(0) + 'px'); el.style.setProperty('--fx', ((dir || (Math.random() < 0.5 ? -1 : 1)) * rnd(10, 90)).toFixed(0) + 'px');
+    el.style.setProperty('--fy', (fyOf ? fyOf() : Math.max(0, vh - r.bottom - rnd(0, 26))).toFixed(0) + 'px'); el.style.setProperty('--fx', ((dir || (Math.random() < 0.5 ? -1 : 1)) * rnd(10, 90)).toFixed(0) + 'px');
     el.style.setProperty('--fr', ((dir || (Math.random() < 0.5 ? -1 : 1)) * (tall ? rnd(8, 26) : rnd(14, 60))).toFixed(0) + 'deg'); el.style.setProperty('--fd', rnd(0, 0.3).toFixed(2) + 's');
     el.classList.add('h666fall'); undo.push(() => { el.classList.remove('h666fall', 'hsplit-a'); for (const k of ['--fx', '--fy', '--fr', '--fd']) el.style.removeProperty(k); });
   };
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat && !chat.querySelector('.hglass')) { const gl = document.createElement('div'); gl.className = 'hglass hglass-end'; gl.setAttribute('aria-hidden', 'true'); chat.append(gl); } // the glass of the chat is cracked as it breaks, and both halves carry the cracks down
-  import('/glassfx.js').then((g) => { if (chat) g.ensure('b', chat.offsetWidth, chat.offsetHeight); g.ensure('c', innerWidth, innerHeight); }).catch(() => {});
-  glassBreak(); mk('div', 'h666shatter'); later(0.15, shards); // the whole screen is shattered glass for the rest of the room, and loose pieces of it fall away
-  if (chat) { // the chat window breaks in two along the crack, and each half falls its own way
-    const r0 = chat.getBoundingClientRect(), b = chat.cloneNode(true);
-    b.classList.add('hclone', 'hsplit-b'); b.setAttribute('aria-hidden', 'true'); b.setAttribute('inert', '');
-    for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) b.style.setProperty(k, v + 'px');
-    const sc = chat.querySelector('canvas.h666blood'), dc = b.querySelector('canvas.h666blood'); try { dc?.getContext('2d').drawImage(sc, 0, 0); } catch { /* no blood to copy */ } // the clone is a copy of the page, not of what was drawn on the canvas
-    chat.parentElement.append(b); nodes.add(b); chat.classList.add('hsplit-a'); fall(chat, -1); fall(b, 1);
-  }
+  import('/glassfx.js').then((g) => { if (chat) g.ensure('b', chat.offsetWidth, chat.offsetHeight); }).catch(() => {});
+  glassBreak(); // only the chat board is glass: it cracks, then falls apart in pieces (the rest of the page just falls)
+  if (chat) { const rr = chat.getBoundingClientRect(); later(0.5, () => { breakBoard(chat, fall); shards(rr); }); }
   const left = els.find((e) => e.matches('.shell > .panel.rooms'));
   if (left) { left.classList.add('h666collapse'); undo.push(() => left.classList.remove('h666collapse')); } // the left column tips over and slides out of the frame; only its bottom corner is left
   els.filter((e) => e !== chat && e !== left && !e.matches('.topbar, .topbar > *')).forEach((e) => fall(e)); // the top bar stays standing (scorched) so you can still leave
@@ -351,7 +362,7 @@ const GAPS = [[0, 0], [12, 6], [31, 15.5], [41, 23.5], [51, 31.5], [61, 39.5], [
 const T = (t) => { const a = T0(t); for (let i = 1; i < GAPS.length; i++) if (a <= GAPS[i][0]) { const [x0, y0] = GAPS[i - 1], [x1, y1] = GAPS[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a - 332.7 + 253.5; };
 function begin() {
   later(3, () => { for (const f of ['glass_b_edge.webp', 'glass_c_edge.webp', 'glass_b_map.webp', 'glass_c_map.webp']) { const im = new Image(); im.src = '/haunt/' + f; } }); // ready before the collapse
-  later(2, skyFx);
+  later(2, () => skyFx(false));
   later(T(90), drips);
   later(T(150), stamps);
   later(T(180), talkBack);
@@ -383,6 +394,7 @@ function begin() {
   later(T(619.4), crash);
 }
 
+export function ambient() { skyFx(true); } // the sky for every haunted room
 export function start(c) { if (on) return; ctx = c; on = true; ended = false; begin(); }
 export function stop() {
   on = false; ended = false; clearInterval(beatIv); try { spookySrc?.stop(); } catch { /* not playing */ } spookySrc = null; for (const t of timers) clearTimeout(t); timers.clear();

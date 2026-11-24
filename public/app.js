@@ -1460,7 +1460,7 @@ function h666Ruined() { unlock('hh_dead'); // the room has ended: nothing in it 
 }
 const stopDictationNow = () => { try { document.querySelector('button.mic[aria-pressed="true"]')?.click(); } catch { /* ignore */ } };
 function h666Stop() {
-  h666fxMod?.then((m) => m.stop()).catch(() => {}); h666.dead = false;
+  h666fxMod?.then((m) => { m.stop(); m.ambient(); }).catch(() => {}); h666.dead = false;
   if (!h666.on) return; h666.on = false;
   h666.timers.forEach(clearTimeout); h666.timers = [];
   document.body.classList.remove('h666', 'h666blind'); h666.swallow = false; document.querySelector('.h666n')?.remove(); h666Title(false);
@@ -1646,6 +1646,7 @@ function horrorScene() {
     wrap.querySelector('.hcimg').addEventListener('error', () => { wrap.innerHTML = horrorCemetery(); }, { once: true });
   };
   build();
+  setTimeout(() => { if (el.isConnected && !h666.on && !document.body.classList.contains('horrorcalm')) (h666fxMod ||= import('/h666fx.js')).then((m) => { if (!h666.on) m.ambient(); }).catch(() => {}); }, 1500); // bats, clouds and the red moon in every haunted room
   // A phone turned on its side (or a window reshaped) gets the other picture.
   const mq = matchMedia('(orientation: portrait)'), onTurn = () => { if (!el.isConnected) { mq.removeEventListener('change', onTurn); return; } build(); };
   mq.addEventListener('change', onTurn);

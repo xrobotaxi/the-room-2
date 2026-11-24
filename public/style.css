@@ -1992,3 +1992,6 @@ body.matrix button.mic[aria-pressed="true"] .phonesvg { transform: rotate(45deg)
 @keyframes h666shat { from { --gr: 0%; } to { --gr: 140%; } }
 .h666shard { position: fixed; z-index: 2845; pointer-events: none; background: linear-gradient(135deg, rgba(235, 246, 252, .34), rgba(120, 150, 165, .1) 55%, rgba(10, 14, 20, .35)); will-change: transform, opacity; }
 .h666blood { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 7; pointer-events: none; }
+
+.hpiece { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
+.hclone .hglass { -webkit-backdrop-filter: none; backdrop-filter: none; }

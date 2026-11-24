@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.354
+
+- Room 666 collapse: only the chat board is broken now, not your whole screen. The board cracks, then falls apart in jagged pieces with bright broken edges, each piece landing on its own; small glass bits fall from the board only.
+- The bats, drifting clouds over the moon and the occasional blood-red moon now run in every haunted-theme room (with Raise the dead on), not just room 666. The hanging figure in the tree stays 666 only.
+
 ## 2.0.0-alpha.353
 
 - Cracked glass rebuilt from research into how film and game artists make glass: each crack is a thin bright edge with a dark seam beside it and a faint color fringe (not a white line), and the room behind the glass is bent along the cracks, with every piece showing the picture slightly shifted (Chrome and Edge; other browsers show the cracks without the bending). At the collapse of room 666 the screen shatters outward from the middle, loose shards fall and some stay lying at the bottom, and a four-layer glass sound plays (crack, thump, body, a tail of high pings).
