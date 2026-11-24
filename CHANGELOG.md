@@ -12,7 +12,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 
 ## 2.0.0-alpha.365
 
-- Neon Coast radio: the Neon Club in-game track is now a station on the dial (right after the three synth stations, before the SomaFM ones). Tap the line under the room name to tune through.
+- Neon Coast FM has a fourth station, NEON CLUB 107.3: the Neon Club in-game track, after Neon Hits, Night Drive and Sunset Classics. Tap the line under the room name to tune through.
 
 ## 2.0.0-alpha.364
 

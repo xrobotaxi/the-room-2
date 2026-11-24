@@ -1010,6 +1010,7 @@ body.appview.neon .chathead .tagline { cursor: pointer; }
 body.appview.neon .chathead .tagline[data-fm="0"]::after { content: '\266A  NEON COAST FM  \00B7  98.7  \00B7  NEON HITS  \00B7  ON AIR'; }
 body.appview.neon .chathead .tagline[data-fm="1"]::after { content: '\266A  NEON COAST FM  \00B7  101.1  \00B7  NIGHT DRIVE'; }
 body.appview.neon .chathead .tagline[data-fm="2"]::after { content: '\266A  NEON COAST FM  \00B7  104.5  \00B7  SUNSET CLASSICS'; }
+body.appview.neon .chathead .tagline[data-fm="3"]::after { content: '\266A  NEON COAST FM  \00B7  107.3  \00B7  NEON CLUB'; }
 .searchrooms { display: grid; gap: 4px; max-height: 18vh; overflow: auto; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, .3); border-radius: 10px; }
 
 /* The dice outside Neon Coast takes the colours of the current theme (white/black, or the Future blue) */

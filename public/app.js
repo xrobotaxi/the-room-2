@@ -2004,17 +2004,17 @@ function neonTune() {
     s.connect(f).connect(g).connect(ac.destination); s.start(t); s.stop(t + 0.25);
   } catch { /* optional */ }
 }
-// Neon Coast FM: three stations of original synthwave, made on the spot with the browser's own sound (no recordings).
+// Neon Coast FM: three stations of original synthwave plus the Neon Club track, made on the spot with the browser's own sound (no recordings).
 // Tap the line under the room name to tune in, tap again to change station, and once more to switch off.
 const mtof = (n) => 440 * 2 ** ((n - 69) / 12);
 const STATIONS = [
   { name: 'NEON HITS', bpm: 112, prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], kick: [0, 4, 8, 12], hat: [2, 6, 10, 14], clap: [4, 12], bass: [0, 3, 6, 8, 11, 14], arp: [0, 2, 4, 6, 8, 10, 12, 14], lead: 'sawtooth' },
   { name: 'NIGHT DRIVE', bpm: 92, prog: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 55, 59]], kick: [0, 7, 10], hat: [4, 12], clap: [8], bass: [0, 6, 8, 14], arp: [0, 3, 6, 9, 12, 14], lead: 'square' },
   { name: 'SUNSET CLASSICS', bpm: 120, prog: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]], kick: [0, 8], hat: [0, 2, 4, 6, 8, 10, 12, 14], clap: [4, 12], bass: [0, 2, 4, 6, 8, 10, 12, 14], arp: [1, 3, 5, 7, 9, 11, 13, 15], lead: 'triangle' },
+  { name: 'NEON CLUB', file: '/sfx/nc-play.mp3' },
 ];
 // Real internet stations after the three synth ones (dial positions 3 and up). They play straight from the stations' own free streams.
 const LIVE = [
-  { name: 'NEON CLUB', by: 'Neon Coast original', url: '/sfx/nc-play.mp3', loop: true },
   { name: 'VAPORWAVES', by: 'SomaFM', url: 'https://ice1.somafm.com/vaporwaves-128-mp3' },
   { name: 'GROOVE SALAD', by: 'SomaFM', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
   { name: 'SECRET AGENT', by: 'SomaFM', url: 'https://ice1.somafm.com/secretagent-128-mp3' },
@@ -2034,8 +2034,14 @@ function radioOff() {
 function radioOn(idx) {
   radioOff();
   if (!soundOn()) return false;
+  if (STATIONS[idx]?.file) {
+    const a = new Audio(); a.volume = 0.6; a.loop = true; a.src = STATIONS[idx].file; radioPlayer = { audio: a, idx };
+    a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', STATIONS[idx].name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
+    a.play().catch(() => {});
+    return true;
+  }
   if (idx >= STATIONS.length) {
-    const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.loop = !!st.loop; a.src = st.url;
+    const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.src = st.url;
     radioPlayer = { audio: a, idx };
     a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', st.name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
     a.play().catch(() => {});
