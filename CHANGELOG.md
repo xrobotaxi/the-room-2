@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.342
+
+- Neon Coast now follows the time of day and fades smoothly between skies: dawn (5-8 am, a low orange sun), day (8 am-5 pm, blue sky, bright sun, white clouds), dusk (5-9 pm, the sunset) and night (9 pm-5 am, deep sky, moon, stars, lit windows, shooting stars). Preview any of them by adding ?sky=dawn, day, dusk or night to the address; ?sky=auto goes back to the clock.
+- Palm cut-outs cleaned up (no stray specks).
+
 ## 2.0.0-alpha.341
 
 - Neon Coast wallpaper now moves: the palm trees sway in the wind (cut out of the picture so they bend from the trunk), clouds drift across the sky, birds fly past and a shooting star crosses now and then. Same picture as before.

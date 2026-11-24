@@ -1922,3 +1922,24 @@ body.neonnight .neonscene.wpx::after { background: rgba(6, 0, 28, .3); }
 @keyframes wpnBird { from { transform: translate(-60px, var(--y)) scale(var(--sc)); } to { transform: translate(1660px, calc(var(--y) - 50px)) scale(var(--sc)); } }
 .wpn-bird .flap { transform-box: fill-box; transform-origin: 50% 100%; animation: wpnFlap .85s ease-in-out infinite alternate; }
 @keyframes wpnFlap { from { transform: scaleY(1); } to { transform: scaleY(-.55); } }
+
+/* Neon Coast day and night: dawn, day and night skies fade in over the sunset picture */
+@property --cc { syntax: '<color>'; inherits: true; initial-value: #ffb8e6; }
+.wpsky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 6s ease-in-out; pointer-events: none; }
+.neonscene[data-sky=dawn] .wpsky-dawn, .neonscene[data-sky=day] .wpsky-day, .neonscene[data-sky=night] .wpsky-night { opacity: 1; }
+.wpg { opacity: 0; transition: opacity 6s ease-in-out; }
+.neonscene[data-sky=dawn] .wpg-dawn, .neonscene[data-sky=day] .wpg-day, .neonscene[data-sky=dusk] .wpg-dusk, .neonscene[data-sky=night] .wpg-night,
+.neonscene[data-sky=dusk] .wpg-win, .neonscene[data-sky=night] .wpg-win { opacity: 1; }
+.neonscene[data-sky=dawn] .wpg-win { opacity: .35; }
+.wpfxsvg { --cc: #ffb8e6; transition: --cc 6s ease-in-out; }
+.wpfxsvg stop.cc { stop-color: var(--cc); }
+.neonscene[data-sky=dawn] .wpfxsvg { --cc: #ffd9c4; }
+.neonscene[data-sky=day] .wpfxsvg { --cc: #ffffff; }
+.neonscene[data-sky=night] .wpfxsvg { --cc: #6a5cd6; }
+.wpn-cloud { transition: opacity 6s; }
+.neonscene[data-sky=day] .wpn-cloud { opacity: 1; }
+.neonscene[data-sky=night] .wpn-cloud { opacity: .3; }
+.neonscene[data-sky=day].wpstagebg::after { background: rgba(255, 255, 255, 0); }
+.neonscene[data-sky=dawn].wpstagebg::after { background: rgba(40, 10, 40, .08); }
+.neonscene[data-sky=night] .wpn-shoot { display: block; } .neonscene:not([data-sky=night]) .wpn-shoot { display: none; }
+.neonscene[data-sky=day] .wpf-mist, .neonscene[data-sky=night] .wpf-mist { display: none; }
