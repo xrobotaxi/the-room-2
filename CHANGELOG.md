@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.361
+
+- The Interstellar entrance now starts from the room button itself. Three seconds after the room opens, the two door halves of the "Your room" button slide apart over a bright opening; as they near the end the whole page starts to drift toward it, and a moment after they are fully open it shoots through into hyperspace and arrives at Signal Lock.
+
 ## 2.0.0-alpha.360
 
 - The Interstellar room (Future theme) now has a cargo-door button (a painted sci-fi door with a stencilled letter I) and a new entrance. Three seconds after the room opens the cargo doors slide apart with a hiss, motor whine and clunk, you drift toward the opening, shoot into hyperspace, and arrive at Signal Lock. The door pictures were made with Higgsfield.

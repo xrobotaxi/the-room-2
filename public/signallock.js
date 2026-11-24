@@ -98,7 +98,7 @@ function drawIntro(dt) {
   g.save(); g.translate(cx, cy); g.scale(zoom, zoom); g.translate(-cx, -cy);
   const lg = g.createRadialGradient(cx, cy, 10, cx, cy, 460); lg.addColorStop(0, '#eaf6ff'); lg.addColorStop(0.35, '#7fb9ff'); lg.addColorStop(1, '#06102a'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
   g.fillStyle = '#fff'; for (let i = 0; i < 90; i++) { const sx = (i * 137.5) % W, sy = (i * 71.3) % H; g.fillRect(sx, sy, 1.5, 1.5); }
-  if (zoom < 6) drawDoors(open, it);
+  if (zoom < 6 && !fromBtn) drawDoors(open, it);
   g.restore();
   // hyperspace: the stars become lines racing out of the centre
   if (hyper > 0) {
@@ -162,11 +162,39 @@ function frame(now) {
   g.font = '12px ui-monospace, Menlo, Consolas, monospace'; g.fillStyle = 'rgba(160,200,255,0.5)'; g.textAlign = 'left'; g.fillText('BEST STREAK ' + best, 18, 26);
   g.restore();
 }
+
+// The button flight: the Interstellar room button in the rooms list is the cargo door. Its two halves slide apart, the whole page drifts toward the opening, then shoots through into hyperspace.
+let flyRaf = 0, appEl = null, fromBtn = false;
+function flyFromButton(link) {
+  appEl = document.getElementById('app'); if (!appEl) return false;
+  const r = link.getBoundingClientRect(), ar = appEl.getBoundingClientRect(); if (!r.width) return false;
+  appEl.style.setProperty('transform-origin', `${r.left + r.width / 2 - ar.left}px ${r.top + r.height / 2 - ar.top}px`); appEl.style.setProperty('will-change', 'transform');
+  const t0f = performance.now(); let handed = false;
+  scheduleSounds();
+  const tick = (now) => {
+    if (!on) return; const t = (now - t0f) / 1000;
+    const lk = document.querySelector('a.roomlink.cargo'); if (lk && !lk.classList.contains('opening')) lk.classList.add('opening'); // the list can redraw while we fly: put the class back
+    let sc = 1; if (t > 2.2) sc = 1 + 0.5 * Math.pow(Math.min(1, (t - 2.2) / 1.7), 1.6); // the doors are nearly open: start to drift forward, slowly
+    if (t > 3.9) sc = 1.5 * Math.exp(3.7 * (t - 3.9)); // a moment after they are fully open: shoot through
+    appEl.style.setProperty('transform', `scale(${sc.toFixed(3)})`);
+    if (t > 4.7 && !handed) { // the bright opening fills the screen: hand over to the hyperspace screen
+      handed = true; root = document.createElement('div'); root.className = 'sgl'; cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv'; g = cv.getContext('2d');
+      const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
+      root.append(cv, bye); document.body.append(root); listen(cv, 'pointerdown', (e) => { e.preventDefault(); if (phase === 'game') hitTest(); });
+      fromBtn = true; it = 4.95; phase = 'intro'; t0 = performance.now(); raf = requestAnimationFrame(frame);
+      setTimeout(() => { appEl?.style.removeProperty('transform'); appEl?.style.removeProperty('transform-origin'); appEl?.style.removeProperty('will-change'); document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); }, 250);
+      return;
+    }
+    flyRaf = requestAnimationFrame(tick);
+  };
+  flyRaf = requestAnimationFrame(tick); return true;
+}
 export function start(c) {
-  if (on) return; ctx = c; on = true; streak = 0; best = 0; speed = 1.7; tol = 0.34; won = false; burst = []; rings = []; ang = 0; msg = ''; msgT = 0; phase = 'wait'; it = 0; makeStars(); loadDoors();
+  if (on) return; ctx = c; on = true; streak = 0; best = 0; speed = 1.7; tol = 0.34; won = false; burst = []; rings = []; ang = 0; msg = ''; msgT = 0; phase = 'wait'; it = 0; fromBtn = false; makeStars(); loadDoors();
   // Three seconds after the room opens the doors begin to open.
   waitTimer = setTimeout(() => {
     if (!on) return;
+    const link = document.querySelector('a.roomlink.cargo'); if (link && flyFromButton(link)) { link.classList.add('opening'); return; }
     root = document.createElement('div'); root.className = 'sgl';
     cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv'; g = cv.getContext('2d');
     const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
@@ -177,6 +205,6 @@ export function start(c) {
   listen(window, 'keydown', (e) => { if (e.key === 'Escape') ctx.leave?.(); else if (e.code === 'Space' && phase === 'game') { e.preventDefault(); hitTest(); } });
 }
 export function stop() {
-  on = false; clearTimeout(waitTimer); introSounds.forEach(clearTimeout); introSounds = []; phase = 'wait'; cancelAnimationFrame(raf); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
+  on = false; clearTimeout(waitTimer); cancelAnimationFrame(flyRaf); if (appEl) { appEl.style.removeProperty('transform'); appEl.style.removeProperty('transform-origin'); appEl.style.removeProperty('will-change'); } document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); introSounds.forEach(clearTimeout); introSounds = []; phase = 'wait'; cancelAnimationFrame(raf); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
   root?.remove(); root = cv = g = null;
 }
