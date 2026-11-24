@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.364
+
+- Neon Club: real weapon art (generated) for the bat, knife, pistol, SMG and shotgun. They show on the floor, in the hero's and guards' hands, when thrown, and next to the weapon name in the corner.
+
 ## 2.0.0-alpha.363
 
 - Neon Club: new top-down character art. The hero has a pink jacket, white pants and curly dark hair like the title picture; the guards get the same build with their own colors, hair and skin tones, and walking legs.
