@@ -25,6 +25,7 @@ export default function Root() {
         <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
         <Stack.Screen name="(app)/index" options={{ title: 'Rooms' }} />
         <Stack.Screen name="(app)/room/[id]" options={{ title: '' }} />
+        <Stack.Screen name="(app)/alexa" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="(app)/settings" options={{ title: 'Settings' }} />
       </Stack>
     </Session.Provider>
