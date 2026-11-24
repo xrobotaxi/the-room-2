@@ -306,6 +306,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
       return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
+    if (is('POST', 'auth', 'apple-app')) {
+      if (authLimited(req)) throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
+      const body = await readJson(req);
+      let who;
+      try { who = await apple.verifyApp(body.identity_token, body.name); } catch { throw new AppError(401, 'apple_failed', 'Apple sign-in did not check out. Please try again.'); }
+      const { token, user } = await core.appleSignIn(who);
+      return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
+    }
     if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled(), apple: apple.enabled() });
     // For the public pricing page: are paid plans open to everyone yet?
     if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });

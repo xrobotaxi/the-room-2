@@ -78,5 +78,23 @@ export function createApple(cfg) {
     return { sub: String(c.sub), email, name };
   }
 
-  return { enabled, start, finish, clientSecret };
+  // The iPhone app signs in natively: Apple hands the app a signed identity token (aud = the app's bundle ID). Same signature check, no code exchange.
+  async function verifyApp(idToken, userName) {
+    const parts = String(idToken || '').split('.');
+    if (parts.length !== 3) throw new Error('token');
+    let head, c;
+    try { head = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')); c = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); } catch { throw new Error('token'); }
+    if (head.alg !== 'RS256') throw new Error('alg');
+    const jwk = (await jwks()).find((k) => k.kid === head.kid);
+    if (!jwk) throw new Error('key');
+    const ok = crypto.verify('sha256', Buffer.from(parts[0] + '.' + parts[1]), crypto.createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(parts[2], 'base64url'));
+    if (!ok) throw new Error('signature');
+    if (c.iss !== ISS || c.aud !== (cfg.appleAppId || 'com.twobot2.app') || !(c.exp * 1000 > Date.now()) || !c.sub) throw new Error('claims');
+    let email = typeof c.email === 'string' ? c.email.trim().toLowerCase() : '';
+    const verified = c.email_verified === true || c.email_verified === 'true';
+    if (email && (!verified || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) email = '';
+    return { sub: String(c.sub), email, name: String(userName || '').trim().slice(0, 60) };
+  }
+
+  return { enabled, start, finish, clientSecret, verifyApp };
 }
