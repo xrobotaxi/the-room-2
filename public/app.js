@@ -1934,7 +1934,9 @@ function phraseEgg(text) {
   if (CARLIN.test(text || '')) unlock('seven_words');
   const t = String(text).toLowerCase();
   const sk = /\bsky\s*=\s*(dawn|day|dusk|night|auto)\b/.exec(t);
-  if (sk && packOn()) { skyOverride = sk[1] === 'auto' ? null : sk[1]; try { skyOverride ? localStorage.setItem('skyForce', skyOverride) : localStorage.removeItem('skyForce'); } catch { /* ignore */ } paintNight(); neonBanner(sk[1] === 'auto' ? 'SKY: AUTO' : 'SKY: ' + sk[1].toUpperCase(), sk[1] === 'auto' ? 'FOLLOWING THE CLOCK' : 'TYPE SKY=AUTO TO RESET'); }
+  const mx = /\b(matrix|crt)\s*=\s*(classic|movie|clean|on)\b/.exec(t);
+  if (mx && matrixOn()) { const classic = mx[1] === 'matrix' && mx[2] === 'classic', clean = mx[1] === 'crt' && mx[2] === 'clean', k = mx[1] === 'crt' ? 'clean' : 'classic', on = mx[1] === 'crt' ? clean : classic; (matrixMod ||= import('/matrixfx.js')).then((x) => x.setMode(k, on)).catch(() => {}); neonBanner(mx[1] === 'crt' ? (clean ? 'CRT: CLEAN TEXT' : 'CRT: FULL EFFECT') : (classic ? 'CODE: CLASSIC' : 'CODE: MOVIE'), 'TYPE ' + (mx[1] === 'crt' ? 'CRT=ON TO RESTORE' : 'MATRIX=MOVIE TO RESTORE')); }
+  else if (sk && packOn()) { skyOverride = sk[1] === 'auto' ? null : sk[1]; try { skyOverride ? localStorage.setItem('skyForce', skyOverride) : localStorage.removeItem('skyForce'); } catch { /* ignore */ } paintNight(); neonBanner(sk[1] === 'auto' ? 'SKY: AUTO' : 'SKY: ' + sk[1].toUpperCase(), sk[1] === 'auto' ? 'FOLLOWING THE CLOCK' : 'TYPE SKY=AUTO TO RESET'); }
   else if (t.includes('welcome to miami')) { unlock('magic_words'); neonBanner('WELCOME TO MIAMI', 'POPULATION: YOU', true); fireworks(); }
   else if (t.includes('golden hour')) { unlock('magic_words'); skyForce = 'dusk'; paintSky(); neonBanner('GOLDEN HOUR', 'ENJOY THE VIEW'); setTimeout(() => { skyForce = null; paintSky(); }, 25_000); }
   else if (t.includes('turn it up')) { unlock('magic_words'); heatBoost = Date.now() + 15_000; neonBanner('TURN IT UP', 'HEAT AT MAX'); if (heatRedraw) { heatRedraw(); setTimeout(heatRedraw, 15_200); } }

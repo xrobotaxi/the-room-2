@@ -6,6 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.344
+
+- Digital Rain: new movie-style entrance. The code falls over the screen and each column has a bright falling head that leaves the room behind it; the glyphs above the head fade so the room shows through, and a few hang on before they go. Type `matrix=classic` in chat to go back to the old patchwork entrance, `matrix=movie` to restore.
+- Digital Rain: messages now arrive as scrambled code that settles into text from left to right (the old typewriter is still there with `matrix=classic`).
+- Digital Rain CRT: finer scanlines with a faint RGB mask, a phosphor glow on new messages, and an occasional tube hiccup. `crt=clean` turns the screen effects off for easy reading, `crt=on` brings them back.
+
 ## 2.0.0-alpha.343
 
 - Type `sky=dawn`, `sky=day`, `sky=dusk` or `sky=night` in the chat (Neon theme) and the wallpaper changes to that sky; `sky=auto` goes back to the clock.

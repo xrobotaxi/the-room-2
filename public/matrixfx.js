@@ -60,7 +60,7 @@ function loop(t) {
   if (bg?.out && !frozen) { bg.step(); bg.out.drawImage(bg.cv, 0, 0); }
 }
 export function start() {
-  if (running) return; running = true; buildBackground(); raf = requestAnimationFrame(loop);
+  if (running) return; running = true; document.body.classList.toggle('mxclean', modeOn('clean')); buildBackground(); raf = requestAnimationFrame(loop);
   onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (running) buildBackground(); }, 250); };
   addEventListener('resize', onResize);
   extras();
@@ -68,7 +68,7 @@ export function start() {
 
 // ---------- the entrance ----------
 let introState = null;
-export function intro() {
+function introClassic() {
   if (introState) return; if (!running) start();
   const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxintro'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
   const ctx = cv.getContext('2d'); ctx.scale(D, D);
@@ -112,6 +112,66 @@ export function intro() {
   introState.raf = requestAnimationFrame(frame);
   introState.finish = finish;
 }
+
+// The movie entrance: the code falls over the whole screen as before, but now each column has a bright falling head that leaves the room
+// behind it. The glyphs just above a head fade out gradually so the room shows through the code, and a few glyphs hang on for a moment
+// before they go. Columns start at different moments in waves, so the room rains in rather than being switched on. (intro=classic goes back to patches.)
+function introMovie() {
+  if (introState) return; if (!running) start();
+  const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxintro'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
+  const ctx = cv.getContext('2d'); ctx.scale(D, D);
+  const buf = new Rain(W, H, D); for (let i = 0; i < 120; i++) buf.step();
+  const cols = Math.ceil(W / FS), rows = Math.ceil(H / FS), TR = 20;
+  const waves = Array.from({ length: 4 }, () => ({ x: rnd(0, W), t: rnd(0, 1.1) }));
+  const S = [], V = [], last = []; let end = 0;
+  for (let c = 0; c < cols; c++) {
+    const x = c * FS; S[c] = Math.min(...waves.map((q) => q.t + Math.abs(x - q.x) / W * 2.0)) + rnd(0, 0.5); V[c] = rnd(32, 60); last[c] = -1;
+    end = Math.max(end, S[c] + (rows + TR + 4) / V[c]);
+  }
+  const hang = []; // glyphs that stay behind for a moment after the head has passed
+  cover = document.querySelector('.mxcover'); introState = { cv, done: false };
+  document.body.append(cv);
+  const t0 = performance.now(); let lastStep = 0, n = 0;
+  const finish = () => {
+    if (!introState || introState.done) return; introState.done = true; cancelAnimationFrame(introState.raf);
+    cv.remove(); cover?.remove(); cover = null; document.querySelector('.mxcover')?.remove();
+    for (const ev of ['pointerdown', 'keydown']) document.removeEventListener(ev, finish, true); removeEventListener('resize', finish); introState = null;
+  };
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, finish, true); addEventListener('resize', finish);
+  const put = (c, r, ch, color, a) => { ctx.globalAlpha = a; ctx.fillStyle = color; ctx.save(); ctx.translate(c * FS + FS - 1, r * FS + 1); ctx.scale(-1, 1); ctx.fillText(ch, 0, 0); ctx.restore(); ctx.globalAlpha = 1; };
+  const frame = (now) => {
+    if (!introState || introState.done) return; introState.raf = requestAnimationFrame(frame);
+    if (now - lastStep < 33) return; lastStep = now; n++;
+    const t = (now - t0) / 1000; buf.step();
+    ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.drawImage(buf.cv, 0, 0, W, H);
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let c = 0; c < cols; c++) { // wipe the code away behind each head, softly
+      const f = (t - S[c]) * V[c]; if (f <= 0) continue; const x = c * FS, yF = f * FS, yT = (f - TR) * FS;
+      ctx.fillStyle = '#000'; if (yT > 0) ctx.fillRect(x, 0, FS, Math.min(H, yT));
+      const y0 = Math.max(0, yT), y1 = Math.min(H, yF);
+      if (y1 > y0) { const g = ctx.createLinearGradient(0, yT, 0, yF); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x, y0, FS, y1 - y0); }
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.font = FONT; ctx.textBaseline = 'top';
+    for (let c = 0; c < cols; c++) {
+      const f = (t - S[c]) * V[c]; if (f <= 0) continue; const row = Math.floor(f);
+      for (let r = last[c] + 1; r <= row && r < rows; r++) if (r >= 0 && Math.random() < 0.07 && hang.length < 500) hang.push({ c, r, until: t + rnd(0.35, 1.5), g: glyph() });
+      last[c] = Math.max(last[c], row);
+      if (row >= 0 && row < rows) { // the bright head, with a glow above it
+        const x = c * FS, y = row * FS, g = ctx.createLinearGradient(0, y - FS * 7, 0, y + FS);
+        g.addColorStop(0, 'rgba(0,255,65,0)'); g.addColorStop(1, 'rgba(110,255,150,.22)'); ctx.fillStyle = g; ctx.fillRect(x, Math.max(0, y - FS * 7), FS, Math.min(H, FS * 8));
+        ctx.shadowColor = '#00ff41'; ctx.shadowBlur = 10; put(c, row, glyph(), '#eafff0', 1); ctx.shadowBlur = 0;
+      }
+    }
+    for (let i = hang.length - 1; i >= 0; i--) { const q = hang[i]; if (t >= q.until) { hang.splice(i, 1); continue; } if (n % 3 === 0 && Math.random() < 0.5) q.g = glyph(); put(q.c, q.r, q.g, BODY, Math.min(1, (q.until - t) / 0.45) * 0.9); }
+    if (cover) { cover.remove(); cover = null; document.querySelector('.mxcover')?.remove(); }
+    if (t > end && !hang.length) finish();
+  };
+  introState.raf = requestAnimationFrame(frame);
+  introState.finish = finish;
+}
+const modeOn = (k) => { try { return localStorage.getItem('mx' + k) === '1'; } catch { return false; } };
+export function setMode(k, on) { try { on ? localStorage.setItem('mx' + k, '1') : localStorage.removeItem('mx' + k); } catch { /* ignore */ } document.body.classList.toggle('mxclean', modeOn('clean')); }
+export function intro() { return modeOn('classic') ? introClassic() : introMovie(); }
 
 
 // ---------- Easter eggs, animations and the operator console ----------
@@ -370,6 +430,20 @@ export function type(el) {
   const nodes = []; const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) nodes.push([c, c.nodeValue]); else if (c.nodeType === 1 && !/^(SVG|IMG|CANVAS|VIDEO|PRE)$/i.test(c.tagName)) walk(c); } };
   walk(t); const total = nodes.reduce((n, [, s]) => n + s.length, 0);
   if (!total || total > 1500) { t.classList.remove('mxhide'); return; }
+  if (modeOn('classic')) return typeClassic(el, t, nodes, total);
+  // The message arrives as scrambled code and settles into text from left to right, with a ragged edge. Spaces and line breaks stay put.
+  const dur = total > 700 ? 1500 : Math.min(1700, 450 + total * 11), at = [];
+  for (let i = 0; i < total; i++) at.push(Math.min(dur, (i / total) * dur * 0.8 + Math.random() * dur * 0.35));
+  el.classList.add('mxfresh'); t.classList.add('mxdec'); t.classList.remove('mxhide');
+  const t0 = performance.now(); let iv = 0;
+  const paint = (done) => { let k = 0; const el_ = performance.now() - t0;
+    for (const [n, s] of nodes) { let o = ''; for (let j = 0; j < s.length; j++, k++) { const ch = s[j]; o += done || el_ >= at[k] || /\s/.test(ch) ? ch : glyph(); } n.nodeValue = o; }
+    return el_ >= dur; };
+  const stopDec = () => { clearInterval(iv); paint(true); t.classList.remove('mxdec'); const to = setTimeout(() => el.classList.remove('mxfresh'), 2400); timers.add(to); };
+  paint(false);
+  iv = setInterval(() => { if (!running || !el.isConnected) { stopDec(); return; } if (paint(false)) stopDec(); }, 45);
+}
+function typeClassic(el, t, nodes, total) {
   for (const [n] of nodes) n.nodeValue = '';
   const cur = document.createElement('span'); cur.className = 'mxcur'; t.append(cur); t.classList.remove('mxhide');
   const per = Math.max(8, Math.min(34, 2600 / total)); let i = 0, ni = 0, ci = 0;
@@ -387,5 +461,5 @@ export function stop() {
   running = false; cancelAnimationFrame(raf); introState?.finish?.(); introState = null; clearTimeout(resizeT);
   if (onResize) removeEventListener('resize', onResize); onResize = null;
   for (const t of timers) clearTimeout(t); timers.clear(); while (cleanup.length) cleanup.pop()();
-  document.querySelector('.mxbg')?.remove(); bg = null; document.querySelector('.mxcover')?.remove();
+  document.body.classList.remove('mxclean'); document.querySelector('.mxbg')?.remove(); bg = null; document.querySelector('.mxcover')?.remove();
 }
