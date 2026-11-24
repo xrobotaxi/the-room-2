@@ -216,7 +216,7 @@ const sfx = {
   open() { const a = audio(); if (!a) return; const t = a.currentTime; [0, 4, 7, 12].forEach((s, i) => voice('triangle', NOTE(72 + s), NOTE(72 + s), t + i * 0.09, 0.3, 0.16)); },
   clear() { const a = audio(); if (!a) return; const t = a.currentTime; [0, 3, 7, 10, 12, 15, 19].forEach((s, i) => voice('square', NOTE(60 + s), NOTE(60 + s), t + i * 0.07, 0.3, 0.1)); },
 };
-const MUSIC = ['/sfx/nc-play.mp3', '/sfx/nc-play.mp3', '/sfx/nc-play.mp3'];
+const MUSIC = ['/sfx/nc-play.mp3', '/sfx/nc-chase.mp3', '/sfx/nc-title.mp3'];
 function musicStart() {
   if (musicEl) return; const a = audio(); if (!a) return;
   try {
