@@ -16,10 +16,10 @@ const WEAP = {
   knife: { name: 'KNIFE', melee: 1, rng: 30, arc: 1.2, cd: 0.22, kill: 1, col: '#d6f6ff', len: 12 },
   pistol: { name: 'PISTOL', gun: 1, ammo: 8, cd: 0.26, spd: 760, n: 1, spread: 0.03, noise: 360, col: '#ffe66b' },
   smg: { name: 'SMG', gun: 1, ammo: 28, cd: 0.075, spd: 780, n: 1, spread: 0.1, noise: 380, auto: 1, col: '#6bffb0' },
-  shotgun: { name: 'SHOTGUN', gun: 1, ammo: 5, cd: 0.7, spd: 700, n: 5, spread: 0.24, noise: 460, life: 0.42, col: '#ff9a4d' },
+  shotgun: { name: 'SAWED-OFF', gun: 1, ammo: 5, cd: 0.7, spd: 700, n: 5, spread: 0.24, noise: 460, life: 0.42, col: '#ff9a4d' },
 };
 const EN = { thug: { col: '#ff7a3d', spd: 112 }, gun: { col: '#ffd23e', spd: 90 }, shot: { col: '#b46bff', spd: 86 }, smg: { col: '#43ffb0', spd: 96 } };
-const WSZ = { bat: 62, knife: 42, pistol: 34, smg: 50, shotgun: 64 }, WIMG = {};
+const WSZ = { bat: 62, knife: 42, pistol: 34, smg: 50, shotgun: 46 }, WIMG = {};
 function loadWeaponArt() { for (const k in WSZ) { const im = new Image(); im.onload = () => { WIMG[k] = im; }; im.src = '/sfx/nc-' + k + '.webp'; } }
 function weaponSprite(k, ox, oy, sc = 1, cx = false) { const im = WIMG[k]; if (!im) return false; const w = WSZ[k] * sc, h = w * im.naturalHeight / im.naturalWidth; g.drawImage(im, cx ? -w / 2 : ox, (cx ? 0 : oy) - h / 2, w, h); return true; }
 const FLOORNAME = ['GROUND FLOOR', 'MAIN FLOOR', 'PENTHOUSE'];
@@ -311,7 +311,7 @@ function playerAttack() {
     fireBullets(mx, my, P.a, P.w, 'p', w.spd, w.spread, w.n, w.life); P.flash = 0.09; shake = Math.max(shake, P.w === 'shotgun' ? 7 : 3); sfx.shot(P.w); noiseAt(P.x, P.y, w.noise); spark(mx, my, '#ffd27a', 4, 140, 0.15);
     moveE(P, -Math.cos(P.a) * (P.w === 'shotgun' ? 3 : 1), -Math.sin(P.a) * (P.w === 'shotgun' ? 3 : 1), 8);
   } else {
-    P.cd = w.cd; P.swing = 0.18; P.swingA = P.a; sfx.swing(); let hit = false;
+    P.cd = w.cd; P.swing = 0.2; P.ps = -(P.ps || 1); P.swingA = P.a; sfx.swing(); let hit = false;
     for (const e of E) { if (e.dead) continue; const dx = e.x - P.x, dy = e.y - P.y, d = Math.hypot(dx, dy); if (d < w.rng + 10 && (angDiff(P.a, Math.atan2(dy, dx)) < w.arc / 2 || d < 14) && los(P.x, P.y, e.x, e.y)) { hit = true; L.hits++; if (w.kill || e.stun > 0) killEnemy(e, e.stun > 0 ? 'exec' : 'melee', P.a); else stunEnemy(e, 2.4, P.a); } }
     if (hit) { moveE(P, Math.cos(P.a) * 4, Math.sin(P.a) * 4, 8); }
   }
@@ -454,9 +454,12 @@ function drawChar(x, y, a, col, o = {}) {
   g.fillStyle = hero ? '#f4f0ff' : '#2a2038'; g.beginPath(); g.ellipse(-4 + sw, -4.5, 6, 3.6, 0, 0, TAU); g.ellipse(-4 - sw, 4.5, 6, 3.6, 0, 0, TAU); g.fill();
   g.fillStyle = hero ? '#d9d2ee' : '#17101f'; g.beginPath(); g.ellipse(-8 + sw, -4.5, 2.6, 3, 0, 0, TAU); g.ellipse(-8 - sw, 4.5, 2.6, 3, 0, 0, TAU); g.fill();
   // arms reaching forward
-  g.strokeStyle = col; g.lineWidth = 4.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -8.5); g.lineTo(8, -5.5); g.moveTo(0, 8.5); g.lineTo(8, 5.5); g.stroke();
-  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; g.beginPath(); g.moveTo(1, -10.3); g.lineTo(8, -7.6); g.moveTo(1, 10.3); g.lineTo(8, 7.6); g.stroke();
-  g.fillStyle = skin; g.beginPath(); g.arc(9.6, -5.2, 2.5, 0, TAU); g.arc(9.6, 5.2, 2.5, 0, TAU); g.fill();
+  const pun = o.pk > 0 && (!o.w || o.w === 'fists') ? Math.sin(Math.PI * (1 - o.pk)) : 0, ps = o.ps || 1, hx = [8, 8], hy = [-5.5, 5.5];
+  if (pun) { const i = ps < 0 ? 0 : 1; hx[i] = 8 + pun * 15; hy[i] = ps * (5.5 - pun * 3.2); hx[1 - i] = 6 - pun * 2; hy[1 - i] = -ps * 6.5; }
+  g.strokeStyle = col; g.lineWidth = 4.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -8.5); g.lineTo(hx[0], hy[0]); g.moveTo(0, 8.5); g.lineTo(hx[1], hy[1]); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; g.beginPath(); g.moveTo(1, -10.3); g.lineTo(hx[0], hy[0] - 2); g.moveTo(1, 10.3); g.lineTo(hx[1], hy[1] + 2); g.stroke();
+  g.fillStyle = skin; g.beginPath(); g.arc(hx[0] + 1.6, hy[0] + 0.3, 2.5 + (pun && ps < 0 ? pun * 1.3 : 0), 0, TAU); g.arc(hx[1] + 1.6, hy[1] - 0.3, 2.5 + (pun && ps > 0 ? pun * 1.3 : 0), 0, TAU); g.fill();
+  if (pun > 0.55) { g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.4; const i = ps < 0 ? 0 : 1; g.beginPath(); g.arc(hx[i] + 4, hy[i], 5 + pun * 3, -0.9, 0.9); g.stroke(); g.restore(); }
   // jacket / shoulders
   g.fillStyle = '#10061a'; g.beginPath(); g.ellipse(-1, 0, 6.6, 11.8, 0, 0, TAU); g.fill();
   g.fillStyle = col; g.beginPath(); g.ellipse(-1, 0, 5.6, 10.6, 0, 0, TAU); g.fill();
@@ -470,7 +473,7 @@ function drawChar(x, y, a, col, o = {}) {
   g.fillStyle = hero ? 'rgba(80,220,255,.55)' : 'rgba(255,255,255,.14)'; g.beginPath(); g.arc(-1, -1.6, 2.2, 0, TAU); g.fill();
   if (hero) { g.fillStyle = '#0b0614'; g.fillRect(5.2, -3.6, 1.6, 7.2); g.fillStyle = 'rgba(55,232,255,.85)'; g.fillRect(5.6, -3.2, 0.9, 6.4); }
   g.strokeStyle = col; g.lineWidth = 1; g.globalAlpha = 0.55; g.beginPath(); g.ellipse(-1, 0, 6.6, 11.8, 0, 0, TAU); g.stroke(); g.globalAlpha = 1;
-  if (o.w && o.w !== 'fists') { const w = WEAP[o.w]; if (WIMG[o.w]) { g.save(); g.translate(8, 5.5); if (!w.gun) g.rotate(o.wind ? -0.9 : 0); weaponSprite(o.w, w.gun ? -1 : -2, 0, 0.58); g.restore(); } else if (w.gun) { g.fillStyle = '#16101f'; g.fillRect(10, 3, 14, 4.4); g.fillStyle = w.col; g.fillRect(20, 3, 4, 4.4); } else { g.strokeStyle = w.col; g.lineWidth = o.w === 'knife' ? 2 : 4; g.lineCap = 'round'; g.beginPath(); const sw2 = o.wind ? -0.9 : 0; g.moveTo(10, 6); g.lineTo(10 + Math.cos(sw2) * w.len, 6 + Math.sin(sw2) * w.len); g.stroke(); } }
+  if (o.w && o.w !== 'fists') { const w = WEAP[o.w]; if (WIMG[o.w]) { g.save(); g.translate(8, 5.5); if (!w.gun) g.rotate(o.wind ? -0.9 : o.pk > 0 && o.w === 'bat' ? -1.3 + 2.6 * (1 - o.pk) : 0); if (o.pk > 0 && o.w === 'knife') g.translate(Math.sin(Math.PI * (1 - o.pk)) * 10, 0); weaponSprite(o.w, w.gun ? -1 : -2, 0, 0.58); g.restore(); } else if (w.gun) { g.fillStyle = '#16101f'; g.fillRect(10, 3, 14, 4.4); g.fillStyle = w.col; g.fillRect(20, 3, 4, 4.4); } else { g.strokeStyle = w.col; g.lineWidth = o.w === 'knife' ? 2 : 4; g.lineCap = 'round'; g.beginPath(); const sw2 = o.wind ? -0.9 : 0; g.moveTo(10, 6); g.lineTo(10 + Math.cos(sw2) * w.len, 6 + Math.sin(sw2) * w.len); g.stroke(); } }
   g.restore();
 }
 function draw(time) {
@@ -504,8 +507,8 @@ function draw(time) {
     if (e.stun > 0) { g.fillStyle = '#fff'; g.font = '700 9px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('✦ ✦', e.x, e.y - 14 + Math.sin(time * 8) * 2); } }
   // player
   if (P.alive) {
-    drawChar(P.x, P.y, P.a, '#ff4fb8', { w: P.w, hero: 1, ph: P.step * 1.6 });
-    if (P.swing > 0) { const w = WEAP[P.w], k = P.swing / 0.18, c = w.col || '#cfffff'; g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = c; g.globalAlpha = k; g.lineWidth = 7 * k + 1; g.lineCap = 'round'; g.beginPath(); g.arc(P.x, P.y, w.rng - 4, P.swingA - w.arc / 2 + (1 - k) * w.arc * 0.6, P.swingA + w.arc / 2 - k * 0.2); g.stroke(); g.restore(); }
+    drawChar(P.x, P.y, P.a, '#ff4fb8', { w: P.w, hero: 1, ph: P.step * 1.6, pk: P.swing > 0 ? P.swing / 0.2 : 0, ps: P.ps });
+    if (P.swing > 0) { const w = WEAP[P.w], k = P.swing / 0.2, c = w.col || '#cfffff'; g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = c; g.globalAlpha = k; g.lineWidth = 7 * k + 1; g.lineCap = 'round'; g.beginPath(); g.arc(P.x, P.y, w.rng - 4, P.swingA - w.arc / 2 + (1 - k) * w.arc * 0.6, P.swingA + w.arc / 2 - k * 0.2); g.stroke(); g.restore(); }
     if (P.flash > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = P.flash * 9; g.drawImage(glow('#ffd27a'), P.x + Math.cos(P.a) * 20 - 30, P.y + Math.sin(P.a) * 20 - 30, 60, 60); g.restore(); }
   }
   // bullets, thrown
