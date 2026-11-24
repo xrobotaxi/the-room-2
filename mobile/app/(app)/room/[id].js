@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, Modal, ScrollView } from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
+import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { get, post } from '../../../lib/api';
 import { useSession } from '../../../lib/session';
 import { C } from '../../../lib/theme';
 
 export default function Room() {
   const { id } = useLocalSearchParams();
-  const { user } = useSession();
+  const { user, theme } = useSession(); const router = useRouter();
   const [view, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState(''); const [panel, setPanel] = useState(false);
   const list = useRef(null); const lastCount = useRef(0);
   const load = useCallback(async () => { try { setView(await get(`/rooms/${id}`)); setErr(''); } catch (e) { setErr(e.message); } }, [id]);
   // New messages arrive by asking the server every few seconds while the room is open.
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
+  // A room named exactly "Alexa" in the Haunted theme opens Alexa's maze (the website's mini game).
+  useEffect(() => { if (theme === 'haunted' && /^\s*alexa\s*$/i.test(view?.room?.name || '')) router.replace('/alexa'); }, [view?.room?.name, theme]);
   useEffect(() => { const n = view?.messages?.length || 0; if (n !== lastCount.current) { lastCount.current = n; setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50); } }, [view]);
   const send = async () => {
     const t = text.trim(); if (!t) return; setText('');

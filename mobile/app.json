@@ -4,7 +4,7 @@
     "slug": "2bot2",
     "scheme": "twobot2",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
     "backgroundColor": "#0d1015",
@@ -19,7 +19,8 @@
     "plugins": [
       "expo-router",
       "expo-apple-authentication",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": false
