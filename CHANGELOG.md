@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.340
+- Neon Coast goes back to the previous Neon wallpaper (the one with the moving window lights). The Higgsfield boulevard pictures stay in the code but are not used.
+
 ## 2.0.0-alpha.339
 - Neon Coast has a new look from Higgsfield: a neon boulevard at night (a looping video on desktop), a dawn picture by day, and a vertical picture for phones. Neon Skyline and a photo Marina Dusk are added to the wallpaper list. Videos are served with byte ranges so Safari plays them, and wallpapers are cached for a day.
 

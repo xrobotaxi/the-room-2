@@ -2365,7 +2365,7 @@ const WALLPAPERS = [
   { id: 'boulevard', name: 'Neon Boulevard (drawn)', art: wpBoulevard, thumb: 'boulevard' },
   { id: 'marina', name: 'Marina Dusk', art: wpMarina, thumb: 'marina' },
 ];
-const wallpaperId = () => 'blvd'; // the picker is removed; Neon Coast uses the Higgsfield boulevard (night picture with a looping video on desktop, a dawn picture by day). Set 'modern' for the earlier wallpaper, 'classic' for the drawn sunset.
+const wallpaperId = () => 'modern'; // the picker is removed; Neon Coast uses the Higgsfield boulevard (night picture with a looping video on desktop, a dawn picture by day). Set 'modern' for the earlier wallpaper, 'classic' for the drawn sunset.
 function applyWallpaper() {
   const scene = document.querySelector('.neonscene:not(.tokyoscene)'); if (!scene) return;
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
