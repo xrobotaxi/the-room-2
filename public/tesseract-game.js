@@ -373,7 +373,7 @@ export function createGame(cv, g, opts) {
     // toast / log text
     if (toastQ) { const a = Math.min(1, toastQ.t / .3) * Math.min(1, (toastQ.secs - toastQ.t) / .5); const txt = toastQ.type ? toastQ.text.slice(0, Math.floor(toastQ.t * 46)) : toastQ.text; g.save(); g.globalAlpha = a; g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(toastQ.text, 62), sub = wrap(txt, 62); const bw = Math.min(W - 80, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 19 + 18; g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(W / 2 - bw / 2, H - 40 - bh, bw, bh); g.fillStyle = toastQ.type ? '#79c8ff' : T.key; g.fillRect(W / 2 - bw / 2, H - 40 - bh, 3, bh); sub.forEach((l, i) => hudText(l, W / 2 - bw / 2 + 18, H - 40 - bh + 24 + i * 19, 13, '#e8f4ff')); g.restore(); }
     // controls legend (always on screen)
-    { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z', 'Jump'], ['X / J / Click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+    { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
       let tw = 0; for (const [a, b] of L) tw += g.measureText(a).width + g.measureText(b).width + 26; tw -= 14; let x = W / 2 - tw / 2; g.fillStyle = 'rgba(4,10,22,.6)'; g.fillRect(x - 12, H - 24, tw + 24, 20);
       for (const [a, b] of L) { g.fillStyle = '#ffe9a8'; g.textAlign = 'left'; g.fillText(a, x, H - 10); x += g.measureText(a).width + 6; g.fillStyle = 'rgba(205,230,255,.85)'; g.fillText(b, x, H - 10); x += g.measureText(b).width + 20; } }
     // boss bar
@@ -406,7 +406,7 @@ export function createGame(cv, g, opts) {
       hudText(itemBanner.kind === 'k' || itemBanner.kind === 'e' ? 'ACQUIRED' : 'NEW ABILITY', W / 2, 206, 12, `rgb(${col})`, 'center', 700); hudText(itemBanner.name, W / 2, 252, 36, '#fff', 'center', 700);
       wrap(itemBanner.how, 70).forEach((l, i) => hudText(l, W / 2, 292 + i * 20, 14, 'rgba(215,236,255,.92)', 'center')); if (itemBanner.t > .7) hudText('PRESS SPACE', W / 2, 342, 11, 'rgba(160,210,255,.7)', 'center'); g.restore();
     }
-    if (mode === 'pause') overlayBox('PAUSED', ['Space  resume', 'Q  leave the game'], 'Arrows or A D move · Space jump · X, J or left click fire · Down folds · Up unfolds · Up at a console or lift uses it');
+    if (mode === 'pause') overlayBox('PAUSED', ['Space  resume', 'Q  leave the game'], 'Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds · Up unfolds · Up at a console or lift uses it');
     if (mode === 'title') drawTitle();
     if (mode === 'end') drawEnd();
     if (fade > .01) { g.fillStyle = `rgba(0,0,6,${fade})`; g.fillRect(0, 0, W, H); }
@@ -418,7 +418,7 @@ export function createGame(cv, g, opts) {
     g.fillStyle = 'rgba(255,190,110,.8)'; g.fillRect(W / 2 - 90, 240, 180, 2);
     const opts2 = hasSave ? ['CONTINUE', 'NEW GAME'] : ['BEGIN']; opts2.forEach((o, i) => { const sel = i === menuSel; hudText((sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), W / 2, 300 + i * 34, 20, sel ? '#ffffff' : 'rgba(180,210,240,.55)', 'center', 700); });
     if (hasSave && saveInfo) hudText('Energy ' + saveInfo.maxHp + ' · cells ' + saveInfo.cells + '/5 · ' + Math.floor(saveInfo.time / 60) + ' min' + (saveInfo.done ? ' · COMPLETE' : ''), W / 2, 380, 11, 'rgba(160,210,255,.55)', 'center');
-    hudText('Arrows or A D move · Space jump · X, J or left click fire · Down folds into the sphere once you find it', W / 2, 470, 12, `rgba(180,215,245,${pulse})`, 'center'); hudText('Esc pauses', W / 2, 490, 11, 'rgba(150,190,230,.5)', 'center');
+    hudText('Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds into the sphere once you find it', W / 2, 470, 12, `rgba(180,215,245,${pulse})`, 'center'); hudText('Esc pauses', W / 2, 490, 11, 'rgba(150,190,230,.5)', 'center');
   }
   function drawEnd() {
     const a = Math.min(1, endT / 3); g.fillStyle = `rgba(255,252,240,${a * .96})`; g.fillRect(0, 0, W, H); const b = Math.min(1, Math.max(0, (endT - 3) / 2));
@@ -454,8 +454,8 @@ export function createGame(cv, g, opts) {
   listen(window, 'blur', () => { for (const k in keys) keys[k] = false; if (mode === 'play') mode = 'pause'; });
 
   // left mouse button fires (hold to keep firing; in the sphere it lays a bomb)
-  listen(cv, 'mousedown', (e) => { if (e.button !== 0) return; e.preventDefault(); setKey('fire', true, false); });
-  listen(window, 'mouseup', (e) => { if (e.button === 0) keys.fire = false; });
+  listen(cv, 'mousedown', (e) => { if (e.button === 0) { e.preventDefault(); setKey('fire', true, false); } else if (e.button === 2) { e.preventDefault(); setKey('jump', true, false); } });
+  listen(window, 'mouseup', (e) => { if (e.button === 0) keys.fire = false; else if (e.button === 2) keys.jump = false; });
   listen(cv, 'contextmenu', (e) => e.preventDefault());
   // touch buttons (phones and tablets)
   let touchEl = null;

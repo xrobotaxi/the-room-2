@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.370
+
+- Tesseract Station: the right mouse button jumps (hold for a higher jump). The legend shows it.
+
 ## 2.0.0-alpha.369
 
 - Tesseract Station: Down only folds into the sphere once you have found it. The legend now says so, shows Up to stand back up while rolling, and pressing Down early explains why nothing happens.
