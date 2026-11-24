@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.367
+
+- Tesseract Station now shows a controls legend along the bottom of the screen at all times (move, jump, fire, sphere, aim up / use, pause).
+
 ## 2.0.0-alpha.366
 
 - The Interstellar room's game is replaced. Signal Lock is gone; in its place is Tesseract Station, a Metroid-style adventure in three connected sectors with the same cargo-bay and hyperspace arrival. Fold into the sphere to roll through tunnels, find pulse bombs and thrusters, open locked doors with keycards, hunt hidden energy cells, and face the Warden. Saves your progress on this device.
