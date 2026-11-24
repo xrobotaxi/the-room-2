@@ -272,6 +272,8 @@ function crash() {
     el.classList.add('h666fall'); undo.push(() => { el.classList.remove('h666fall', 'hsplit-a'); for (const k of ['--fx', '--fy', '--fr', '--fd']) el.style.removeProperty(k); });
   };
   const chat = els.find((e) => e.matches('.panel.chat'));
+  if (chat && !chat.querySelector('.hglass')) { const gl = document.createElement('div'); gl.className = 'hglass hglass-end'; gl.setAttribute('aria-hidden', 'true'); chat.append(gl); } // the glass of the chat is cracked as it breaks, and both halves carry the cracks down
+  mk('div', 'h666shatter'); // the whole screen is shattered glass for the rest of the room
   if (chat) { // the chat window breaks in two along the crack, and each half falls its own way
     const r0 = chat.getBoundingClientRect(), b = chat.cloneNode(true);
     b.classList.add('hclone', 'hsplit-b'); b.setAttribute('aria-hidden', 'true'); b.setAttribute('inert', '');
@@ -336,4 +338,4 @@ export function stop() {
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }
-export function trigger(name) { ({ cloud: () => skyApi?.cloud(), blood: () => skyApi?.blood(), bat: () => skyApi?.bat(), eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests
+export function trigger(name) { ({ crash, cloud: () => skyApi?.cloud(), blood: () => skyApi?.blood(), bat: () => skyApi?.bat(), eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests

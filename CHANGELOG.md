@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.352
+
+- Room 666 pull: she steps out in front of the chat, her power makes the board vibrate harder three times, then she drags the whole board toward her (it tilts back and darkens), holds it trembling, and lets it snap back.
+- Cracked glass is now real glass (pictures made for this): when a Haunted room opens, the chat arrives broken with glass cracks across it and the cracks fade as the halves fuse; when room 666 collapses, the chat falls in cracked pieces and the whole screen shatters, with "THIS ROOM IS DEAD." still readable on top.
+
 ## 2.0.0-alpha.351
 
 - Room 666: when the nun reaches the star she now stretches both hands out (a new picture of her made for this), drags the chat toward her so it tilts back and darkens, holds it trembling, then lets it snap back with a thud.

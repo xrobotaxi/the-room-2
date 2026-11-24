@@ -1261,7 +1261,7 @@ let riseEnd = null, riseStop = null, riseWatch = null;
 const riseSeen = new Set(); // rooms that have already had their rise this visit
 function horrorFinish() {
   if (riseEnd) { clearTimeout(riseEnd); riseEnd = null; }
-  document.querySelectorAll('.hclone').forEach((c) => c.remove());
+  document.querySelectorAll('.hclone').forEach((c) => c.remove()); document.querySelectorAll('.hglass').forEach((c) => c.remove());
   for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise', 'hsplit', 'hsplit-a'); for (const k of ['--hx', '--hy', '--hr', '--hd', '--gx', '--hf']) el.style.removeProperty(k); }
   document.querySelector('.horrorscene')?.classList.remove('ritual');
   if (riseWatch) { riseWatch.disconnect(); riseWatch = null; }
@@ -1294,7 +1294,7 @@ function horrorRise() {
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat) {
     const FUSE = KNOCK[dev ? 2 : 1] + 0.6;
-    chat.classList.add('hsplit', 'hsplit-a'); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's');
+    chat.classList.add('hsplit', 'hsplit-a'); chat.append(h('div', { class: 'hglass', 'aria-hidden': 'true' })); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's');
     setTimeout(() => {
       if (!chat.isConnected || !chat.classList.contains('hsplit')) return;
       chat.style.animation = 'none'; const r0 = chat.getBoundingClientRect(); chat.style.removeProperty('animation'); // its true place, with the fall paused for a moment

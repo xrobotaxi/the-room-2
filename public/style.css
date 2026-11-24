@@ -1977,3 +1977,14 @@ body.matrix button.mic[aria-pressed="true"] .phonesvg { transform: rotate(45deg)
 
 /* Room 666 sky: the blood moon tints the moon like a red filter */
 .h666bd { mix-blend-mode: multiply; }
+
+/* Real cracked glass (pictures made for this: public/haunt/glass_*.webp). At the start of a Haunted room the chat arrives broken and the cracks heal when it fuses;
+   in room 666 the chat and then the whole screen shatter when the room collapses. */
+.panel.chat.hsplit { position: relative; }
+.hglass { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: url('/haunt/glass_a.webp') center / cover no-repeat; opacity: .8; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .45)); animation: hglassfade 1.3s ease-in calc(var(--hf, 3.4s) + .9s) both; }
+@keyframes hglassfade { to { opacity: 0; } }
+.hglass.hglass-end { background-image: url('/haunt/glass_b.webp'); animation: none; opacity: 1; }
+@property --gr { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.h666shatter { position: fixed; inset: 0; z-index: 2840; pointer-events: none; background: url('/haunt/glass_c.webp') center / cover no-repeat; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .4)); opacity: .42;
+  -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 10%)); mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 10%)); animation: h666shat .7s cubic-bezier(.15, .8, .3, 1) forwards; }
+@keyframes h666shat { from { --gr: 0%; } to { --gr: 135%; } }
