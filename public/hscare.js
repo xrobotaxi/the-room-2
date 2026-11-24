@@ -107,39 +107,33 @@ function stage2(chain = true, tight = false) { // 12:00
 
 // ---------- room 666: she stretches both hands out, drags the chat toward her, holds it a moment, then lets it go ----------
 // The pose is a picture made for this (public/haunt/nun_pull.webp, same woman, arms out); here it is swapped in over her standing picture.
-function pullChat() {
+function pullChat() { // she stays where she stands, on the star, and drags the chat board back toward her with her power; she never comes in front of it
   const chat = document.querySelector('.panel.chat'), grp = document.querySelector('.hcpic .hnun'), m = grp?.getScreenCTM();
   if (!chat || !grp || !m || !fig.on) return;
-  const a = new DOMPoint(-FW / 2, -FH).matrixTransform(m), b = new DOMPoint(FW / 2, 0).matrixTransform(m);
-  const H = b.y - a.y; if (!(H > 40)) return; const W = H * 480 / 1048, cx = (a.x + b.x) / 2;
-  const d = add(el('div')), img = el('img'); img.src = '/haunt/nun_pull.webp'; img.alt = ''; for (const [k, v] of Object.entries({ display: 'block', width: '100%', height: '100%', filter: 'drop-shadow(0 0 18px rgba(0,0,0,.9))' })) img.style.setProperty(k, v); d.append(img);
-  for (const [k, v] of Object.entries({ position: 'fixed', left: `${cx - W / 2}px`, top: `${a.y}px`, width: `${W}px`, height: `${H}px`, 'z-index': '3300', 'pointer-events': 'none', opacity: '0', 'transform-origin': '50% 100%' })) d.style.setProperty(k, v);
+  const a = new DOMPoint(-FW / 2, -FH).matrixTransform(m), b = new DOMPoint(FW / 2, 0).matrixTransform(m), cr = chat.getBoundingClientRect();
+  const H = b.y - a.y; if (!(H > 40)) return; const ox = (a.x + b.x) / 2 - cr.left, oy = a.y + H * 0.45 - cr.top; // the board is drawn toward her chest
   const anims = [], go = (node, kf, opt) => { const an = node.animate(kf, { fill: 'both', ...opt }); anims.push(an); return an; };
-  const cleanup = () => { anims.forEach((an) => an.cancel()); d.remove(); nodes.delete(d); grp.style.removeProperty('visibility'); };
-  nodes.add({ remove: cleanup });
-  const tilt = 'perspective(900px) rotateX(16deg) scale(.84, .76) translateY(5%)', big = 'scale(1.55) translateY(3%)';
-  go(d, [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
-  later(() => grp.style.setProperty('visibility', 'hidden'), 200);
-  later(() => { // she steps out of the picture and in front of the chat
-    go(d, [{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }], { duration: 700, easing: 'ease-in-out' });
-    synth((ac, t) => tone(ac, t, 38, 60, 1.6, 0.3, 'sine', 160));
-  }, 600);
-  [[1400, 2, 6], [1900, 4, 7], [2400, 7, 8]].forEach(([at, px, n]) => later(() => { // her power: the board begins to vibrate, harder each time
+  const cleanup = () => { anims.forEach((an) => an.cancel()); chat.style.removeProperty('transform-origin'); };
+  nodes.add({ remove: cleanup }); chat.style.setProperty('transform-origin', `${ox.toFixed(0)}px ${oy.toFixed(0)}px`);
+  const pulled = 'perspective(900px) translateZ(-250px) rotateX(5deg)', glow = (k) => `brightness(${1 + 0.5 * k}) drop-shadow(0 0 ${(8 + 22 * k).toFixed(0)}px rgba(255,40,30,${(0.25 + 0.55 * k).toFixed(2)}))`;
+  go(grp, [{ filter: glow(0) }, { filter: glow(0.5) }, { filter: glow(0.2) }], { duration: 1300, easing: 'ease-in-out' }); // her eyes and hands brighten as she gathers her power
+  synth((ac, t) => tone(ac, t, 38, 60, 1.6, 0.3, 'sine', 160));
+  [[1400, 2, 6], [1900, 4, 7], [2400, 7, 8]].forEach(([at, px, n]) => later(() => { // the board begins to vibrate, harder each time
     go(chat, [{ transform: 'translate(0,0)' }, { transform: `translate(${-px}px, ${px / 2}px)` }, { transform: `translate(${px}px, ${-px / 2}px)` }, { transform: 'translate(0,0)' }], { duration: 90, iterations: n * 2 + 3, composite: 'replace' });
-    go(d, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.5) drop-shadow(0 0 22px rgba(255,40,30,.7))' }, { filter: 'brightness(1)' }], { duration: 250, iterations: 2 });
+    go(grp, [{ filter: glow(0.2) }, { filter: glow(0.8) }, { filter: glow(0.3) }], { duration: 250, iterations: 2 });
   }, at));
-  later(() => { // the pull: the whole board is dragged to her, darker and bent, while she leans in and grows
-    go(chat, [{ transform: 'none', filter: 'none' }, { transform: tilt, filter: 'brightness(.38) saturate(.5)' }], { duration: 900, easing: 'cubic-bezier(.5,0,.8,.4)' });
-    go(d, [{ transform: 'scale(1.3)' }, { transform: big }], { duration: 900, easing: 'ease-in' });
+  later(() => { // the pull: the whole board slides back into the picture toward her, darker, and is held there
+    go(chat, [{ transform: 'none', filter: 'none' }, { transform: pulled, filter: 'brightness(.4) saturate(.5)' }], { duration: 1000, easing: 'cubic-bezier(.5,0,.8,.4)' });
+    go(grp, [{ filter: glow(0.3) }, { filter: glow(1) }], { duration: 1000, easing: 'ease-in' });
     synth((ac, t) => tone(ac, t, 60, 36, 1.0, 0.34, 'sine', 200));
   }, 3100);
-  later(() => go(chat, [{ transform: tilt }, { transform: `${tilt} translateX(-6px)` }, { transform: `${tilt} translateX(6px)` }, { transform: tilt }], { duration: 140, iterations: 10, composite: 'replace' }), 4000);
-  later(() => { // she lets go: it snaps back with a bounce and a thud, and she is gone
-    go(chat, [{ transform: tilt, filter: 'brightness(.38) saturate(.5)' }, { transform: 'scale(1.03)', filter: 'none', offset: .55 }, { transform: 'none', filter: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1)' });
-    go(d, [{ transform: big, opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], { duration: 420 });
+  later(() => go(chat, [{ transform: pulled }, { transform: `${pulled} translateX(-5px)` }, { transform: `${pulled} translateX(5px)` }, { transform: pulled }], { duration: 140, iterations: 10, composite: 'replace' }), 4100);
+  later(() => { // she lets go: it snaps back with a bounce and a thud
+    go(chat, [{ transform: pulled, filter: 'brightness(.4) saturate(.5)' }, { transform: 'scale(1.03)', filter: 'none', offset: .55 }, { transform: 'none', filter: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1)' });
+    go(grp, [{ filter: glow(1) }, { filter: glow(0) }], { duration: 700 });
     thud();
-  }, 5500);
-  later(cleanup, 6100);
+  }, 5600);
+  later(cleanup, 6300);
 }
 // ---------- the scare itself: silence, a fake-out, then the real one at the very instant it goes dark, and an aftershock ----------
 function synth(fn) { const a = audio(); if (a) try { fn(a, a.currentTime); } catch { /* optional sound */ } }

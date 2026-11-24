@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.355
+
+- Room 666 pull: the nun now stays on the star, behind the chat, and never comes in front of the screen. Her eyes and hands glow, the board shakes, then slides back toward her (darker, shrinking into the picture), is held, and snaps back when she lets go.
+- Haunted arrival: after the two halves of the chat close, the cracks now heal gradually, from the seam outward, with a soft glowing edge as each crack knits shut, instead of vanishing all at once. The doubled halves are merged cleanly so no dark band is left.
+
 ## 2.0.0-alpha.354
 
 - Room 666 collapse: only the chat board is broken now, not your whole screen. The board cracks, then falls apart in jagged pieces with bright broken edges, each piece landing on its own; small glass bits fall from the board only.

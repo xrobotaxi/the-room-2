@@ -1259,10 +1259,16 @@ function ouijaWrite(el) {
 const horrorCalm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 let riseEnd = null, riseStop = null, riseWatch = null;
 const riseSeen = new Set(); // rooms that have already had their rise this visit
-function horrorFinish() {
+let riseGlass = null;
+function glassClear() { // the mended cracks are gone for good
+  clearTimeout(riseGlass); riseGlass = null;
+  document.querySelectorAll('.hclone.hsplit').forEach((c) => c.remove()); document.querySelectorAll('.hglass:not(.hglass-end)').forEach((c) => c.remove());
+  document.querySelectorAll('.panel.chat').forEach((c) => c.style.removeProperty('--hf'));
+}
+function horrorFinish(keepGlass) { // keepGlass: the cracks in the chat are still healing, so the glass stays a little longer
   if (riseEnd) { clearTimeout(riseEnd); riseEnd = null; }
-  document.querySelectorAll('.hclone').forEach((c) => c.remove()); document.querySelectorAll('.hglass').forEach((c) => c.remove());
-  for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise', 'hsplit', 'hsplit-a'); for (const k of ['--hx', '--hy', '--hr', '--hd', '--gx', '--hf']) el.style.removeProperty(k); }
+  if (keepGlass !== true) glassClear(); else document.querySelectorAll('.hclone.hsplit').forEach((c) => c.remove()); // the halves are one board again; its own glass carries on healing
+  for (const el of document.querySelectorAll('.hrise')) { el.classList.remove('hrise', 'hsplit', 'hsplit-a'); for (const k of ['--hx', '--hy', '--hr', '--hd', '--gx', ...(keepGlass === true ? [] : ['--hf'])]) el.style.removeProperty(k); }
   document.querySelector('.horrorscene')?.classList.remove('ritual');
   if (riseWatch) { riseWatch.disconnect(); riseWatch = null; }
   if (riseStop) { riseStop(); riseStop = null; }
@@ -1294,7 +1300,7 @@ function horrorRise() {
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat) {
     const FUSE = KNOCK[dev ? 2 : 1] + 0.6;
-    chat.classList.add('hsplit', 'hsplit-a'); chat.append(h('div', { class: 'hglass', 'aria-hidden': 'true' })); import('/glassfx.js').then((g) => g.ensure('a', chat.offsetWidth, chat.offsetHeight)).catch(() => {}); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's');
+    chat.classList.add('hsplit', 'hsplit-a'); chat.append(h('div', { class: 'hglass', 'aria-hidden': 'true' })); import('/glassfx.js').then((g) => g.ensure('a', chat.offsetWidth, chat.offsetHeight)).catch(() => {}); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's'); clearTimeout(riseGlass); riseGlass = setTimeout(glassClear, (FUSE + 4.6) * 1000);
     setTimeout(() => {
       if (!chat.isConnected || !chat.classList.contains('hsplit')) return;
       chat.style.animation = 'none'; const r0 = chat.getBoundingClientRect(); chat.style.removeProperty('animation'); // its true place, with the fall paused for a moment
@@ -1324,7 +1330,7 @@ function horrorRise() {
       riseStop = () => { try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.1); } catch { /* ignore */ } };
     } catch { /* sound is optional */ }
   }
-  riseEnd = setTimeout(horrorFinish, total * 1000 + 200);
+  riseEnd = setTimeout(() => horrorFinish(true), total * 1000 + 200);
   setTimeout(() => { for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, horrorFinish, true); }, 600);
 }
 // One knuckle knock on a heavy wooden door: a tiny dry click, then a few hollow wood tones that die away quickly, in a small room.
