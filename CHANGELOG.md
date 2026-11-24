@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.369
+
+- Tesseract Station: Down only folds into the sphere once you have found it. The legend now says so, shows Up to stand back up while rolling, and pressing Down early explains why nothing happens.
+
 ## 2.0.0-alpha.368
 
 - Tesseract Station: the left mouse button now fires (hold to keep firing; in the sphere it lays a bomb). The legend shows it.
