@@ -1300,7 +1300,7 @@ function horrorRise() {
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat) {
     const FUSE = KNOCK[dev ? 2 : 1] + 0.6;
-    chat.classList.add('hsplit', 'hsplit-a'); chat.append(h('div', { class: 'hglass', 'aria-hidden': 'true' })); import('/glassfx.js').then((g) => g.ensure('a', chat.offsetWidth, chat.offsetHeight)).catch(() => {}); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's'); clearTimeout(riseGlass); riseGlass = setTimeout(glassClear, (FUSE + 4.6) * 1000);
+    chat.classList.add('hsplit', 'hsplit-a'); chat.append(h('div', { class: 'hglass', 'aria-hidden': 'true' }, h('div', { class: 'hedge' }))); import('/glassfx.js').then((g) => { g.ensure('a', chat.offsetWidth, chat.offsetHeight); g.heal(FUSE + 0.7); }).catch(() => {}); chat.style.setProperty('--gx', '-7px'); chat.style.setProperty('--hf', FUSE.toFixed(2) + 's'); clearTimeout(riseGlass); riseGlass = setTimeout(glassClear, (FUSE + 4.6) * 1000);
     setTimeout(() => {
       if (!chat.isConnected || !chat.classList.contains('hsplit')) return;
       chat.style.animation = 'none'; const r0 = chat.getBoundingClientRect(); chat.style.removeProperty('animation'); // its true place, with the fall paused for a moment

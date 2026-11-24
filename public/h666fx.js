@@ -210,7 +210,7 @@ function hanging(x, y, h) { // a long dark shape with a head, a bent neck and ar
 }
 function skyFx(ambient = false) { // ambient: the same sky in every haunted room (bats, clouds, the red moon), without the tree figure and the 666 story
   if (skyOn) { if (ambient) return; skyUndo?.(); }
-  const svgNow = () => document.querySelector('.hcpic'); let g = null, bats = [], clouds = [], bloodT = 0, nextBat = 0, nextCloud = 0, nextBlood = 0, t0 = performance.now(), cfg = null, lastBuild = 0, dark = null, bloodDisc = null, bloodGlow = null;
+  const svgNow = () => document.querySelector('.hcpic'); let g = null, bats = [], clouds = [], bloodT = 0, redT = 0, nextBat = 0, nextCloud = 0, nextBlood = 0, t0 = performance.now(), cfg = null, lastBuild = 0, dark = null, bloodDisc = null, bloodGlow = null;
   const build = () => {
     const svg = svgNow(); if (!svg) return false; const vb = svg.viewBox.baseVal, pent = svg.querySelector('.hpent'); cfg = vb.width > vb.height ? SKY.wide : SKY.tall;
     svg.querySelector('.h666sky')?.remove(); g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'h666sky'); g.setAttribute('aria-hidden', 'true');
@@ -253,6 +253,7 @@ function skyFx(ambient = false) { // ambient: the same sky in every haunted room
     clouds = clouds.filter((c) => { const gone = Math.abs(c.x - mx) > svgNow().viewBox.baseVal.width * 0.55; if (gone) c.el.remove(); return !gone; });
     cover += (cov - cover) * Math.min(1, dt * 2); dark.setAttribute('opacity', (cover * 0.42).toFixed(3));
     // the blood moon: rises over a few seconds, stays, and fades
+    if (!ambient && t > 178) { if (!redT) redT = now; const a = Math.min(1, (now - redT) / 6000); bloodDisc.setAttribute('opacity', (a * 0.92).toFixed(3)); bloodGlow.setAttribute('opacity', (a * 0.85).toFixed(3)); return; } // room 666: about three minutes in, the moon turns blood red and stays red until the eclipse
     if (!bloodT && t > nextBlood && t > 40 && cover < 0.2) { bloodT = now; nextBlood = t + rnd(75, 120); }
     if (bloodT) { const k = (now - bloodT) / 1000, a = k < 4 ? k / 4 : k < 11 ? 1 : k < 17 ? 1 - (k - 11) / 6 : 0; bloodDisc.setAttribute('opacity', (a * 0.9).toFixed(3)); bloodGlow.setAttribute('opacity', (a * 0.8).toFixed(3)); if (k >= 17) bloodT = 0; }
   };

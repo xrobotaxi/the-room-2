@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.356
+
+- Haunted arrival: the cracks no longer wipe away in a sweep. Every piece of glass slides back into place at once after a small shudder, and the cracks close in scattered patches all over the board, each flashing briefly as it knits shut.
+- Room 666: about three minutes in, the moon turns blood red and stays red until the eclipse at the end.
+
 ## 2.0.0-alpha.355
 
 - Room 666 pull: the nun now stays on the star, behind the chat, and never comes in front of the screen. Her eyes and hands glow, the board shakes, then slides back toward her (darker, shrinking into the picture), is held, and snaps back when she lets go.

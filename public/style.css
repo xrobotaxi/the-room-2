@@ -1983,14 +1983,9 @@ body.matrix button.mic[aria-pressed="true"] .phonesvg { transform: rotate(45deg)
    screen shatters when the room collapses. */
 .hgdefs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .panel.chat.hsplit { position: relative; }
-.hglass { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: url('/haunt/glass_a_edge.webp') center / 100% 100% no-repeat; -webkit-backdrop-filter: url(#hga); backdrop-filter: url(#hga);
-  --gw: calc(var(--gr) * .22); -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(50% - var(--gr) - var(--gw)), transparent calc(50% - var(--gr)), transparent calc(50% + var(--gr)), #000 calc(50% + var(--gr) + var(--gw)), #000 100%); mask-image: linear-gradient(90deg, #000 0, #000 calc(50% - var(--gr) - var(--gw)), transparent calc(50% - var(--gr)), transparent calc(50% + var(--gr)), #000 calc(50% + var(--gr) + var(--gw)), #000 100%);
-  animation: hglassheal 3.6s cubic-bezier(.45, .05, .4, 1) calc(var(--hf, 3.4s) + .7s) both; }
-/* the cracks mend from the seam outward: a soft front sweeps across, and the edges glow for a moment as they knit shut */
-.hglass:not(.hglass-end)::after { content: ''; position: absolute; inset: 0; background: url('/haunt/glass_a_edge.webp') center / 100% 100% no-repeat; filter: brightness(3) saturate(.6) drop-shadow(0 0 5px rgba(170, 215, 255, .9));
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent calc(50% - var(--gr) - var(--gw)), #000 calc(50% - var(--gr) - var(--gw) * .3), transparent calc(50% - var(--gr)), transparent calc(50% + var(--gr)), #000 calc(50% + var(--gr) + var(--gw) * .3), transparent calc(50% + var(--gr) + var(--gw)), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, transparent calc(50% - var(--gr) - var(--gw)), #000 calc(50% - var(--gr) - var(--gw) * .3), transparent calc(50% - var(--gr)), transparent calc(50% + var(--gr)), #000 calc(50% + var(--gr) + var(--gw) * .3), transparent calc(50% + var(--gr) + var(--gw)), transparent 100%); }
-@keyframes hglassheal { from { --gr: 0%; } to { --gr: 62%; } }
-.hglass.hglass-end { -webkit-mask-image: none; mask-image: none; background-image: url('/haunt/glass_b_edge.webp'); -webkit-backdrop-filter: url(#hgb); backdrop-filter: url(#hgb); animation: none; opacity: 1; }
+.hglass { position: absolute; inset: 0; z-index: 8; pointer-events: none; -webkit-backdrop-filter: url(#hga); backdrop-filter: url(#hga); }
+.hedge { position: absolute; inset: 0; background: url('/haunt/glass_a_edge.webp') center / 100% 100% no-repeat; filter: url(#hgh); } /* the cracks themselves; they mend through the #hgh filter (public/glassfx.js) */
+.hglass.hglass-end { background: url('/haunt/glass_b_edge.webp') center / 100% 100% no-repeat; -webkit-backdrop-filter: url(#hgb); backdrop-filter: url(#hgb); animation: none; opacity: 1; }
 @property --gr { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 .h666shatter { position: fixed; inset: 0; z-index: 2840; pointer-events: none; opacity: .72; background: url('/haunt/glass_c_edge.webp') center / 100% 100% no-repeat; -webkit-backdrop-filter: url(#hgc); backdrop-filter: url(#hgc);
   -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 4%)); mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 4%)); animation: h666shat 1.1s cubic-bezier(.08, .85, .25, 1) forwards; }
