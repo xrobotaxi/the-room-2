@@ -1494,6 +1494,29 @@ async function alexaLeave() { // after the maze (or a "no"): to another room, ne
   alexaStop();
   try { const list = (await api('GET', '/api/rooms')).rooms || []; const r = list.find((x) => !isAlexaName(x.name)); go(r ? '/room/' + r.id : '/'); } catch { go('/'); }
 }
+// Mini games from room names. "Interstellar" in the Future theme opens Signal Lock (public/signallock.js); "GTA" in the Neon Coast theme opens Sunset Drive (public/sunsetdrive.js). Nothing is sent to anyone.
+const GAMES = [
+  { id: 'signal', re: /^\s*interstellar\s*$/i, theme: 'future', file: '/signallock.js' },
+  { id: 'drive', re: /^\s*gta\s*$/i, theme: 'neon', file: '/sunsetdrive.js' },
+];
+const gameNow = { id: null, roomId: null, mod: null };
+const isGameName = (n) => GAMES.some((g) => g.re.test(n || ''));
+let gameView = null; const gameTries = {};
+document.addEventListener('future-switch', () => { try { gameSync(gameView); } catch {} });
+function gameSync(view) {
+  gameView = view;
+  const gm = view?.room && GAMES.find((g) => g.re.test(view.room.name) && document.body.classList.contains(g.theme));
+  if (!gm) { gameStop(); if (view?.room && isGameName(view.room.name) && (gameTries[view.room.id] = (gameTries[view.room.id] || 0) + 1) < 8) setTimeout(() => { if (gameView === view) try { gameSync(view); } catch {} }, 700); return; } // the theme class can land a moment after the room loads
+  if (gameNow.id === gm.id && gameNow.roomId === view.room.id) return;
+  gameStop(); gameNow.id = gm.id; gameNow.roomId = view.room.id;
+  const want = gm.id; gameNow.mod = import(gm.file);
+  gameNow.mod.then((m) => { if (gameNow.id === want) m.start({ soundOn, leave: gameLeave }); }).catch(() => {});
+}
+function gameStop() { if (!gameNow.id) return; const m = gameNow.mod; gameNow.id = null; gameNow.roomId = null; gameNow.mod = null; m?.then((x) => x.stop()).catch(() => {}); }
+async function gameLeave() {
+  gameStop();
+  try { const list = (await api('GET', '/api/rooms')).rooms || []; const r = list.find((x) => !isGameName(x.name) && !isAlexaName(x.name)); go(r ? '/room/' + r.id : '/'); } catch { go('/'); }
+}
 function h666Sync(view) {
   if (view) { h666.name = view.room.name; h666.roomId = view.room.id; }
   if (!h666Ok()) { h666Stop(); return; }
@@ -3745,7 +3768,7 @@ async function renderRoom(roomId, rooms, notice) {
     drawSide();
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
-    try { h666Sync(view); } catch {} try { alexaSync(view); } catch {} // the room may have been renamed
+    try { h666Sync(view); } catch {} try { alexaSync(view); } catch {} try { gameSync(view); } catch {} // the room may have been renamed
   };
   const act = (fn) => async () => { err.textContent = ''; try { await fn(); } catch (ex) { err.textContent = ex.message; } await refreshSide(); };
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
@@ -4101,7 +4124,7 @@ async function renderRoom(roomId, rooms, notice) {
   drawSide();
   loadPro();
   themeFill = () => fill(themeSlot, themeBar(view));
-  sharedSync(view); reportTheme(); try { h666Sync(view); } catch {} try { alexaSync(view); } catch {}
+  sharedSync(view); reportTheme(); try { h666Sync(view); } catch {} try { alexaSync(view); } catch {} try { gameSync(view); } catch {}
 
   state.stream = new EventSource(`/api/rooms/${roomId}/stream`);
   state.stream.onmessage = (e) => {

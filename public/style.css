@@ -1998,3 +1998,13 @@ body.matrix button.mic[aria-pressed="true"] .phonesvg { transform: rotate(45deg)
 
 .hpiece { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
 .hclone .hglass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Mini games opened by room names (Signal Lock, Sunset Drive) */
+.sgl, .sdg { position: fixed; inset: 0; z-index: 9000; background: #050a16; display: flex; align-items: center; justify-content: center; }
+.sdg { background: #12062a; }
+.sglcv, .sdgcv { width: 100%; height: 100%; object-fit: contain; touch-action: none; display: block; }
+.sglleave, .sdgleave { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, .35); color: #cfe3ff; border: 1px solid rgba(255, 255, 255, .25); border-radius: 999px; padding: 4px 14px; cursor: pointer; font: inherit; }
+.sdgbtn { position: absolute; bottom: 18px; width: 74px; height: 74px; border-radius: 50%; border: 2px solid rgba(255, 79, 216, .8); background: rgba(20, 6, 40, .55); color: #fff; font: 700 15px ui-monospace, monospace; touch-action: none; user-select: none; display: none; }
+.sdgbtn.on { background: rgba(255, 79, 216, .55); }
+.sdgbtn.l { left: 16px; } .sdgbtn.r { left: 104px; } .sdgbtn.d { right: 104px; } .sdgbtn.i { right: 16px; }
+@media (pointer: coarse) { .sdgbtn { display: block; } }
