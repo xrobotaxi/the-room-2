@@ -27,10 +27,15 @@ const STATIONS = [
   { name: 'NEON FM 98.1', bpm: 118, bass: [33, 33, 40, 36], arp: [57, 60, 64, 67, 64, 60] },
   { name: 'PALM DRIVE 104.5', bpm: 92, bass: [29, 36, 31, 34], arp: [60, 64, 67, 71, 67, 64] },
   { name: 'GRID RADIO 88.3', bpm: 138, bass: [31, 31, 38, 34], arp: [55, 58, 62, 65, 62, 58] },
+  { name: 'NEON CLUB FM 101.7', file: '/sfx/nc-play.mp3' },
 ];
+let trackEl = null;
+function trackStop() { try { trackEl?.pause(); } catch { /* gone */ } }
 function radio() {
-  clearInterval(radioIv); radioIv = 0; if (!audio()) return;
-  const s = STATIONS[station], ms = 60000 / s.bpm / 2; step = 0;
+  clearInterval(radioIv); radioIv = 0; trackStop(); if (!audio()) return;
+  const s = STATIONS[station];
+  if (s.file) { try { if (!trackEl) { trackEl = new Audio(s.file); trackEl.loop = true; trackEl.volume = 0.6; } trackEl.currentTime = 0; trackEl.play().catch(() => {}); } catch { /* no sound */ } radioIv = setInterval(() => { if (!on || !ctx?.soundOn()) trackStop(); else if (trackEl?.paused) trackEl.play().catch(() => {}); }, 600); return; }
+  const ms = 60000 / s.bpm / 2; step = 0;
   radioIv = setInterval(() => {
     if (!on || !audio()) return; const bar = Math.floor(step / 8) % 4;
     if (step % 2 === 0) tone(NOTE(s.bass[bar]), NOTE(s.bass[bar]) * 0.99, ms / 1000 * 1.8, 0.11, 'sawtooth');
@@ -282,7 +287,7 @@ export function start(c) {
   last = performance.now(); raf = requestAnimationFrame(frame);
 }
 export function stop() {
-  on = false; cancelAnimationFrame(raf); clearInterval(radioIv); radioIv = 0; while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
+  on = false; cancelAnimationFrame(raf); clearInterval(radioIv); radioIv = 0; trackStop(); trackEl = null; while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
   try { eng?.stop(); } catch { /* gone */ } eng = engG = null; master = null; try { ac?.close(); } catch { /* gone */ } ac = null;
   root?.remove(); root = cv = g = null;
 }

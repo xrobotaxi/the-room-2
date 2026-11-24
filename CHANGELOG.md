@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.365
+
+- Sunset Drive has a fourth radio station, NEON CLUB FM 101.7, playing the Neon Club in-game track. Press R in the GTA room to switch stations.
+
 ## 2.0.0-alpha.364
 
 - Neon Club: real weapon art (generated) for the bat, knife, pistol, SMG and shotgun. They show on the floor, in the hero's and guards' hands, when thrown, and next to the weapon name in the corner. The shotgun is now a sawed-off. Punches alternate left and right with the arm extending and an impact flash, the bat swings through an arc, and the knife stabs forward.
