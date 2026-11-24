@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.353
+
+- Cracked glass rebuilt from research into how film and game artists make glass: each crack is a thin bright edge with a dark seam beside it and a faint color fringe (not a white line), and the room behind the glass is bent along the cracks, with every piece showing the picture slightly shifted (Chrome and Edge; other browsers show the cracks without the bending). At the collapse of room 666 the screen shatters outward from the middle, loose shards fall and some stay lying at the bottom, and a four-layer glass sound plays (crack, thump, body, a tail of high pings).
+- Room 666 blood is now drawn like blood: a ragged pool along the top of the chat and drips of every width that creep, stall, swell and slide, each leaving a wet trail with a shine.
+
 ## 2.0.0-alpha.352
 
 - Room 666 pull: she steps out in front of the chat, her power makes the board vibrate harder three times, then she drags the whole board toward her (it tilts back and darkens), holds it trembling, and lets it snap back.

@@ -1978,13 +1978,17 @@ body.matrix button.mic[aria-pressed="true"] .phonesvg { transform: rotate(45deg)
 /* Room 666 sky: the blood moon tints the moon like a red filter */
 .h666bd { mix-blend-mode: multiply; }
 
-/* Real cracked glass (pictures made for this: public/haunt/glass_*.webp). At the start of a Haunted room the chat arrives broken and the cracks heal when it fuses;
-   in room 666 the chat and then the whole screen shatter when the room collapses. */
+/* Real cracked glass (public/glassfx.js and the pictures in public/haunt/glass_*): a thin bright edge, a dark seam beside it, and the picture behind bent along
+   the cracks. At the start of a Haunted room the chat arrives broken and the cracks heal when it fuses; in room 666 the chat falls cracked and the whole
+   screen shatters when the room collapses. */
+.hgdefs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .panel.chat.hsplit { position: relative; }
-.hglass { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: url('/haunt/glass_a.webp') center / cover no-repeat; opacity: .8; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .45)); animation: hglassfade 1.3s ease-in calc(var(--hf, 3.4s) + .9s) both; }
+.hglass { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: url('/haunt/glass_a_edge.webp') center / 100% 100% no-repeat; -webkit-backdrop-filter: url(#hga); backdrop-filter: url(#hga); animation: hglassfade 1.3s ease-in calc(var(--hf, 3.4s) + .9s) both; }
 @keyframes hglassfade { to { opacity: 0; } }
-.hglass.hglass-end { background-image: url('/haunt/glass_b.webp'); animation: none; opacity: 1; }
+.hglass.hglass-end { background-image: url('/haunt/glass_b_edge.webp'); -webkit-backdrop-filter: url(#hgb); backdrop-filter: url(#hgb); animation: none; opacity: 1; }
 @property --gr { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-.h666shatter { position: fixed; inset: 0; z-index: 2840; pointer-events: none; background: url('/haunt/glass_c.webp') center / cover no-repeat; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .4)); opacity: .42;
-  -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 10%)); mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 10%)); animation: h666shat .7s cubic-bezier(.15, .8, .3, 1) forwards; }
-@keyframes h666shat { from { --gr: 0%; } to { --gr: 135%; } }
+.h666shatter { position: fixed; inset: 0; z-index: 2840; pointer-events: none; opacity: .72; background: url('/haunt/glass_c_edge.webp') center / 100% 100% no-repeat; -webkit-backdrop-filter: url(#hgc); backdrop-filter: url(#hgc);
+  -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 4%)); mask-image: radial-gradient(circle at 50% 48%, #000 var(--gr), transparent calc(var(--gr) + 4%)); animation: h666shat 1.1s cubic-bezier(.08, .85, .25, 1) forwards; }
+@keyframes h666shat { from { --gr: 0%; } to { --gr: 140%; } }
+.h666shard { position: fixed; z-index: 2845; pointer-events: none; background: linear-gradient(135deg, rgba(235, 246, 252, .34), rgba(120, 150, 165, .1) 55%, rgba(10, 14, 20, .35)); will-change: transform, opacity; }
+.h666blood { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 7; pointer-events: none; }

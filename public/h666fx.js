@@ -86,10 +86,37 @@ function setBeat(p, v) {
 }
 
 // ---------- the escalation ----------
-function drips() {
+function drips(speed = 1) { // blood runs down the chat window from a ragged pool along the top edge: drips of every width that creep, stall, swell and slide, each trailing a thin wet line
   const chat = document.querySelector('.panel.chat'); if (!chat) return;
-  const box = mk('div', 'h666drips', '', chat);
-  for (let i = 0; i < 9; i++) { const d = mk('i', '', '', box); d.style.left = rnd(4, 96) + '%'; d.style.setProperty('--len', rnd(36, 150).toFixed(0) + 'px'); d.style.setProperty('--dur', rnd(50, 140).toFixed(0) + 's'); d.style.animationDelay = rnd(0, 20).toFixed(1) + 's'; }
+  const cv = mk('canvas', 'h666blood', '', chat), c = cv.getContext('2d'); let W = 0, H = 0, D = 1;
+  const size = () => { D = Math.min(2, window.devicePixelRatio || 1); W = chat.clientWidth; H = chat.clientHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D); c.setTransform(D, 0, 0, D, 0, 0); };
+  size(); const ro = new ResizeObserver(size); ro.observe(chat); undo.push(() => ro.disconnect());
+  const ds = [], t0 = performance.now(), ph = [rnd(0, 6), rnd(0, 6), rnd(0, 6)];
+  const add = () => { const w = Math.random() < 0.25 ? rnd(6, 10) : Math.random() < 0.6 ? rnd(3, 5.5) : rnd(1.6, 2.8), maxLen = Math.min(H * 0.7, w > 5 ? rnd(120, 300) : rnd(50, 220));
+    ds.push({ x: rnd(14, Math.max(30, W - 14)), w, maxLen, pts: [[0, 0]], len: 0, dx: 0, dur: rnd(90, 420), mv: false, tt: rnd(0, 12), v: 0, stall: 0 }); };
+  for (let i = 0; i < 4; i++) add();
+  let next = 20, last = 0;
+  const pool = (k) => { const hx = (x) => { let h = 3 + 2.5 * Math.sin(x / 37 + ph[0]) + 2 * Math.sin(x / 13 + ph[1]) + 1.5 * Math.sin(x / 71 + ph[2]); for (const d of ds) { const u = (x - d.x) / (d.w * 1.7 + 4); h += d.w * 1.4 * Math.exp(-u * u); } return Math.max(1.5, h) * k; };
+    c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= W; x += 4) c.lineTo(x, hx(x)); c.lineTo(W, 0); c.closePath();
+    const g = c.createLinearGradient(0, 0, 0, 16 * k); g.addColorStop(0, '#5c070b'); g.addColorStop(0.6, '#8f0c12'); g.addColorStop(1, '#6a090e'); c.fillStyle = g; c.fill();
+    c.strokeStyle = 'rgba(255, 120, 110, .22)'; c.lineWidth = 1; c.beginPath(); for (let x = 0; x <= W; x += 4) { const y = hx(x) - 1.2; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); };
+  const drip = (d) => {
+    const n = d.pts.length, hw = (i) => d.w * (0.26 + 0.14 * (i / Math.max(1, n - 1))), r = d.w * (0.6 + 0.2 * Math.min(1, d.stall / 8));
+    c.beginPath(); c.moveTo(d.x + d.pts[0][0] - hw(0), 0); for (let i = 1; i < n; i++) c.lineTo(d.x + d.pts[i][0] - hw(i), d.pts[i][1]);
+    const [hx, hy] = d.pts[n - 1]; c.arc(d.x + hx, hy + r * 0.3, r, Math.PI, 0, true); for (let i = n - 1; i >= 0; i--) c.lineTo(d.x + d.pts[i][0] + hw(i), d.pts[i][1]); c.closePath();
+    c.shadowColor = 'rgba(40, 0, 0, .7)'; c.shadowBlur = 3; c.fillStyle = '#930d13'; c.fill(); c.shadowBlur = 0; c.strokeStyle = 'rgba(60, 3, 6, .8)'; c.lineWidth = 0.8; c.stroke();
+    c.strokeStyle = 'rgba(255, 150, 140, .32)'; c.lineWidth = Math.max(0.7, d.w * 0.12); c.beginPath(); for (let i = 0; i < n; i++) { const x = d.x + d.pts[i][0] - hw(i) * 0.45; i ? c.lineTo(x, d.pts[i][1]) : c.moveTo(x, 0); } c.stroke();
+    c.fillStyle = 'rgba(255, 190, 180, .38)'; c.beginPath(); c.ellipse(d.x + hx - r * 0.3, hy - r * 0.1, Math.max(0.6, r * 0.22), Math.max(0.9, r * 0.38), 0, 0, 6.3); c.fill();
+  };
+  const frame = (now) => {
+    if (!on || ended || !cv.isConnected) return; requestAnimationFrame(frame); if (now - last < 33) return; const dt = Math.min(0.2, (now - last) / 1000) * speed; last = now; const t = (now - t0) / 1000 * speed;
+    if (t > next && ds.length < 16) { add(); next = t + rnd(18, 45); }
+    for (const d of ds) { d.tt -= dt;
+      if (d.tt <= 0) { d.mv = !d.mv; d.tt = d.mv ? rnd(1.5, 7) : rnd(3, 16); d.v = d.mv ? (d.maxLen / d.dur) * 2.6 * rnd(0.5, 1.8) : 0; if (d.mv && Math.random() < 0.12) d.v *= 6; } // now and then one lets go and runs
+      if (d.mv && d.len < d.maxLen) { d.len += d.v * dt; d.stall = 0; if (d.len - d.pts[d.pts.length - 1][1] >= 3) { d.dx = Math.max(-2.2, Math.min(2.2, d.dx + rnd(-0.35, 0.35))); d.pts.push([d.dx, d.len]); } } else d.stall += dt; }
+    c.clearRect(0, 0, W, H); pool(Math.min(1, 0.45 + t / 240)); for (const d of ds) if (d.pts.length > 1) drip(d);
+  };
+  requestAnimationFrame(frame);
 }
 function stamps() { // every time of day turns to 6:66 for a few seconds
   const ws = [...document.querySelectorAll('.msg .when')].filter((w) => /\d:\d\d/.test(w.textContent)); if (!ws.length) return;
@@ -261,6 +288,29 @@ function cursorOff() { // the spinning ghost pointer is flung off the screen whe
   c.style.transition = 'transform 1s cubic-bezier(.5, 0, 1, .6), opacity 1s ease-in'; c.style.transform = `translate(${innerWidth + 500}px, -400px) rotate(1800deg) scale(7)`; c.style.opacity = '0';
   later(1.2, () => c.remove());
 }
+function glassBreak() { // four layers, as sound designers build glass: a tick as it cracks, a low thump, the body of the break, and a long tail of high glassy pings
+  const a = audio(); if (!a) return; const t = a.currentTime, out = a.createGain(); out.gain.value = 0.9; out.connect(a.destination);
+  const burst = (at, dur, type, f, q, g) => { const len = Math.ceil(a.sampleRate * dur), nb = a.createBuffer(1, len, a.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const n = a.createBufferSource(), fl = a.createBiquadFilter(), gn = a.createGain(); n.buffer = nb; fl.type = type; fl.frequency.value = f; fl.Q.value = q; gn.gain.value = g; n.connect(fl).connect(gn).connect(out); n.start(at); };
+  burst(t, 0.05, 'highpass', 3200, 0.7, 0.8); // the crack
+  for (let k = 0; k < 6; k++) burst(t + 0.02 + k * rnd(0.03, 0.09), 0.04, 'bandpass', rnd(2500, 7000), 3, 0.5); // the cracks running
+  const o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.45); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.7, t + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(og).connect(out); o.start(t); o.stop(t + 0.55); // the thump
+  burst(t + 0.05, 0.9, 'bandpass', 4200, 0.6, 0.55); burst(t + 0.05, 0.7, 'lowpass', 1800, 0.5, 0.3); // the body of the break
+  for (let k = 0; k < 26; k++) { const at = t + 0.25 + Math.pow(k / 26, 1.6) * 2.4 + rnd(0, 0.05), f = rnd(2800, 9000), c = a.createOscillator(), cg = a.createGain(); c.type = 'sine'; c.frequency.value = f; // the tail: pieces landing and ringing
+    cg.gain.setValueAtTime(0.0001, at); cg.gain.exponentialRampToValueAtTime(rnd(0.05, 0.16) * (1 - k / 40), at + 0.004); cg.gain.exponentialRampToValueAtTime(0.0001, at + rnd(0.12, 0.35)); c.connect(cg).connect(out); c.start(at); c.stop(at + 0.4); }
+}
+function shards() { // loose pieces of glass break away from the screen and fall, turning as they go; a few are left lying at the bottom
+  const g = []; const n = 30;
+  for (let i = 0; i < n; i++) {
+    const w = rnd(34, 150), h = rnd(30, 130), x = rnd(0, innerWidth - w * 0.5), y = rnd(-20, innerHeight * 0.55), e = mk('div', 'h666shard');
+    const pts = Array.from({ length: 3 + (Math.random() < 0.5 ? 1 : 0) }, (_, k, A) => { const a = (k / A.length) * Math.PI * 2 + rnd(-0.5, 0.5), r = rnd(0.55, 1); return `${(50 + Math.cos(a) * 50 * r).toFixed(0)}% ${(50 + Math.sin(a) * 50 * r).toFixed(0)}%`; });
+    e.style.setProperty('left', x + 'px'); e.style.setProperty('top', y + 'px'); e.style.setProperty('width', w + 'px'); e.style.setProperty('height', h + 'px'); e.style.setProperty('clip-path', `polygon(${pts.join(',')})`);
+    const rest = innerHeight - y - h * 0.5 - rnd(0, 26), keep = i % 6 === 0, dur = rnd(0.9, 1.9) * 1000, dx = rnd(-60, 60), rot = rnd(-200, 200);
+    const an = e.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 0.95 }, { transform: `translate(${dx * 0.4}px, ${rest * 0.12}px) rotate(${rot * 0.2}deg)`, opacity: 0.95, offset: 0.35 }, { transform: `translate(${dx}px, ${rest}px) rotate(${rot}deg)`, opacity: keep ? 0.7 : 0 }], { duration: dur, delay: rnd(0, 700), easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'forwards' });
+    g.push(an);
+  }
+  undo.push(() => g.forEach((an) => an.cancel()));
+}
 function crash() {
   ended = true; cursorOff(); clearInterval(beatIv); cls('h666beat', false); cls('h666tremble', false); cls('h666flick', false);
   boom(); cls('h666quake', true); later(0.9, () => cls('h666quake', false)); mk('div', 'h666flash'); later(0.4, () => document.querySelector('.h666flash')?.remove());
@@ -273,11 +323,13 @@ function crash() {
   };
   const chat = els.find((e) => e.matches('.panel.chat'));
   if (chat && !chat.querySelector('.hglass')) { const gl = document.createElement('div'); gl.className = 'hglass hglass-end'; gl.setAttribute('aria-hidden', 'true'); chat.append(gl); } // the glass of the chat is cracked as it breaks, and both halves carry the cracks down
-  mk('div', 'h666shatter'); // the whole screen is shattered glass for the rest of the room
+  import('/glassfx.js').then((g) => { if (chat) g.ensure('b', chat.offsetWidth, chat.offsetHeight); g.ensure('c', innerWidth, innerHeight); }).catch(() => {});
+  glassBreak(); mk('div', 'h666shatter'); later(0.15, shards); // the whole screen is shattered glass for the rest of the room, and loose pieces of it fall away
   if (chat) { // the chat window breaks in two along the crack, and each half falls its own way
     const r0 = chat.getBoundingClientRect(), b = chat.cloneNode(true);
     b.classList.add('hclone', 'hsplit-b'); b.setAttribute('aria-hidden', 'true'); b.setAttribute('inert', '');
     for (const [k, v] of [['top', r0.top], ['left', r0.left], ['width', r0.width], ['height', r0.height]]) b.style.setProperty(k, v + 'px');
+    const sc = chat.querySelector('canvas.h666blood'), dc = b.querySelector('canvas.h666blood'); try { dc?.getContext('2d').drawImage(sc, 0, 0); } catch { /* no blood to copy */ } // the clone is a copy of the page, not of what was drawn on the canvas
     chat.parentElement.append(b); nodes.add(b); chat.classList.add('hsplit-a'); fall(chat, -1); fall(b, 1);
   }
   const left = els.find((e) => e.matches('.shell > .panel.rooms'));
@@ -298,6 +350,7 @@ const T0 = (t) => { const a = OLD(t); if (a >= 415) return a - 176.7; for (let i
 const GAPS = [[0, 0], [12, 6], [31, 15.5], [41, 23.5], [51, 31.5], [61, 39.5], [71, 47.5], [86, 55], [96, 63], [108.5, 75.5], [118.5, 83.5], [135.5, 100.5], [152, 108.75], [160.5, 117.25], [167.8, 124.55], [177.8, 132.55], [186.3, 141.05], [199.3, 147.55], [201.3, 156.05], [220.8, 165.8], [228.3, 173.3], [238.3, 181.3], [253.3, 188.8], [271.7, 198], [272.3, 198.6], [283.3, 204.1], [292.3, 213.1], [298.3, 219.1], [302.3, 223.1], [308.3, 229.1], [313.3, 234.1], [320.7, 241.5], [323.3, 244.1], [326.7, 247.5], [331.3, 252.1], [332.7, 253.5]];
 const T = (t) => { const a = T0(t); for (let i = 1; i < GAPS.length; i++) if (a <= GAPS[i][0]) { const [x0, y0] = GAPS[i - 1], [x1, y1] = GAPS[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a - 332.7 + 253.5; };
 function begin() {
+  later(3, () => { for (const f of ['glass_b_edge.webp', 'glass_c_edge.webp', 'glass_b_map.webp', 'glass_c_map.webp']) { const im = new Image(); im.src = '/haunt/' + f; } }); // ready before the collapse
   later(2, skyFx);
   later(T(90), drips);
   later(T(150), stamps);
@@ -338,4 +391,4 @@ export function stop() {
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }
-export function trigger(name) { ({ crash, cloud: () => skyApi?.cloud(), blood: () => skyApi?.blood(), bat: () => skyApi?.bat(), eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests
+export function trigger(name) { ({ drips: () => drips(25), crash, cloud: () => skyApi?.cloud(), blood: () => skyApi?.blood(), bat: () => skyApi?.bat(), eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests
