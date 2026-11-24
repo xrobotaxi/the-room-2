@@ -163,9 +163,83 @@ function scene() { // the moon goes black, the candles go out, and all that is l
   const defs = add('defs', {}); const rg = document.createElementNS(NS, 'radialGradient'); rg.setAttribute('id', 'h666g'); rg.innerHTML = '<stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#222"/><stop offset="1" stop-color="#fff"/>'; defs.append(rg);
   const mask = document.createElementNS(NS, 'mask'); mask.setAttribute('id', 'h666m'); mask.setAttribute('maskUnits', 'userSpaceOnUse'); mask.setAttribute('x', '0'); mask.setAttribute('y', '0'); mask.setAttribute('width', vb.width); mask.setAttribute('height', vb.height);
   mask.innerHTML = `<rect width="${vb.width}" height="${vb.height}" fill="#fff"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#h666g)"/>`; defs.append(mask);
-  if (vb.width > vb.height) add('circle', { class: 'h666moon', cx: '835', cy: '300', r: '64', fill: '#030203' }); // the moon in the picture (wide view)
   add('rect', { class: 'h666dim', x: '0', y: '0', width: vb.width, height: vb.height, fill: '#000', mask: 'url(#h666m)' });
+  eclipse(svg, pent, vb.width > vb.height ? SKY.wide.moon : SKY.tall.moon); // above the dimming, so the ring stays lit
   puff();
+}
+
+// ---------- the sky over the cemetery (room 666 only): bats fly past the moon, clouds cover it and the picture darkens, now and then the moon goes blood red,
+// a shadow hangs from a tree, and at the end the moon is a black disc with a ring of fire (an eclipse). Everything is drawn inside the cemetery picture. ----------
+const SKY = {
+  wide: { moon: [838.6, 310.9, 58.4], fix: ['/haunt/batfix_wide.webp', 653.12, 278.67, 522.5, 130.62], band: [235, 400], tree: { b: 'M446 459 C462 452 488 454 514 448 M486 452 C494 446 500 444 508 440 M444 506 C447 488 444 472 447 459 C446 450 442 444 436 438 M446 466 C440 462 434 462 428 458', rx: 512, ry: 449, fy: 463, fh: 40 } },
+  tall: { moon: [471, 571, 50.3], fix: ['/haunt/batfix_tall.webp', 248.32, 457.43, 444.36, 248.32], band: [470, 700], tree: { b: 'M344 757 C360 750 380 752 390 746 M372 751 C378 745 383 743 388 739 M342 806 C345 788 342 772 345 757 C344 748 340 742 334 736 M344 766 C338 762 332 762 326 758', rx: 388, ry: 747, fy: 761, fh: 40 } },
+};
+let skyOn = false, skyRaf = 0, skyUndo = null, skyApi = null;
+function hanging(x, y, h) { // a long dark shape with a head, a bent neck and arms hanging; too dark to say what it is
+  const u = h / 40; const P = (a, b) => `${(x + a * u).toFixed(1)} ${(y + b * u).toFixed(1)}`;
+  return `<ellipse cx="${(x + 0.6 * u).toFixed(1)}" cy="${(y + 3 * u).toFixed(1)}" rx="${(2.7 * u).toFixed(1)}" ry="${(3.2 * u).toFixed(1)}"/>` +
+    `<path d="M${P(-3, 6)} L${P(4, 6)} L${P(5, 24)} L${P(3, 38)} L${P(-1, 40)} L${P(-3, 24)} Z"/>` +
+    `<path d="M${P(-3, 8)} L${P(-6.5, 24)} L${P(-5, 25)} L${P(-2, 12)} Z M${P(4, 8)} L${P(7, 23)} L${P(5.6, 24.4)} L${P(2.6, 12)} Z"/>`;
+}
+function skyFx() {
+  const svgNow = () => document.querySelector('.hcpic'); let g = null, bats = [], clouds = [], bloodT = 0, nextBat = 0, nextCloud = 0, nextBlood = 0, t0 = performance.now(), cfg = null, lastBuild = 0, dark = null, bloodDisc = null, bloodGlow = null;
+  const build = () => {
+    const svg = svgNow(); if (!svg) return false; const vb = svg.viewBox.baseVal, pent = svg.querySelector('.hpent'); cfg = vb.width > vb.height ? SKY.wide : SKY.tall;
+    svg.querySelector('.h666sky')?.remove(); g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'h666sky'); g.setAttribute('aria-hidden', 'true');
+    const [mx, my, mr] = cfg.moon, [fu, fx, fy, fw, fh] = cfg.fix, tr = cfg.tree;
+    g.innerHTML = `<defs><filter id="h666cb" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="${(mr * 0.12).toFixed(1)}"/></filter><filter id="h666tb"><feGaussianBlur stdDeviation=".5"/></filter>` +
+      `<radialGradient id="h666rg"><stop offset="0" stop-color="#ff2a18" stop-opacity=".6"/><stop offset=".45" stop-color="#d01008" stop-opacity=".3"/><stop offset="1" stop-color="#900" stop-opacity="0"/></radialGradient></defs>` +
+      `<image href="${fu}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="none"/>` + // the bats painted into the picture are covered with plain sky; real ones fly instead
+      `<circle class="h666bg" cx="${mx}" cy="${my}" r="${(mr * 2.6).toFixed(1)}" fill="url(#h666rg)" opacity="0"/>` +
+      `<circle class="h666bd" cx="${mx}" cy="${my}" r="${(mr * 1.01).toFixed(1)}" fill="#d4140d" opacity="0"/>` +
+      `<g class="h666cl"></g><g class="h666bt"></g>` +
+      `<g filter="url(#h666tb)" opacity=".8"><path d="${tr.b}" fill="none" stroke="#050304" stroke-width="3" stroke-linecap="round"/><g><animateTransform attributeName="transform" type="rotate" values="-2.6 ${tr.rx} ${tr.ry};2.6 ${tr.rx} ${tr.ry};-2.6 ${tr.rx} ${tr.ry}" dur="6.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"/>` +
+      `<path d="M${tr.rx} ${tr.ry} L${tr.rx} ${tr.fy}" stroke="#0a0506" stroke-width=".7"/><g fill="#050304">${hanging(tr.rx, tr.fy, tr.fh)}</g></g></g>` +
+      `<rect class="h666dk" x="0" y="0" width="${vb.width}" height="${vb.height}" fill="#000" opacity="0"/>`;
+    svg.insertBefore(g, pent || null); dark = g.querySelector('.h666dk'); bloodDisc = g.querySelector('.h666bd'); bloodGlow = g.querySelector('.h666bg'); bats = []; clouds = []; return true;
+  };
+  const bat = () => { // a bat crosses the sky near the moon, flapping, bobbing
+    const [mx, my, mr] = cfg.moon, dir = Math.random() < 0.5 ? 1 : -1, W = svgNow().viewBox.baseVal.width, sz = rnd(0.8, 1.5) * (mr / 58), y0 = rnd(cfg.band[0], cfg.band[1]), el = document.createElementNS(NS, 'g'), wing = 'M0 0 C-4 -7 -11 -8 -17 -3 C-14 -3 -12 -1 -11 2 C-9 0 -7 0 -5 2 C-3 1 -2 2 0 3 Z';
+    el.setAttribute('fill', '#060304'); el.innerHTML = `<g class="L"><path d="${wing}"/></g><g class="R"><path d="${wing}" transform="scale(-1 1)"/></g><ellipse cx="0" cy="1.2" rx="2.2" ry="3.4"/><path d="M-1.6 -1.6 L-1.2 -4.6 L0 -2.6 L1.2 -4.6 L1.6 -1.6 Z"/>`;
+    g.querySelector('.h666bt').append(el);
+    bats.push({ el, L: el.querySelector('.L'), R: el.querySelector('.R'), x: dir > 0 ? -30 : W + 30, y: y0, vx: dir * rnd(55, 95), ph: rnd(0, 6), f: rnd(9, 14), bob: rnd(6, 16), sz, W, born: performance.now() });
+  };
+  const cloud = () => {
+    const [mx, my, mr] = cfg.moon, W = svgNow().viewBox.baseVal.width, cw = mr * rnd(5, 7.5), el = document.createElementNS(NS, 'g'); el.setAttribute('filter', 'url(#h666cb)'); el.setAttribute('fill', '#0a0405');
+    let h = ''; for (let i = 0; i < 7; i++) h += `<ellipse cx="${(rnd(-0.5, 0.5) * cw).toFixed(1)}" cy="${(rnd(-0.28, 0.28) * mr).toFixed(1)}" rx="${(cw * rnd(0.16, 0.3)).toFixed(1)}" ry="${(mr * rnd(0.38, 0.62)).toFixed(1)}"/>`;
+    el.innerHTML = h; el.setAttribute('opacity', '0.93'); g.querySelector('.h666cl').append(el);
+    const from = Math.random() < 0.5 ? 1 : -1; clouds.push({ el, cw, x: from > 0 ? mx - W * 0.3 : mx + W * 0.3, y: my + rnd(-0.25, 0.35) * mr, vx: from * rnd(22, 32) });
+  };
+  let last = performance.now(), cover = 0;
+  const frame = (now) => {
+    if (!skyOn || !on) return; skyRaf = requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; const t = (now - t0) / 1000;
+    if (!g || !g.isConnected) { if (now - lastBuild > 700) { lastBuild = now; build(); } if (!g?.isConnected) return; }
+    const [mx, my, mr] = cfg.moon;
+    if (t > nextBat) { const n = 1 + (Math.random() < 0.4) + (Math.random() < 0.15); for (let i = 0; i < n; i++) later(i * 0.7, () => { if (skyOn && g?.isConnected) bat(); }); nextBat = t + rnd(9, 24); }
+    if (t > nextCloud) { cloud(); nextCloud = t + rnd(40, 70); }
+    for (const b of bats) { b.x += b.vx * dt; const k = (now - b.born) / 1000, fl = Math.sin(k * b.f + b.ph); b.L.setAttribute('transform', `scale(1 ${(0.25 + 0.75 * fl).toFixed(2)})`); b.R.setAttribute('transform', `scale(1 ${(0.25 + 0.75 * fl).toFixed(2)})`);
+      b.el.setAttribute('transform', `translate(${b.x.toFixed(1)} ${(b.y + Math.sin(k * 1.7 + b.ph) * b.bob).toFixed(1)}) scale(${b.sz.toFixed(2)} ${b.sz.toFixed(2)}) rotate(${(Math.sin(k * 1.7 + b.ph) * 8).toFixed(1)})`); }
+    bats = bats.filter((b) => { const gone = b.vx > 0 ? b.x > b.W + 40 : b.x < -40; if (gone) b.el.remove(); return !gone; });
+    let cov = 0;
+    for (const c of clouds) { c.x += c.vx * dt; c.el.setAttribute('transform', `translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})`); const dx = Math.abs(c.x - mx); cov = Math.max(cov, Math.min(1, Math.max(0, (c.cw * 0.42 + mr * 0.5 - dx) / (mr * 1.1)))); }
+    clouds = clouds.filter((c) => { const gone = Math.abs(c.x - mx) > svgNow().viewBox.baseVal.width * 0.55; if (gone) c.el.remove(); return !gone; });
+    cover += (cov - cover) * Math.min(1, dt * 2); dark.setAttribute('opacity', (cover * 0.42).toFixed(3));
+    // the blood moon: rises over a few seconds, stays, and fades
+    if (!bloodT && t > nextBlood && t > 40 && cover < 0.2) { bloodT = now; nextBlood = t + rnd(75, 120); }
+    if (bloodT) { const k = (now - bloodT) / 1000, a = k < 4 ? k / 4 : k < 11 ? 1 : k < 17 ? 1 - (k - 11) / 6 : 0; bloodDisc.setAttribute('opacity', (a * 0.9).toFixed(3)); bloodGlow.setAttribute('opacity', (a * 0.8).toFixed(3)); if (k >= 17) bloodT = 0; }
+  };
+  skyApi = { cloud: () => g?.isConnected && cloud(), blood: () => { bloodT = performance.now(); }, bat: () => g?.isConnected && bat() };
+  nextBat = 3; nextCloud = 22; nextBlood = 50; skyOn = true; build(); skyRaf = requestAnimationFrame(frame);
+  skyUndo = () => { skyOn = false; cancelAnimationFrame(skyRaf); document.querySelector('.hcpic .h666sky')?.remove(); }; undo.push(skyUndo);
+}
+function skyStop() { if (!skyOn) return; skyUndo?.(); } // the lights have died: no more bats, clouds or red moon
+
+function eclipse(svg, pent, [mx, my, mr]) { // the moon is a black disc with the light behind it: a thin hot ring and a red glow that breathes
+  const R = mr * 1.03, g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'h666moon'); g.setAttribute('aria-hidden', 'true'); nodes.add(g);
+  g.innerHTML = `<defs><radialGradient id="h666ec"><stop offset=".5" stop-color="#fff2d6" stop-opacity="1"/><stop offset=".53" stop-color="#ffb060" stop-opacity=".85"/><stop offset=".62" stop-color="#d4381c" stop-opacity=".42"/><stop offset=".8" stop-color="#7a0a08" stop-opacity=".14"/><stop offset="1" stop-color="#400" stop-opacity="0"/></radialGradient></defs>` +
+    `<circle cx="${mx}" cy="${my}" r="${(R * 2).toFixed(1)}" fill="url(#h666ec)" opacity="0"><animate attributeName="opacity" values="0;.95;.8;.95;.7;.95" dur="4s" keyTimes="0;.2;.4;.6;.8;1" fill="freeze"/></circle>` +
+    `<circle cx="${mx}" cy="${my}" r="${R.toFixed(1)}" fill="#020102"/>`;
+  svg.insertBefore(g, pent);
 }
 function digits() { // everything with writing on it spins through letters and numbers, then settles on 666
   const roots = document.querySelectorAll('.topbar, .shell'), items = [];
@@ -222,6 +296,7 @@ const T0 = (t) => { const a = OLD(t); if (a >= 415) return a - 176.7; for (let i
 const GAPS = [[0, 0], [12, 6], [31, 15.5], [41, 23.5], [51, 31.5], [61, 39.5], [71, 47.5], [86, 55], [96, 63], [108.5, 75.5], [118.5, 83.5], [135.5, 100.5], [152, 108.75], [160.5, 117.25], [167.8, 124.55], [177.8, 132.55], [186.3, 141.05], [199.3, 147.55], [201.3, 156.05], [220.8, 165.8], [228.3, 173.3], [238.3, 181.3], [253.3, 188.8], [271.7, 198], [272.3, 198.6], [283.3, 204.1], [292.3, 213.1], [298.3, 219.1], [302.3, 223.1], [308.3, 229.1], [313.3, 234.1], [320.7, 241.5], [323.3, 244.1], [326.7, 247.5], [331.3, 252.1], [332.7, 253.5]];
 const T = (t) => { const a = T0(t); for (let i = 1; i < GAPS.length; i++) if (a <= GAPS[i][0]) { const [x0, y0] = GAPS[i - 1], [x1, y1] = GAPS[i]; return y0 + (y1 - y0) * (a - x0) / (x1 - x0); } return a - 332.7 + 253.5; };
 function begin() {
+  later(2, skyFx);
   later(T(90), drips);
   later(T(150), stamps);
   later(T(180), talkBack);
@@ -249,7 +324,7 @@ function begin() {
   later(T(619.4) - 60.5, spookyPlay); // the 60-second track ends right at the crash
   later(T(559), drain); // the last minute
   later(T(579), ghostSpin); // 40 seconds left
-  later(T(589), () => { scene(); digits(); eyeSpin(); }); // 30 seconds left
+  later(T(589), () => { skyStop(); scene(); digits(); eyeSpin(); }); // 30 seconds left
   later(T(619.4), crash);
 }
 
@@ -261,4 +336,4 @@ export function stop() {
   for (const k of ['h666beat', 'h666tilt', 'h666tremble', 'h666flick', 'h666quake', 'h666ruin', 'h666blind', 'h666cold', 'h666vig', 'h666gray', 'h666spin']) document.body.classList.remove(k);
   document.body.style.removeProperty('--bp');
 }
-export function trigger(name) { ({ eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests
+export function trigger(name) { ({ cloud: () => skyApi?.cloud(), blood: () => skyApi?.blood(), bat: () => skyApi?.bat(), eye: eyeSpin, scene, digits, spin: ghostSpin, drain, spookyLoad, spooky: spookyPlay, flicker })[name]?.(); } // used by tests

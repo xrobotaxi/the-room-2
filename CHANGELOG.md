@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.351
+
+- Room 666: when the nun reaches the star she now stretches both hands out (a new picture of her made for this), drags the chat toward her so it tilts back and darkens, holds it trembling, then lets it snap back with a thud.
+- Room 666 sky: bats fly past the moon (the painted-in bats are covered), clouds drift across the moon and the scene darkens as they pass, a bare tree on the left holds a shadowy figure hanging from it and swaying, and every minute or two the moon turns blood red for a few seconds. At the end the moon becomes a black disc ringed with fire, like an eclipse. Only in the room named 666.
+
 ## 2.0.0-alpha.350
 
 - White Rabbit room: typing "exit" (or Esc) froze the room because of a code error in the leave animation; fixed.

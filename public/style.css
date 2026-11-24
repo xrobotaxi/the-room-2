@@ -1974,3 +1974,6 @@ body.appview.matrix button.mic { background: transparent; border-color: rgba(0, 
 body.appview.matrix button.mic[aria-pressed="true"] { background: rgba(120, 255, 160, .22); border-color: #9dffb8; box-shadow: 0 0 0 3px rgba(120, 255, 160, .25), 0 0 16px rgba(120, 255, 160, .55); animation: mxmicon 1.4s ease-in-out infinite alternate; }
 body.matrix button.mic[aria-pressed="true"] .phonesvg { transform: rotate(45deg); color: #b8ffcc; filter: drop-shadow(0 0 6px #7dff9b) drop-shadow(0 0 2px #fff); }
 @keyframes mxmicon { from { box-shadow: 0 0 0 3px rgba(120, 255, 160, .2), 0 0 10px rgba(120, 255, 160, .4); } to { box-shadow: 0 0 0 4px rgba(120, 255, 160, .3), 0 0 20px rgba(120, 255, 160, .7); } }
+
+/* Room 666 sky: the blood moon tints the moon like a red filter */
+.h666bd { mix-blend-mode: multiply; }
