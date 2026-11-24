@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.345
+
+- Digital Rain: new monitor bezel. Dark gunmetal plastic with a lit top edge, a recessed lip around the glass, a green power light and a silver badge, replacing the flat beige frame.
+
 ## 2.0.0-alpha.344
 
 - Digital Rain: new movie-style entrance. The code falls over the screen and each column has a bright falling head that leaves the room behind it; the glyphs above the head fade so the room shows through, and a few hang on before they go. Type `matrix=classic` in chat to go back to the old patchwork entrance, `matrix=movie` to restore.

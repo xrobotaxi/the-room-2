@@ -1954,3 +1954,14 @@ body.mxclean.appview.matrix .panel.chat::after, body.mxclean.appview.matrix .pan
 body.mxclean.appview.matrix .panel.chat .messages { animation: none; }
 body.mxclean.appview.matrix .panel.chat .msg .text, body.mxclean.appview.matrix .panel.chat .msg .who { text-shadow: none !important; }
 body.mxclean.appview.matrix .panel.chat .msg.mxfresh .text { animation: none; }
+/* Digital Rain: a new bezel for the monitor. Dark gunmetal plastic with a lit top edge, a recessed lip around the glass, a power light and a silver badge. */
+body.appview.matrix .panel.chat { border: 17px solid transparent; border-radius: 30px;
+  background: radial-gradient(ellipse at 50% 38%, #052414 0%, #010e06 62%, #000 100%) padding-box,
+    radial-gradient(circle at calc(100% - 30px) 8px, #7dffa6 0 1.5px, #1fe36b 2px 3.2px, rgba(31, 227, 107, .38) 4px 8px, transparent 9px) border-box,
+    linear-gradient(180deg, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, 0) 7%) border-box,
+    linear-gradient(145deg, #4a4d51 0%, #2a2c2f 32%, #17181a 70%, #0d0e0f 100%) border-box;
+  box-shadow: 0 0 0 1px #000, 0 18px 50px rgba(0, 0, 0, .9), 0 0 60px rgba(0, 255, 110, .12), inset 0 0 0 2px #000, inset 0 0 0 5px #202225, inset 0 0 0 6px #0a0b0c, inset 0 0 90px rgba(0, 255, 110, .15), inset 0 0 28px rgba(0, 0, 0, .95); }
+body.appview.matrix .panel.chat::after, body.appview.matrix .panel.chat::before { border-radius: 13px; }
+body.appview.matrix .panel.chat .mxlogo { left: 22px; top: -12px; color: #aab0b5; text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255, 255, 255, .12); letter-spacing: .04em; }
+body.appview.matrix .panel.chat .mxlogo span { color: #7e858a; }
+@media (max-width: 800px) { body.appview.matrix .panel.chat { border-width: 10px; border-radius: 20px; } body.appview.matrix .panel.chat::after, body.appview.matrix .panel.chat::before { border-radius: 9px; } body.appview.matrix .panel.chat .mxlogo { top: -8px; left: 14px; } }
