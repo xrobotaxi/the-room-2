@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.366
+
+- The Interstellar room's game is replaced. Signal Lock is gone; in its place is Tesseract Station, a Metroid-style adventure in three connected sectors with the same cargo-bay and hyperspace arrival. Fold into the sphere to roll through tunnels, find pulse bombs and thrusters, open locked doors with keycards, hunt hidden energy cells, and face the Warden. Saves your progress on this device.
+
 ## 2.0.0-alpha.365
 
 - Sunset Drive has a fourth radio station, NEON CLUB FM 101.7, playing the Neon Club in-game track. Press R in the GTA room to switch stations.
