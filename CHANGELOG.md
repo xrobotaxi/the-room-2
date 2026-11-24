@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.343
+
+- Type `sky=dawn`, `sky=day`, `sky=dusk` or `sky=night` in the chat (Neon theme) and the wallpaper changes to that sky; `sky=auto` goes back to the clock.
+
 ## 2.0.0-alpha.342
 
 - Neon Coast now follows the time of day and fades smoothly between skies: dawn (5-8 am, a low orange sun), day (8 am-5 pm, blue sky, bright sun, white clouds), dusk (5-9 pm, the sunset) and night (9 pm-5 am, deep sky, moon, stars, lit windows, shooting stars). Preview any of them by adding ?sky=dawn, day, dusk or night to the address; ?sky=auto goes back to the clock.
