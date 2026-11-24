@@ -8,6 +8,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 
 ## 2.0.0-alpha.363
 
+- Neon Club: new top-down character art. The hero has a pink jacket, white pants and curly dark hair like the title picture; the guards get the same build with their own colors, hair and skin tones, and walking legs.
 - Neon Club: you now also walk toward the mouse pointer (stopping when you reach it); WASD still works.
 - Neon Club has a LEGEND button in the top-left corner (computers); click it to see every control, like E = pick up weapon.
 
