@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.368
+
+- Tesseract Station: the left mouse button now fires (hold to keep firing; in the sphere it lays a bomb). The legend shows it.
+
 ## 2.0.0-alpha.367
 
 - Tesseract Station now shows a controls legend along the bottom of the screen at all times (move, jump, fire, sphere, aim up / use, pause).
