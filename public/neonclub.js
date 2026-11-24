@@ -525,7 +525,8 @@ function drawHud(time, pulse) {
   neonText(String(Math.round(S.score)).padStart(6, '0'), m, m + 12 * HU, 26, '#37e8ff', 'left');
   g.font = F(11, 700); g.fillStyle = 'rgba(255,255,255,.7)'; g.textAlign = 'left'; g.textBaseline = 'middle'; const left = E.filter((e) => !e.dead).length;
   g.fillText('FLOOR ' + S.floor + '/' + FLOORS + '   ·   ' + (L.open ? 'GET TO THE EXIT' : left + ' LEFT') + (S.daily ? '   ·   DAILY' : ''), m, m + 38 * HU);
-  if (!coarseMode() && S.mode !== 'title') { const LG = [['WASD', 'move'], ['MOUSE', 'aim + walk'], ['CLICK', 'attack'], ['E', 'pick up'], ['RIGHT-CLICK', 'throw'], ['R', 'retry'], ['ESC', 'leave']]; g.font = F(10, 700); g.textBaseline = 'middle'; g.textAlign = 'left'; const ly = m + 64 * HU, lh = 15 * HU, kw = 86 * HU; g.fillStyle = 'rgba(5,0,14,.55)'; g.fillRect(m - 8 * HU, ly - 10 * HU, 170 * HU, LG.length * lh + 10 * HU); LG.forEach((r, i) => { g.fillStyle = '#37e8ff'; g.fillText(r[0], m, ly + i * lh); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(r[1], m + kw, ly + i * lh); }); }
+  if (!coarseMode() && S.mode !== 'title') { const LG = [['WASD', 'move'], ['MOUSE', 'aim + walk toward'], ['CLICK', 'attack'], ['E', 'pick up weapon'], ['RIGHT-CLICK', 'throw weapon'], ['R', 'retry'], ['ENTER', 'next floor'], ['ESC', 'leave']]; const ly = m + 62 * HU, lh = 15 * HU, kw = 96 * HU; g.font = F(11, 800); g.textBaseline = 'middle'; g.textAlign = 'left'; const bw = 92 * HU, bh = 20 * HU; legendBtn = { x: m - 4 * HU, y: ly - bh / 2, w: bw, h: bh }; g.fillStyle = 'rgba(5,0,14,.7)'; g.fillRect(legendBtn.x, legendBtn.y, bw, bh); g.save(); g.shadowColor = '#37e8ff'; g.shadowBlur = 6 * HU; g.strokeStyle = '#37e8ff'; g.lineWidth = 1.5; g.strokeRect(legendBtn.x, legendBtn.y, bw, bh); g.restore(); g.fillStyle = '#37e8ff'; g.fillText((legendOpen ? '▾' : '▸') + ' LEGEND', m + 4 * HU, ly + 1);
+    if (legendOpen) { g.font = F(10, 700); const y0 = ly + bh / 2 + 12 * HU; g.fillStyle = 'rgba(5,0,14,.78)'; g.fillRect(m - 8 * HU, y0 - 10 * HU, 215 * HU, LG.length * lh + 8 * HU); LG.forEach((r, k) => { g.fillStyle = '#37e8ff'; g.fillText(r[0], m, y0 + k * lh); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText('=', m + kw - 14 * HU, y0 + k * lh); g.fillStyle = 'rgba(255,255,255,.9)'; g.fillText(r[1], m + kw, y0 + k * lh); }); } }
   if (S.combo > 1) { const mult = Math.min(6, 1 + (S.combo - 1) * 0.5), x = CW - m; neonText('x' + mult.toFixed(1), x, m + 14 * HU, 30 + Math.min(S.combo, 8) * 1.2, '#ffe66b', 'right'); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - 120 * HU, m + 36 * HU, 120 * HU, 5 * HU); g.fillStyle = '#ffe66b'; g.fillRect(x - 120 * HU * (S.comboT / 3.2), m + 36 * HU, 120 * HU * (S.comboT / 3.2), 5 * HU); }
   const w = WEAP[P.w]; neonText(w.name, m, CH - m - 24 * HU, 15, w.col || '#cfe', 'left', 800, 8);
   if (w.gun) { for (let i = 0; i < (P.w === 'smg' ? Math.ceil(P.ammo / 4) : P.ammo); i++) { g.fillStyle = w.col; g.fillRect(m + i * 9 * HU, CH - m - 8 * HU, 6 * HU, 12 * HU); } if (P.ammo <= 0) { g.font = F(11, 700); g.fillStyle = '#ff6b8a'; g.textAlign = 'left'; g.fillText('EMPTY — ATTACK TO THROW', m, CH - m - 2 * HU); } }
@@ -560,7 +561,7 @@ function drawTitle(time) {
   g.font = F(10, 600); g.fillStyle = 'rgba(255,255,255,.55)'; g.textAlign = 'center'; g.fillText(S.best ? 'BEST ' + S.best : '3 FLOORS  ·  SHOOT THE LAMPS  ·  WATCH THE DOORS', cx, CH - 24 * HU);
   g.fillStyle = g.createPattern(scan, 'repeat'); g.fillRect(0, 0, CW, CH);
 }
-let titleBtns = [];
+let titleBtns = [], legendBtn = null, legendOpen = false;
 
 // ---------- start / stop ----------
 export function start(c) {
@@ -588,6 +589,7 @@ export function start(c) {
   listen(cv, 'pointerdown', (e) => {
     const p = toWorldBtn(e); mouse.x = p.x; mouse.y = p.y; audio(); musicStart();
     if (S.mode === 'title') { for (const b of titleBtns) if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) begin(b.daily); return; }
+    if (legendBtn && e.button !== 2 && p.x >= legendBtn.x && p.x <= legendBtn.x + legendBtn.w && p.y >= legendBtn.y && p.y <= legendBtn.y + legendBtn.h) { legendOpen = !legendOpen; return; }
     if (e.pointerType === 'mouse') { mouse.moved = 1; if (e.button === 2) mouse.rdown = 1; else mouse.down = 1; mouse.click = 1; }
     else { if (e.clientX < window.innerWidth * 0.45 && !stick) { stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; cv.setPointerCapture?.(e.pointerId); } else if (e.clientX > window.innerWidth * 0.75 && e.clientY < window.innerHeight * 0.5) once.throw = 1; else if (e.clientX > window.innerWidth * 0.75) once.use = 1; else tb.atk = 1; mouse.click = 1; }
   });

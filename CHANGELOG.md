@@ -9,7 +9,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 ## 2.0.0-alpha.363
 
 - Neon Club: you now also walk toward the mouse pointer (stopping when you reach it); WASD still works.
-- Neon Club now shows a controls legend in the top-left corner on computers.
+- Neon Club has a LEGEND button in the top-left corner (computers); click it to see every control, like E = pick up weapon.
 
 ## 2.0.0-alpha.362
 
