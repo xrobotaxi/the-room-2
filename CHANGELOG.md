@@ -8,6 +8,7 @@ Format: `2.0.0-alpha.N`. Newest first.
 
 ## 2.0.0-alpha.363
 
+- Neon Club: you now also walk toward the mouse pointer (stopping when you reach it); WASD still works.
 - Neon Club now shows a controls legend in the top-left corner on computers.
 
 ## 2.0.0-alpha.362
