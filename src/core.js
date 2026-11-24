@@ -102,6 +102,22 @@ export function createCore({ db, box, cfg }) {
     return newSession(id);
   }
 
+  // Sign in with Apple. Apple's id for the person comes first (their email may be a hidden relay address); otherwise a matching email is linked; otherwise a new account is made.
+  // The name is only ever sent the first time, so it is saved when the account is made.
+  async function appleSignIn({ sub, email, name } = {}) {
+    sub = String(sub || ''); email = String(email || '').trim().toLowerCase();
+    if (!sub) throw new AppError(400, 'bad_apple', 'Apple sign-in failed.');
+    const bySub = db.get('SELECT id FROM users WHERE apple_sub = ?', sub);
+    if (bySub) return newSession(bySub.id);
+    if (!email) throw new AppError(400, 'bad_apple', 'Apple did not share an email address.');
+    const row = db.get('SELECT id, apple_sub FROM users WHERE email = ?', email);
+    if (row) { if (!row.apple_sub) db.run('UPDATE users SET apple_sub = ? WHERE id = ?', sub, row.id); return newSession(row.id); }
+    const id = rid('u_');
+    const shown = (String(name || '').trim() || 'Apple user').slice(0, 60);
+    db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked, pw_set, apple_sub) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)', id, email, shown, await hashPassword(rid('', 32)), now(), 'free', sub);
+    return newSession(id);
+  }
+
   async function login({ email, password } = {}) {
     email = String(email || '').trim().toLowerCase();
     const fail = loginFailures.get(email);
@@ -2357,7 +2373,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,

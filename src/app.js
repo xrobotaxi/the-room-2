@@ -61,6 +61,12 @@ export function createApp(options = {}) {
     googleClientId: String(options.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '').trim(),
     googleClientSecret: String(options.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
     googleFetch: options.googleFetch || null,
+    // Sign in with Apple (off until all four are set): the Services ID, Team ID, Key ID and the contents of the .p8 key.
+    appleClientId: String(options.appleClientId ?? process.env.APPLE_CLIENT_ID ?? '').trim(),
+    appleTeamId: String(options.appleTeamId ?? process.env.APPLE_TEAM_ID ?? '').trim(),
+    appleKeyId: String(options.appleKeyId ?? process.env.APPLE_KEY_ID ?? '').trim(),
+    applePrivateKey: String(options.applePrivateKey ?? process.env.APPLE_PRIVATE_KEY ?? '').trim(),
+    appleFetch: options.appleFetch || null,
     // Accounts that still see the testing readiness lights (Joined, Listening, Replied, On call) under each assistant.
     // DIAGNOSTIC_EMAILS if set; otherwise the same accounts as the usage meter. Everyone else sees name, light and status only.
     // Who can open the owner-only Accounts page (see every account, give a complimentary plan). Comma-separated emails.

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { AppError } from './core.js';
 import { OAuthError } from './oauth.js';
 import { createGoogle } from './google.js';
+import { createApple } from './apple.js';
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
@@ -24,6 +25,10 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
   // Billing errors become ordinary API errors.
   const bill = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof BillingError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const google = createGoogle(cfg);
+  const apple = createApple(cfg);
+  const ACOOKIE = 'a_state';
+  // Apple answers with a form POST from appleid.apple.com, so this cookie has to travel on a cross-site POST: SameSite=None (which needs https).
+  const aCookie = (v, maxAge) => `${ACOOKIE}=${v}; Path=/auth/apple; HttpOnly; ${cfg.publicUrl.startsWith('https://') ? 'SameSite=None; Secure' : 'SameSite=Lax'}; Max-Age=${maxAge}`;
   const GCOOKIE = 'g_state';
   const readCookie = (req, name) => { const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`)); return m ? m[1] : null; };
   const gCookie = (v, maxAge) => `${GCOOKIE}=${v}; Path=/auth/google; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${cfg.publicUrl.startsWith('https://') ? '; Secure' : ''}`;
@@ -301,7 +306,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
       return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
-    if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled() });
+    if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled(), apple: apple.enabled() });
     // For the public pricing page: are paid plans open to everyone yet?
     if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });
     if (is('POST', 'password', 'forgot')) return send(res, 200, await core.requestPasswordReset(await readJson(req)));
@@ -446,6 +451,25 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
           }
           const { token } = await core.googleSignIn(who);
           res.writeHead(302, { location: '/', 'set-cookie': [setCookie(token, 30 * 86400), gCookie('', 0)], 'cache-control': 'no-store' });
+          return res.end();
+        } catch { return fail(); }
+      }
+      if (p === '/auth/apple/start' && req.method === 'GET') {
+        if (!apple.enabled()) { res.writeHead(302, { location: '/?signin=off' }); return res.end(); }
+        const a = apple.start();
+        res.writeHead(302, { location: a.url, 'set-cookie': aCookie(a.state, 600), 'cache-control': 'no-store' });
+        return res.end();
+      }
+      if (p === '/auth/apple/callback' && (req.method === 'POST' || req.method === 'GET')) {
+        const fail = () => { res.writeHead(302, { location: '/?signin=failed', 'set-cookie': aCookie('', 0), 'cache-control': 'no-store' }); res.end(); };
+        if (!apple.enabled()) return fail();
+        try {
+          let f = url.searchParams;
+          if (req.method === 'POST') { let raw = ''; for await (const ch of req) { raw += ch; if (raw.length > 65536) return fail(); } f = new URLSearchParams(raw); }
+          if (f.get('error')) return fail();
+          const who = await apple.finish({ code: f.get('code'), state: f.get('state'), cookieState: readCookie(req, ACOOKIE), userJson: f.get('user') });
+          const { token } = await core.appleSignIn(who);
+          res.writeHead(302, { location: '/', 'set-cookie': [setCookie(token, 30 * 86400), aCookie('', 0)], 'cache-control': 'no-store' });
           return res.end();
         } catch { return fail(); }
       }

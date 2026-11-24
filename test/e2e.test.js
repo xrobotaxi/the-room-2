@@ -1904,6 +1904,96 @@ test('Google sign-in: off without keys; with keys it signs in by verified email,
   app.cfg.googleClientId = ''; app.cfg.googleClientSecret = ''; app.cfg.googleFetch = null;
 });
 
+test('Apple sign-in: off without keys; with keys it makes its own client secret, checks the signed token, saves the first-time name, accepts a hidden relay email, and rejects bad answers', async () => {
+  const crypto = await import('node:crypto');
+  const noRedirect = { redirect: 'manual' };
+  assert.equal((await (await fetch(`${base}/api/auth/options`)).json()).apple, false);
+  assert.equal((await fetch(`${base}/auth/apple/start`, noRedirect)).headers.get('location'), '/?signin=off');
+
+  const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...rsa.publicKey.export({ format: 'jwk' }), kid: 'K1', alg: 'RS256', use: 'sig' };
+  Object.assign(app.cfg, { appleClientId: 'com.example.web', appleTeamId: 'TEAM123456', appleKeyId: 'KEY1234567', applePrivateKey: ec.privateKey.export({ type: 'pkcs8', format: 'pem' }).replace(/\n/g, '\\n') });
+  assert.equal((await (await fetch(`${base}/api/auth/options`)).json()).apple, true);
+
+  let claims, secrets = [];
+  const sign = (c, key = rsa.privateKey, kid = 'K1') => { const h = Buffer.from(JSON.stringify({ alg: 'RS256', kid })).toString('base64url'), b = Buffer.from(JSON.stringify(c)).toString('base64url'); return `${h}.${b}.${crypto.sign('sha256', Buffer.from(h + '.' + b), key).toString('base64url')}`; };
+  app.cfg.appleFetch = async (url, o) => {
+    if (url === 'https://appleid.apple.com/auth/keys') return { status: 200, text: JSON.stringify({ keys: [jwk] }) };
+    assert.equal(url, 'https://appleid.apple.com/auth/token');
+    const f = new URLSearchParams(o.body); assert.equal(f.get('grant_type'), 'authorization_code'); assert.equal(f.get('redirect_uri'), app.cfg.publicUrl + '/auth/apple/callback');
+    secrets.push(f.get('client_secret'));
+    return { status: 200, text: JSON.stringify({ id_token: sign({ ...claims, nonce: app.__anonce }, claims.__key || rsa.privateKey) }) };
+  };
+  const begin = async () => {
+    const r = await fetch(`${base}/auth/apple/start`, noRedirect);
+    const loc = new URL(r.headers.get('location'));
+    assert.equal(loc.origin + loc.pathname, 'https://appleid.apple.com/auth/authorize');
+    assert.equal(loc.searchParams.get('response_mode'), 'form_post'); assert.equal(loc.searchParams.get('scope'), 'name email'); assert.equal(loc.searchParams.get('client_id'), 'com.example.web');
+    assert.equal(loc.searchParams.get('redirect_uri'), app.cfg.publicUrl + '/auth/apple/callback');
+    app.__anonce = loc.searchParams.get('nonce');
+    return { state: loc.searchParams.get('state'), cookie: r.headers.get('set-cookie').split(';')[0] };
+  };
+  const good = () => ({ iss: 'https://appleid.apple.com', aud: 'com.example.web', exp: Math.floor(Date.now() / 1000) + 600, sub: '001.abc', email: 'ann@example.com', email_verified: 'true' });
+  const finish = (b, fields = {}) => fetch(`${base}/auth/apple/callback`, { ...noRedirect, method: 'POST', headers: { cookie: b.cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: 'abc', state: b.state, ...fields }).toString() });
+  const sessOf = (r) => r.headers.getSetCookie().find((c) => c.startsWith('rooms_session=') && !/Max-Age=0/.test(c))?.split(';')[0];
+  const meOf = async (ck) => (await (await fetch(`${base}/api/me`, { headers: { cookie: ck } })).json()).user;
+
+  // New person: Apple sends the name only now, as the "user" field. The account is made and signed in with that name.
+  claims = good();
+  let b = await begin();
+  let r = await finish(b, { user: JSON.stringify({ name: { firstName: 'Ann', lastName: 'Lee' }, email: 'ann@example.com' }) });
+  assert.equal(r.headers.get('location'), '/');
+  const s1 = sessOf(r); const me = await meOf(s1);
+  assert.equal(me.email, 'ann@example.com'); assert.equal(me.name, 'Ann Lee');
+  // The client secret was made by the server from the .p8 key: ES256, for this Team, Key and Services ID, and it expires within six months.
+  const [sh, sb, ss] = secrets[0].split('.'); const sh1 = JSON.parse(Buffer.from(sh, 'base64url')), sb1 = JSON.parse(Buffer.from(sb, 'base64url'));
+  assert.equal(sh1.alg, 'ES256'); assert.equal(sh1.kid, 'KEY1234567'); assert.equal(sb1.iss, 'TEAM123456'); assert.equal(sb1.sub, 'com.example.web'); assert.equal(sb1.aud, 'https://appleid.apple.com');
+  assert.ok(sb1.exp > Date.now() / 1000 && sb1.exp - sb1.iat <= 180 * 86400);
+  assert.ok(crypto.verify('sha256', Buffer.from(sh + '.' + sb), { key: ec.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(ss, 'base64url')), 'the secret is signed with the .p8 key');
+
+  // Later sign-ins send no name: same account, found by Apple's id.
+  b = await begin(); r = await finish(b);
+  assert.equal((await meOf(sessOf(r))).id, me.id);
+  // Even if the email changes, Apple's id still finds the account.
+  claims = { ...good(), email: 'renamed@example.com' }; b = await begin(); r = await finish(b);
+  assert.equal((await meOf(sessOf(r))).id, me.id);
+
+  // A hidden email is a relay address: accepted as the email, and the name saved.
+  claims = { ...good(), sub: '001.hid', email: 'x1y2z3@privaterelay.appleid.com', is_private_email: 'true' };
+  b = await begin(); r = await finish(b, { user: JSON.stringify({ name: { firstName: 'Hidden' } }) });
+  const hid = await meOf(sessOf(r)); assert.equal(hid.email, 'x1y2z3@privaterelay.appleid.com'); assert.equal(hid.name, 'Hidden');
+
+  // An existing email/password account with the same email is linked, not duplicated.
+  const sg = await fetch(`${base}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'bob@example.com', name: 'Bob', password: 'correct horse battery' }) });
+  const bob = (await sg.json()).user;
+  claims = { ...good(), sub: '001.bob', email: 'bob@example.com' }; b = await begin(); r = await finish(b);
+  assert.equal((await meOf(sessOf(r))).id, bob.id);
+
+  // Bad answers all fail the same way and sign nobody in.
+  const bads = [{ aud: 'someone-else' }, { iss: 'https://evil.example' }, { exp: 1 }, { sub: '' }, { __key: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey }];
+  for (const patch of bads) {
+    claims = { ...good(), sub: '001.never', email: 'never@example.com', ...patch };
+    b = await begin(); r = await finish(b);
+    assert.equal(r.headers.get('location'), '/?signin=failed', JSON.stringify(Object.keys(patch)));
+    assert.ok(!sessOf(r));
+  }
+  claims = { ...good(), sub: '001.mail', email: 'a@b.c', email_verified: 'false' }; b = await begin(); r = await finish(b);
+  assert.equal(r.headers.get('location'), '/?signin=failed', 'no usable email and no known Apple id');
+  claims = good();
+  b = await begin();
+  assert.equal((await fetch(`${base}/auth/apple/callback`, { ...noRedirect, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `code=abc&state=${b.state}` })).headers.get('location'), '/?signin=failed', 'no browser cookie');
+  b = await begin(); await finish(b);
+  assert.equal((await finish(b)).headers.get('location'), '/?signin=failed', 'a state works once');
+  b = await begin();
+  assert.equal((await finish(b, { error: 'user_cancelled_authorize' })).headers.get('location'), '/?signin=failed');
+  // Google and email sign-in are untouched.
+  assert.equal((await (await fetch(`${base}/api/auth/options`)).json()).google, false);
+  assert.equal((await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'bob@example.com', password: 'correct horse battery' }) })).status, 200);
+
+  for (const k of ['appleClientId', 'appleTeamId', 'appleKeyId', 'applePrivateKey']) app.cfg[k] = ''; app.cfg.appleFetch = null;
+});
+
 test('Security: pages carry hardening headers; too many sign-in attempts from one address are slowed; unknown emails cost the same as wrong passwords', async () => {
   const page = await fetch(`${base}/`);
   assert.equal(page.headers.get('x-frame-options'), 'DENY');

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.358
+
+- Sign in with Apple (built, not yet live): a white "Continue with Apple" button under the Google button on both the sign-in and sign-up cards. It stays hidden until APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY are set. Return URL: /auth/apple/callback. The server makes its own short-lived client secret from the .p8 key, checks the signed token against Apple's keys, saves the first-time name, accepts hidden relay emails, and finds returning people by Apple's own id.
+
 ## 2.0.0-alpha.357
 
 - Room 666 pull: she raises her arms (the arms-out picture) as her power gathers, holds them out while the board is pulled back, and lowers them when she lets go.

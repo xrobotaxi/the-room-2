@@ -157,6 +157,8 @@ export function openDb(dataDir) {
   // 1 = the person chose this password (email sign-up or a reset); 0 = made by Google sign-in, so they never knew one.
   // NULL = an older account, where we cannot tell.
   addCol('users', 'pw_set', 'INTEGER');
+  addCol('users', 'apple_sub', 'TEXT'); // Apple's own id for the person: the same every time, even when they hide their email
+  db.exec('CREATE INDEX IF NOT EXISTS users_apple_sub ON users (apple_sub)');
   // Billing (Stripe). Stripe is the record of truth; these are copies so pages load without calling Stripe.
   addCol('users', 'stripe_customer', 'TEXT');
   addCol('users', 'plan_period', 'TEXT');
