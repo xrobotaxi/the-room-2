@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.359
+
+- Two mini games opened by room name. In the Future theme, a room named exactly "Interstellar" opens Signal Lock (tap as the scan line crosses the lit node; five locks syncs the room). In the Neon Coast theme, a room named exactly "GTA" opens Sunset Drive, a three-lap coast race against four rivals with drifting, item boxes (nitro, rocket, oil, shield) and a three-station synth radio. Both are drawn on the page only; nothing is sent to anyone.
+
 ## 2.0.0-alpha.358
 
 - Sign in with Apple (built, not yet live): a white "Continue with Apple" button under the Google button on both the sign-in and sign-up cards. It stays hidden until APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY are set. Return URL: /auth/apple/callback. The server makes its own short-lived client secret from the .p8 key, checks the signed token against Apple's keys, saves the first-time name, accepts hidden relay emails, and finds returning people by Apple's own id.
