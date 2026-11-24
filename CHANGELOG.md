@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.371
+
+- Tesseract Station: the sphere can now hop (a short jump, not enough to climb a block), and shots hit the low crawling machines.
+
 ## 2.0.0-alpha.370
 
 - Tesseract Station: the right mouse button jumps (hold for a higher jump). The legend shows it.
