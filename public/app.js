@@ -2014,6 +2014,7 @@ const STATIONS = [
 ];
 // Real internet stations after the three synth ones (dial positions 3 and up). They play straight from the stations' own free streams.
 const LIVE = [
+  { name: 'NEON CLUB', by: 'Neon Coast original', url: '/sfx/nc-play.mp3', loop: true },
   { name: 'VAPORWAVES', by: 'SomaFM', url: 'https://ice1.somafm.com/vaporwaves-128-mp3' },
   { name: 'GROOVE SALAD', by: 'SomaFM', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
   { name: 'SECRET AGENT', by: 'SomaFM', url: 'https://ice1.somafm.com/secretagent-128-mp3' },
@@ -2034,7 +2035,7 @@ function radioOn(idx) {
   radioOff();
   if (!soundOn()) return false;
   if (idx >= STATIONS.length) {
-    const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.src = st.url;
+    const st = LIVE[idx - STATIONS.length], a = new Audio(); a.preload = 'none'; a.volume = 0.6; a.loop = !!st.loop; a.src = st.url;
     radioPlayer = { audio: a, idx };
     a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', st.name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
     a.play().catch(() => {});
