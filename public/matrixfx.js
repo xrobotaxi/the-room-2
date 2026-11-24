@@ -237,9 +237,88 @@ function introMovie() {
   introState.raf = requestAnimationFrame(frame);
   introState.finish = finish;
 }
+// The film entrance (default). Research on how the films and the tools that copy them do it: the picture is rebuilt out of glyphs, one glyph for
+// every block of the picture, and a glyph's brightness is the brightness of the picture there (solid things bright, empty space dark).
+// Here the code falls as before; behind each head the screen is drawn as a mosaic of glyphs (a map of the real room: text, buttons, panels,
+// the monitor), and a little later each block of that mosaic fades out so the real, sharp room shows through. matrix=prev has the earlier sweep.
+function roomMap(W, H, M) {
+  const cols = Math.ceil(W / M), rows = Math.ceil(H / M), map = new Float32Array(cols * rows), info = new Map();
+  const lum = (v) => { const m = /rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[, /]+([\d.]+))?/.exec(v || ''); return m ? [(0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255, m[4] === undefined ? 1 : +m[4]] : [0, 0]; };
+  const about = (el) => {
+    let o = info.get(el); if (o) return o; const cs = getComputedStyle(el), [bl, ba] = lum(cs.backgroundColor), [tl] = lum(cs.color);
+    o = { bg: ba > 0.3 ? 0.14 + 0.86 * bl : 0.08, text: 0.5 + 0.5 * tl, rects: null };
+    if ([...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) { try { const r = document.createRange(); r.selectNodeContents(el); o.rects = [...r.getClientRects()]; } catch { /* ignore */ } }
+    info.set(el, o); return o;
+  };
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    const x = cx * M + M / 2, y = cy * M + M / 2, el = document.elementFromPoint(x, y); let v = 0;
+    if (el && el !== document.body && el !== document.documentElement && !el.closest('.matrixscene, .mxbg, .mxcover')) {
+      const o = about(el);
+      if (el.matches('.panel.chat')) { const b = el.getBoundingClientRect(); v = x > b.left + 17 && x < b.right - 17 && y > b.top + 17 && y < b.bottom - 17 ? 0.2 : 0.55; }
+      else if (o.rects?.some((q) => x >= q.left - M / 2 && x <= q.right + M / 2 && y >= q.top - M / 2 && y <= q.bottom + M / 2)) v = o.text;
+      else v = o.bg;
+    }
+    map[cy * cols + cx] = v;
+  }
+  return { map, cols, rows };
+}
+function introFilm() {
+  if (introState) return; if (!running) start();
+  const W = innerWidth, H = innerHeight, D = dpr(), M = 18, { map, cols, rows } = roomMap(W, H, M), at = atlasFor(M, D), px = at.px;
+  const cv = document.createElement('canvas'); cv.className = 'mxintro'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
+  const ctx = cv.getContext('2d'); ctx.scale(D, D);
+  const buf = mk(W, H, D); warm(buf, 120);
+  const waves = Array.from({ length: 4 }, () => ({ x: rnd(0, W), t: rnd(0, 1.1) })), FR = 9;
+  const S = [], V = [], L2 = [], last = []; let end = 0;
+  for (let c = 0; c < cols; c++) {
+    S[c] = Math.min(...waves.map((q) => q.t + Math.abs(c * M - q.x) / W * 2.0)) + rnd(0, 0.5); V[c] = rnd(26, 46); L2[c] = rnd(0.55, 0.95); last[c] = -1;
+    end = Math.max(end, S[c] + L2[c] + (rows + FR + 4) / V[c]);
+  }
+  const g = new Uint8Array(cols * rows), pg = new Uint8Array(cols * rows), mix = new Uint8Array(cols * rows); for (let i = 0; i < g.length; i++) g[i] = Math.floor(Math.random() * GLYPHS.length);
+  cover = document.querySelector('.mxcover'); introState = { cv, done: false };
+  document.body.append(cv);
+  const t0 = performance.now(); let lastStep = 0, n = 0;
+  const finish = () => {
+    if (!introState || introState.done) return; introState.done = true; cancelAnimationFrame(introState.raf);
+    cv.remove(); cover?.remove(); cover = null; document.querySelector('.mxcover')?.remove();
+    for (const ev of ['pointerdown', 'keydown']) document.removeEventListener(ev, finish, true); removeEventListener('resize', finish); introState = null;
+  };
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, finish, true); addEventListener('resize', finish);
+  const cell = (c, r, m, a, flip) => { const lv = Math.min(LEVELS - 1, Math.floor(m * LEVELS)), i = r * cols + c, x = c * M, y = r * M; ctx.globalAlpha = a;
+    if (flip && mix[i]) { ctx.globalAlpha = a * 0.5; ctx.drawImage(at.cv, pg[i] * px, lv * px, px, px, x, y, M, M); }
+    ctx.drawImage(at.cv, g[i] * px, lv * px, px, px, x, y, M, M); ctx.globalAlpha = 1; };
+  const frame = (now) => {
+    if (!introState || introState.done) return; introState.raf = requestAnimationFrame(frame);
+    if (now - lastStep < 33) return; lastStep = now; n++;
+    const t = (now - t0) / 1000; buf.step();
+    if (n % 4 === 0) { mix.fill(0); for (let i = 0; i < g.length; i++) if (Math.random() < 0.1) { pg[i] = g[i]; g[i] = Math.floor(Math.random() * GLYPHS.length); mix[i] = 1; } } else if (n % 4 === 1) mix.fill(0);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H); ctx.drawImage(buf.cv, 0, 0, W, H);
+    const r1s = [], r2s = [];
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
+    for (let c = 0; c < cols; c++) { // behind each reveal front the code is wiped away and the real room is there
+      const f1 = (t - S[c]) * V[c], f2 = (t - S[c] - L2[c]) * V[c]; r1s[c] = Math.floor(f1); r2s[c] = Math.floor(f2);
+      if (r2s[c] >= 0) ctx.fillRect(c * M, 0, M, Math.min(H, (r2s[c] + 1) * M));
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.font = FONT; ctx.textBaseline = 'top';
+    for (let c = 0; c < cols; c++) {
+      const r1 = Math.min(rows - 1, r1s[c]), r2 = r2s[c]; if (r1s[c] < 0) continue;
+      for (let r = Math.max(0, r2 - FR); r <= r1; r++) {
+        const m = map[r * cols + c], x = c * M, y = r * M;
+        if (r > r2) { if (m > 0.2) { ctx.fillStyle = '#000'; ctx.fillRect(x, y, M, M); cell(c, r, m, 1, true); } } // the mosaic: a glyph for this block of the room
+        else { const a = 1 - (r2 - r) / FR; if (m > 0.2) { ctx.fillStyle = `rgba(0,255,65,${(0.16 * m * a).toFixed(3)})`; ctx.fillRect(x, y, M, M); cell(c, r, m, a * 0.9, false); } } // and then it dissolves into the real thing
+      }
+      if (r1s[c] + 1 >= 0 && r1s[c] + 1 < rows) { const x = c * M, y = (r1s[c] + 1) * M; ctx.shadowColor = '#00ff41'; ctx.shadowBlur = 10; ctx.fillStyle = '#eafff0'; ctx.save(); ctx.translate(x + M - 1, y + 1); ctx.scale(-1.5, 1); ctx.fillText(glyph(), 0, 0); ctx.restore(); ctx.shadowBlur = 0; }
+    }
+    if (cover) { cover.remove(); cover = null; document.querySelector('.mxcover')?.remove(); }
+    if (t > end) finish();
+  };
+  introState.raf = requestAnimationFrame(frame);
+  introState.finish = finish;
+}
+
 export function setLook(v) { for (const k of ['classic', 'prev']) try { localStorage.removeItem('mx' + k); } catch { /* ignore */ } if (v !== 'movie') try { localStorage.setItem('mx' + v, '1'); } catch { /* ignore */ } if (running) { stop(); start(); } }
 export function setMode(k, on) { try { on ? localStorage.setItem('mx' + k, '1') : localStorage.removeItem('mx' + k); } catch { /* ignore */ } document.body.classList.toggle('mxclean', modeOn('clean')); }
-export function intro() { return modeOn('classic') ? introClassic() : introMovie(); }
+export function intro() { return modeOn('classic') ? introClassic() : modeOn('prev') ? introMovie() : introFilm(); }
 
 
 // ---------- Easter eggs, animations and the operator console ----------

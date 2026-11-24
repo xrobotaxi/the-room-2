@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.348
+
+- Digital Rain entrance rebuilt on how the films turn code into a picture: behind each falling head the screen is first drawn as a mosaic of glyphs (one glyph per block, brightness from the real room: text, buttons, panels, the monitor), then each block fades so the sharp, real room shows through. `matrix=prev` brings back the earlier sweep.
+
 ## 2.0.0-alpha.347
 
 - Digital Rain: the monitor badge now sits fully on the bezel. The phone (dictate) button is upright and dim green when off; when on it turns bright light green with a pulsing glow.
