@@ -39,6 +39,74 @@ class Rain {
   }
 }
 
+// ---------- The film rain (default). Built from how the films' code actually behaves, not from the usual "falling letters" trick ----------
+//  - the glyphs sit still in a grid; a "raindrop" is a wave of light travelling down a column, and the glyph under the head is picked as it arrives
+//  - the tail fades with a steep curve (the head stays bright longer), and about one drop in five has a white-hot head
+//  - every cell lights to a slightly different level, and cells swap their glyph all on the same beat, with both glyphs half-shown for one frame
+//  - two sheets of rain at different sizes: a smaller, dimmer, slower one behind, like rain on glass
+//  - everything glows: a soft bloom is added over the picture
+//  matrix=prev brings back the earlier rain, matrix=classic the first one.
+const LEVELS = 10, atlases = new Map();
+function atlasFor(cell, d) {
+  const key = cell + '@' + d; if (atlases.has(key)) return atlases.get(key);
+  const px = Math.round(cell * d), cv = document.createElement('canvas'); cv.width = px * GLYPHS.length; cv.height = px * (LEVELS + 1);
+  const c = cv.getContext('2d'); c.font = `${(cell * d * 1.05).toFixed(1)}px "MS Gothic", "Noto Sans Mono CJK JP", "Osaka-Mono", "Courier New", monospace`; c.textBaseline = 'top';
+  for (let l = 0; l <= LEVELS; l++) {
+    const b = Math.min(1, (l + 1) / LEVELS); c.fillStyle = l === LEVELS ? '#e9fff1' : `rgb(${Math.round(18 * b * b)},${Math.round(36 + 219 * b)},${Math.round(12 + 53 * b)})`;
+    for (let g = 0; g < GLYPHS.length; g++) { c.save(); c.translate(g * px + px * 0.96, l * px + px * 0.04); c.scale(-1.7, 1); c.fillText(GLYPHS[g], 0, 0); c.restore(); }
+  }
+  const o = { cv, px }; atlases.set(key, o); return o;
+}
+class FilmRain {
+  constructor(w, h, d) {
+    this.w = w; this.h = h; this.d = d; this.cv = document.createElement('canvas'); this.cv.width = Math.round(w * d); this.cv.height = Math.round(h * d);
+    this.c = this.cv.getContext('2d'); this.c.scale(d, d); this.sm = document.createElement('canvas'); this.sm.width = Math.ceil(this.cv.width / 6); this.sm.height = Math.ceil(this.cv.height / 6); this.smc = this.sm.getContext('2d');
+    this.tick = 0; this.swap = false;
+    const mk = (cell, alpha, spd, density) => {
+      const cols = Math.ceil(w / cell), rows = Math.ceil(h / cell), n = cols * rows, L = { cell, alpha, cols, rows, g: new Uint8Array(n), pg: new Uint8Array(n), mix: new Uint8Array(n), jit: new Float32Array(n), bm: new Float32Array(n), lead: new Uint8Array(n), drops: [], at: atlasFor(cell, d), spd };
+      for (let i = 0; i < n; i++) { L.g[i] = Math.floor(Math.random() * GLYPHS.length); L.jit[i] = 0.8 + Math.random() * 0.4; }
+      for (let i = 0; i < Math.round(cols * density); i++) L.drops.push(this.spawn(L, true));
+      return L;
+    };
+    this.layers = [mk(12, 0.45, 0.7, 0.9), mk(18, 1, 1, 1.25)];
+  }
+  get drops() { return this.layers.flatMap((l) => l.drops); }
+  spawn(L, initial, d = {}) {
+    d.col = Math.floor(Math.random() * L.cols); d.len = rnd(8, 34); d.v = rnd(8, 24) * L.spd; d.lead = Math.random() < 0.2;
+    d.head = initial ? rnd(-d.len, L.rows + d.len * 0.3) : Math.random() < 0.6 ? -rnd(0, 12) : rnd(0, L.rows * 0.7); return d;
+  }
+  sim() {
+    this.tick += 1 / 30; this.swap = this.tick >= 0.125; if (this.swap) this.tick -= 0.125;
+    for (const L of this.layers) {
+      L.bm.fill(0); L.lead.fill(0); L.mix.fill(0);
+      for (const d of L.drops) {
+        d.head += d.v / 30; const hr = Math.floor(d.head);
+        if (hr - d.len > L.rows) { this.spawn(L, false, d); continue; }
+        for (let k = 0; k <= d.len; k++) { const r = hr - k; if (r < 0) break; if (r >= L.rows) continue; const i = r * L.cols + d.col, b = Math.pow(1 - k / d.len, 1.5); if (b > L.bm[i]) L.bm[i] = b; if (k === 0 && d.lead) L.lead[i] = 1; }
+      }
+      if (this.swap) for (let i = 0; i < L.bm.length; i++) if (L.bm[i] > 0.04 && Math.random() < 0.12) { L.pg[i] = L.g[i]; L.g[i] = Math.floor(Math.random() * GLYPHS.length); L.mix[i] = 1; }
+    }
+  }
+  draw() {
+    const c = this.c; c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.fillStyle = '#000'; c.fillRect(0, 0, this.w, this.h);
+    for (const L of this.layers) {
+      const { cell, cols, at } = L, px = at.px; c.globalAlpha = L.alpha;
+      for (let i = 0; i < L.bm.length; i++) {
+        let b = L.bm[i]; if (b < 0.04) continue; const lead = L.lead[i]; if (!lead) b = Math.min(1, b * L.jit[i]);
+        const lv = lead ? LEVELS : Math.min(LEVELS - 1, Math.floor(b * LEVELS)), x = (i % cols) * cell, y = Math.floor(i / cols) * cell;
+        if (L.mix[i]) { c.globalAlpha = L.alpha * 0.5; c.drawImage(at.cv, L.pg[i] * px, lv * px, px, px, x, y, cell, cell); }
+        c.drawImage(at.cv, L.g[i] * px, lv * px, px, px, x, y, cell, cell); c.globalAlpha = L.alpha;
+      }
+    }
+    c.globalAlpha = 1; this.smc.drawImage(this.cv, 0, 0, this.sm.width, this.sm.height); // the glow: a small blurred copy added back over the picture
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.6; c.drawImage(this.sm, 0, 0, this.w, this.h); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  step() { this.sim(); this.draw(); }
+}
+const modeOn = (k) => { try { return localStorage.getItem('mx' + k) === '1'; } catch { return false; } };
+const mk = (w, h, d) => (modeOn('prev') || modeOn('classic') ? new Rain(w, h, d) : new FilmRain(w, h, d));
+const warm = (r, n) => { for (let i = 0; i < n; i++) r.sim ? r.sim() : r.step(); r.draw?.(); };
+
 let frozen = false, running = false, bg = null, raf = 0, last = 0, resizeT = 0, onResize = null, cover = null;
 const dpr = () => Math.min(2, window.devicePixelRatio || 1);
 const timers = new Set(), cleanup = [];
@@ -50,8 +118,8 @@ function scene() {
 }
 function buildBackground() {
   const s = scene(); s.querySelector('.mxbg')?.remove();
-  const w = innerWidth, h = innerHeight; bg = new Rain(w, h, dpr());
-  for (let i = 0; i < 160; i++) bg.step(); // the rain is already falling when you arrive
+  const w = innerWidth, h = innerHeight; bg = mk(w, h, dpr());
+  warm(bg, 160); // the rain is already falling when you arrive
   const cv = document.createElement('canvas'); cv.className = 'mxbg'; cv.width = bg.cv.width; cv.height = bg.cv.height; s.prepend(cv); bg.out = cv.getContext('2d');
 }
 function loop(t) {
@@ -72,7 +140,7 @@ function introClassic() {
   if (introState) return; if (!running) start();
   const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxintro'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
   const ctx = cv.getContext('2d'); ctx.scale(D, D);
-  const buf = new Rain(W, H, D); for (let i = 0; i < 120; i++) buf.step();
+  const buf = mk(W, H, D); warm(buf, 120);
   const holes = document.createElement('canvas'); holes.width = cv.width; holes.height = cv.height; const hc = holes.getContext('2d'); hc.scale(D, D); hc.fillStyle = '#000';
   // Sporadic: the room does not assemble in an order. Many patches of the screen wake up at random moments in random places and spread outward
   // at different speeds, so some of the chat, some of the side column and some of the top bar are already real while other pieces are still falling code.
@@ -120,7 +188,7 @@ function introMovie() {
   if (introState) return; if (!running) start();
   const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxintro'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
   const ctx = cv.getContext('2d'); ctx.scale(D, D);
-  const buf = new Rain(W, H, D); for (let i = 0; i < 120; i++) buf.step();
+  const buf = mk(W, H, D); warm(buf, 120);
   const cols = Math.ceil(W / FS), rows = Math.ceil(H / FS), TR = 20;
   const waves = Array.from({ length: 4 }, () => ({ x: rnd(0, W), t: rnd(0, 1.1) }));
   const S = [], V = [], last = []; let end = 0;
@@ -169,7 +237,7 @@ function introMovie() {
   introState.raf = requestAnimationFrame(frame);
   introState.finish = finish;
 }
-const modeOn = (k) => { try { return localStorage.getItem('mx' + k) === '1'; } catch { return false; } };
+export function setLook(v) { for (const k of ['classic', 'prev']) try { localStorage.removeItem('mx' + k); } catch { /* ignore */ } if (v !== 'movie') try { localStorage.setItem('mx' + v, '1'); } catch { /* ignore */ } if (running) { stop(); start(); } }
 export function setMode(k, on) { try { on ? localStorage.setItem('mx' + k, '1') : localStorage.removeItem('mx' + k); } catch { /* ignore */ } document.body.classList.toggle('mxclean', modeOn('clean')); }
 export function intro() { return modeOn('classic') ? introClassic() : introMovie(); }
 
@@ -234,7 +302,7 @@ const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'Ar
 function konami() {
   if (document.querySelector('.mxkon')) return;
   const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxkon'; cv.width = Math.round(W * D); cv.height = Math.round(H * D); cv.setAttribute('aria-hidden', 'true');
-  const r = new Rain(W, H, D); for (let i = 0; i < 80; i++) r.step(); for (const d of r.drops) d.v *= 1.6; document.body.append(cv); document.body.classList.add('mxkonami');
+  const r = mk(W, H, D); warm(r, 80); for (const d of r.drops) d.v *= 1.6; document.body.append(cv); document.body.classList.add('mxkonami');
   const c = cv.getContext('2d'); c.scale(D, D); let alive = true;
   const f = () => { if (!alive) return; r.step(); c.drawImage(r.cv, 0, 0, W, H); requestAnimationFrame(f); }; requestAnimationFrame(f);
   later(() => { alive = false; cv.classList.add('gone'); document.body.classList.remove('mxkonami'); later(() => cv.remove(), 900); }, 10000);
@@ -359,7 +427,7 @@ export function construct(sound) {
   document.body.append(d); const say = d.querySelector('.mxw-say'), stage = d.querySelector('.mxw-stage'), inp = d.querySelector('input'), hint = d.querySelector('.mxw-hint');
   // First the code falls again and turns everything white; the screen then stays completely white for five seconds before anything else shows.
   const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxwcode'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
-  const c2 = cv.getContext('2d'); c2.scale(D, D); const buf = new Rain(W, H, D); for (let i = 0; i < 120; i++) buf.step();
+  const c2 = cv.getContext('2d'); c2.scale(D, D); const buf = mk(W, H, D); warm(buf, 120);
   const holes = document.createElement('canvas'); holes.width = cv.width; holes.height = cv.height; const hc = holes.getContext('2d'); hc.scale(D, D); hc.fillStyle = '#000';
   const sd = Array.from({ length: 24 }, () => ({ x: rnd(0, W), y: rnd(0, H), s: rnd(0.8, 3.2), v: rnd(140, 500) })), cells = [], B = 5, blk = {};
   for (let cy = 0; cy < Math.ceil(H / FS); cy++) for (let cx = 0; cx < Math.ceil(W / FS); cx++) {
@@ -386,7 +454,7 @@ export function construct(sound) {
   let exiting = false;
   const fall = () => {
     cancelAnimationFrame(raf2); cv.remove(); const cv2 = document.createElement('canvas'); cv2.className = 'mxwcode'; cv2.width = cv.width; cv2.height = cv.height; d.append(cv2);
-    const x2 = cv2.getContext('2d'); x2.scale(D, D); const b2 = new Rain(W, H, D); for (let i = 0; i < 120; i++) b2.step();
+    const x2 = cv2.getContext('2d'); x2.scale(D, D); const b2 = mk(W, H, D); warm(b2, 120);
     const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mc = mk.getContext('2d'); mc.scale(D, D); mc.fillStyle = '#000';
     const cs = cells.map((q) => ({ x: q.x, y: q.y, t: Math.min(1.5, q.t * 0.3) })).sort((u, v) => u.t - v.t); let k = 0, l2 = 0, coming = false; const s0 = performance.now(); alive = true;
     // The code has covered the white room; it now fades away and the white room has become the chat room.

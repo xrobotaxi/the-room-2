@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.346
+
+- Digital Rain: rebuilt to look like the film code. Glyphs sit still in a grid and a wave of light runs down each column with a steep fade behind a bright head (about one in five heads is white-hot); cells glow at slightly different levels; glyphs swap all together on a beat, with both shown half-bright for one frame; a smaller, dimmer second sheet of rain sits behind for depth; and a soft bloom is added over everything. Type `matrix=prev` for the previous rain, `matrix=classic` for the first one, `matrix=movie` to return to this one.
+
 ## 2.0.0-alpha.345
 
 - Digital Rain: new monitor bezel. Dark gunmetal plastic with a lit top edge, a recessed lip around the glass, a green power light and a silver badge, replacing the flat beige frame.
