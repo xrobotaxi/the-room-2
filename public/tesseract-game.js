@@ -215,6 +215,7 @@ export function createGame(cv, g, opts) {
     // the pilot
     inv = Math.max(0, inv - dt); fireCd = Math.max(0, fireCd - dt); morphT = Math.min(1, morphT + dt * 6);
     const inp = { x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), jump: !!keys.jump, jumpEdge: !!press.jump, downEdge: !!press.down, upEdge: !!press.up };
+    if (press.down && !R.ab.sphere && p.onGround && noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); }
     stepPilot(lv, p, inp, dt, R.ab);
     for (const ev of p.ev) {
       if (ev === 'jump') audio.sfx('jump'); else if (ev === 'dj') { audio.sfx('dj'); burst(p.x + p.w / 2, p.y + p.h, 14, '120,220,255', 140, .4, 2.4, 300); } else if (ev === 'morph') { audio.sfx('morph'); morphT = 0; burst(p.x + p.w / 2, p.y + p.h - 12, 14, '120,220,255', 120, .4, 2, 0); } else if (ev === 'unmorph') { audio.sfx('unmorph'); morphT = 0; } else if (ev.startsWith('land')) { audio.sfx('land'); burst(p.x + p.w / 2, p.y + p.h, 6, '200,210,225', 80, .4, 2, 200, false); }
@@ -372,7 +373,7 @@ export function createGame(cv, g, opts) {
     // toast / log text
     if (toastQ) { const a = Math.min(1, toastQ.t / .3) * Math.min(1, (toastQ.secs - toastQ.t) / .5); const txt = toastQ.type ? toastQ.text.slice(0, Math.floor(toastQ.t * 46)) : toastQ.text; g.save(); g.globalAlpha = a; g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(toastQ.text, 62), sub = wrap(txt, 62); const bw = Math.min(W - 80, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 19 + 18; g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(W / 2 - bw / 2, H - 40 - bh, bw, bh); g.fillStyle = toastQ.type ? '#79c8ff' : T.key; g.fillRect(W / 2 - bw / 2, H - 40 - bh, 3, bh); sub.forEach((l, i) => hudText(l, W / 2 - bw / 2 + 18, H - 40 - bh + 24 + i * 19, 13, '#e8f4ff')); g.restore(); }
     // controls legend (always on screen)
-    { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z', 'Jump'], ['X / J / Click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], ['\u2193', p.ball ? 'Stand' : 'Sphere'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+    { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z', 'Jump'], ['X / J / Click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
       let tw = 0; for (const [a, b] of L) tw += g.measureText(a).width + g.measureText(b).width + 26; tw -= 14; let x = W / 2 - tw / 2; g.fillStyle = 'rgba(4,10,22,.6)'; g.fillRect(x - 12, H - 24, tw + 24, 20);
       for (const [a, b] of L) { g.fillStyle = '#ffe9a8'; g.textAlign = 'left'; g.fillText(a, x, H - 10); x += g.measureText(a).width + 6; g.fillStyle = 'rgba(205,230,255,.85)'; g.fillText(b, x, H - 10); x += g.measureText(b).width + 20; } }
     // boss bar
@@ -417,7 +418,7 @@ export function createGame(cv, g, opts) {
     g.fillStyle = 'rgba(255,190,110,.8)'; g.fillRect(W / 2 - 90, 240, 180, 2);
     const opts2 = hasSave ? ['CONTINUE', 'NEW GAME'] : ['BEGIN']; opts2.forEach((o, i) => { const sel = i === menuSel; hudText((sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), W / 2, 300 + i * 34, 20, sel ? '#ffffff' : 'rgba(180,210,240,.55)', 'center', 700); });
     if (hasSave && saveInfo) hudText('Energy ' + saveInfo.maxHp + ' · cells ' + saveInfo.cells + '/5 · ' + Math.floor(saveInfo.time / 60) + ' min' + (saveInfo.done ? ' · COMPLETE' : ''), W / 2, 380, 11, 'rgba(160,210,255,.55)', 'center');
-    hudText('Arrows or A D move · Space jump · X, J or left click fire · Down folds into the sphere', W / 2, 470, 12, `rgba(180,215,245,${pulse})`, 'center'); hudText('Esc pauses', W / 2, 490, 11, 'rgba(150,190,230,.5)', 'center');
+    hudText('Arrows or A D move · Space jump · X, J or left click fire · Down folds into the sphere once you find it', W / 2, 470, 12, `rgba(180,215,245,${pulse})`, 'center'); hudText('Esc pauses', W / 2, 490, 11, 'rgba(150,190,230,.5)', 'center');
   }
   function drawEnd() {
     const a = Math.min(1, endT / 3); g.fillStyle = `rgba(255,252,240,${a * .96})`; g.fillRect(0, 0, W, H); const b = Math.min(1, Math.max(0, (endT - 3) / 2));
@@ -441,7 +442,7 @@ export function createGame(cv, g, opts) {
     if (cont) { R = readSave(); enterSector(R.sec, { tx: R.save.tx, ty: R.save.ty }); R.sec = R.save.sec; if (R.save.sec !== R.sec) enterSector(R.save.sec, { tx: R.save.tx, ty: R.save.ty }); R.hp = R.maxHp; card = { t: 0, title: 'WELCOME BACK', sub: lv.name, goal: lv.goal }; }
     else { R = newRun(); try { localStorage.removeItem(SAVE_KEY); } catch { /* none */ } const first = loadSector(0); enterSector(0, { tx: first.spawn.x, ty: first.spawn.y }); }
     mode = 'play'; audio.musicOn(R.sec); fade = 1; fadeTo = 0;
-    if (!cont) setTimeout(() => { if (!stopped && mode === 'play') toast('Arrows move · Space jumps · X or left click fires. Press DOWN at a lone tunnel and see what the suit can do.', 7); }, 3500);
+    if (!cont) setTimeout(() => { if (!stopped && mode === 'play') toast('Arrows move · Space jumps · X or left click fires. Look for something that lets you fold down.', 7); }, 3500);
   }
   listen(window, 'keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
