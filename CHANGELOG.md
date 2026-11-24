@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.360
+
+- The Interstellar room (Future theme) now has a cargo-door button (a painted sci-fi door with a stencilled letter I) and a new entrance. Three seconds after the room opens the cargo doors slide apart with a hiss, motor whine and clunk, you drift toward the opening, shoot into hyperspace, and arrive at Signal Lock. The door pictures were made with Higgsfield.
+
 ## 2.0.0-alpha.359
 
 - Two mini games opened by room name. In the Future theme, a room named exactly "Interstellar" opens Signal Lock (tap as the scan line crosses the lit node; five locks syncs the room). In the Neon Coast theme, a room named exactly "GTA" opens Sunset Drive, a three-lap coast race against four rivals with drifting, item boxes (nitro, rocket, oil, shield) and a three-station synth radio. Both are drawn on the page only; nothing is sent to anyone.

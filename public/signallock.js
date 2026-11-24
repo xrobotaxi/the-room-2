@@ -64,8 +64,14 @@ function scheduleSounds() {
 }
 function makeStars() { stars = []; for (let i = 0; i < 260; i++) stars.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() }); }
 const sm = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+const doorImg = {}; const loadDoors = () => { for (const k of ['left', 'right']) { const im = new Image(); im.onload = () => { doorImg[k] = im; }; im.src = '/theme/cargo-' + k + '.webp'; } };
 function drawDoors(open, t) {
   const W = 960, H = 540, half = W / 2, shift = open * (half - 10);
+  if (doorImg.left && doorImg.right) { // the painted doors: the left half slides left, the right half slides right
+    g.drawImage(doorImg.left, -shift, 0, half, H); g.drawImage(doorImg.right, half + shift, 0, half, H);
+    const blink = Math.sin(t * 9) > 0 ? 1 : 0.25; if (open > 0.01 || t > 0.8) { g.fillStyle = `rgba(255,170,30,${0.35 * blink})`; g.shadowColor = '#ffaa1e'; g.shadowBlur = 40; g.fillRect(24 - shift, 20, 46, 46); g.fillRect(890 + shift, 20, 46, 46); g.shadowBlur = 0; }
+    return;
+  }
   for (const side of [-1, 1]) {
     g.save(); g.translate(side * shift, 0); const x0 = side < 0 ? 0 : half;
     const mg = g.createLinearGradient(0, 0, 0, H); mg.addColorStop(0, '#5a6372'); mg.addColorStop(0.5, '#3f4754'); mg.addColorStop(1, '#2c333e'); g.fillStyle = mg; g.fillRect(x0, 0, half, H);
@@ -157,7 +163,7 @@ function frame(now) {
   g.restore();
 }
 export function start(c) {
-  if (on) return; ctx = c; on = true; streak = 0; best = 0; speed = 1.7; tol = 0.34; won = false; burst = []; rings = []; ang = 0; msg = ''; msgT = 0; phase = 'wait'; it = 0; makeStars();
+  if (on) return; ctx = c; on = true; streak = 0; best = 0; speed = 1.7; tol = 0.34; won = false; burst = []; rings = []; ang = 0; msg = ''; msgT = 0; phase = 'wait'; it = 0; makeStars(); loadDoors();
   // Three seconds after the room opens the doors begin to open.
   waitTimer = setTimeout(() => {
     if (!on) return;
