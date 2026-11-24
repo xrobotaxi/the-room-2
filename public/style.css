@@ -2026,3 +2026,6 @@ body.future .roomlink.cargo .rsub { color: rgba(220, 240, 255, .8); font-family:
 body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255, .35), 0 0 14px rgba(56, 214, 255, .65); }
 
 .sglcv.cover { object-fit: cover; }
+
+.ncg { background: #06020d; cursor: crosshair; }
+.ncv { width: 100%; height: 100%; display: block; touch-action: none; }

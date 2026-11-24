@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.362
+
+- New game for the Neon Coast theme: name a room "Neon Club" and it becomes a top-down, one-hit-kill nightclub raid. Three generated floors (shared daily seed or a random run) with doors, glass walls, cover, lamps you can shoot out for darkness, patrolling guards, melee and guns, combos, grades, and your best score kept in this browser. Recorded music and title art. The Interstellar hyperspace now fills the whole screen, with real door, alarm, jump and arrival sounds.
+
 ## 2.0.0-alpha.361
 
 - The Interstellar entrance now starts from the room button itself. Three seconds after the room opens, the two door halves of the "Your room" button slide apart over a bright opening; as they near the end the whole page starts to drift toward it, and a moment after they are fully open it shoots through into hyperspace and arrives at Signal Lock.

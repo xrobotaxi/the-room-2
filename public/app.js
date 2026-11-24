@@ -1498,6 +1498,7 @@ async function alexaLeave() { // after the maze (or a "no"): to another room, ne
 const GAMES = [
   { id: 'signal', re: /^\s*interstellar\s*$/i, theme: 'future', file: '/signallock.js' },
   { id: 'drive', re: /^\s*gta\s*$/i, theme: 'neon', file: '/sunsetdrive.js' },
+  { id: 'club', re: /^\s*neon\s*club\s*$/i, theme: 'neon', file: '/neonclub.js' },
 ];
 const gameNow = { id: null, roomId: null, mod: null };
 const isGameName = (n) => GAMES.some((g) => g.re.test(n || ''));
