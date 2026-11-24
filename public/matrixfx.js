@@ -508,23 +508,24 @@ export function construct(sound) {
   const W = innerWidth, H = innerHeight, D = dpr(), cv = document.createElement('canvas'); cv.className = 'mxwcode'; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
   const c2 = cv.getContext('2d'); c2.scale(D, D); const buf = mk(W, H, D); warm(buf, 120);
   const holes = document.createElement('canvas'); holes.width = cv.width; holes.height = cv.height; const hc = holes.getContext('2d'); hc.scale(D, D); hc.fillStyle = '#000';
-  const sd = Array.from({ length: 24 }, () => ({ x: rnd(0, W), y: rnd(0, H), s: rnd(0.8, 3.2), v: rnd(140, 500) })), cells = [], B = 5, blk = {};
-  for (let cy = 0; cy < Math.ceil(H / FS); cy++) for (let cx = 0; cx < Math.ceil(W / FS); cx++) {
-    const px = cx * FS + FS / 2, py = cy * FS + FS / 2, k = ((cx / B) | 0) + ',' + ((cy / B) | 0); blk[k] ??= rnd(0, 1.2);
-    let t = Infinity; for (const q of sd) t = Math.min(t, q.s + Math.hypot(px - q.x, py - q.y) / q.v);
-    cells.push({ x: cx * FS, y: cy * FS, t: Math.min(5.2, t * 0.8 + blk[k] + rnd(0, 0.4)) });
-  }
-  cells.sort((x, y) => x.t - y.t); d.prepend(cv); const t0 = performance.now(); let ptr = 0, last = 0, raf2 = 0;
+  const M = FS, cols = Math.ceil(W / M), rows = Math.ceil(H / M), FR = 8, Sx = [], Vx = [], waves = Array.from({ length: 4 }, () => ({ x: rnd(0, W), t: rnd(0, 0.9) })); let endT = 0;
+  for (let c = 0; c < cols; c++) { Sx[c] = Math.min(...waves.map((q) => q.t + Math.abs(c * M - q.x) / W * 1.6)) + rnd(0, 0.4); Vx[c] = rnd(26, 46); endT = Math.max(endT, Sx[c] + (rows + FR + 3) / Vx[c]); }
+  d.prepend(cv); const t0 = performance.now(); let last = 0, raf2 = 0;
   const begin = () => { // five seconds of white are over
     if (!alive) return; d.classList.add('show'); speak('This is the construct. Our loading program.', () => speak('We can load anything here. What do you want?', () => { quiet = 1; })); inp.focus();
     setTimeout(() => { if (alive) hint.textContent = 'Type "exit", or press Esc, to wake up.'; }, 30000); setTimeout(() => { if (alive) hint.textContent = 'Free your mind. Type "exit".'; }, 70000);
   };
+  // The code falls as before; behind each falling head the glyphs brighten and the screen turns white.
   const frame = (now) => {
     if (!alive) return; raf2 = requestAnimationFrame(frame); if (now - last < 33) return; last = now; const t = (now - t0) / 1000; buf.step();
-    c2.globalCompositeOperation = 'source-over'; c2.drawImage(buf.cv, 0, 0, W, H);
-    while (ptr < cells.length && cells[ptr].t <= t) { hc.fillRect(cells[ptr].x, cells[ptr].y, FS, FS); ptr++; }
-    c2.globalCompositeOperation = 'destination-out'; c2.drawImage(holes, 0, 0, W, H); c2.globalCompositeOperation = 'source-over';
-    if (ptr >= cells.length) { cancelAnimationFrame(raf2); cv.remove(); setTimeout(begin, 5000); }
+    c2.globalCompositeOperation = 'source-over'; c2.globalAlpha = 1; c2.drawImage(buf.cv, 0, 0, W, H);
+    c2.globalCompositeOperation = 'destination-out'; c2.fillStyle = '#000'; const fs = [];
+    for (let c = 0; c < cols; c++) { const f = Math.floor((t - Sx[c]) * Vx[c]); fs[c] = f; if (f < 0) continue;
+      if (f - FR >= 0) { c2.globalAlpha = 1; c2.fillRect(c * M, 0, M, Math.min(H, (f - FR + 1) * M)); }
+      for (let r = Math.max(0, f - FR + 1); r <= f && r < rows; r++) { c2.globalAlpha = 1 - (r - (f - FR)) / (FR + 1); c2.fillRect(c * M, r * M, M, M); } }
+    c2.globalAlpha = 1; c2.globalCompositeOperation = 'source-over'; c2.font = FONT; c2.textBaseline = 'top';
+    for (let c = 0; c < cols; c++) if (fs[c] + 1 >= 0 && fs[c] + 1 < rows) { c2.shadowColor = '#00ff41'; c2.shadowBlur = 10; c2.fillStyle = '#fff'; c2.save(); c2.translate(c * M + M - 1, (fs[c] + 1) * M + 1); c2.scale(-1.5, 1); c2.fillText(glyph(), 0, 0); c2.restore(); c2.shadowBlur = 0; }
+    if (t > endT) { cancelAnimationFrame(raf2); cv.remove(); setTimeout(begin, 5000); }
   };
   raf2 = requestAnimationFrame(frame);
   let n = 0, alive = true, typing = 0, quiet = 0; const mine = [];
@@ -534,15 +535,18 @@ export function construct(sound) {
   const fall = () => {
     cancelAnimationFrame(raf2); cv.remove(); const cv2 = document.createElement('canvas'); cv2.className = 'mxwcode'; cv2.width = cv.width; cv2.height = cv.height; d.append(cv2);
     const x2 = cv2.getContext('2d'); x2.scale(D, D); const b2 = mk(W, H, D); warm(b2, 120);
-    const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mc = mk.getContext('2d'); mc.scale(D, D); mc.fillStyle = '#000';
-    const cs = cells.map((q) => ({ x: q.x, y: q.y, t: Math.min(1.5, q.t * 0.3) })).sort((u, v) => u.t - v.t); let k = 0, l2 = 0, coming = false; const s0 = performance.now(); alive = true;
-    // The code has covered the white room; it now fades away and the white room has become the chat room.
+    const mask = document.createElement('canvas'); mask.width = cv.width; mask.height = cv.height; const mc = mask.getContext('2d'); mc.scale(D, D); mc.fillStyle = '#000';
+    const S2 = [], V2 = []; let end2 = 0, l2 = 0, coming = false; alive = true; const s0 = performance.now();
+    for (let c = 0; c < cols; c++) { S2[c] = rnd(0, 1.6); V2[c] = rnd(30, 52); end2 = Math.max(end2, S2[c] + (rows + 2) / V2[c]); }
+    // The code has covered the white room from the top down; it then fades away and the white room has become the chat room.
     const done = () => { alive = false; document.removeEventListener('keydown', onKey, true); d.classList.add('gone'); setTimeout(() => d.remove(), 1000); };
     const fr = (now) => {
-      if (!d.isConnected) return; raf2 = requestAnimationFrame(fr); if (now - l2 < 33) return; l2 = now; const t = (now - s0) / 1000; b2.step();
-      while (k < cs.length && cs[k].t <= t) { mc.fillRect(cs[k].x, cs[k].y, FS, FS); k++; }
-      x2.globalCompositeOperation = 'source-over'; x2.clearRect(0, 0, W, H); x2.drawImage(mk, 0, 0, W, H); x2.globalCompositeOperation = 'source-in'; x2.drawImage(b2.cv, 0, 0, W, H); x2.globalCompositeOperation = 'source-over';
-      if (k >= cs.length && !coming) { coming = true; setTimeout(done, 900); } // the rain keeps falling for a moment, then it fades and you are back in the room
+      if (!d.isConnected) return; raf2 = requestAnimationFrame(fr); if (now - l2 < 33) return; l2 = now; const t = (now - s0) / 1000; b2.step(); const fs = [];
+      for (let c = 0; c < cols; c++) { const f = Math.floor((t - S2[c]) * V2[c]); fs[c] = f; if (f >= 0) mc.fillRect(c * M, 0, M, Math.min(H, (f + 1) * M)); }
+      x2.globalCompositeOperation = 'source-over'; x2.clearRect(0, 0, W, H); x2.drawImage(mask, 0, 0, W, H); x2.globalCompositeOperation = 'source-in'; x2.drawImage(b2.cv, 0, 0, W, H); x2.globalCompositeOperation = 'source-over';
+      x2.font = FONT; x2.textBaseline = 'top';
+      for (let c = 0; c < cols; c++) if (fs[c] + 1 >= 0 && fs[c] + 1 < rows) { x2.shadowColor = '#00ff41'; x2.shadowBlur = 8; x2.fillStyle = '#00ff41'; x2.save(); x2.translate(c * M + M - 1, (fs[c] + 1) * M + 1); x2.scale(-1.5, 1); x2.fillText(glyph(), 0, 0); x2.restore(); x2.shadowBlur = 0; }
+      if (t > end2 && !coming) { coming = true; setTimeout(done, 900); } // the rain keeps falling for a moment, then it fades and you are back in the room
     };
     raf2 = requestAnimationFrame(fr);
   };

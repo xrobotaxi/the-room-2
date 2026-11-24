@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.350
+
+- White Rabbit room: typing "exit" (or Esc) froze the room because of a code error in the leave animation; fixed.
+- White Rabbit room transitions rebuilt to match the film rain: going in, the code falls and each column turns white behind its falling head; going out, the code falls again from the top and covers the white, then fades to the room.
+
 ## 2.0.0-alpha.349
 
 - Digital Rain dictate button: the phone icon now rests tilted down (hung up) and swings upright and lights bright green while dictating.
