@@ -2,7 +2,7 @@
 // Three sectors built from rectangles. Letters in a sector: # wall, . air, o window, B bomb block, S shot block, C crumbling floor,
 // D blue door, L locked door, ^ spikes, a hazard pool, and markers that become things: P start, s save, < > lifts, m b j e k d items, c f t w enemies.
 export const TS = 32;
-export const PH = { RUN: 205, GACC: 2300, AACC: 1500, FRIC: 2700, GRAV: 1750, JUMP: -615, CUT: 0.42, MAXFALL: 820, COY: 0.09, BUF: 0.13, DJ: -480, BALL: 185, BOOST: -575 };
+export const PH = { RUN: 205, GACC: 2300, AACC: 1500, FRIC: 2700, GRAV: 1750, JUMP: -615, CUT: 0.42, MAXFALL: 820, COY: 0.09, BUF: 0.13, DJ: -480, BALL: 185, BOOST: -575, BJUMP: -310 };
 export const BOMB = { FUSE: 0.3, R: 56, BOOST_R: 66 };
 export const BODY = { sw: 20, sh: 40, bw: 24, bh: 24 };
 const SOLIDS = new Set(['#', 'B', 'S', 'C', 'D', 'L']);
@@ -74,7 +74,7 @@ export function stepPilot(lv, p, inp, dt, ab) {
     else if (p.buf > 0 && !p.onGround && ab.thrust && p.airJumps < 1) { p.vy = PH.DJ; p.buf = 0; p.airJumps = 1; p.jumping = false; p.ev.push('dj'); }
     if (!inp.jump && p.jumping && p.vy < -140) { p.vy *= PH.CUT; p.jumping = false; }
     if (p.vy >= 0) p.jumping = false;
-  }
+  } else if (p.buf > 0 && p.coy > 0) { p.vy = PH.BJUMP; p.buf = 0; p.coy = 0; p.onGround = false; p.ev.push('jump'); } // the sphere hops, but never high enough to climb a block
   p.vy = Math.min(PH.MAXFALL, p.vy + PH.GRAV * dt);
   if (moveX(lv, p, p.vx * dt)) p.vx = 0;
   const hy = moveY(lv, p, p.vy * dt);

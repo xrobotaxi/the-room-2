@@ -96,7 +96,7 @@ export function createGame(cv, g, opts) {
   }
   function fireShot() {
     const f = p.face, up = keys.up; const cx = p.x + p.w / 2;
-    shots.push({ x: up ? cx + f * 2 : cx + f * 20, y: p.y + (up ? 2 : 11), vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
+    shots.push({ x: up ? cx + f * 2 : cx + f * 20, y: p.y + (up ? 2 : 17), vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
   }
   function placeBomb() { if (bombs.length >= 3) return; bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 + 2, t: BOMB.FUSE }); audio.sfx('bombset'); }
   function explode(b) {
@@ -242,7 +242,7 @@ export function createGame(cv, g, opts) {
         if (lv.solid(tx, ty)) {
           s.dead = true; burst(s.x, s.y, 5, s.own === 'p' ? '150,235,255' : '255,160,100', 120, .3, 1.8, 0);
           if (s.own === 'p') { if (ch === 'D') openDoorStack(tx, ty); else if (ch === 'L') { if (R.keys[R.sec]) { openDoorStack(tx, ty); toast(KEY_NAMES[R.sec] + ' KEYCARD ACCEPTED', 2.5); } else { toast('LOCKED. ' + KEY_NAMES[R.sec] + ' KEYCARD REQUIRED.', 2.5); audio.sfx('deny'); } } else if (ch === 'S') breakBlock(tx, ty); }
-        } else if (s.own === 'p') { for (const e of foes) if (!e.dead && s.x > e.x && s.x < e.x + e.w && s.y > e.y && s.y < e.y + e.h) { hitFoe(e, s.dmg, s.x - s.vx); s.dead = true; break; } }
+        } else if (s.own === 'p') { for (const e of foes) if (!e.dead && s.x > e.x - 4 && s.x < e.x + e.w + 4 && s.y > e.y - 14 && s.y < e.y + e.h + 14) { hitFoe(e, s.dmg, s.x - s.vx); s.dead = true; break; } }
         else if (mode === 'play' && s.x > p.x && s.x < p.x + p.w && s.y > p.y && s.y < p.y + p.h) { hurt(s.dmg, s.x - s.vx, 'shot'); s.dead = true; burst(s.x, s.y, 8, '255,160,100', 120, .3, 2); }
       }
       s.life -= dt; if (s.life <= 0) s.dead = true;
