@@ -38,9 +38,82 @@ function hitTest() {
     streak = 0; speed = 1.7; tol = 0.34; shake = 0.35; say('OFF TARGET'); tone(180, 60, 0.3, 0.16, 'sawtooth'); pick();
   }
 }
+
+// ---------- the cargo doors and the jump to hyperspace ----------
+// Three seconds after the room is made: the doors of a cargo bay slide apart (with the sounds), you fly through the opening, jump to hyperspace, and arrive at the game.
+const INTRO = 8.4;
+let phase = 'wait', it = 0, stars = [], waitTimer = 0, introSounds = [];
+function noiseBurst(secs, peak, lo, hi) {
+  if (!ctx?.soundOn()) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const len = Math.floor(ac.sampleRate * secs), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain(); src.buffer = buf; f.type = 'bandpass'; f.frequency.setValueAtTime(lo, ac.currentTime); f.frequency.exponentialRampToValueAtTime(hi, ac.currentTime + secs); f.Q.value = 0.8;
+    gn.gain.setValueAtTime(peak, ac.currentTime); gn.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + secs); src.connect(f).connect(gn).connect(ac.destination); src.start();
+  } catch { /* no sound */ }
+}
+function introSound(t, fn) { introSounds.push(setTimeout(() => { if (on) fn(); }, t * 1000)); }
+function scheduleSounds() {
+  introSound(0.4, () => { noiseBurst(0.9, 0.22, 3000, 900); tone(70, 55, 0.5, 0.16, 'square'); }); // the seal lets go: a hiss and a clank
+  introSound(0.9, () => { tone(90, 190, 2.4, 0.07, 'sawtooth'); tone(45, 95, 2.4, 0.09, 'square'); }); // the motors drive the doors apart
+  for (let k = 0; k < 7; k++) introSound(1.1 + k * 0.33, () => tone(220, 170, 0.07, 0.05, 'square')); // the door rollers ticking over the rail
+  introSound(3.2, () => { tone(62, 38, 0.5, 0.22); noiseBurst(0.5, 0.15, 1200, 300); }); // the doors lock open
+  introSound(4.0, () => { tone(120, 700, 1.4, 0.1, 'sawtooth'); noiseBurst(1.4, 0.15, 300, 4000); }); // the ship leaps forward
+  introSound(5.2, () => { tone(80, 2600, 2.6, 0.12, 'sawtooth'); tone(160, 3200, 2.6, 0.05, 'triangle'); noiseBurst(2.6, 0.2, 400, 6000); }); // hyperspace
+  introSound(7.6, () => { tone(2400, 60, 0.7, 0.2, 'sawtooth'); noiseBurst(0.7, 0.3, 5000, 200); }); // and out
+}
+function makeStars() { stars = []; for (let i = 0; i < 260; i++) stars.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() }); }
+const sm = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+function drawDoors(open, t) {
+  const W = 960, H = 540, half = W / 2, shift = open * (half - 10);
+  for (const side of [-1, 1]) {
+    g.save(); g.translate(side * shift, 0); const x0 = side < 0 ? 0 : half;
+    const mg = g.createLinearGradient(0, 0, 0, H); mg.addColorStop(0, '#5a6372'); mg.addColorStop(0.5, '#3f4754'); mg.addColorStop(1, '#2c333e'); g.fillStyle = mg; g.fillRect(x0, 0, half, H);
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x0 + half * k / 4, 0); g.lineTo(x0 + half * k / 4, H); g.stroke(); } // panel seams
+    g.beginPath(); g.moveTo(x0, H / 2); g.lineTo(x0 + half, H / 2); g.stroke();
+    for (const yy of [0, H - 64]) { g.save(); g.beginPath(); g.rect(x0, yy, half, 64); g.clip(); g.fillStyle = '#16181d'; g.fillRect(x0, yy, half, 64); g.fillStyle = '#f2b705'; for (let sx = -80; sx < half + 80; sx += 56) { g.beginPath(); g.moveTo(x0 + sx, yy + 64); g.lineTo(x0 + sx + 28, yy + 64); g.lineTo(x0 + sx + 28 + 64, yy); g.lineTo(x0 + sx + 64, yy); g.fill(); } g.restore(); } // hazard bands
+    g.fillStyle = '#9aa4b3'; for (let ry = 84; ry < H - 70; ry += 46) for (const rx of [x0 + 18, x0 + half - 18]) { g.beginPath(); g.arc(rx, ry, 4, 0, TAU); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x0, 0, half, H / 2);
+    g.restore();
+  }
+  // the markings: a stencilled letter I on the left door, a bay number on the right
+  g.save(); g.translate(-open * (half - 10), 0); g.fillStyle = '#f5f1e6'; g.transform(1, 0, -0.14, 1, 0, 0);
+  const lx = 230, ly = 130, lw = 120, lh = 280; g.fillRect(lx - lw / 2, ly, lw, 50); g.fillRect(lx - lw / 2, ly + lh - 50, lw, 50); g.fillRect(lx - 25, ly + 64, 50, 70); g.fillRect(lx - 25, ly + 148, 50, 70);
+  g.restore();
+  g.save(); g.translate(open * (half - 10), 0); g.fillStyle = '#f5f1e6'; g.font = '700 26px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.fillText('CARGO BAY 01', 720, 150); g.font = '600 15px ui-monospace, Menlo, Consolas, monospace'; g.fillStyle = 'rgba(245,241,230,0.7)'; g.fillText('KEEP CLEAR', 720, 176); g.restore();
+  // the warning beacons
+  const blink = Math.sin(t * 9) > 0 ? 1 : 0.25; if (open > 0.01 || t > 0.8) for (const bx of [60, 900]) { g.fillStyle = `rgba(255,170,30,${blink})`; g.shadowColor = '#ffaa1e'; g.shadowBlur = 24; g.beginPath(); g.arc(bx, 86, 12, 0, TAU); g.fill(); g.shadowBlur = 0; }
+}
+function drawIntro(dt) {
+  it += dt; const W = 960, H = 540, cx = W / 2, cy = H / 2;
+  const open = sm(0.9, 3.4, it), zoom = 1 + Math.pow(sm(3.6, 5.6, it), 2.4) * 7, hyper = sm(5.2, 5.9, it), flashA = sm(7.5, 8.2, it);
+  g.fillStyle = '#02040a'; g.fillRect(0, 0, W, H);
+  // beyond the doors: bright bay light and a field of stars
+  g.save(); g.translate(cx, cy); g.scale(zoom, zoom); g.translate(-cx, -cy);
+  const lg = g.createRadialGradient(cx, cy, 10, cx, cy, 460); lg.addColorStop(0, '#eaf6ff'); lg.addColorStop(0.35, '#7fb9ff'); lg.addColorStop(1, '#06102a'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff'; for (let i = 0; i < 90; i++) { const sx = (i * 137.5) % W, sy = (i * 71.3) % H; g.fillRect(sx, sy, 1.5, 1.5); }
+  if (zoom < 6) drawDoors(open, it);
+  g.restore();
+  // hyperspace: the stars become lines racing out of the centre
+  if (hyper > 0) {
+    g.fillStyle = `rgba(3,6,20,${0.85 * hyper})`; g.fillRect(0, 0, W, H);
+    const speed = 0.15 + hyper * 1.4 + sm(5.9, 7.4, it) * 1.2;
+    for (const s of stars) {
+      const z0 = s.z; s.z -= speed * dt * 0.9; if (s.z <= 0.02) { s.z = 1; s.x = (Math.random() - 0.5) * 2; s.y = (Math.random() - 0.5) * 2; continue; }
+      const x1 = cx + s.x * cx / z0 * 0.35, y1 = cy + s.y * cy / z0 * 0.35, x2 = cx + s.x * cx / s.z * 0.35, y2 = cy + s.y * cy / s.z * 0.35;
+      g.strokeStyle = `rgba(${150 + (1 - s.z) * 105},${200 + (1 - s.z) * 55},255,${Math.min(1, (1 - s.z) * 1.3) * hyper})`; g.lineWidth = 0.6 + (1 - s.z) * 2.4; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    }
+    const tg = g.createRadialGradient(cx, cy, 0, cx, cy, 220); tg.addColorStop(0, `rgba(200,230,255,${0.5 * hyper})`); tg.addColorStop(1, 'rgba(60,120,255,0)'); g.fillStyle = tg; g.fillRect(0, 0, W, H);
+  }
+  if (flashA > 0) { g.fillStyle = `rgba(255,255,255,${flashA})`; g.fillRect(0, 0, W, H); }
+  if (it < 0.7) { g.fillStyle = `rgba(2,4,10,${1 - it / 0.7})`; g.fillRect(0, 0, W, H); }
+  if (it >= INTRO) { phase = 'game'; introSounds.forEach(clearTimeout); introSounds = []; pick(); }
+}
 function frame(now) {
   raf = requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - t0) / 1000 || 0); t0 = now;
+  if (phase === 'intro') { drawIntro(dt); return; }
+  if (phase !== 'game') return;
   ang += speed * dt * (won ? 0.3 : 1); msgT = Math.max(0, msgT - dt); shake = Math.max(0, shake - dt); if (won) winT += dt;
   const W = 960, H = 540, cx = W / 2, cy = H / 2, r = 190;
   g.save(); g.clearRect(0, 0, W, H);
@@ -84,17 +157,20 @@ function frame(now) {
   g.restore();
 }
 export function start(c) {
-  if (on) return; ctx = c; on = true; streak = 0; best = 0; speed = 1.7; tol = 0.34; won = false; burst = []; rings = []; ang = 0; msg = ''; msgT = 0;
-  root = document.createElement('div'); root.className = 'sgl';
-  cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv'; g = cv.getContext('2d');
-  const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
-  root.append(cv, bye); document.body.append(root);
-  pick();
-  listen(window, 'keydown', (e) => { if (e.key === 'Escape') ctx.leave?.(); else if (e.code === 'Space') { e.preventDefault(); hitTest(); } });
-  listen(cv, 'pointerdown', (e) => { e.preventDefault(); hitTest(); });
-  raf = requestAnimationFrame(frame);
+  if (on) return; ctx = c; on = true; streak = 0; best = 0; speed = 1.7; tol = 0.34; won = false; burst = []; rings = []; ang = 0; msg = ''; msgT = 0; phase = 'wait'; it = 0; makeStars();
+  // Three seconds after the room opens the doors begin to open.
+  waitTimer = setTimeout(() => {
+    if (!on) return;
+    root = document.createElement('div'); root.className = 'sgl';
+    cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv'; g = cv.getContext('2d');
+    const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
+    root.append(cv, bye); document.body.append(root);
+    listen(cv, 'pointerdown', (e) => { e.preventDefault(); if (phase === 'game') hitTest(); });
+    phase = 'intro'; t0 = performance.now(); scheduleSounds(); raf = requestAnimationFrame(frame);
+  }, 3000);
+  listen(window, 'keydown', (e) => { if (e.key === 'Escape') ctx.leave?.(); else if (e.code === 'Space' && phase === 'game') { e.preventDefault(); hitTest(); } });
 }
 export function stop() {
-  on = false; cancelAnimationFrame(raf); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
+  on = false; clearTimeout(waitTimer); introSounds.forEach(clearTimeout); introSounds = []; phase = 'wait'; cancelAnimationFrame(raf); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
   root?.remove(); root = cv = g = null;
 }
