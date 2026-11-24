@@ -1157,7 +1157,7 @@ body.appview.neon .signon { animation: signOn 1.2s linear both; }
 body.neonnight .neonscene.wpstagebg::after { background: rgba(6, 0, 28, .4); }
 .wpstage { position: absolute; left: 50%; bottom: 0; width: max(100vw, 177.78vh); height: max(56.25vw, 100vh); transform: translateX(-50%); }
 .wpstage-in { position: absolute; inset: 0; animation: wpDrift 70s ease-in-out infinite alternate; transform-origin: 50% 100%; }
-.wpstage-in > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wpstage-in > img:not(.wppalm) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wpfxsvg { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; overflow: hidden; }
 .wpfxsvg .wpa-bulb.nofilter { filter: none; }
 .neonscene.wpstagebg.wpkeepgrid .nsgrid { display: block; }
@@ -1907,3 +1907,18 @@ body:not(.neonnight) .neonscene.wpx.wpday::before { background-image: var(--wpd)
 body.neonnight .neonscene.wpx::after { background: rgba(6, 0, 28, .3); }
 .wpvideo { display: none; position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: cover; object-position: center bottom; pointer-events: none; }
 @media (min-width: 900px) { body.neonnight .wpvideo { display: block; } }
+
+/* Neon Coast moving parts: swaying palms (cut out of the picture), drifting clouds, flying birds, shooting stars */
+.wppalm { position: absolute; left: var(--l); top: var(--t); width: var(--w); height: var(--h); pointer-events: none; transform-origin: var(--ox) 100%; will-change: transform;
+  animation: wpPalmSway var(--dur) ease-in-out infinite alternate, wpPalmGust 3.3s ease-in-out infinite alternate; animation-delay: var(--dl), calc(var(--dl) * .6); }
+@keyframes wpPalmSway { from { rotate: calc(var(--a) * -1); } to { rotate: var(--a); } }
+@keyframes wpPalmGust { from { transform: skewX(-.5deg); } to { transform: skewX(.6deg); } }
+.wpn-cloud { transform: translate(-500px, var(--y)); animation: wpnCloud var(--dur) linear infinite; animation-delay: var(--dl); }
+@keyframes wpnCloud { from { transform: translate(-500px, var(--y)); } to { transform: translate(2100px, var(--y)); } }
+.wpn-shoot { opacity: 0; transform: translate(var(--x), var(--y)) rotate(24deg); animation: wpnShoot 14s ease-in infinite; animation-delay: var(--dl); }
+@keyframes wpnShoot { 0%, 90% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(24deg); } 91% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(var(--x) + 260px), calc(var(--y) + 118px)) rotate(24deg); } }
+.wpbirds { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.wpn-bird { transform: translate(-60px, var(--y)) scale(var(--sc)); animation: wpnBird var(--dur) linear infinite; animation-delay: var(--dl); }
+@keyframes wpnBird { from { transform: translate(-60px, var(--y)) scale(var(--sc)); } to { transform: translate(1660px, calc(var(--y) - 50px)) scale(var(--sc)); } }
+.wpn-bird .flap { transform-box: fill-box; transform-origin: 50% 100%; animation: wpnFlap .85s ease-in-out infinite alternate; }
+@keyframes wpnFlap { from { transform: scaleY(1); } to { transform: scaleY(-.55); } }

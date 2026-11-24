@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.341
+
+- Neon Coast wallpaper now moves: the palm trees sway in the wind (cut out of the picture so they bend from the trunk), clouds drift across the sky, birds fly past and a shooting star crosses now and then. Same picture as before.
+
 ## 2.0.0-alpha.340
 - Neon Coast goes back to the previous Neon wallpaper (the one with the moving window lights). The Higgsfield boulevard pictures stay in the code but are not used.
 

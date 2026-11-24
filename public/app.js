@@ -2327,7 +2327,11 @@ function wpFxModern() {
   return `<svg class="wpfxsvg" viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>
     <radialGradient id="fmSun" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#ff9ad0" stop-opacity=".55"/><stop offset="1" stop-color="#ff4fa8" stop-opacity="0"/></radialGradient>
     <linearGradient id="fmMist" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb0e0" stop-opacity="0"/><stop offset=".5" stop-color="#ffb0e0" stop-opacity=".5"/><stop offset="1" stop-color="#ffb0e0" stop-opacity="0"/></linearGradient></defs>
+    <linearGradient id="fmCloud" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb8e6" stop-opacity="0"/><stop offset=".5" stop-color="#ffb8e6" stop-opacity=".55"/><stop offset="1" stop-color="#ffb8e6" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fmStreak" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".95"/></linearGradient>
     ${stars}<circle class="wpf-pulse" cx="800" cy="640" r="300" fill="url(#fmSun)"/>
+    ${[[250, 330, 170, -40, 0.55], [330, 420, 230, -120, 0.4], [190, 260, 190, -85, 0.5], [300, 300, 210, -160, 0.35]].map(([y, w, dur, dl, o]) => `<ellipse class="wpn-cloud" cx="0" cy="0" rx="${w}" ry="${(w * 0.11).toFixed(0)}" fill="url(#fmCloud)" opacity="${o}" style="--y:${y}px;--dur:${dur}s;--dl:${dl}s"/>`).join('')}
+    ${[[0, 7], [1, 13]].map(([i, dl]) => `<line class="wpn-shoot" x1="0" y1="0" x2="120" y2="0" stroke="url(#fmStreak)" stroke-width="2.2" stroke-linecap="round" style="--x:${i ? 1050 : 420}px;--y:${i ? 90 : 150}px;--dl:${dl}s"/>`).join('')}
     <rect class="wpf-mist" x="250" y="590" width="1100" height="46" rx="23" fill="url(#fmMist)"/><rect class="wpf-mist b" x="450" y="620" width="900" height="36" rx="18" fill="url(#fmMist)"/>
     ${win}</svg>`;
 }
@@ -2352,11 +2356,18 @@ function wpFxHarbor() {
     ${bridge}${city}${glints}${boats}${bulbs}</svg>`;
 }
 // Wallpaper picker (owner only, for choosing a background): the original drawn scene, or a picture.
+// The palms of the Neon Coast picture are cut out as their own layers so they can sway. Boxes are in the 2560 x 1440 picture; ox is the trunk base.
+const WP_PALMS = [
+  { f: 'palml', box: [0, 472, 438, 1440], ox: 200, a: 1.0, dur: 7.6, dl: -2 },
+  { f: 'palls', box: [422, 472, 728, 1440], ox: 527, a: 1.5, dur: 6.1, dl: -4 },
+  { f: 'palmr', box: [2142, 576, 2560, 1440], ox: 2367, a: 1.1, dur: 8.4, dl: -1 },
+];
+const WP_BIRDS = [[150, 58, -6, 1.5], [215, 71, -31, 1.1], [120, 86, -52, 0.9], [260, 64, -44, 1.25]];
 const WALLPAPERS = [
   { id: 'classic', name: 'Original sunset' },
   { id: 'bay', name: 'Purple bay', file: 'bay' },
   { id: 'pastel', name: 'Pastel Miami', file: 'pastel' },
-  { id: 'modern', name: 'Neon Coast (modern)', stage: 'modern', fx: wpFxModern },
+  { id: 'modern', name: 'Neon Coast (modern)', stage: 'modernclean', fx: wpFxModern, palms: true, birds: true },
   { id: 'avenue', name: 'Neon Avenue (new)', stage: 'avenue', fx: wpFxAvenue, thumb: 'avenue' },
   { id: 'harbor', name: 'Tropical Harbor (new)', stage: 'harbor', fx: wpFxHarbor, thumb: 'harbor' },
   { id: 'blvd', name: 'Neon Boulevard (night and dawn)', file: 'blvd', plain: true, day: 'dawn', phone: 'blvdphone', video: 'blvdloop' },
@@ -2377,7 +2388,14 @@ function applyWallpaper() {
     const holder = document.createElement('div'); holder.innerHTML = w.fx();
     const svg = holder.firstElementChild;
     svg.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
-    scene.prepend(h('div', { class: 'wpstage' }, h('div', { class: 'wpstage-in' }, h('img', { src: `/wallpapers/${w.stage}.webp`, alt: '' }), svg)));
+    const inner = h('div', { class: 'wpstage-in' }, h('img', { src: `/wallpapers/${w.stage}.webp`, alt: '' }), svg);
+    if (w.birds) { const b = document.createElement('div'); b.innerHTML = `<svg class="wpbirds" viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${WP_BIRDS.map(([y, dur, dl, sc]) => `<g class="wpn-bird" style="--y:${y}px;--dur:${dur}s;--dl:${dl}s;--sc:${sc}"><path class="flap" d="M-9 0 Q-4.5 -7 0 0 Q4.5 -7 9 0" stroke="#12032a" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>`).join('')}</svg>`; inner.append(b.firstElementChild); }
+    if (w.palms) for (const p of WP_PALMS) {
+      const [x0, y0, x1, y1] = p.box, im = h('img', { class: 'wppalm', src: `/wallpapers/${p.f}.webp`, alt: '' });
+      for (const [k, v] of Object.entries({ '--l': (x0 / 25.6) + '%', '--t': (y0 / 14.4) + '%', '--w': ((x1 - x0) / 25.6) + '%', '--h': ((y1 - y0) / 14.4) + '%', '--ox': (((p.ox - x0) / (x1 - x0)) * 100) + '%', '--a': p.a + 'deg', '--dur': p.dur + 's', '--dl': p.dl + 's' })) im.style.setProperty(k, v);
+      inner.append(im);
+    }
+    scene.prepend(h('div', { class: 'wpstage' }, inner));
   }
   if (w.art) {
     const holder = document.createElement('div'); holder.innerHTML = w.art();
