@@ -2024,3 +2024,5 @@ body.future .roomlink.cargo.opening .grow, body.future .roomlink.cargo.opening::
 body.future .roomlink.cargo .rname { color: #fff; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0; font-size: .74rem; text-transform: uppercase; font-weight: 700; text-shadow: 0 1px 4px #000; }
 body.future .roomlink.cargo .rsub { color: rgba(220, 240, 255, .8); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .7rem; letter-spacing: .08em; text-shadow: 0 1px 4px #000; }
 body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255, .35), 0 0 14px rgba(56, 214, 255, .65); }
+
+.sglcv.cover { object-fit: cover; }

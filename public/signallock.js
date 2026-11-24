@@ -53,14 +53,17 @@ function noiseBurst(secs, peak, lo, hi) {
   } catch { /* no sound */ }
 }
 function introSound(t, fn) { introSounds.push(setTimeout(() => { if (on) fn(); }, t * 1000)); }
+const SFX = {};
+function sfx(name, vol = 0.9) {
+  if (!ctx?.soundOn()) return;
+  try { const a = SFX[name] ||= new Audio('/sfx/' + name + '.mp3'); a.currentTime = 0; a.volume = vol; a.play().catch(() => {}); } catch { /* no sound */ }
+}
 function scheduleSounds() {
-  introSound(0.4, () => { noiseBurst(0.9, 0.22, 3000, 900); tone(70, 55, 0.5, 0.16, 'square'); }); // the seal lets go: a hiss and a clank
-  introSound(0.9, () => { tone(90, 190, 2.4, 0.07, 'sawtooth'); tone(45, 95, 2.4, 0.09, 'square'); }); // the motors drive the doors apart
-  for (let k = 0; k < 7; k++) introSound(1.1 + k * 0.33, () => tone(220, 170, 0.07, 0.05, 'square')); // the door rollers ticking over the rail
-  introSound(3.2, () => { tone(62, 38, 0.5, 0.22); noiseBurst(0.5, 0.15, 1200, 300); }); // the doors lock open
-  introSound(4.0, () => { tone(120, 700, 1.4, 0.1, 'sawtooth'); noiseBurst(1.4, 0.15, 300, 4000); }); // the ship leaps forward
-  introSound(5.2, () => { tone(80, 2600, 2.6, 0.12, 'sawtooth'); tone(160, 3200, 2.6, 0.05, 'triangle'); noiseBurst(2.6, 0.2, 400, 6000); }); // hyperspace
-  introSound(7.6, () => { tone(2400, 60, 0.7, 0.2, 'sawtooth'); noiseBurst(0.7, 0.3, 5000, 200); }); // and out
+  ['alarm', 'door', 'jump', 'arrive'].forEach((n) => { SFX[n] ||= Object.assign(new Audio('/sfx/' + n + '.mp3'), { preload: 'auto' }); });
+  introSound(0, () => sfx('alarm', 0.8));  // the alarm sounds just before the doors move
+  introSound(0.9, () => sfx('door'));      // the bay doors unseal and slide open
+  introSound(4.7, () => sfx('jump', 1)); // the ship leaps to light speed
+  introSound(7.5, () => sfx('arrive'));  // and drops out at the game
 }
 function makeStars() { stars = []; for (let i = 0; i < 260; i++) stars.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() }); }
 const sm = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -113,7 +116,7 @@ function drawIntro(dt) {
   }
   if (flashA > 0) { g.fillStyle = `rgba(255,255,255,${flashA})`; g.fillRect(0, 0, W, H); }
   if (it < 0.7) { g.fillStyle = `rgba(2,4,10,${1 - it / 0.7})`; g.fillRect(0, 0, W, H); }
-  if (it >= INTRO) { phase = 'game'; introSounds.forEach(clearTimeout); introSounds = []; pick(); }
+  if (it >= INTRO) { phase = 'game'; cv.classList.remove('cover'); introSounds.forEach(clearTimeout); introSounds = []; pick(); }
 }
 function frame(now) {
   raf = requestAnimationFrame(frame);
@@ -178,7 +181,7 @@ function flyFromButton(link) {
     if (t > 3.9) sc = 1.5 * Math.exp(3.7 * (t - 3.9)); // a moment after they are fully open: shoot through
     appEl.style.setProperty('transform', `scale(${sc.toFixed(3)})`);
     if (t > 4.7 && !handed) { // the bright opening fills the screen: hand over to the hyperspace screen
-      handed = true; root = document.createElement('div'); root.className = 'sgl'; cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv'; g = cv.getContext('2d');
+      handed = true; root = document.createElement('div'); root.className = 'sgl'; cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv cover'; g = cv.getContext('2d');
       const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
       root.append(cv, bye); document.body.append(root); listen(cv, 'pointerdown', (e) => { e.preventDefault(); if (phase === 'game') hitTest(); });
       fromBtn = true; it = 4.95; phase = 'intro'; t0 = performance.now(); raf = requestAnimationFrame(frame);
@@ -196,7 +199,7 @@ export function start(c) {
     if (!on) return;
     const link = document.querySelector('a.roomlink.cargo'); if (link && flyFromButton(link)) { link.classList.add('opening'); return; }
     root = document.createElement('div'); root.className = 'sgl';
-    cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv'; g = cv.getContext('2d');
+    cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv cover'; g = cv.getContext('2d');
     const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
     root.append(cv, bye); document.body.append(root);
     listen(cv, 'pointerdown', (e) => { e.preventDefault(); if (phase === 'game') hitTest(); });
