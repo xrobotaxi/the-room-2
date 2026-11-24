@@ -113,11 +113,15 @@ function pullChat() { // she stays where she stands, on the star, and drags the 
   const a = new DOMPoint(-FW / 2, -FH).matrixTransform(m), b = new DOMPoint(FW / 2, 0).matrixTransform(m), cr = chat.getBoundingClientRect();
   const H = b.y - a.y; if (!(H > 40)) return; const ox = (a.x + b.x) / 2 - cr.left, oy = a.y + H * 0.45 - cr.top; // the board is drawn toward her chest
   const anims = [], go = (node, kf, opt) => { const an = node.animate(kf, { fill: 'both', ...opt }); anims.push(an); return an; };
-  const cleanup = () => { anims.forEach((an) => an.cancel()); chat.style.removeProperty('transform-origin'); };
+  const PW = FH * 480 / 1048, pim = document.createElementNS('http://www.w3.org/2000/svg', 'image'); // her pose with the arms held out, laid over the standing picture
+  pim.setAttribute('href', '/haunt/nun_pull.webp'); pim.setAttribute('x', -PW / 2); pim.setAttribute('y', -FH); pim.setAttribute('width', PW); pim.setAttribute('height', FH); pim.style.setProperty('opacity', '0'); pim.style.setProperty('visibility', 'hidden'); grp.append(pim);
+  const standing = [...grp.children].filter((n) => n !== pim), arms = (on) => { standing.forEach((n) => on ? n.style.setProperty('visibility', 'hidden') : n.style.removeProperty('visibility')); pim.style.setProperty('opacity', on ? '1' : '0'); pim.style.setProperty('visibility', on ? 'visible' : 'hidden'); };
+  const cleanup = () => { anims.forEach((an) => an.cancel()); chat.style.removeProperty('transform-origin'); arms(false); pim.remove(); };
   nodes.add({ remove: cleanup }); chat.style.setProperty('transform-origin', `${ox.toFixed(0)}px ${oy.toFixed(0)}px`);
   const pulled = 'perspective(900px) translateZ(-250px) rotateX(5deg)', glow = (k) => `brightness(${1 + 0.5 * k}) drop-shadow(0 0 ${(8 + 22 * k).toFixed(0)}px rgba(255,40,30,${(0.25 + 0.55 * k).toFixed(2)}))`;
   go(grp, [{ filter: glow(0) }, { filter: glow(0.5) }, { filter: glow(0.2) }], { duration: 1300, easing: 'ease-in-out' }); // her eyes and hands brighten as she gathers her power
   synth((ac, t) => tone(ac, t, 38, 60, 1.6, 0.3, 'sine', 160));
+  later(() => { arms(true); go(pim, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 }); }, 900); // she lifts her arms as the power gathers
   [[1400, 2, 6], [1900, 4, 7], [2400, 7, 8]].forEach(([at, px, n]) => later(() => { // the board begins to vibrate, harder each time
     go(chat, [{ transform: 'translate(0,0)' }, { transform: `translate(${-px}px, ${px / 2}px)` }, { transform: `translate(${px}px, ${-px / 2}px)` }, { transform: 'translate(0,0)' }], { duration: 90, iterations: n * 2 + 3, composite: 'replace' });
     go(grp, [{ filter: glow(0.2) }, { filter: glow(0.8) }, { filter: glow(0.3) }], { duration: 250, iterations: 2 });
@@ -131,6 +135,7 @@ function pullChat() { // she stays where she stands, on the star, and drags the 
   later(() => { // she lets go: it snaps back with a bounce and a thud
     go(chat, [{ transform: pulled, filter: 'brightness(.4) saturate(.5)' }, { transform: 'scale(1.03)', filter: 'none', offset: .55 }, { transform: 'none', filter: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1)' });
     go(grp, [{ filter: glow(1) }, { filter: glow(0) }], { duration: 700 });
+    arms(false); // her arms drop
     thud();
   }, 5600);
   later(cleanup, 6300);

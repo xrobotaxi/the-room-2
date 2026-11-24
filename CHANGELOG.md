@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.357
+
+- Room 666 pull: she raises her arms (the arms-out picture) as her power gathers, holds them out while the board is pulled back, and lowers them when she lets go.
+
 ## 2.0.0-alpha.356
 
 - Haunted arrival: the cracks no longer wipe away in a sweep. Every piece of glass slides back into place at once after a small shudder, and the cracks close in scattered patches all over the board, each flashing briefly as it knits shut.
