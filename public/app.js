@@ -1494,9 +1494,9 @@ async function alexaLeave() { // after the maze (or a "no"): to another room, ne
   alexaStop();
   try { const list = (await api('GET', '/api/rooms')).rooms || []; const r = list.find((x) => !isAlexaName(x.name)); go(r ? '/room/' + r.id : '/'); } catch { go('/'); }
 }
-// Mini games from room names. "Interstellar" in the Future theme opens Signal Lock (public/signallock.js); "GTA" in the Neon Coast theme opens Sunset Drive (public/sunsetdrive.js). Nothing is sent to anyone.
+// Mini games from room names. "Interstellar" in the Future theme opens Tesseract Station (public/tesseract.js); "GTA" in the Neon Coast theme opens Sunset Drive (public/sunsetdrive.js). Nothing is sent to anyone.
 const GAMES = [
-  { id: 'signal', re: /^\s*interstellar\s*$/i, theme: 'future', file: '/signallock.js' },
+  { id: 'signal', re: /^\s*interstellar\s*$/i, theme: 'future', file: '/tesseract.js' },
   { id: 'drive', re: /^\s*gta\s*$/i, theme: 'neon', file: '/sunsetdrive.js' },
   { id: 'club', re: /^\s*neon\s*club\s*$/i, theme: 'neon', file: '/neonclub.js' },
 ];
