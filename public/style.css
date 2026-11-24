@@ -1965,3 +1965,12 @@ body.appview.matrix .panel.chat::after, body.appview.matrix .panel.chat::before 
 body.appview.matrix .panel.chat .mxlogo { left: 22px; top: -12px; color: #aab0b5; text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255, 255, 255, .12); letter-spacing: .04em; }
 body.appview.matrix .panel.chat .mxlogo span { color: #7e858a; }
 @media (max-width: 800px) { body.appview.matrix .panel.chat { border-width: 10px; border-radius: 20px; } body.appview.matrix .panel.chat::after, body.appview.matrix .panel.chat::before { border-radius: 9px; } body.appview.matrix .panel.chat .mxlogo { top: -8px; left: 14px; } }
+/* Digital Rain: the badge sits fully on the bezel, and the phone (dictate) button shows clearly whether it is on */
+body.appview.matrix .panel.chat .mxlogo { top: -16px; font-size: 12px; line-height: 1; }
+body.appview.matrix .panel.chat .mxlogo span { font-size: 13px; }
+@media (max-width: 800px) { body.appview.matrix .panel.chat .mxlogo { top: -9.5px; left: 12px; } }
+body.matrix button.mic .phonesvg { transform: rotate(45deg); width: 20px; height: 20px; color: #2f8f55; transition: color .2s, filter .2s; }
+body.appview.matrix button.mic { background: transparent; border-color: rgba(0, 255, 65, .25); box-shadow: none; }
+body.appview.matrix button.mic[aria-pressed="true"] { background: rgba(120, 255, 160, .22); border-color: #9dffb8; box-shadow: 0 0 0 3px rgba(120, 255, 160, .25), 0 0 16px rgba(120, 255, 160, .55); animation: mxmicon 1.4s ease-in-out infinite alternate; }
+body.matrix button.mic[aria-pressed="true"] .phonesvg { color: #b8ffcc; filter: drop-shadow(0 0 6px #7dff9b) drop-shadow(0 0 2px #fff); }
+@keyframes mxmicon { from { box-shadow: 0 0 0 3px rgba(120, 255, 160, .2), 0 0 10px rgba(120, 255, 160, .4); } to { box-shadow: 0 0 0 4px rgba(120, 255, 160, .3), 0 0 20px rgba(120, 255, 160, .7); } }
