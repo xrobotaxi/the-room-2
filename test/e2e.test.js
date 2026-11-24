@@ -2291,3 +2291,17 @@ test('pdf text: reads browser-printed (font-mapped) and ASCII85 PDFs', async () 
   const b = pdfText(fs.readFileSync(new URL('./fixtures/reportlab.pdf', import.meta.url)));
   assert.match(b, /Hello reportlab/); assert.match(b, /Second line/);
 });
+
+test('wallpapers: the loop video is served with byte ranges (Safari needs them) and the pictures are cached', async () => {
+  const full = await fetch(base + '/wallpapers/blvdloop.mp4');
+  assert.equal(full.status, 200); assert.equal(full.headers.get('content-type'), 'video/mp4');
+  const total = (await full.arrayBuffer()).byteLength; assert.ok(total > 100000);
+  const part = await fetch(base + '/wallpapers/blvdloop.mp4', { headers: { range: 'bytes=0-99' } });
+  assert.equal(part.status, 206); assert.equal(part.headers.get('content-range'), `bytes 0-99/${total}`);
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+  const bad = await fetch(base + '/wallpapers/blvdloop.mp4', { headers: { range: `bytes=${total + 5}-` } });
+  assert.equal(bad.status, 416);
+  for (const n of ['blvd', 'dawn', 'blvdphone', 'skyline', 'marinaph', 'blvd-thumb']) {
+    const r = await fetch(base + `/wallpapers/${n}.webp`); assert.equal(r.status, 200, n); assert.match(r.headers.get('cache-control'), /max-age/);
+  }
+});

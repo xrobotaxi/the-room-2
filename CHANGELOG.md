@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.339
+- Neon Coast has a new look from Higgsfield: a neon boulevard at night (a looping video on desktop), a dawn picture by day, and a vertical picture for phones. Neon Skyline and a photo Marina Dusk are added to the wallpaper list. Videos are served with byte ranges so Safari plays them, and wallpapers are cached for a day.
+
 ## 2.0.0-alpha.338
 - Big photos are shrunk to 2048 px before upload, so assistants can open them, and the phone's rotation is applied so they are not sideways.
 

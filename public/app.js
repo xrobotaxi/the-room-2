@@ -2138,7 +2138,12 @@ function cruiseIntro(view) {
 // After 9 PM the room name and the sidebar glow like shop signs and the palms get string lights.
 const nightNow = () => { try { if (localStorage.getItem('nightForce') === '1') return true; } catch { /* ignore */ } const hr = new Date().getHours(); return hr >= 21 || hr < 5; };
 let nightTimer = null;
-function paintNight() { document.body.classList.toggle('neonnight', packOn() && nightNow()); }
+function paintNight() {
+  const night = packOn() && nightNow();
+  document.body.classList.toggle('neonnight', night);
+  const v = document.querySelector('.wpvideo');
+  if (v) { if (night && innerWidth >= 900) v.play?.().catch(() => {}); else v.pause?.(); }
+}
 function stringLights() {
   const svg = document.querySelector('.neonscene:not(.tokyoscene) svg'); if (!svg || svg.querySelector('.nslights')) return;
   const ns = 'http://www.w3.org/2000/svg', g = document.createElementNS(ns, 'g'); g.setAttribute('class', 'nslights');
@@ -2354,10 +2359,13 @@ const WALLPAPERS = [
   { id: 'modern', name: 'Neon Coast (modern)', stage: 'modern', fx: wpFxModern },
   { id: 'avenue', name: 'Neon Avenue (new)', stage: 'avenue', fx: wpFxAvenue, thumb: 'avenue' },
   { id: 'harbor', name: 'Tropical Harbor (new)', stage: 'harbor', fx: wpFxHarbor, thumb: 'harbor' },
-  { id: 'boulevard', name: 'Neon Boulevard', art: wpBoulevard, thumb: 'boulevard' },
+  { id: 'blvd', name: 'Neon Boulevard (night and dawn)', file: 'blvd', plain: true, day: 'dawn', phone: 'blvdphone', video: 'blvdloop' },
+  { id: 'skyline', name: 'Neon Skyline', file: 'skyline', plain: true },
+  { id: 'marinaph', name: 'Marina Dusk (photo)', file: 'marinaph', plain: true },
+  { id: 'boulevard', name: 'Neon Boulevard (drawn)', art: wpBoulevard, thumb: 'boulevard' },
   { id: 'marina', name: 'Marina Dusk', art: wpMarina, thumb: 'marina' },
 ];
-const wallpaperId = () => 'modern'; // the picker is removed; Neon Coast uses the modern picture (set this back to 'classic' for the original drawn sunset)
+const wallpaperId = () => 'blvd'; // the picker is removed; Neon Coast uses the Higgsfield boulevard (night picture with a looping video on desktop, a dawn picture by day). Set 'modern' for the earlier wallpaper, 'classic' for the drawn sunset.
 function applyWallpaper() {
   const scene = document.querySelector('.neonscene:not(.tokyoscene)'); if (!scene) return;
   const w = WALLPAPERS.find((x) => x.id === wallpaperId());
@@ -2377,8 +2385,17 @@ function applyWallpaper() {
     svg.querySelectorAll('[data-v]').forEach((e) => { for (const kv of e.dataset.v.split(';')) { const [k, v] = kv.split(':'); if (k) e.style.setProperty(k, v); } });
   }
   if (w.file) scene.style.setProperty('--wp', `url(/wallpapers/${w.file}.webp)`); else scene.style.removeProperty('--wp');
-  scene.querySelector('.wpfx')?.remove();
-  if (!w.file) return;
+  scene.classList.toggle('wpx', Boolean(w.plain)); scene.classList.toggle('wpday', Boolean(w.day)); scene.classList.toggle('wpphone', Boolean(w.phone));
+  w.day ? scene.style.setProperty('--wpd', `url(/wallpapers/${w.day}.webp)`) : scene.style.removeProperty('--wpd');
+  w.phone ? scene.style.setProperty('--wpp', `url(/wallpapers/${w.phone}.webp)`) : scene.style.removeProperty('--wpp');
+  scene.querySelector('.wpfx')?.remove(); scene.querySelector('.wpvideo')?.remove();
+  if (w.video) { // a looping video over the night picture, on larger screens (CSS shows it only at night)
+    const v = h('video', { class: 'wpvideo', muted: '', loop: '', playsinline: '', preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', src: `/wallpapers/${w.video}.mp4` });
+    v.muted = true; v.addEventListener('error', () => v.remove());
+    scene.prepend(v);
+    paintNight();
+  }
+  if (!w.file || w.plain) return;
   // Motion on top of the picture: slow drifting clouds, glints on the water, and stars that come out at night.
   const dot = (cls, x, y, d, s) => { const i = h('i', { class: cls }); i.style.setProperty('--x', x.toFixed(1) + '%'); i.style.setProperty('--y', y.toFixed(1) + '%'); i.style.setProperty('--d', d.toFixed(2) + 's'); i.style.setProperty('--s', s.toFixed(1) + 'px'); return i; };
   const r = (a, b) => a + Math.random() * (b - a);

@@ -11,7 +11,7 @@ import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.woff2': 'font/woff2' };
 // The version shown on the site and on /healthz: the one in package.json. Bump it in every pull request (see CHANGELOG.md).
 const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const MAX_BODY = 262_144;
@@ -108,13 +108,20 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 - Contact: support@2bot2.com
 `;
 
-  function serveStatic(res, file, { status = 200, noindex = false } = {}) {
+  function serveStatic(res, file, { status = 200, noindex = false, req = null } = {}) {
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
-    res.writeHead(status, {
+    const range = req && path.extname(full) === '.mp4' ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '')) : null; // video needs byte ranges (Safari)
+    const size = range ? fs.statSync(full).size : 0;
+    let a = 0, b = size - 1;
+    if (range) { if (range[1] === '') { a = Math.max(0, size - Number(range[2])); } else { a = Number(range[1]); if (range[2] !== '') b = Math.min(b, Number(range[2])); } }
+    if (range && (a > b || a >= size)) { res.writeHead(416, { 'content-range': `bytes */${size}` }); res.end(); return true; }
+    res.writeHead(range ? 206 : status, {
+      ...(range ? { 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1 } : {}),
+      'accept-ranges': 'bytes',
       ...(noindex ? { 'x-robots-tag': 'noindex' } : {}),
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
-      'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+      'cache-control': file.startsWith('wallpapers/') ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
       'content-security-policy': "default-src 'self'; media-src 'self' https://*.somafm.com https://stream.radioparadise.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
@@ -125,7 +132,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
         .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
       res.end(html);
     } else {
-      fs.createReadStream(full).pipe(res);
+      fs.createReadStream(full, range ? { start: a, end: b } : undefined).pipe(res);
     }
     return true;
   }
@@ -457,7 +464,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/alexamaze.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/haunt\/[a-z0-9_]+\.(webp|mp3)$/.test(p)) return serveStatic(res, p.slice(1));
-      if (/^\/wallpapers\/[a-z]+(-thumb)?\.webp$/.test(p)) return serveStatic(res, p.slice(1));
+      if (/^\/wallpapers\/[a-z]+(-thumb)?\.(webp|mp4)$/.test(p)) return serveStatic(res, p.slice(1), { req });
       if (/^\/logos\/[a-z]+\.png$/.test(p) || p === '/sounds/miami.mp3') return serveStatic(res, p.slice(1));
       // A short-lived link to one shared file, handed to an assistant in the room. The link itself is the permission.
       if (/^\/f\/[\w-]+$/.test(p) && req.method === 'GET') {

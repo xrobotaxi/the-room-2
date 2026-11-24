@@ -1898,3 +1898,12 @@ body.appview.hiphop .messages { scrollbar-color: rgba(201, 162, 39, .5) transpar
 .stagedname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
 .stagedx { border: 0; background: transparent; color: inherit; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 1.1rem; line-height: 1; }
 .stagedx:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* Neon Boulevard (Higgsfield pictures): a night picture, a dawn picture by day, a phone picture, and a looping video on desktop at night */
+.neonscene.wpx::before { background-image: var(--wp); }
+@media (max-width: 700px) { .neonscene.wpx.wpphone::before { background-image: var(--wpp); } }
+body:not(.neonnight) .neonscene.wpx.wpday::before { background-image: var(--wpd); }
+.neonscene.wpx::after { background: rgba(12, 3, 30, .16); }
+body.neonnight .neonscene.wpx::after { background: rgba(6, 0, 28, .3); }
+.wpvideo { display: none; position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: cover; object-position: center bottom; pointer-events: none; }
+@media (min-width: 900px) { body.neonnight .wpvideo { display: block; } }
