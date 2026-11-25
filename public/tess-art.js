@@ -128,9 +128,10 @@ const hgrad = (g, x0, x1, c0, c1, c2) => { const gr = g.createLinearGradient(x0,
 const plate = (g, x, y, w, h, r, fill, line = 'rgba(25,35,55,.55)') => { rr(g, x, y, w, h, r); g.fillStyle = fill; g.fill(); g.lineWidth = .5; g.strokeStyle = line; g.stroke(); };
 // the visor ellipse (also used by the opening shot): centre (hx + 2.6, hy + .2), radii 5.6 and 5.2
 export const VISOR = { dx: 2.6, dy: .2, rx: 5.6, ry: 5.2 };
-function goldVisor(g, vx, vy, o, p, wx, wy, f, emit) {
-  const rx = VISOR.rx, ry = VISOR.ry;
+function goldVisor(g, vx, vy, o, p, wx, wy, f, emit, gl) {
+  const rx = gl ? gl.rx : VISOR.rx, ry = gl ? gl.ry : VISOR.ry;
   g.save(); g.beginPath(); g.ellipse(vx, vy, rx, ry, 0, 0, TAU); g.clip();
+  if (!gl) {
   // polished gold: bright top, deep copper bottom
   const base = g.createLinearGradient(vx - rx, vy - ry, vx + rx * .8, vy + ry);
   base.addColorStop(0, '#ffeaa0'); base.addColorStop(.25, '#f5bd3c'); base.addColorStop(.55, '#c2780f'); base.addColorStop(.85, '#76400a'); base.addColorStop(1, '#3a1d04');
@@ -140,30 +141,62 @@ function goldVisor(g, vx, vy, o, p, wx, wy, f, emit) {
   const sky = g.createLinearGradient(0, vy - ry, 0, hz); sky.addColorStop(0, 'rgba(255,244,200,.34)'); sky.addColorStop(1, 'rgba(255,205,110,.05)'); g.fillStyle = sky; g.fillRect(vx - rx, vy - ry, rx * 2, hz - (vy - ry));
   const flo = g.createLinearGradient(0, hz, 0, vy + ry); flo.addColorStop(0, 'rgba(60,40,10,.55)'); flo.addColorStop(1, 'rgba(20,12,4,.75)'); g.fillStyle = flo; g.beginPath(); g.ellipse(vx, hz + ry * 1.15, rx * 1.3, ry * 1.15, 0, 0, TAU); g.fill();
   g.strokeStyle = 'rgba(190,240,255,.55)'; g.lineWidth = .35; g.beginPath(); g.ellipse(vx, hz + ry * 2.4, rx * 2.4, ry * 2.4, 0, Math.PI * 1.18, Math.PI * 1.82); g.stroke();
-  g.globalCompositeOperation = 'lighter';
+  }
+  g.globalCompositeOperation = 'lighter'; if (gl) g.globalAlpha = .5;
   // every light nearby leaves a bright spot where its direction meets the curved glass, and the whole visor warms with it
   let lit = 0;
   for (const l of (o.refl || [])) {
     const dx = (l.x - wx) * f, dy = l.y - wy, d = Math.hypot(dx, dy) || 1, a = Math.max(0, Math.min(1, 1.15 - d / (l.r * 1.25))) * (l.a ?? 1); if (a < .03) continue; lit = Math.max(lit, a);
-    const sx = vx + (dx / d) * rx * .62, sy = vy + (dy / d) * ry * .62, c = l.c, rad = 1 + 2.1 * a;
+    const sx = vx + (dx / d) * rx * .62, sy = vy + (dy / d) * ry * .62, c = l.c, rad = gl ? .5 + .9 * a : 1 + 2.1 * a;
     const gr = g.createRadialGradient(sx, sy, 0, sx, sy, rad * 2.4); gr.addColorStop(0, `rgba(255,255,255,${.95 * a})`); gr.addColorStop(.3, `rgba(${Math.min(255, c[0] + 90)},${Math.min(255, c[1] + 90)},${Math.min(255, c[2] + 80)},${.7 * a})`); gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
     g.fillStyle = gr; g.fillRect(sx - rad * 2.4, sy - rad * 2.4, rad * 4.8, rad * 4.8);
-    g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${.1 * a})`; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
-    if (a > .35) emit?.(() => glowDot(emitCtx, wx + ((sx - vx + 2.6) * f), wy + (sy - vy), 5 + 8 * a, '255,225,150', .45 * a));
+    if (!gl) { g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${.1 * a})`; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2); }
+    if (!gl && a > .35) emit?.(() => glowDot(emitCtx, wx + ((sx - vx + 2.6) * f), wy + (sy - vy), 5 + 8 * a, '255,225,150', .45 * a));
   }
   // a band of light that slides across the glass as he runs, stronger inside a light
   const ph = (((p.x || 0) * .012) % 1 + 1) % 1, bx = vx - rx * 1.6 + ph * rx * 3.6;
-  const st = g.createLinearGradient(bx - 2.6, vy - ry, bx + 1.4, vy + ry * .6); st.addColorStop(0, 'rgba(255,255,255,0)'); st.addColorStop(.5, `rgba(255,244,205,${.2 + .32 * lit})`); st.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = st; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
+  const st = g.createLinearGradient(bx - 2.6, vy - ry, bx + 1.4, vy + ry * .6); st.addColorStop(0, 'rgba(255,255,255,0)'); st.addColorStop(.5, `rgba(255,244,205,${.2 + .32 * lit})`); st.addColorStop(1, 'rgba(255,255,255,0)'); if (!gl) { g.fillStyle = st; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2); }
   g.globalCompositeOperation = 'source-over';
+  if (!gl) {
   // glass edge: dark fresnel ring, then a crisp specular arc
   const fr = g.createRadialGradient(vx, vy, ry * .55, vx, vy, ry * 1.05); fr.addColorStop(0, 'rgba(40,20,0,0)'); fr.addColorStop(.8, 'rgba(40,20,0,.28)'); fr.addColorStop(1, 'rgba(20,8,0,.7)'); g.fillStyle = fr; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
   g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = .55; g.beginPath(); g.ellipse(vx, vy, rx * .84, ry * .84, 0, Math.PI * 1.1, Math.PI * 1.48); g.stroke();
+  }
   g.restore();
   // bezel
+  if (gl) return;
   g.lineWidth = .9; g.strokeStyle = '#1b222d'; g.beginPath(); g.ellipse(vx, vy, rx + .35, ry + .35, 0, 0, TAU); g.stroke();
   g.lineWidth = .3; g.strokeStyle = 'rgba(255,230,160,.7)'; g.beginPath(); g.ellipse(vx, vy, rx + .05, ry + .05, 0, Math.PI * .1, Math.PI * .9); g.stroke();
 }
+// ---------- the real-art astronaut (Astra art, animated, keyed to sprite sheets) ----------
+const SPR = { run: [15, 96, 127], idle: [14, 96, 127], air: [3, 96, 127] }, KL = 40 / 118, BX = 28, FEET = 125;
+const IMG = {}; let sprReady = false;
+if (typeof Image !== 'undefined') { let n = 0; const names = ['run', 'idle', 'air', 'ball']; for (const k of names) { const im = new Image(); im.onload = () => { if (++n === names.length) sprReady = true; }; im.src = `/tess/${k}.png`; IMG[k] = im; } }
+function drawPilotSprite(g, p, o, emit) {
+  const cx = p.x + p.w / 2, fy = p.y + p.h, f = p.face || 1, air = !p.onGround;
+  g.save(); g.translate(cx, fy); g.scale(f, 1);
+  if (!p.ball && p.onGround) { const sg = g.createRadialGradient(0, 0, 1, 0, 0, 13); sg.addColorStop(0, 'rgba(0,0,0,.32)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(0, .5, 13, 2.6, 0, 0, TAU); g.fill(); }
+  if (p.ball) {
+    const D = 25, mt = o.morphT < 1 ? 0.5 + 0.5 * o.morphT : 1, im = IMG.ball;
+    g.translate(0, -D / 2); g.scale(mt, mt); g.rotate(p.roll * f); g.drawImage(im, -D / 2, -D / 2 * im.height / im.width, D, D * im.height / im.width);
+    g.restore();
+    emit?.(() => { glowDot(emitCtx, cx, fy - 12, 26, '255,190,90', .32 + Math.sin(o.t * 6) * .08); });
+    return;
+  }
+  let sheet, idx;
+  if (air) { sheet = 'air'; idx = p.vy < 0 ? 1 : 2; }
+  else if (Math.abs(p.vx) > 8) { sheet = 'run'; idx = Math.floor(o.t * 15) % 15; }
+  else { sheet = 'idle'; idx = Math.floor(o.t * 9) % 14; }
+  const [, W, H] = SPR[sheet], dw = W * KL, dh = H * KL, tilt = o.aim === 'up' ? -.22 : 0;
+  g.rotate(tilt); g.drawImage(IMG[sheet], idx * W, 0, W, H, -BX * KL, -FEET * KL, dw, dh); g.rotate(-tilt);
+  // the gold visor catches the lights he passes
+  const vx = 43.5 * KL - BX * KL, vy = 17.5 * KL - FEET * KL;
+  goldVisor(g, vx, vy, o, p, cx + vx * f, fy + vy, f, emit, { rx: 1.6, ry: 2.3 });
+  g.restore();
+  emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 36, 12, '210,235,255', .1); });
+}
 export function drawPilot(g, p, o, emit) {
+  if (sprReady && !o.code) return drawPilotSprite(g, p, o, emit);
   const cx = p.x + p.w / 2, fy = p.y + p.h, f = p.face || 1;
   if (o.blink > 0 && Math.floor(o.t * 22) % 2) return;
   g.save(); g.translate(cx, fy); g.scale(f, 1);

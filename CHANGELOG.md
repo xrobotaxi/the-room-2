@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.380
+- Tesseract Station: the astronaut is now real art (made with Astra, animated with Higgsfield) — idle, run, jump and a gold-mirror ball pod. The gold visor still catches the lights he passes, and the opening shot zooms into the new visor.
+
 ## 2.0.0-alpha.379
 
 - Tesseract Station: new astronaut. Smooth shading instead of pixel blocks, armour plates, glowing trims, a lit backpack, a helmet collar and antenna, and a mirrored gold visor that picks up the lights he passes (lamps, doors, shots, bombs, enemies) and glints as he runs. The sphere got a gold band. The opening shot's visor is gold too.
