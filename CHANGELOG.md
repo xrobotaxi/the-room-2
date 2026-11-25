@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.372
+
+- Tesseract Station touch controls: JUMP is now the top button on the right and FOLD the bottom one.
+
 ## 2.0.0-alpha.371
 
 - Tesseract Station: the sphere can now hop (a short jump, not enough to climb a block), and shots hit the low crawling machines.

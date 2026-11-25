@@ -463,7 +463,7 @@ export function createGame(cv, g, opts) {
     touchEl = document.createElement('div'); touchEl.className = 'tessTouch'; touchEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:5;touch-action:none';
     const mkBtn = (label, name, css) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'position:absolute;pointer-events:auto;touch-action:none;width:64px;height:64px;border-radius:50%;border:2px solid rgba(160,220,255,.5);background:rgba(10,24,48,.45);color:#d8f0ff;font:700 13px ui-monospace,monospace;' + css; const on = (v) => (ev) => { ev.preventDefault(); setKey(name, v, false); }; b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointercancel', on(false)); b.addEventListener('pointerleave', on(false)); touchEl.append(b); };
     mkBtn('<', 'left', 'left:14px;bottom:28px'); mkBtn('>', 'right', 'left:92px;bottom:28px'); mkBtn('UP', 'up', 'left:53px;bottom:96px;width:52px;height:52px'); mkBtn('FOLD', 'down', 'left:53px;bottom:-10px;width:52px;height:30px;border-radius:14px;display:none');
-    mkBtn('JUMP', 'jump', 'right:14px;bottom:28px'); mkBtn('FIRE', 'fire', 'right:92px;bottom:56px'); mkBtn('FOLD', 'down', 'right:14px;bottom:100px;width:56px;height:56px');
+    mkBtn('JUMP', 'jump', 'right:14px;bottom:104px'); mkBtn('FIRE', 'fire', 'right:92px;bottom:56px'); mkBtn('FOLD', 'down', 'right:14px;bottom:28px');
     opts.root.append(touchEl);
   }
 
