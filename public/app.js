@@ -1495,6 +1495,8 @@ async function alexaLeave() { // after the maze (or a "no"): to another room, ne
   try { const list = (await api('GET', '/api/rooms')).rooms || []; const r = list.find((x) => !isAlexaName(x.name)); go(r ? '/room/' + r.id : '/'); } catch { go('/'); }
 }
 // Mini games from room names. "Interstellar" in the Future theme opens Tesseract Station (public/tesseract.js); "GTA" in the Neon Coast theme opens Sunset Drive (public/sunsetdrive.js). Nothing is sent to anyone.
+// iPhone Safari: a two-finger press on the game controls looks like a pinch and zooms the whole page. Cancel it while a game is open.
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => { if (document.querySelector('.sgl, .sdg')) e.preventDefault(); }, { passive: false }));
 const GAMES = [
   { id: 'signal', re: /^\s*interstellar\s*$/i, theme: 'future', file: '/tesseract.js' },
   { id: 'drive', re: /^\s*gta\s*$/i, theme: 'neon', file: '/sunsetdrive.js' },

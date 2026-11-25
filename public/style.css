@@ -2032,3 +2032,5 @@ body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255,
 .ncv { width: 100%; height: 100%; display: block; touch-action: none; }
 /* Games: holding a touch button must never select text or open the iPhone Copy / Look Up menu. */
 .sgl, .sgl *, .sdg, .sdg *, .tessTouch, .tessTouch * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+/* Games: two fingers on the controls must never pinch-zoom or double-tap-zoom the page. */
+.sgl, .sgl *, .sdg, .sdg *, .tessTouch, .tessTouch * { touch-action: none; }
