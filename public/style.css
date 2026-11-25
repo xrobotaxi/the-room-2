@@ -2030,3 +2030,5 @@ body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255,
 
 .ncg { background: #06020d; cursor: crosshair; }
 .ncv { width: 100%; height: 100%; display: block; touch-action: none; }
+/* Games: holding a touch button must never select text or open the iPhone Copy / Look Up menu. */
+.sgl, .sgl *, .sdg, .sdg *, .tessTouch, .tessTouch * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }

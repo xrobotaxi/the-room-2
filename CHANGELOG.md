@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.373
+
+- Games: holding a touch button on iPhone no longer selects text or pops up the Copy / Look Up menu.
+
 ## 2.0.0-alpha.372
 
 - Tesseract Station touch controls: JUMP is now the top button on the right and FOLD the bottom one.
