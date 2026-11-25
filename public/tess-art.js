@@ -170,12 +170,12 @@ function goldVisor(g, vx, vy, o, p, wx, wy, f, emit, gl) {
 }
 // ---------- the real-art astronaut (Astra art, animated, keyed to sprite sheets) ----------
 // per sheet: [frames, W, H, visorY]; the visor sits at x 43.5 in every frame, which lands 5.25 logical px in front of his centre
-const SPR = { run: [15, 96, 127, 17.5], idle: [14, 96, 127, 17.5], air: [3, 96, 127, 17.5], aimup: [1, 96, 150, 36.3], crouch: [1, 128, 96, 14.2] }, KL = 40 / 118 * 1.15, VXS = 43.5;
+const SPR = { run: [15, 96, 127, 17.5], idle: [14, 96, 127, 17.5], air: [3, 96, 127, 17.5], aimup: [1, 96, 150, 36.3], crouch: [1, 128, 96, 14.2], crouchup: [1, 128, 126, 40.3] }, KL = 40 / 118 * 1.15, VXS = 43.5;
 // where the gun's muzzle is in each pose, in sprite px: [x, y from the frame's bottom edge]
-export const MUZ = { stand: [78, 82.5], aimup: [61.3, 141.5], crouch: [92.4, 61] };
-export const muzzle = (p, up, crouch) => { const m = up ? MUZ.aimup : crouch ? MUZ.crouch : MUZ.stand, cx = p.x + p.w / 2, f = p.face || 1; return { x: cx + f * (5.25 + (m[0] - VXS) * KL), y: p.y + p.h + 2 * KL - m[1] * KL }; };
+export const MUZ = { stand: [78, 82.5], aimup: [61.3, 141.5], crouch: [92.4, 61], crouchup: [66.9, 123.3] };
+export const muzzle = (p, up, crouch) => { const m = crouch ? (up ? MUZ.crouchup : MUZ.crouch) : up ? MUZ.aimup : MUZ.stand, cx = p.x + p.w / 2, f = p.face || 1; return { x: cx + f * (5.25 + (m[0] - VXS) * KL), y: p.y + p.h + 2 * KL - m[1] * KL }; };
 const IMG = {}; let sprReady = false;
-if (typeof Image !== 'undefined') { let n = 0; const names = ['run', 'idle', 'air', 'ball', 'aimup', 'crouch']; for (const k of names) { const im = new Image(); im.onload = () => { if (++n === names.length) sprReady = true; }; im.src = `/tess/${k}.png`; IMG[k] = im; } }
+if (typeof Image !== 'undefined') { let n = 0; const names = ['run', 'idle', 'air', 'ball', 'aimup', 'crouch', 'crouchup']; for (const k of names) { const im = new Image(); im.onload = () => { if (++n === names.length) sprReady = true; }; im.src = `/tess/${k}.png`; IMG[k] = im; } }
 function drawPilotSprite(g, p, o, emit) {
   const cx = p.x + p.w / 2, fy = p.y + p.h, f = p.face || 1, air = !p.onGround;
   g.save(); g.translate(cx, fy); g.scale(f, 1);
@@ -189,7 +189,7 @@ function drawPilotSprite(g, p, o, emit) {
   }
   const up = o.aim === 'up', cr = !!o.crouch && !air;
   let sheet, idx = 0;
-  if (cr) sheet = 'crouch'; else if (up) sheet = 'aimup';
+  if (cr) sheet = up ? 'crouchup' : 'crouch'; else if (up) sheet = 'aimup';
   else if (air) { sheet = 'air'; idx = p.vy < 0 ? 1 : 2; }
   else if (Math.abs(p.vx) > 8) { sheet = 'run'; idx = Math.floor(o.t * 15) % 15; }
   else { sheet = 'idle'; idx = Math.floor(o.t * 9) % 14; }

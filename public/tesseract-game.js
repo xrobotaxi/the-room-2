@@ -218,7 +218,7 @@ export function createGame(cv, g, opts) {
     inv = Math.max(0, inv - dt); fireCd = Math.max(0, fireCd - dt); morphT = Math.min(1, morphT + dt * 6);
     const inp = { x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), jump: !!keys.jump, jumpEdge: !!press.jump, downEdge: !!press.down, upEdge: !!press.up };
     // Down once kneels; Down again folds into the sphere. Moving, jumping or Up stands him back up.
-    if (!p.onGround || p.ball || inp.x || inp.jumpEdge || press.up) crouch = false;
+    if (!p.onGround || p.ball || inp.x || inp.jumpEdge) crouch = false;
     else if (press.down) { if (!crouch) { crouch = true; inp.downEdge = false; } else if (R.ab.sphere) crouch = false; else { crouch = false; if (noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); } } }
     stepPilot(lv, p, inp, dt, R.ab);
     for (const ev of p.ev) {

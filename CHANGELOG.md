@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.382
+- Tesseract Station: you can now shoot forward or straight up from both standing and kneeling. Holding Up while kneeling keeps him down and aims up.
+
 ## 2.0.0-alpha.381
 - Tesseract Station: the astronaut is 15% bigger, shots now leave the muzzle of the rifle, there is a real aim-up pose, and Down kneels (Down again folds into the sphere).
 
