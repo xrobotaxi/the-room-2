@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.378
+
+- Fix: Tesseract Station would not load after alpha.377 (a comment swallowed a closing brace). Added a test that checks every browser script parses.
+
 ## 2.0.0-alpha.377
 
 - Tesseract Station: the sphere jumps 3 tiles now (was under 1), so it can climb the zig-zag stairs. A bomb dropped on the ground has a two-second fuse so you can step away; a bomb dropped in mid-air still goes off fast, so bomb-jump chains still work.

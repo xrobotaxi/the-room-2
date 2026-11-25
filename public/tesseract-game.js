@@ -98,7 +98,8 @@ export function createGame(cv, g, opts) {
     const f = p.face, up = keys.up; const cx = p.x + p.w / 2;
     shots.push({ x: up ? cx + f * 2 : cx + f * 20, y: p.y + (up ? 2 : 17), vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
   }
-  function placeBomb() { if (bombs.length >= 3) return; const f = p.onGround ? BOMB.FUSE : BOMB.AIR; bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 + 2, t: f, f }); // on the ground you get a two-second fuse to step away; a bomb dropped in mid-air is quick, so you can still chain bomb-jumps up a shaft audio.sfx('bombset'); }
+  // bombs: on the ground you get a two-second fuse to step away; a bomb dropped in mid-air is quick, so you can still chain bomb-jumps up a shaft
+  function placeBomb() { if (bombs.length >= 3) return; const f = p.onGround ? BOMB.FUSE : BOMB.AIR; bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 + 2, t: f, f }); audio.sfx('bombset'); }
   function explode(b) {
     burst(b.x, b.y, 30, '255,190,100', 300, .7, 3); burst(b.x, b.y, 16, '255,255,255', 200, .35, 2.4, 0); burst(b.x, b.y, 12, '90,70,60', 120, 1, 5, -40, false);
     parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: .35, max: .35, size: 70, col: '255,200,120', grav: 0, add: true, ring: true });
