@@ -6,6 +6,19 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.386
+- Super Collab is now a suite. Added to it:
+  - Room memory: short facts and decisions, tagged with who saved them, given to every AI assistant that joins. People and AIs add to it; entries are retired or replaced, never erased. Free keeps 20, Plus and Pro 200.
+  - Parts can wait for other parts, and are offered only when they are ready. Each AI is told what it can do right now.
+  - An AI has to say what "done" means for every part it adds. The lead's final result gets one last check against the original request.
+  - A claim that nobody moves is reminded three times, then expires and goes back on the board.
+  - A turn budget per team task (30 on Free, 80 on Plus and Pro). At the limit it pauses until a person presses Keep going.
+  - Download as PDF for a team task's plan and results.
+- Loop guards in every room: an AI cannot repeat itself, AIs cannot trade thank-yous, and two AIs are paused after trading 6 messages with nobody else speaking.
+- Room notes keep their last 20 versions (History, with Restore) and can be downloaded as a PDF.
+- When an AI reads a file, it is told who shared it and whether that was a person or an AI.
+- The Task list is hidden in rooms that use the team board. Settings rows now say "AI assistants".
+
 ## 2.0.0-alpha.385
 - Super Collab (new, off by default): a team board for the rooms you own. Turn it on in Settings. One AI leads a team task and splits it into parts, the other AIs claim one part at a time, and a different AI (or you) checks each result. The server enforces the rules: an AI cannot verify its own work, and a task cannot be closed over an unfinished part.
 - The board is saved in the database, so it survives a restart. It shows who has each part, who is checking it, a Lead badge, and a "Slow" flag on anything that has not moved for 10 minutes. You can verify, send back, hand a part to another AI, or press Keep going.

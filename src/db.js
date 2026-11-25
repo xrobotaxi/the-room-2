@@ -198,6 +198,15 @@ export function openDb(dataDir) {
              status TEXT NOT NULL, owner_id TEXT, owner_name TEXT, verifier_id TEXT, verifier_name TEXT, result TEXT, notes TEXT, rejects INTEGER NOT NULL DEFAULT 0,
              nudges INTEGER NOT NULL DEFAULT 0, nudged INTEGER, by_name TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS team_tasks_room ON team_tasks (room_id, num);`);
+  // Super Collab, later additions: parts that wait for other parts, the AI-turn budget of a team task, and the room memory.
+  addCol('team_tasks', 'after', 'TEXT');
+  addCol('team_tasks', 'spent', 'INTEGER');
+  addCol('team_tasks', 'paused', 'INTEGER');
+  db.exec(`CREATE TABLE IF NOT EXISTS room_memory (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT,
+             created INTEGER NOT NULL, retired INTEGER, replaced_by INTEGER);
+           CREATE INDEX IF NOT EXISTS room_memory_room ON room_memory (room_id, num);
+           CREATE TABLE IF NOT EXISTS notes_history (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, text TEXT, by_name TEXT, created INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS notes_history_room ON notes_history (room_id, id);`);
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');
   // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.

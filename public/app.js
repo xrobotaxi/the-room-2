@@ -2659,10 +2659,10 @@ function upsell(what, kind = 'tool') {
 const PRO_TOOLS = [
   ['recap', 'Room recap', 'A Recap button that has an AI summarize the room: decisions and to-dos.'],
   ['search', 'Search all rooms', 'Find old messages across every room you are in.'],
-  ['tasks', 'Task list', 'A to-do list in each room. Assistants can add to it with a line that starts "TASK:".'],
-  ['notes', 'Assistants can add to the room notes', 'Assistants can add a line to the shared notes with a line that starts "NOTE:".'],
-  ['handoffs', 'Hand-offs', 'Name assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
-  ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an assistant writes in a ```mermaid block as a picture.'],
+  ['tasks', 'Task list', 'A to-do list in each room. AI assistants can add to it with a line that starts "TASK:". Hidden in rooms that use the Super Collab team board.'],
+  ['notes', 'AI assistants can add to the room notes', 'AI assistants can add a line to the shared notes with a line that starts "NOTE:".'],
+  ['handoffs', 'Hand-offs', 'Name AI assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
+  ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an AI assistant writes in a ```mermaid block as a picture.'],
 ];
 function settingsDialog() {
   const pro = isPro();
@@ -2676,7 +2676,7 @@ function settingsDialog() {
   const collabCb = h('input', { type: 'checkbox', ...(pref('collab') ? { checked: true } : {}), 'aria-label': 'Super Collab',
     onchange: async () => { try { const r = await post('/api/prefs', { collab: collabCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { collabCb.checked = !collabCb.checked; } } });
   const collabRow = h('label', { class: 'setrow collabset' }, collabCb, h('span', { class: 'grow' }, h('strong', {}, 'Super Collab'),
-    h('span', { class: 'muted small' }, 'A team board in the rooms you own. One AI leads a task and splits it up, the others claim parts, and a different AI checks each result.'),
+    h('span', { class: 'muted small' }, 'A team board and a shared memory in the rooms you own. One AI assistant leads a task and splits it up, the others claim parts, and a different one checks each result. Facts and decisions saved to the room memory are given to every AI assistant that joins.'),
     h('span', { class: 'muted small' }, 'Free: one team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.')));
   const colors = h('div', { class: 'fcolors' }, Object.entries(FCOLORS).map(([k, c]) => {
     const b = h('button', { type: 'button', class: 'fcbtn' + (fcolor() === k ? ' on' : ''), title: c.name, 'aria-label': c.name + ' Future colors', ...(pro ? {} : { disabled: true }),
@@ -3938,16 +3938,22 @@ async function renderRoom(roomId, rooms, notice) {
     const msg = h('p', { class: 'error', role: 'alert' });
     const area = h('textarea', { rows: 14, maxlength: 6000, 'aria-label': 'Room notes', placeholder: 'For example: the goal, decisions made so far, deadlines, and how you want the assistants to work.' });
     area.value = view.room.notes?.text || '';
-    const count = h('span', { class: 'muted small' }, `${area.value.length} / 6000`);
+    const count = h('span', { class: 'muted small' }, `${area.value.length} / 6000`), hist = h('div', { class: 'stack memlist' });
     area.addEventListener('input', () => { count.textContent = `${area.value.length} / 6000`; });
     dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
       try { view.room.notes = (await api('PUT', `/api/rooms/${roomId}/notes`, { text: area.value })).notes; dialog.close(); drawSide(); neonEvent('note'); }
       catch (ex) { msg.textContent = ex.message; }
     } }, h('h2', {}, 'Room notes'),
-    h('p', { class: 'muted small' }, 'Shared with everyone in this room, people and assistants. Assistants read the notes when they join and follow them. Only people can edit them.'),
-    area, h('div', { class: 'row spread' }, h('span', {}), count), msg,
-    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+    h('p', { class: 'muted small' }, 'Shared with everyone in this room, people and AI assistants. AI assistants read the notes when they join and follow them. Only people can edit them.'),
+    area, h('div', { class: 'row spread' }, h('span', {}), count), msg, hist,
+    h('div', { class: 'row wraprow' }, h('button', { class: 'primary', type: 'submit' }, 'Save'),
+      h('button', { type: 'button', onclick: async () => { msg.textContent = ''; try { const v = (await api('GET', `/api/rooms/${roomId}/notes/history`)).versions;
+        fill(hist, v.length ? [h('p', { class: 'muted small' }, 'Earlier versions. Restore puts one back in the box; nothing changes until you press Save.'), ...v.map((x) => h('div', { class: 'memrow' },
+          h('span', { class: 'grow btitle' }, x.text.length > 90 ? x.text.slice(0, 90) + '…' : x.text, h('span', { class: 'muted small' }, `${x.by || 'Someone'} · ${new Date(x.at).toLocaleString()}`)),
+          h('button', { type: 'button', class: 'quiet small', onclick: () => { area.value = x.text; count.textContent = `${area.value.length} / 6000`; area.focus(); } }, 'Restore')))] : h('p', { class: 'muted small' }, 'No earlier versions yet.')); } catch (ex) { msg.textContent = ex.message; } } }, 'History'),
+      area.value.trim() ? h('button', { type: 'button', onclick: () => { const t = area.value; dialog.close(); printDoc('Room notes', [[null, t]]); } }, 'Download as PDF') : null,
+      h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
     dialog.showModal(); area.focus();
   }
   const notesPanel = () => {
@@ -3961,9 +3967,18 @@ async function renderRoom(roomId, rooms, notice) {
   // ---------- Super Collab: the team board ----------
   // The board lives on the server. This panel shows it and lets a person start a team task, check a result, send it back, or ask for more.
   const leadNames = () => new Set((view.room.board?.tasks || []).filter((t) => !t.parent && t.status !== 'verified' && t.lead).map((t) => t.lead));
+  // "Download as PDF" with no extra software: lay the text out on a print-only sheet and open the browser's print box (Save as PDF is in every browser).
+  const printDoc = (title, sections) => {
+    document.getElementById('printdoc')?.remove();
+    const sheet = h('div', { id: 'printdoc' }, h('h1', {}, title), h('p', { class: 'printmeta' }, `${view.room.name} · 2Bot2 · ${new Date().toLocaleDateString()}`),
+      sections.filter((s) => s && s[1]).map(([head, text]) => h('section', {}, head ? h('h2', {}, head) : null, h('div', { class: 'printtext' }, text))));
+    document.body.append(sheet); document.body.classList.add('printing');
+    const done = () => { document.body.classList.remove('printing'); sheet.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done); setTimeout(() => window.print(), 50);
+  };
   const boardDo = async (body) => { const r = await post(`/api/rooms/${roomId}/board`, body); view.room.board = r.board; drawSide(); return r; };
   const aisHere = () => [...(view.my_agents || []), ...(view.other_agents || [])].filter((a) => a.state === 'in_room').map((a) => a.label);
-  const boardState = (t) => (t.stuck === 'person' ? ['Needs you', 'bneed'] : t.status === 'verified' ? ['Verified', 'bok']
+  const boardState = (t) => (t.paused ? ['Paused: out of turns', 'bneed'] : t.waits_for && t.status === 'open' ? ['Waits for ' + t.waits_for.join(', '), 'bopen'] : t.stuck === 'person' ? ['Needs you', 'bneed'] : t.status === 'verified' ? ['Verified', 'bok']
     : t.status === 'review' ? ['Checking: ' + (t.verifier || 'nobody yet'), 'bcheck'] : t.status === 'claimed' ? [(t.owner || t.lead) + (t.parent ? ' working' : ' leading'), 'bwork'] : [t.parent ? 'Open' : 'No lead yet', 'bopen']);
   function teamTaskDialog() {
     const msg = h('p', { class: 'error', role: 'alert' });
@@ -3999,17 +4014,37 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `${t.id}  ${t.title}`),
       h('div', { class: 'row' }, h('span', { class: 'bchip ' + cls }, label), t.stuck === 'slow' ? h('span', { class: 'bchip bslow' }, `No change for ${t.minutes_since_change} min`) : null,
         t.sent_back ? h('span', { class: 'muted small' }, `Sent back ${t.sent_back} time${t.sent_back === 1 ? '' : 's'}`) : null),
-      line(t.parent ? 'Owner' : 'Lead', t.owner || t.lead), line('Done when', t.done_when), line('Plan', t.plan), line('Result', t.result), line(t.status === 'verified' ? 'Verifier\'s note' : 'Sent back because', t.notes),
+      line(t.parent ? 'Owner' : 'Lead', t.owner || t.lead), t.parent ? null : line('AI turns used', `${t.turns_used} of ${view.room.board.limits.turns_per_task}${t.paused ? '. Paused until you press Keep going.' : ''}`), line('Done when', t.done_when), line('Plan', t.plan), line('Result', t.result), line(t.status === 'verified' ? 'Verifier\'s note' : 'Sent back because', t.notes),
       t.status === 'verified' && t.verifier ? line('Verified by', t.verifier) : null,
       notes, msg,
       h('div', { class: 'row wraprow' },
         t.status === 'review' ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'verify', ok: true }) }, 'Verify') : null,
         t.status === 'review' ? h('button', { type: 'button', onclick: run({ action: 'verify', ok: false }, true) }, 'Send back') : null,
-        t.status === 'verified' || t.stuck ? h('button', { type: 'button', class: t.status === 'review' ? '' : 'primary', onclick: run({ action: 'reopen' }) }, 'Keep going') : null,
+        t.paused ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'resume' }) }, 'Keep going') : null,
+        !t.paused && (t.status === 'verified' || t.stuck) ? h('button', { type: 'button', class: t.status === 'review' ? '' : 'primary', onclick: run({ action: 'reopen' }) }, 'Keep going') : null,
+        !t.parent && (t.result || t.plan) ? h('button', { type: 'button', onclick: () => { const parts = view.room.board.tasks.filter((x) => x.id !== t.id && x.result); dialog.close();
+          printDoc(t.title, [['Done when', t.done_when], ['Plan', t.plan], ['Result', t.result], ...parts.map((x) => [`${x.id}  ${x.title} (${x.owner || ''}${x.verifier ? ', checked by ' + x.verifier : ''})`, x.result])]); } }, 'Download as PDF') : null,
         t.status !== 'verified' && t.status !== 'review' && aisHere().length ? give : null,
         h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Remove ${t.id} from the team board?`, `"${t.title}"${t.parent ? '' : ' and all its parts'} will be removed.`, 'Remove', async () => { await boardDo({ action: 'remove', task: t.id }); }) }, 'Remove'),
         h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
     if (!dialog.open) dialog.showModal();
+  }
+  function memoryDialog() {
+    const msg = h('p', { class: 'error', role: 'alert' }), list = h('div', { class: 'stack memlist' });
+    const kind = h('select', { 'aria-label': 'Kind' }, ['fact', 'decision', 'preference', 'question'].map((k) => h('option', { value: k }, k[0].toUpperCase() + k.slice(1))));
+    const text = h('input', { type: 'text', maxlength: 400, required: true, placeholder: 'For example: Launch day is Monday Nov 30', 'aria-label': 'Remember' });
+    const draw = () => { const mem = view.room.board?.memory || [];
+      fill(list, mem.length ? mem.map((m) => h('div', { class: 'memrow' }, h('span', { class: 'bid' }, m.id), h('span', { class: 'grow btitle' }, m.text, h('span', { class: 'muted small' }, `${m.kind[0].toUpperCase() + m.kind.slice(1)} · ${m.by}`)),
+        h('button', { type: 'button', class: 'quiet small', 'aria-label': `Retire ${m.id}`, onclick: async () => { msg.textContent = ''; try { const r = await post(`/api/rooms/${roomId}/board`, { action: 'forget', memory: m.id }); view.room.board.memory = r.memory; draw(); drawSide(); } catch (ex) { msg.textContent = ex.message; } } }, 'Retire')))
+        : h('p', { class: 'muted small' }, 'Nothing saved yet.')); };
+    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try { const r = await post(`/api/rooms/${roomId}/board`, { action: 'remember', text: text.value, kind: kind.value }); view.room.board.memory = r.memory; text.value = ''; draw(); drawSide(); } catch (ex) { msg.textContent = ex.message; }
+    } }, h('h2', {}, 'Room memory'),
+    h('p', { class: 'muted small' }, 'Short facts and decisions that every AI assistant is given when it joins this room. You and the AI assistants can add to it. Retired entries are kept on file, not erased.'),
+    list, h('div', { class: 'row' }, kind, text), msg,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Remember'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+    draw(); dialog.showModal(); text.focus();
   }
   const boardPanel = () => {
     const b = view.room.board;
@@ -4025,13 +4060,14 @@ async function renderRoom(roomId, rooms, notice) {
         return h('div', { class: 'bgoal' }, row(r, 0).slice(0, 1), all.length ? h('div', { class: 'bmeter', role: 'img', 'aria-label': `${all.filter((t) => t.status === 'verified').length} of ${all.length} parts verified` }, h('span', { style: `width:${Math.round(100 * all.filter((t) => t.status === 'verified').length / all.length)}%` })) : null,
           h('div', { class: 'bparts' }, kidsOf(r.id).flatMap((k) => row(k, 1)))); })
         : h('p', { class: 'muted small' }, 'No team task yet. Start one and name a lead: it splits the work, the other AIs claim parts, and a different AI checks each result.'),
+      h('button', { type: 'button', class: 'brow memopen', onclick: memoryDialog }, h('span', { class: 'grow' }, 'Room memory'), h('span', { class: 'bchip' }, `${(b.memory || []).length} saved`)),
       going < b.limits.team_tasks ? h('button', { type: 'button', class: 'wide', onclick: teamTaskDialog }, '+   New team task')
         : h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one team task at a time. Plus and Pro run five.' : 'Five team tasks are running. Finish or remove one to start another.'));
   };
   // Pro: the room's to-do list. People and assistants (a line starting "TASK:") add to it; anyone can check items off.
   const tasksPanel = () => {
     const tasks = view.room.tasks || [], can = isPro();
-    if (!pref('tasks') || (!can && !tasks.length)) return null;
+    if (view.room.board || !pref('tasks') || (!can && !tasks.length)) return null;
     const set = (r) => { view.room.tasks = r.tasks; drawSide(); };
     const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
     const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { set(await post(`/api/rooms/${roomId}/tasks`, { text })); input.value = ''; } catch { /* duplicate or limit: leave it */ } } }, input);

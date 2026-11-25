@@ -313,7 +313,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- leaving and deleting ----------
   // Everything that belongs to one room goes together.
   function eraseRoom(roomId) {
-    for (const t of ['attachments', 'reactions', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members', 'team_tasks']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
+    for (const t of ['attachments', 'reactions', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members', 'team_tasks', 'room_memory', 'notes_history']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
     db.run('DELETE FROM rooms WHERE id = ?', roomId);
     bus.emit('room:' + roomId, { type: 'agents' });
   }
@@ -387,6 +387,7 @@ export function createCore({ db, box, cfg }) {
         const cur = db.get('SELECT notes FROM rooms WHERE id = ?', roomId)?.notes || '';
         const next = (cur ? cur + '\n' : '') + '- ' + n[1].trim().slice(0, 300);
         if (next.length <= NOTES_MAX) {
+          keepNotes(roomId);
           db.run('UPDATE rooms SET notes = ?, notes_updated = ?, notes_by = ? WHERE id = ?', next, now(), name, roomId);
           systemMessage(roomId, `${name} added to the room notes.`);
           bus.emit('room:' + roomId, { type: 'notes' });
@@ -478,11 +479,23 @@ export function createCore({ db, box, cfg }) {
   const notesOut = (r) => (r.notes ? { text: r.notes, updated_at: new Date(r.notes_updated).toISOString(), updated_by: r.notes_by } : null);
   const isQuiet = (roomId) => Boolean(roomSettings(roomId).quiet);
 
+  // Every version of the notes that gets replaced is kept (the last 20), with who wrote it, so an edit by a person or an AI can be undone.
+  function keepNotes(roomId) {
+    const r = roomSettings(roomId);
+    if (!r.notes) return;
+    db.run('INSERT INTO notes_history (room_id, text, by_name, created) VALUES (?, ?, ?, ?)', roomId, r.notes, r.notes_by || null, r.notes_updated || now());
+    db.run('DELETE FROM notes_history WHERE room_id = ? AND id NOT IN (SELECT id FROM notes_history WHERE room_id = ? ORDER BY id DESC LIMIT 20)', roomId, roomId);
+  }
+  function notesHistory(user, roomId) {
+    const room = requireMember(user, roomId);
+    return { versions: db.all('SELECT id, text, by_name, created FROM notes_history WHERE room_id = ? ORDER BY id DESC', room.id).map((v) => ({ id: v.id, text: v.text, by: v.by_name, at: new Date(v.created).toISOString() })) };
+  }
   // Any member can write the notes. Assistants get them when they join, and again whenever they change.
   function setNotes(user, roomId, text) {
     const room = requireMember(user, roomId);
     const body = String(text ?? '').replace(/\r\n/g, '\n').trim();
     if (body.length > NOTES_MAX) throw new AppError(400, 'too_long', `Room notes can be ${NOTES_MAX.toLocaleString('en-US')} characters at most.`);
+    keepNotes(room.id);
     db.run('UPDATE rooms SET notes = ?, notes_updated = ?, notes_by = ? WHERE id = ?', body || null, now(), user.name, room.id);
     systemMessage(room.id, body ? `${user.name} updated the room notes.` : `${user.name} cleared the room notes.`);
     bus.emit('room:' + room.id, { type: 'notes' });
@@ -827,7 +840,7 @@ export function createCore({ db, box, cfg }) {
   // A board line with nobody to wake is addressed to no one ('-'), so it is logged in the room without waking every AI.
   const collab = createCollab({ db, bus, now, rid, presentAis, enabled: collabOn, limited: (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && onFree(o)); },
     say: (roomId, text, to) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body: text, toIds: to || ['-'] }) });
-  const BOARD_FIELDS = ['task', 'parent', 'title', 'done_when', 'plan', 'result', 'ok', 'notes', 'owner', 'verifier', 'lead'];
+  const BOARD_FIELDS = ['task', 'parent', 'title', 'done_when', 'plan', 'result', 'ok', 'notes', 'owner', 'verifier', 'lead', 'after', 'text', 'kind', 'memory', 'query', 'replaces'];
   const boardArgs = (a = {}) => Object.fromEntries(BOARD_FIELDS.filter((k) => a[k] !== undefined && a[k] !== null).map((k) => [k, a[k]]));
   function boardAct(user, roomId, body = {}) {
     const room = requireMember(user, roomId);
@@ -836,7 +849,7 @@ export function createCore({ db, box, cfg }) {
   }
   function agentBoard(conn, a = {}) {
     const roomId = requirePresent(conn, a.room);
-    if (['reopen', 'remove'].includes(String(a.action))) throw new ToolError('Only a person can do that on the board.');
+    if (['reopen', 'remove', 'resume'].includes(String(a.action))) throw new ToolError('Only a person can do that on the board.');
     try { return collab.act({ kind: 'agent', id: conn.id, name: conn.label }, roomId, a.action || 'view', boardArgs(a)); }
     catch (e) { if (e instanceof BoardError) throw new ToolError(e.message); throw e; }
   }
@@ -1326,6 +1339,7 @@ export function createCore({ db, box, cfg }) {
       if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', conn.user_id);
     }
     for (let tries = 0; tries < 2; tries++) {
+      if (/^\s*\[?pass\]?[.!]?\s*$/i.test(reply)) return; // the AI chose to stay silent
       try { agentPost(conn, { room: roomId, text: reply, in_reply_to: m.id }); history.push({ from: conn.label, kind: 'agent', text: reply }); return; }
       catch (e) {
         if (e instanceof ToolError && /Too fast/.test(e.message)) { await new Promise((r) => setTimeout(r, cfg.agentMinGapMs + 100)); continue; }
@@ -2234,7 +2248,9 @@ export function createCore({ db, box, cfg }) {
     if (tok) { try { const v = box.open(Buffer.from(tok[1], 'base64url').toString('base64')); if (v?.f) id = v.f; } catch { /* use as given */ } }
     const f = db.get('SELECT * FROM attachments WHERE id = ? AND room_id = ?', id, roomId);
     if (!f) throw new ToolError('No such file in this room. Use the id from the message\'s attachments list.');
-    const buf = Buffer.from(f.data), base = { name: f.name, type: /\.pdf$/i.test(f.name) ? 'application/pdf' : /\.docx$/i.test(f.name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : f.mime, size: f.size };
+    // Who put the file in the room travels with it, so an AI can tell a participant's upload from anything the room itself says.
+    const src = f.message_id ? db.get('SELECT sender_name, sender_kind FROM messages WHERE id = ?', f.message_id) : null;
+    const buf = Buffer.from(f.data), base = { ...(src ? { shared_by: src.sender_name, shared_by_kind: src.sender_kind === 'human' ? 'person' : 'ai' } : {}), name: f.name, type: /\.pdf$/i.test(f.name) ? 'application/pdf' : /\.docx$/i.test(f.name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : f.mime, size: f.size };
     if (IMAGE_TYPES.has(f.mime)) {
       if (buf.length > 4 * 1024 * 1024) return { ...base, note: 'This picture is over 4 MB, too large to hand back.' };
       return { ...base, note: 'The picture is attached to this reply.', _image: { data: buf.toString('base64'), mimeType: f.mime } };
@@ -2295,6 +2311,20 @@ export function createCore({ db, box, cfg }) {
     }
     const last = db.get('SELECT body, created, id FROM messages WHERE room_id = ? AND sender_id = ? ORDER BY id DESC LIMIT 1', roomId, conn.id);
     if (last && last.body === body && now() - last.created < 30_000) return { posted: true, duplicate: true, id: last.id };
+    // Loop guards, for the stretch of AI-only messages since a person last spoke. They stop the three loops that burn usage for nothing:
+    // two AIs trading replies, an AI repeating itself, and AIs thanking each other. A running team task is exempt from the first (its own turn budget governs it).
+    const run = db.all(`SELECT sender_id, sender_kind, body FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT 12`, roomId, lastPerson);
+    if (run.length && run.every((m) => m.sender_kind === 'agent')) {
+      const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), mine = norm(body);
+      const polite = (s) => s.length < 90 && /^(thanks?( you)?|thank you( both| all)?|you( a)?re welcome|you re welcome|youre welcome|no problem|agreed|sounds good|great|perfect|got it|noted|understood|will do|ok(ay)?|sure|likewise|my pleasure|happy to help|glad to help|anytime|cheers)\b/.test(norm(s)) && !/\?/.test(s) && !/^\s*(LEAD|PLAN|SUBTASK|CLAIM|DONE|VERIFY|RELEASE|REMEMBER|DECISION|FORGET|TASK|NOTE):/im.test(s);
+      if (mine.length >= 20 && run.some((m) => m.sender_id === conn.id && norm(m.body) === mine)) throw new ToolError('Paused: you already said that in this exchange. Wait for a person to speak (keep calling rooms_wait).');
+      if (polite(body) && polite(run[0].body) && run[0].sender_id !== conn.id) throw new ToolError('Skipped: that reply adds nothing new, and the last message was a courtesy too. Stay silent and keep calling rooms_wait.');
+      const PAIR = 6, pair = run.slice(0, PAIR);
+      if (!(collabOn(roomId) && collab.active(roomId)) && pair.length === PAIR && pair[0].sender_id !== conn.id && new Set(pair.map((m) => m.sender_id)).size === 2
+        && pair.every((m, i) => m.sender_id === pair[i % 2].sender_id) && pair[1].sender_id === conn.id) {
+        throw new ToolError(`Paused: you and one other AI have traded ${PAIR} messages with nobody else speaking. Wait for a person to speak (keep calling rooms_wait).`);
+      }
+    }
     if (isQuiet(roomId)) {
       // One hello after each Summon; after that, only an @mention (or @all) from a person since this assistant last spoke.
       const summoned = db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ? AND connection_id = ?', roomId, conn.id).t;
@@ -2407,7 +2437,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, boardAct, agentBoard, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
     eventsSubscribe, eventsUnsubscribe,
