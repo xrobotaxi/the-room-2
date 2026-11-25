@@ -195,9 +195,9 @@ function sectorB() {
   b.fill(70, 41, 14, 1, 'a').fill(76, 41, 2, 1, '#');
   b.fill(66, 26, 18, 8, 'o');
   for (const [x, y] of [[63, 40], [66, 38], [63, 36], [66, 34], [63, 32]]) b.fill(x, y, 2, 1, '#');
-  for (const [x, y] of [[87, 40], [90, 38], [87, 36], [90, 34], [87, 32], [90, 30], [87, 28], [90, 26], [87, 24]]) b.fill(x, y, 3, 1, '#');
+  for (const [x, y] of [[86, 40], [90, 37], [86, 34], [90, 31], [86, 28], [90, 25]]) b.fill(x, y, 3, 1, '#'); // 3 tiles up per step with a one-tile gap: the suit is 40px tall, so 2-tile steps with no gap bumped your head
   b.put(73, 36, 'f').put(79, 34, 'f').put(84, 41, 't').put(68, 41, 'c');
-  b.fill(71, 14, 22, 8).fill(71, 22, 16, 1, '#').put(84, 21, 'k').put(76, 21, 'c').put(80, 21, 'd');
+  b.fill(71, 14, 22, 8).fill(71, 22, 18, 1, '#').put(84, 21, 'k').put(76, 21, 'c').put(80, 21, 'd');
   b.fill(63, 22, 8, 1, '#').fill(67, 20, 3, 2).put(70, 21, 'S').put(68, 21, 'e');
   b.door(93, 42, 'L');
   b.fill(94, 36, 8, 6).put(98, 41, '>').put(96, 41, 's');
