@@ -21,7 +21,7 @@ export function playOpening({ cv, g, game, soundOn, root }) {
     const warp = []; for (let i = 0; i < 340; i++) warp.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() * 0.98 + 0.02 });
     const deep = []; for (let i = 0; i < 260; i++) deep.push({ x: Math.random(), y: Math.random(), d: 0.15 + Math.random() * 0.85, b: 0.3 + Math.random() * 0.7 });
     const f = p.face || 1, pcx = p.x + p.w / 2, pfy = p.y + p.h;
-    const V = { x: pcx + f * 5.25, y: pfy - 36.5 }, M = { x: pcx, y: pfy - 24 }, G = { x: cam.x + W / 2, y: cam.y + H / 2 };
+    const V = { x: pcx + f * 5.25, y: pfy - 42 }, M = { x: pcx, y: pfy - 24 }, G = { x: cam.x + W / 2, y: cam.y + H / 2 };
     const sfxs = []; let timers = [], done = false, c = 0, last = 0, raf = 0, skipT = -1;
     const play = (url, vol, at) => timers.push(setTimeout(() => { if (done || !soundOn()) return; try { const a = new Audio(url); a.volume = vol; a.play().catch(() => {}); sfxs.push(a); } catch { /* no sound */ } }, at * 1000));
     play('/sfx/tc-hum.mp3', 0.55, 0); play('/sfx/tc-drop.mp3', 0.9, T_DROP - 0.15); play('/sfx/tc-whoosh.mp3', 0.85, T1 - 0.6);
@@ -95,10 +95,10 @@ export function playOpening({ cv, g, game, soundOn, root }) {
       }
       if (a > 0) { g.globalAlpha = a; g.drawImage(gc, 0, 0, CW, CH, cam.x, cam.y, W, H); g.globalAlpha = 1; }
       if (a < 1 && Z > 5) { // the visor
-        const cs = Math.cos(roll), sn = Math.sin(roll), dx = (V.x - C.x) * Z, dy = (V.y - C.y) * Z, sx = CW / 2 + dx * cs - dy * sn, sy = CH / 2 + dx * sn + dy * cs, rxp = 1.7 * Z, ryp = 2.4 * Z;
+        const cs = Math.cos(roll), sn = Math.sin(roll), dx = (V.x - C.x) * Z, dy = (V.y - C.y) * Z, sx = CW / 2 + dx * cs - dy * sn, sy = CH / 2 + dx * sn + dy * cs, rxp = 1.95 * Z, ryp = 2.75 * Z;
         const rim = Math.max(0.6, 0.55 * Z / 40);
-        g.save(); g.beginPath(); g.ellipse(V.x, V.y, 1.7, 2.4, 0, 0, TAU); g.clip(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1 - a; visorScene(sx, sy, rxp, ryp, 1 - a); g.restore();
-        g.save(); g.globalAlpha = 1 - a; g.strokeStyle = '#161f2e'; g.lineWidth = 0.7 * rim; g.beginPath(); g.ellipse(V.x, V.y, 1.85, 2.55, 0, 0, TAU); g.stroke(); g.strokeStyle = 'rgba(200,225,255,.55)'; g.lineWidth = 0.14 * rim; g.beginPath(); g.ellipse(V.x, V.y, 1.7, 2.4, 0, 0, TAU); g.stroke(); g.restore();
+        g.save(); g.beginPath(); g.ellipse(V.x, V.y, 1.95, 2.75, 0, 0, TAU); g.clip(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1 - a; visorScene(sx, sy, rxp, ryp, 1 - a); g.restore();
+        g.save(); g.globalAlpha = 1 - a; g.strokeStyle = '#161f2e'; g.lineWidth = 0.7 * rim; g.beginPath(); g.ellipse(V.x, V.y, 2.1, 2.9, 0, 0, TAU); g.stroke(); g.strokeStyle = 'rgba(200,225,255,.55)'; g.lineWidth = 0.14 * rim; g.beginPath(); g.ellipse(V.x, V.y, 1.95, 2.75, 0, 0, TAU); g.stroke(); g.restore();
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
       // opening flash: the hyperspace flash of the arrival fades into the shot

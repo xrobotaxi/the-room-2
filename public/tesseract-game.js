@@ -1,7 +1,7 @@
 // Tesseract Station: the game itself (Future theme, a room named "Interstellar"). A Metroid-style adventure in three connected sectors:
 // find new forms and tools, open the places they unlock, find the hidden rooms, and reach the guardian of the tesseract. Drawn on one canvas; nothing is sent to anyone.
 import { TS, PH, BOMB, loadSector, newPilot, stepPilot, bombBoost, moveX, moveY, ITEM_INFO } from '/tesseract-world.js';
-import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
+import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
 import { createAudio } from '/tess-audio.js';
 
 const W = 960, H = 540, TAU = Math.PI * 2, SAVE_KEY = 'tesseract-save-v1';
@@ -94,9 +94,10 @@ export function createGame(cv, g, opts) {
   function respawn() {
     R.hp = R.maxHp; const s = R.save; enterSector(s.sec, { tx: s.tx, ty: s.ty }); mode = 'play'; fade = 1; fadeTo = 0; toast('Back at the last save. Everything you found is still yours.', 3.5);
   }
+  let crouch = false;
   function fireShot() {
     const f = p.face, up = keys.up; const cx = p.x + p.w / 2;
-    shots.push({ x: up ? cx + f * 2 : cx + f * 20, y: p.y + (up ? 2 : 17), vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
+    const mz = muzzle(p, up, crouch); shots.push({ x: mz.x, y: mz.y, vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
   }
   // bombs: on the ground you get a two-second fuse to step away; a bomb dropped in mid-air is quick, so you can still chain bomb-jumps up a shaft
   function placeBomb() { if (bombs.length >= 3) return; const f = p.onGround ? BOMB.FUSE : BOMB.AIR; bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 + 2, t: f, f }); audio.sfx('bombset'); }
@@ -216,7 +217,9 @@ export function createGame(cv, g, opts) {
     // the pilot
     inv = Math.max(0, inv - dt); fireCd = Math.max(0, fireCd - dt); morphT = Math.min(1, morphT + dt * 6);
     const inp = { x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), jump: !!keys.jump, jumpEdge: !!press.jump, downEdge: !!press.down, upEdge: !!press.up };
-    if (press.down && !R.ab.sphere && p.onGround && noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); }
+    // Down once kneels; Down again folds into the sphere. Moving, jumping or Up stands him back up.
+    if (!p.onGround || p.ball || inp.x || inp.jumpEdge || press.up) crouch = false;
+    else if (press.down) { if (!crouch) { crouch = true; inp.downEdge = false; } else if (R.ab.sphere) crouch = false; else { crouch = false; if (noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); } } }
     stepPilot(lv, p, inp, dt, R.ab);
     for (const ev of p.ev) {
       if (ev === 'jump') audio.sfx('jump'); else if (ev === 'dj') { audio.sfx('dj'); burst(p.x + p.w / 2, p.y + p.h, 14, '120,220,255', 140, .4, 2.4, 300); } else if (ev === 'morph') { audio.sfx('morph'); morphT = 0; burst(p.x + p.w / 2, p.y + p.h - 12, 14, '120,220,255', 120, .4, 2, 0); } else if (ev === 'unmorph') { audio.sfx('unmorph'); morphT = 0; } else if (ev.startsWith('land')) { audio.sfx('land'); burst(p.x + p.w / 2, p.y + p.h, 6, '200,210,225', 80, .4, 2, 200, false); }
@@ -321,7 +324,7 @@ export function createGame(cv, g, opts) {
       if (e.kind === 'c') drawCrawler(g, e, t, emit); else if (e.kind === 'f') drawFlyer(g, e, t, emit, c.x, c.y); else if (e.kind === 't') drawTurret(g, e, t, emit, c.x, c.y); else drawBoss(g, e, t, emit, c.x, c.y);
     }
     // the pilot
-    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights() }, emit);
+    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights() }, emit);
     // shots
     for (const s of shots) emit(() => {
       if (s.own === 'p') { g.strokeStyle = 'rgba(160,240,255,.9)'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x - s.vx * .03, s.y - s.vy * .03); g.lineTo(s.x, s.y); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); glowDot(g, s.x, s.y, 22, '120,225,255', .8); }

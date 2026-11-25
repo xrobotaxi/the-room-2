@@ -169,9 +169,13 @@ function goldVisor(g, vx, vy, o, p, wx, wy, f, emit, gl) {
   g.lineWidth = .3; g.strokeStyle = 'rgba(255,230,160,.7)'; g.beginPath(); g.ellipse(vx, vy, rx + .05, ry + .05, 0, Math.PI * .1, Math.PI * .9); g.stroke();
 }
 // ---------- the real-art astronaut (Astra art, animated, keyed to sprite sheets) ----------
-const SPR = { run: [15, 96, 127], idle: [14, 96, 127], air: [3, 96, 127] }, KL = 40 / 118, BX = 28, FEET = 125;
+// per sheet: [frames, W, H, visorY]; the visor sits at x 43.5 in every frame, which lands 5.25 logical px in front of his centre
+const SPR = { run: [15, 96, 127, 17.5], idle: [14, 96, 127, 17.5], air: [3, 96, 127, 17.5], aimup: [1, 96, 150, 36.3], crouch: [1, 128, 96, 14.2] }, KL = 40 / 118 * 1.15, VXS = 43.5;
+// where the gun's muzzle is in each pose, in sprite px: [x, y from the frame's bottom edge]
+export const MUZ = { stand: [78, 82.5], aimup: [61.3, 141.5], crouch: [92.4, 61] };
+export const muzzle = (p, up, crouch) => { const m = up ? MUZ.aimup : crouch ? MUZ.crouch : MUZ.stand, cx = p.x + p.w / 2, f = p.face || 1; return { x: cx + f * (5.25 + (m[0] - VXS) * KL), y: p.y + p.h + 2 * KL - m[1] * KL }; };
 const IMG = {}; let sprReady = false;
-if (typeof Image !== 'undefined') { let n = 0; const names = ['run', 'idle', 'air', 'ball']; for (const k of names) { const im = new Image(); im.onload = () => { if (++n === names.length) sprReady = true; }; im.src = `/tess/${k}.png`; IMG[k] = im; } }
+if (typeof Image !== 'undefined') { let n = 0; const names = ['run', 'idle', 'air', 'ball', 'aimup', 'crouch']; for (const k of names) { const im = new Image(); im.onload = () => { if (++n === names.length) sprReady = true; }; im.src = `/tess/${k}.png`; IMG[k] = im; } }
 function drawPilotSprite(g, p, o, emit) {
   const cx = p.x + p.w / 2, fy = p.y + p.h, f = p.face || 1, air = !p.onGround;
   g.save(); g.translate(cx, fy); g.scale(f, 1);
@@ -183,17 +187,20 @@ function drawPilotSprite(g, p, o, emit) {
     emit?.(() => { glowDot(emitCtx, cx, fy - 12, 26, '255,190,90', .32 + Math.sin(o.t * 6) * .08); });
     return;
   }
-  let sheet, idx;
-  if (air) { sheet = 'air'; idx = p.vy < 0 ? 1 : 2; }
+  const up = o.aim === 'up', cr = !!o.crouch && !air;
+  let sheet, idx = 0;
+  if (cr) sheet = 'crouch'; else if (up) sheet = 'aimup';
+  else if (air) { sheet = 'air'; idx = p.vy < 0 ? 1 : 2; }
   else if (Math.abs(p.vx) > 8) { sheet = 'run'; idx = Math.floor(o.t * 15) % 15; }
   else { sheet = 'idle'; idx = Math.floor(o.t * 9) % 14; }
-  const [, W, H] = SPR[sheet], dw = W * KL, dh = H * KL, tilt = o.aim === 'up' ? -.22 : 0;
-  g.rotate(tilt); g.drawImage(IMG[sheet], idx * W, 0, W, H, -BX * KL, -FEET * KL, dw, dh); g.rotate(-tilt);
+  const [, W, H, visY] = SPR[sheet], dw = W * KL, dh = H * KL;
+  g.drawImage(IMG[sheet], idx * W, 0, W, H, -(VXS - 15.5) * KL, -(H - 2) * KL, dw, dh);
   // the gold visor catches the lights he passes
-  const vx = 43.5 * KL - BX * KL, vy = 17.5 * KL - FEET * KL;
-  goldVisor(g, vx, vy, o, p, cx + vx * f, fy + vy, f, emit, { rx: 1.6, ry: 2.3 });
+  const vx = 5.25, vy = (visY - (H - 2)) * KL;
+  goldVisor(g, vx, vy, o, p, cx + vx * f, fy + vy, f, emit, { rx: 1.6 * 1.15, ry: 2.3 * 1.15 });
   g.restore();
-  emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 36, 12, '210,235,255', .1); });
+  if (o.fire > 0) { const m = muzzle(p, up, cr); emit?.(() => { glowDot(emitCtx, m.x, m.y, 14, '140,235,255', .8 * o.fire); }); }
+  emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 40, 12, '210,235,255', .1); });
 }
 export function drawPilot(g, p, o, emit) {
   if (sprReady && !o.code) return drawPilotSprite(g, p, o, emit);

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.381
+- Tesseract Station: the astronaut is 15% bigger, shots now leave the muzzle of the rifle, there is a real aim-up pose, and Down kneels (Down again folds into the sphere).
+
 ## 2.0.0-alpha.380
 - Tesseract Station: the astronaut is now real art (made with Astra, animated with Higgsfield) — idle, run, jump and a gold-mirror ball pod. The gold visor still catches the lights he passes, and the opening shot zooms into the new visor.
 
