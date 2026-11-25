@@ -121,51 +121,116 @@ const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x 
 export const glowDot = (g, x, y, r, col, a = 1) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(.35, `rgba(${col},${a * .4})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
 
 // ---------- the pilot ----------
-// p: pilot body; opts: { t, aim: 'side'|'up', fire (0..1 flash), blink (0..1 hurt flicker), morphT (0..1) }
+// p: pilot body; opts: { t, aim: 'side'|'up', fire (0..1 flash), blink (0..1 hurt flicker), morphT (0..1), refl: [{ x, y, r, c:[r,g,b], a }] lights near him }
+// A smooth, shaded suit (gradients, armour plates, glowing trims) and a mirrored gold visor that reflects whatever lights he passes.
+const SUIT = { hi: '#ffffff', a: '#eef2f8', b: '#c5cfdd', c: '#8e9bb1', d: '#566176', ink: '#1d2430', or: '#ff8a3d', cy: '#5fe3ff' };
+const hgrad = (g, x0, x1, c0, c1, c2) => { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, c0); gr.addColorStop(.55, c1); gr.addColorStop(1, c2); return gr; };
+const plate = (g, x, y, w, h, r, fill, line = 'rgba(25,35,55,.55)') => { rr(g, x, y, w, h, r); g.fillStyle = fill; g.fill(); g.lineWidth = .5; g.strokeStyle = line; g.stroke(); };
+// the visor ellipse (also used by the opening shot): centre (hx + 2.6, hy + .2), radii 5.6 and 5.2
+export const VISOR = { dx: 2.6, dy: .2, rx: 5.6, ry: 5.2 };
+function goldVisor(g, vx, vy, o, p, wx, wy, f, emit) {
+  const rx = VISOR.rx, ry = VISOR.ry;
+  g.save(); g.beginPath(); g.ellipse(vx, vy, rx, ry, 0, 0, TAU); g.clip();
+  // polished gold: bright top, deep copper bottom
+  const base = g.createLinearGradient(vx - rx, vy - ry, vx + rx * .8, vy + ry);
+  base.addColorStop(0, '#ffeaa0'); base.addColorStop(.25, '#f5bd3c'); base.addColorStop(.55, '#c2780f'); base.addColorStop(.85, '#76400a'); base.addColorStop(1, '#3a1d04');
+  g.fillStyle = base; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
+  // the world mirrored in it: a pale sky above a dark horizon, a cold teal floor below, bent by the curve of the glass
+  const hz = vy + ry * .15 + Math.sin((p.x || 0) * .02) * .5;
+  const sky = g.createLinearGradient(0, vy - ry, 0, hz); sky.addColorStop(0, 'rgba(255,244,200,.34)'); sky.addColorStop(1, 'rgba(255,205,110,.05)'); g.fillStyle = sky; g.fillRect(vx - rx, vy - ry, rx * 2, hz - (vy - ry));
+  const flo = g.createLinearGradient(0, hz, 0, vy + ry); flo.addColorStop(0, 'rgba(60,40,10,.55)'); flo.addColorStop(1, 'rgba(20,12,4,.75)'); g.fillStyle = flo; g.beginPath(); g.ellipse(vx, hz + ry * 1.15, rx * 1.3, ry * 1.15, 0, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(190,240,255,.55)'; g.lineWidth = .35; g.beginPath(); g.ellipse(vx, hz + ry * 2.4, rx * 2.4, ry * 2.4, 0, Math.PI * 1.18, Math.PI * 1.82); g.stroke();
+  g.globalCompositeOperation = 'lighter';
+  // every light nearby leaves a bright spot where its direction meets the curved glass, and the whole visor warms with it
+  let lit = 0;
+  for (const l of (o.refl || [])) {
+    const dx = (l.x - wx) * f, dy = l.y - wy, d = Math.hypot(dx, dy) || 1, a = Math.max(0, Math.min(1, 1.15 - d / (l.r * 1.25))) * (l.a ?? 1); if (a < .03) continue; lit = Math.max(lit, a);
+    const sx = vx + (dx / d) * rx * .62, sy = vy + (dy / d) * ry * .62, c = l.c, rad = 1 + 2.1 * a;
+    const gr = g.createRadialGradient(sx, sy, 0, sx, sy, rad * 2.4); gr.addColorStop(0, `rgba(255,255,255,${.95 * a})`); gr.addColorStop(.3, `rgba(${Math.min(255, c[0] + 90)},${Math.min(255, c[1] + 90)},${Math.min(255, c[2] + 80)},${.7 * a})`); gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+    g.fillStyle = gr; g.fillRect(sx - rad * 2.4, sy - rad * 2.4, rad * 4.8, rad * 4.8);
+    g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${.1 * a})`; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
+    if (a > .35) emit?.(() => glowDot(emitCtx, wx + ((sx - vx + 2.6) * f), wy + (sy - vy), 5 + 8 * a, '255,225,150', .45 * a));
+  }
+  // a band of light that slides across the glass as he runs, stronger inside a light
+  const ph = (((p.x || 0) * .012) % 1 + 1) % 1, bx = vx - rx * 1.6 + ph * rx * 3.6;
+  const st = g.createLinearGradient(bx - 2.6, vy - ry, bx + 1.4, vy + ry * .6); st.addColorStop(0, 'rgba(255,255,255,0)'); st.addColorStop(.5, `rgba(255,244,205,${.2 + .32 * lit})`); st.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = st; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
+  g.globalCompositeOperation = 'source-over';
+  // glass edge: dark fresnel ring, then a crisp specular arc
+  const fr = g.createRadialGradient(vx, vy, ry * .55, vx, vy, ry * 1.05); fr.addColorStop(0, 'rgba(40,20,0,0)'); fr.addColorStop(.8, 'rgba(40,20,0,.28)'); fr.addColorStop(1, 'rgba(20,8,0,.7)'); g.fillStyle = fr; g.fillRect(vx - rx, vy - ry, rx * 2, ry * 2);
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = .55; g.beginPath(); g.ellipse(vx, vy, rx * .84, ry * .84, 0, Math.PI * 1.1, Math.PI * 1.48); g.stroke();
+  g.restore();
+  // bezel
+  g.lineWidth = .9; g.strokeStyle = '#1b222d'; g.beginPath(); g.ellipse(vx, vy, rx + .35, ry + .35, 0, 0, TAU); g.stroke();
+  g.lineWidth = .3; g.strokeStyle = 'rgba(255,230,160,.7)'; g.beginPath(); g.ellipse(vx, vy, rx + .05, ry + .05, 0, Math.PI * .1, Math.PI * .9); g.stroke();
+}
 export function drawPilot(g, p, o, emit) {
   const cx = p.x + p.w / 2, fy = p.y + p.h, f = p.face || 1;
   if (o.blink > 0 && Math.floor(o.t * 22) % 2) return;
   g.save(); g.translate(cx, fy); g.scale(f, 1);
+  // a soft shadow where he stands
+  if (!p.ball && p.onGround) { const sg = g.createRadialGradient(0, 0, 1, 0, 0, 13); sg.addColorStop(0, 'rgba(0,0,0,.32)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(0, .5, 13, 2.6, 0, 0, TAU); g.fill(); }
   if (p.ball) {
     const R = 12, rot = p.roll * f;
     g.translate(0, -R);
     const mt = o.morphT < 1 ? 0.5 + 0.5 * o.morphT : 1; g.scale(mt, mt);
-    const gr = g.createRadialGradient(-4, -5, 1, 0, 0, R + 1); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.35, '#cdd8e6'); gr.addColorStop(1, '#4f6178'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
-    g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip(); g.strokeStyle = 'rgba(30,40,60,.65)'; g.lineWidth = 1.4;
+    const gr = g.createRadialGradient(-4.5, -5, 1, 0, 0, R + 1); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.3, '#dfe6f0'); gr.addColorStop(.7, '#8d9bb2'); gr.addColorStop(1, '#2c3647'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip(); g.strokeStyle = 'rgba(25,35,55,.55)'; g.lineWidth = 1;
     for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(0, 0, Math.abs(Math.cos(rot + i * 1.047)) * R, R, 0, 0, TAU); g.stroke(); }
-    g.strokeStyle = 'rgba(255,150,60,.95)'; g.lineWidth = 2.2; g.beginPath(); g.ellipse(0, 0, R, 3.5 + Math.abs(Math.sin(rot)) * 2.5, rot * .5, 0, TAU); g.stroke(); g.restore();
-    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, R - .5, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
+    const gb = g.createLinearGradient(-R, 0, R, 0); gb.addColorStop(0, '#9a5f12'); gb.addColorStop(.35, '#ffe08a'); gb.addColorStop(.7, '#d9961f'); gb.addColorStop(1, '#6b3d0a');
+    g.strokeStyle = gb; g.lineWidth = 2.6; g.beginPath(); g.ellipse(0, 0, R, 3.5 + Math.abs(Math.sin(rot)) * 2.5, rot * .5, 0, TAU); g.stroke();
+    const sh = g.createRadialGradient(R * .5, R * .6, 1, R * .5, R * .6, R * 1.2); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,10,.45)'); g.fillStyle = sh; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = .9; g.beginPath(); g.arc(0, 0, R - .6, Math.PI * 1.06, Math.PI * 1.5); g.stroke();
     g.restore();
-    emit?.(() => { glowDot(emitCtx, cx, fy - 12, 26, '255,170,80', .35 + Math.sin(o.t * 6) * .08); });
+    emit?.(() => { glowDot(emitCtx, cx, fy - 12, 26, '255,190,90', .32 + Math.sin(o.t * 6) * .08); });
     return;
   }
-  const air = !p.onGround, ph = p.run * 1.0, sw = air ? 0 : Math.sin(ph) * (Math.abs(p.vx) > 8 ? 1 : 0);
-  const suit = '#e7ebf1', suit2 = '#aab4c3', dark = '#39424f', orange = '#ff8a3d';
-  // back leg, then front leg
-  const leg = (a, front) => { g.save(); g.translate(front ? 1 : -1, -15); const ang = air ? (front ? -.55 : .35) : a * .75; g.rotate(ang); g.fillStyle = front ? suit : suit2; rr(g, -3, 0, 6.5, 9, 3); g.fill(); g.translate(0, 8); g.rotate(air ? (front ? .9 : .3) : Math.max(0, -a) * .8); g.fillStyle = front ? suit : suit2; rr(g, -3, 0, 6, 8, 2.5); g.fill(); g.fillStyle = dark; rr(g, -3, 6, 9, 4, 2); g.fill(); g.restore(); };
+  const S = SUIT, air = !p.onGround, ph = p.run * 1.0, sw = air ? 0 : Math.sin(ph) * (Math.abs(p.vx) > 8 ? 1 : 0);
+  // a leg is a thigh, a knee pad, a shin and a boot with a glowing sole
+  const leg = (a, front) => {
+    g.save(); g.translate(front ? 1.6 : -1.6, -15); const ang = air ? (front ? -.55 : .35) : a * .75; g.rotate(ang);
+    const sh = front ? 0 : 1; g.fillStyle = hgrad(g, -3.4, 3.6, sh ? S.c : S.hi, sh ? S.d : S.b, sh ? '#3d4658' : S.c); rr(g, -3.4, 0, 7, 9.6, 3.2); g.fill();
+    g.translate(0, 8.6); g.rotate(air ? (front ? .9 : .3) : Math.max(0, -a) * .8);
+    plate(g, -3.5, -1.4, 7, 3.4, 1.5, sh ? '#3a4455' : '#2a3342', 'rgba(0,0,0,.4)');
+    g.fillStyle = hgrad(g, -3.2, 3.4, sh ? S.c : S.hi, sh ? S.d : S.b, sh ? '#3d4658' : S.c); rr(g, -3.2, 1.4, 6.4, 7, 2.6); g.fill();
+    g.fillStyle = sh ? '#222a37' : '#2b3442'; rr(g, -3.6, 6.3, 10.2, 4.4, 2.2); g.fill();
+    g.fillStyle = sh ? 'rgba(95,227,255,.5)' : S.cy; g.fillRect(-2.6, 9.7, 8.4, .9);
+    g.restore();
+  };
   leg(-sw, false);
-  // backpack
-  g.fillStyle = '#58626f'; rr(g, -12, -33, 7, 17, 2.5); g.fill(); g.fillStyle = orange; g.fillRect(-11, -29, 5, 2); g.fillStyle = dark; g.fillRect(-11, -24, 5, 1.2);
-  // torso
-  const tg = g.createLinearGradient(-8, -34, 8, -14); tg.addColorStop(0, '#ffffff'); tg.addColorStop(1, suit2); g.fillStyle = tg; rr(g, -8, -34, 16, 20, 5); g.fill();
-  g.fillStyle = orange; g.fillRect(-8, -22, 16, 2.4); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-8, -19.6, 16, 1);
-  g.fillStyle = '#3ad7ff'; g.beginPath(); g.arc(3.5, -28, 1.7, 0, TAU); g.fill();
-  // helmet
+  // backpack with two glowing vents
+  plate(g, -13.4, -34, 8.4, 18.5, 3.2, hgrad(g, -13.4, -5, S.d, S.c, S.b));
+  g.fillStyle = S.or; g.fillRect(-12.6, -30.2, 6.8, 2); g.fillStyle = '#10151d'; rr(g, -12.4, -25.6, 6.2, 2.1, 1); g.fill(); rr(g, -12.4, -22.4, 6.2, 2.1, 1); g.fill();
+  g.fillStyle = 'rgba(95,227,255,.9)'; g.fillRect(-11.8, -25.1, 4.6 + Math.sin(o.t * 4) * .6, .8); g.fillRect(-11.8, -21.9, 3.8 + Math.sin(o.t * 5 + 1) * .6, .8);
+  g.fillStyle = '#2b3442'; rr(g, -11.4, -16.6, 5, 2.6, 1); g.fill();
+  // torso: a shaded shell with a chest plate, belt, status light and shoulder armour
+  const tg = g.createLinearGradient(-8.5, -34.5, 8.5, -14); tg.addColorStop(0, S.hi); tg.addColorStop(.45, S.a); tg.addColorStop(1, S.c); plate(g, -8.6, -34.6, 17.2, 21, 6, tg);
+  plate(g, -5.6, -31.4, 11.6, 10.6, 3.4, hgrad(g, -5.6, 6, '#f6f8fc', S.b, S.c), 'rgba(25,35,55,.35)');
+  g.fillStyle = 'rgba(20,30,50,.3)'; g.fillRect(-8.6, -17.2, 17.2, .8);
+  g.fillStyle = S.or; rr(g, -8.6, -22.6, 17.2, 2.6, 1); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-8, -22.4, 16, .6);
+  g.fillStyle = '#10151d'; g.beginPath(); g.arc(3.5, -27.6, 2.1, 0, TAU); g.fill(); g.fillStyle = S.cy; g.beginPath(); g.arc(3.5, -27.6, 1.45, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = .7; g.beginPath(); g.moveTo(-6.4, -30.4); g.quadraticCurveTo(-7.8, -26, -7.2, -21); g.stroke();
+  // helmet: a bright shell, a collar ring, a comm piece, an antenna and a gold mirror visor
   const hx = 2.5 + (o.aim === 'up' ? -1 : 0), hy = -38;
-  const hg = g.createRadialGradient(hx - 2, hy - 3, 1, hx, hy, 9); hg.addColorStop(0, '#fff'); hg.addColorStop(1, '#b9c3d1'); g.fillStyle = hg; g.beginPath(); g.arc(hx, hy, 8, 0, TAU); g.fill();
-  const vg = g.createLinearGradient(hx - 2, hy - 5, hx + 8, hy + 5); vg.addColorStop(0, '#1b2b45'); vg.addColorStop(.5, '#3a77a8'); vg.addColorStop(1, '#ffcf80'); g.fillStyle = vg; g.beginPath(); g.ellipse(hx + 2.6, hy + .2, 5.6, 5.2, 0, 0, TAU); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(hx + 1, hy - 2.2, 2.4, 1.1, -.4, 0, TAU); g.fill();
+  plate(g, hx - 6.2, hy + 5.6, 11.4, 3.2, 1.6, '#2a3342', 'rgba(0,0,0,.4)');
+  g.strokeStyle = '#2b3442'; g.lineWidth = .7; g.beginPath(); g.moveTo(hx - 5, hy - 5.6); g.lineTo(hx - 7.6, hy - 11); g.stroke(); g.fillStyle = S.or; g.beginPath(); g.arc(hx - 7.7, hy - 11.1, 1, 0, TAU); g.fill();
+  const hg = g.createRadialGradient(hx - 3, hy - 4, 1, hx, hy, 9.4); hg.addColorStop(0, '#fff'); hg.addColorStop(.6, '#dfe6f0'); hg.addColorStop(1, '#8794ab'); g.fillStyle = hg; g.beginPath(); g.arc(hx, hy, 8.4, 0, TAU); g.fill();
+  g.lineWidth = .5; g.strokeStyle = 'rgba(25,35,55,.5)'; g.stroke();
+  plate(g, hx - 7.8, hy - 1.6, 3.8, 5.2, 1.6, '#2d3646', 'rgba(0,0,0,.4)');
+  g.fillStyle = S.cy; g.fillRect(hx - 6.9, hy + 2, 2, .8);
+  goldVisor(g, hx + VISOR.dx, hy + VISOR.dy, o, p, cx + (hx + VISOR.dx) * f, fy + hy + VISOR.dy, f, emit);
   // front leg
   leg(sw, true);
-  // gun arm
+  // gun arm: shoulder pad, sleeve, a sleek rifle with a glowing core
   g.save(); g.translate(2, -29); const aimAng = o.aim === 'up' ? -Math.PI / 2 : (air ? -.08 : 0); g.rotate(aimAng);
-  g.fillStyle = suit; rr(g, -2.5, -2.8, 11, 5.6, 2.8); g.fill(); g.fillStyle = '#4a5463'; rr(g, 6, -3.4, 12, 6.8, 2.2); g.fill(); g.fillStyle = '#2b323d'; g.fillRect(14, -2, 6, 4); g.fillStyle = orange; g.fillRect(8, -3.4, 2, 6.8);
-  g.fillStyle = '#7ff0ff'; g.fillRect(19.5, -1.4, 1.6, 2.8);
+  g.fillStyle = hgrad(g, -2.5, 8.5, S.hi, S.b, S.c); rr(g, -2.8, -3, 11.4, 6, 3); g.fill(); g.lineWidth = .4; g.strokeStyle = 'rgba(25,35,55,.5)'; g.stroke();
+  plate(g, -3.6, -4.2, 5.4, 4.4, 2.2, hgrad(g, -3.6, 2, S.hi, S.b, S.c));
+  const gg = g.createLinearGradient(0, -3.6, 0, 3.4); gg.addColorStop(0, '#6a778c'); gg.addColorStop(1, '#2b323d'); g.fillStyle = gg; rr(g, 6, -3.6, 12.6, 7.2, 2.4); g.fill(); g.fillStyle = '#1d232d'; g.fillRect(14, -2.2, 6.4, 4.4);
+  g.fillStyle = S.or; g.fillRect(8, -3.6, 2, 7.2); g.fillStyle = 'rgba(127,240,255,.95)'; g.fillRect(10.8, -.7, 4, 1.4); g.fillStyle = '#7ff0ff'; g.fillRect(19.6, -1.4, 1.6, 2.8);
   if (o.fire > 0) { emit?.(() => { emitCtx.save(); emitCtx.translate(cx, fy); emitCtx.scale(f, 1); emitCtx.translate(2, -29); emitCtx.rotate(aimAng); glowDot(emitCtx, 24, 0, 22 * o.fire + 8, '150,240,255', .95 * o.fire); emitCtx.restore(); }); }
   g.restore();
   g.restore();
-  // a soft rim light from the headlamp's side
-  emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 36, 11, '255,255,255', .09); });
+  // a soft cool rim light on the helmet and shoulder
+  emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 36, 12, '210,235,255', .1); });
 }
 let emitCtx = null; export const setEmitCtx = (c) => { emitCtx = c; };
 

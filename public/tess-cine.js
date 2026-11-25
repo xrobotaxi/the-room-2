@@ -60,6 +60,9 @@ export function playOpening({ cv, g, game, soundOn, root }) {
         g.strokeStyle = `rgba(150,220,255,${0.5 * after})`; g.lineWidth = 2 * wid + 0.5; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(sx + rxp * 0.32, sy + ryp * 0.08, rxp * (0.05 + i * 0.045) * (0.6 + after * 0.4), rxp * (0.02 + i * 0.016) * (0.6 + after * 0.4), -0.25, 0, TAU); g.stroke(); }
       }
       g.globalCompositeOperation = 'source-over';
+      // the glass is gold: tint everything in it like a mirrored gold visor
+      g.globalCompositeOperation = 'multiply'; const gold = g.createLinearGradient(sx - rxp, sy - ryp, sx + rxp * 0.8, sy + ryp); gold.addColorStop(0, '#fff1b8'); gold.addColorStop(0.4, '#ffcf62'); gold.addColorStop(0.8, '#c98a1d'); gold.addColorStop(1, '#8a5410'); g.fillStyle = gold; g.fillRect(sx - rxp * 1.1, sy - ryp * 1.1, rxp * 2.2, ryp * 2.2);
+      g.globalCompositeOperation = 'lighter'; const gl2 = g.createRadialGradient(sx - rxp * 0.25, sy - ryp * 0.3, 0, sx, sy, rxp); gl2.addColorStop(0, 'rgba(255,214,110,.22)'); gl2.addColorStop(1, 'rgba(255,170,40,0)'); g.fillStyle = gl2; g.fillRect(sx - rxp, sy - ryp, rxp * 2, ryp * 2); g.globalCompositeOperation = 'source-over';
       // curved glass: a dark fresnel edge, a soft window reflection and a thin hot specular line
       const fr = g.createRadialGradient(sx, sy, rxp * 0.55, sx, sy, rxp * 1.02); fr.addColorStop(0, 'rgba(0,0,10,0)'); fr.addColorStop(0.8, 'rgba(0,4,16,.35)'); fr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = fr; g.fillRect(sx - rxp * 1.1, sy - ryp * 1.1, rxp * 2.2, ryp * 2.2);
       g.globalCompositeOperation = 'lighter';

@@ -321,7 +321,7 @@ export function createGame(cv, g, opts) {
       if (e.kind === 'c') drawCrawler(g, e, t, emit); else if (e.kind === 'f') drawFlyer(g, e, t, emit, c.x, c.y); else if (e.kind === 't') drawTurret(g, e, t, emit, c.x, c.y); else drawBoss(g, e, t, emit, c.x, c.y);
     }
     // the pilot
-    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT }, emit);
+    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights() }, emit);
     // shots
     for (const s of shots) emit(() => {
       if (s.own === 'p') { g.strokeStyle = 'rgba(160,240,255,.9)'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x - s.vx * .03, s.y - s.vy * .03); g.lineTo(s.x, s.y); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); glowDot(g, s.x, s.y, 22, '120,225,255', .8); }
@@ -329,6 +329,19 @@ export function createGame(cv, g, opts) {
     });
     // particles
     for (const q of parts) { const a = clamp(q.life / q.max, 0, 1); if (q.ring) { emit(() => { g.strokeStyle = `rgba(${q.col},${a})`; g.lineWidth = 4 * a; g.beginPath(); g.arc(q.x, q.y, q.size * (1 - a), 0, TAU); g.stroke(); }); continue; } if (q.add) emit(() => { g.fillStyle = `rgba(${q.col},${a})`; g.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size); }); else { g.fillStyle = `rgba(${q.col},${a})`; g.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size); } }
+  }
+  // the lights the pilot's gold visor can mirror: lamps, shots, bombs, glowing items and pads, foes, blasts
+  function reflLights() {
+    const out = [], hx = p.x + p.w / 2, hy = p.y + p.h - 38, near = (x, y, r) => Math.abs(x - hx) < r * 1.3 && Math.abs(y - hy) < r * 1.3;
+    for (const l of lampList) if (near(l.x, l.y, l.r)) out.push({ x: l.x, y: l.y, r: l.r, c: l.c, a: 1 });
+    for (const s of shots) if (near(s.x, s.y, 90)) out.push({ x: s.x, y: s.y, r: 90, c: s.own === 'p' ? [110, 210, 255] : [255, 140, 80], a: 1 });
+    for (const b of bombs) out.push({ x: b.x, y: b.y, r: 110, c: [255, 150, 80], a: .8 });
+    for (const it of items) if (near(it.x, it.y, 110)) out.push({ x: it.x, y: it.y, r: 110, c: ITEM_COL[it.kind].split(',').map(Number), a: .8 });
+    for (const f of lv.feats) { const x = f.tx * TS + 16, y = (f.ty + 1) * TS - 20; if (near(x, y, 150)) out.push({ x, y, r: 150, c: f.kind === 's' ? [110, 255, 200] : [120, 200, 255], a: .9 }); }
+    for (const e of foes) if (!e.dead) { const x = e.x + e.w / 2, y = e.y + e.h / 2; if (near(x, y, e.kind === 'w' ? 340 : 80)) out.push({ x, y, r: e.kind === 'w' ? 340 : 80, c: e.kind === 'w' ? [190, 130, 255] : [255, 120, 70], a: .8 }); }
+    for (const q of parts) if (q.ring && near(q.x, q.y, 160)) out.push({ x: q.x, y: q.y, r: 160, c: [255, 200, 130], a: q.life / q.max });
+    out.sort((u, v) => Math.hypot(u.x - hx, u.y - hy) / u.r - Math.hypot(v.x - hx, v.y - hy) / v.r);
+    return out.slice(0, 5);
   }
   function lightPass() {
     const T = THEMES[lv.theme], am = T.ambient; lm.setTransform(1, 0, 0, 1, 0, 0); lm.globalCompositeOperation = 'source-over'; lm.fillStyle = `rgb(${am[0]},${am[1]},${am[2]})`; lm.fillRect(0, 0, 480, 270); lm.globalCompositeOperation = 'lighter';

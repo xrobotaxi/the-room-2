@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.379
+
+- Tesseract Station: new astronaut. Smooth shading instead of pixel blocks, armour plates, glowing trims, a lit backpack, a helmet collar and antenna, and a mirrored gold visor that picks up the lights he passes (lamps, doors, shots, bombs, enemies) and glints as he runs. The sphere got a gold band. The opening shot's visor is gold too.
+
 ## 2.0.0-alpha.378
 
 - Fix: Tesseract Station would not load after alpha.377 (a comment swallowed a closing brace). Added a test that checks every browser script parses.
