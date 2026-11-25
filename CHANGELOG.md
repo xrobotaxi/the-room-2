@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.383
+- Tesseract Station: new accessibility option "Tap jumps" for input that can only send quick single taps. Press T on the title screen or in the pause menu to turn it on or off (saved on this device, off by default). When on: every jump is full height, a tap of Left or Right keeps him moving for a moment and steers him in the air, he hops up one-tile steps he pushes into, and one Down tap folds into the sphere. With it off, nothing changes.
+
 ## 2.0.0-alpha.382
 - Tesseract Station: you can now shoot forward or straight up from both standing and kneeling. Holding Up while kneeling keeps him down and aims up.
 

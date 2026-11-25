@@ -95,6 +95,10 @@ export function createGame(cv, g, opts) {
     R.hp = R.maxHp; const s = R.save; enterSector(s.sec, { tx: s.tx, ty: s.ty }); mode = 'play'; fade = 1; fadeTo = 0; toast('Back at the last save. Everything you found is still yours.', 3.5);
   }
   let crouch = false;
+  // Accessibility: "Tap jumps". For input that can only send quick single taps (no holding, no two keys at once). Off by default; saved in localStorage.
+  const TAP_KEY = 'tess_tapjump'; let tapJ = false; try { tapJ = localStorage.getItem(TAP_KEY) === '1'; } catch { /* none */ }
+  const latch = { dir: 0, t: 0 };
+  const setTapJ = (v) => { tapJ = v; latch.dir = 0; latch.t = 0; try { localStorage.setItem(TAP_KEY, v ? '1' : '0'); } catch { /* none */ } audio.sfx('tick'); };
   function fireShot() {
     const f = p.face, up = keys.up; const cx = p.x + p.w / 2;
     const mz = muzzle(p, up, crouch); shots.push({ x: mz.x, y: mz.y, vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
@@ -217,12 +221,22 @@ export function createGame(cv, g, opts) {
     // the pilot
     inv = Math.max(0, inv - dt); fireCd = Math.max(0, fireCd - dt); morphT = Math.min(1, morphT + dt * 6);
     const inp = { x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), jump: !!keys.jump, jumpEdge: !!press.jump, downEdge: !!press.down, upEdge: !!press.up };
+    if (tapJ) { // a tap of Left or Right keeps him moving for a moment (and steers him in the air); a jump is always full height
+      if (!inp.x && latch.t > 0) inp.x = latch.dir;
+      if (p.onGround || p.ball) latch.t = Math.max(0, latch.t - dt);
+      inp.jump = true;
+      if (inp.x && !p.onGround) { const tg = inp.x * (p.ball ? PH.BALL : PH.RUN), a = 2600 * dt; p.vx = p.vx < tg ? Math.min(tg, p.vx + a) : Math.max(tg, p.vx - a); } // quick air steering: one tap is enough
+    }
     // Down once kneels; Down again folds into the sphere. Moving, jumping or Up stands him back up.
     if (!p.onGround || p.ball || inp.x || inp.jumpEdge) crouch = false;
-    else if (press.down) { if (!crouch) { crouch = true; inp.downEdge = false; } else if (R.ab.sphere) crouch = false; else { crouch = false; if (noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); } } }
+    else if (press.down && !(tapJ && R.ab.sphere)) { if (!crouch) { crouch = true; inp.downEdge = false; } else if (R.ab.sphere) crouch = false; else { crouch = false; if (noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); } } }
     stepPilot(lv, p, inp, dt, R.ab);
+    if (tapJ && !p.ball && inp.x && p.vx === 0) { // tap mode step assist: pushing into a one-tile step (or brushing its lip in the air) lifts him onto it
+      const hit = (x, y) => { for (let ty = Math.floor(y / TS); ty <= Math.floor((y + p.h - 1) / TS); ty++) for (let tx = Math.floor(x / TS); tx <= Math.floor((x + p.w - 1) / TS); tx++) if (lv.solid(tx, ty)) return true; return false; };
+      for (let d = 2; d <= (p.onGround ? 34 : 16); d += 2) if (!hit(p.x + inp.x * 3, p.y - d)) { p.y -= d; p.x += inp.x * 3; p.vy = Math.min(p.vy, 0); p.onGround = false; break; }
+    }
     for (const ev of p.ev) {
-      if (ev === 'jump') audio.sfx('jump'); else if (ev === 'dj') { audio.sfx('dj'); burst(p.x + p.w / 2, p.y + p.h, 14, '120,220,255', 140, .4, 2.4, 300); } else if (ev === 'morph') { audio.sfx('morph'); morphT = 0; burst(p.x + p.w / 2, p.y + p.h - 12, 14, '120,220,255', 120, .4, 2, 0); } else if (ev === 'unmorph') { audio.sfx('unmorph'); morphT = 0; } else if (ev.startsWith('land')) { audio.sfx('land'); burst(p.x + p.w / 2, p.y + p.h, 6, '200,210,225', 80, .4, 2, 200, false); }
+      if (ev === 'jump') audio.sfx('jump'); else if (ev === 'dj') { audio.sfx('dj'); burst(p.x + p.w / 2, p.y + p.h, 14, '120,220,255', 140, .4, 2.4, 300); } else if (ev === 'morph') { audio.sfx('morph'); morphT = 0; burst(p.x + p.w / 2, p.y + p.h - 12, 14, '120,220,255', 120, .4, 2, 0); } else if (ev === 'unmorph') { audio.sfx('unmorph'); morphT = 0; } else if (ev.startsWith('land')) { latch.t = Math.min(latch.t, .15); audio.sfx('land'); burst(p.x + p.w / 2, p.y + p.h, 6, '200,210,225', 80, .4, 2, 200, false); }
     }
     if (!p.onGround && !p.ball && p.airJumps && p.vy < 0 && Math.random() < .6) burst(p.x + p.w / 2, p.y + p.h, 1, '255,200,120', 60, .3, 2.6, 200);
     if (keys.fire && !p.ball && fireCd <= 0) fireShot(); else if (press.fire && p.ball && R.ab.bomb) placeBomb();
@@ -423,7 +437,7 @@ export function createGame(cv, g, opts) {
       hudText(itemBanner.kind === 'k' || itemBanner.kind === 'e' ? 'ACQUIRED' : 'NEW ABILITY', W / 2, 206, 12, `rgb(${col})`, 'center', 700); hudText(itemBanner.name, W / 2, 252, 36, '#fff', 'center', 700);
       wrap(itemBanner.how, 70).forEach((l, i) => hudText(l, W / 2, 292 + i * 20, 14, 'rgba(215,236,255,.92)', 'center')); if (itemBanner.t > .7) hudText('PRESS SPACE', W / 2, 342, 11, 'rgba(160,210,255,.7)', 'center'); g.restore();
     }
-    if (mode === 'pause') overlayBox('PAUSED', ['Space  resume', 'Q  leave the game'], 'Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds · Up unfolds · Up at a console or lift uses it');
+    if (mode === 'pause') overlayBox('PAUSED', ['Space  resume', 'T  tap jumps (accessibility): ' + (tapJ ? 'ON' : 'OFF'), 'Q  leave the game'], 'Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds · Up unfolds · Up at a console or lift uses it');
     if (mode === 'title') drawTitle();
     if (mode === 'end') drawEnd();
     if (fade > .01) { g.fillStyle = `rgba(0,0,6,${fade})`; g.fillRect(0, 0, W, H); }
@@ -435,6 +449,7 @@ export function createGame(cv, g, opts) {
     g.fillStyle = 'rgba(255,190,110,.8)'; g.fillRect(W / 2 - 90, 240, 180, 2);
     const opts2 = hasSave ? ['CONTINUE', 'NEW GAME'] : ['BEGIN']; opts2.forEach((o, i) => { const sel = i === menuSel; hudText((sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), W / 2, 300 + i * 34, 20, sel ? '#ffffff' : 'rgba(180,210,240,.55)', 'center', 700); });
     if (hasSave && saveInfo) hudText('Energy ' + saveInfo.maxHp + ' · cells ' + saveInfo.cells + '/5 · ' + Math.floor(saveInfo.time / 60) + ' min' + (saveInfo.done ? ' · COMPLETE' : ''), W / 2, 380, 11, 'rgba(160,210,255,.55)', 'center');
+    hudText('T  tap jumps (accessibility): ' + (tapJ ? 'ON' : 'OFF'), W / 2, 448, 12, 'rgba(255,233,168,.85)', 'center');
     hudText('Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds into the sphere once you find it', W / 2, 470, 12, `rgba(180,215,245,${pulse})`, 'center'); hudText('Esc pauses', W / 2, 490, 11, 'rgba(150,190,230,.5)', 'center');
   }
   function drawEnd() {
@@ -448,6 +463,7 @@ export function createGame(cv, g, opts) {
   function setKey(name, down, repeat) {
     if (down && !repeat) press[name] = true; keys[name] = down;
     if (!down) return;
+    if (tapJ && !repeat && mode === 'play') { if (name === 'left' || name === 'right') { latch.dir = name === 'left' ? -1 : 1; latch.t = p.ball ? .35 : .7; } else if (name === 'fire' || name === 'down') { latch.dir = 0; latch.t = 0; } }
     if (mode === 'title' && !repeat) {
       const n = hasSave ? 2 : 1;
       if (name === 'up') { menuSel = (menuSel + n - 1) % n; audio.sfx('tick'); } else if (name === 'down') { menuSel = (menuSel + 1) % n; audio.sfx('tick'); }
@@ -465,6 +481,7 @@ export function createGame(cv, g, opts) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape' && !e.repeat) { if (mode === 'play') mode = 'pause'; else if (mode === 'pause') mode = 'play'; else if (mode === 'title') opts.leave?.(); e.preventDefault(); return; }
     if (mode === 'pause' && (e.key === 'q' || e.key === 'Q')) { opts.leave?.(); return; }
+    if ((mode === 'pause' || mode === 'title') && (e.key === 't' || e.key === 'T') && !e.repeat) { setTapJ(!tapJ); e.preventDefault(); return; }
     const n = MAP[e.key]; if (!n) return; e.preventDefault(); setKey(n, true, e.repeat);
   });
   listen(window, 'keyup', (e) => { const n = MAP[e.key]; if (n) { keys[n] = false; } });
@@ -496,7 +513,7 @@ export function createGame(cv, g, opts) {
     start() { last = performance.now(); raf = requestAnimationFrame(frame); },
     stop() { stopped = true; cancelAnimationFrame(raf); audio.stop(); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } } touchEl?.remove(); },
     // for tests and debugging (reachable only with #tessdebug in the address)
-    dbg: { get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
+    dbg: { setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
   };
   return api;
 }
