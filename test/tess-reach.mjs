@@ -37,10 +37,10 @@ export function reach(lv0, ab, start) {
       if (ab.bomb) for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) for (const dir of [-1, 0, 1]) for (const gap of [0.14, 0.2, 0.26]) {
         const p = placeAt(null, k); let boomAt = BOMB.FUSE, booms = 0, placedAt = [0], nextPlace = null, bombs = [{ x: p.x + p.w / 2, y: p.y + p.h / 2, at: BOMB.FUSE }];
         let t = 0, left = false;
-        for (; t < 4; t += DT) {
+        for (; t < 4 + n * BOMB.FUSE; t += DT) {
           const inp = { ...NO, x: booms >= n ? dir : 0 };
           for (const b of bombs) if (!b.done && t >= b.at) { b.done = true; if (bombBoost(p, b.x, b.y)) { booms++; if (booms < n) nextPlace = t + gap; } }
-          if (nextPlace !== null && t >= nextPlace) { bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, at: t + BOMB.FUSE }); nextPlace = null; }
+          if (nextPlace !== null && t >= nextPlace) { bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, at: t + (p.onGround ? BOMB.FUSE : BOMB.AIR) }); nextPlace = null; }
           stepPilot(lv, p, inp, DT, ab);
           if (hazard(lv, p)) break;
           if (p.onGround) { add(p); if (left && booms >= n) break; } else left = true;

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.377
+
+- Tesseract Station: the sphere jumps 3 tiles now (was under 1), so it can climb the zig-zag stairs. A bomb dropped on the ground has a two-second fuse so you can step away; a bomb dropped in mid-air still goes off fast, so bomb-jump chains still work.
+
 ## 2.0.0-alpha.376
 
 - Tesseract Station, Tidal Wing: the stairs up to the observation deck were too tight (the suit hit its head on the step above). They are now 3 tiles apart with a gap, so every hop clears.

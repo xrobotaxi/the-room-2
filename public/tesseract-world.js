@@ -2,8 +2,8 @@
 // Three sectors built from rectangles. Letters in a sector: # wall, . air, o window, B bomb block, S shot block, C crumbling floor,
 // D blue door, L locked door, ^ spikes, a hazard pool, and markers that become things: P start, s save, < > lifts, m b j e k d items, c f t w enemies.
 export const TS = 32;
-export const PH = { RUN: 205, GACC: 2300, AACC: 1500, FRIC: 2700, GRAV: 1750, JUMP: -615, CUT: 0.42, MAXFALL: 820, COY: 0.09, BUF: 0.13, DJ: -480, BALL: 185, BOOST: -575, BJUMP: -310 };
-export const BOMB = { FUSE: 0.3, R: 56, BOOST_R: 66 };
+export const PH = { RUN: 205, GACC: 2300, AACC: 1500, FRIC: 2700, GRAV: 1750, JUMP: -615, CUT: 0.42, MAXFALL: 820, COY: 0.09, BUF: 0.13, DJ: -480, BALL: 185, BOOST: -740, BJUMP: -600 };
+export const BOMB = { FUSE: 2.1, AIR: 0.3, R: 56, BOOST_R: 66 };
 export const BODY = { sw: 20, sh: 40, bw: 24, bh: 24 };
 const SOLIDS = new Set(['#', 'B', 'S', 'C', 'D', 'L']);
 
@@ -74,7 +74,7 @@ export function stepPilot(lv, p, inp, dt, ab) {
     else if (p.buf > 0 && !p.onGround && ab.thrust && p.airJumps < 1) { p.vy = PH.DJ; p.buf = 0; p.airJumps = 1; p.jumping = false; p.ev.push('dj'); }
     if (!inp.jump && p.jumping && p.vy < -140) { p.vy *= PH.CUT; p.jumping = false; }
     if (p.vy >= 0) p.jumping = false;
-  } else if (p.buf > 0 && p.coy > 0) { p.vy = PH.BJUMP; p.buf = 0; p.coy = 0; p.onGround = false; p.ev.push('jump'); } // the sphere hops, but never high enough to climb a block
+  } else if (p.buf > 0 && p.coy > 0) { p.vy = PH.BJUMP; p.buf = 0; p.coy = 0; p.onGround = false; p.ev.push('jump'); }
   p.vy = Math.min(PH.MAXFALL, p.vy + PH.GRAV * dt);
   if (moveX(lv, p, p.vx * dt)) p.vx = 0;
   const hy = moveY(lv, p, p.vy * dt);
@@ -108,7 +108,7 @@ function mk(w, h) {
 }
 export const ITEM_INFO = {
   m: { name: 'SPHERE FORM', how: 'Press DOWN on the ground to fold into a sphere. UP unfolds when there is room. Tunnels were made for it.' },
-  b: { name: 'PULSE BOMBS', how: 'In sphere form press FIRE to drop a pulse bomb. It breaks cracked blocks, and throws you up when you are on top of it.' },
+  b: { name: 'PULSE BOMBS', how: 'In sphere form press FIRE to drop a pulse bomb. It breaks cracked blocks and throws you up if you are on top of it. On the ground it waits two seconds, so step away. In the air it goes off fast.' },
   j: { name: 'THRUSTERS', how: 'Press JUMP again in the air for a second burst. Gaps that were too wide are not.' },
   e: { name: 'ENERGY CELL', how: 'Maximum energy +25. Fully restored.' },
   k: { name: 'KEYCARD', how: 'It opens the locked door that leads to the lift.' },
@@ -195,7 +195,7 @@ function sectorB() {
   b.fill(70, 41, 14, 1, 'a').fill(76, 41, 2, 1, '#');
   b.fill(66, 26, 18, 8, 'o');
   for (const [x, y] of [[63, 40], [66, 38], [63, 36], [66, 34], [63, 32]]) b.fill(x, y, 2, 1, '#');
-  for (const [x, y] of [[86, 40], [90, 37], [86, 34], [90, 31], [86, 28], [90, 25]]) b.fill(x, y, 3, 1, '#'); // 3 tiles up per step with a one-tile gap: the suit is 40px tall, so 2-tile steps with no gap bumped your head
+  for (const [x, y] of [[86, 40], [90, 37], [86, 34], [90, 31], [86, 28], [90, 25]]) b.fill(x, y, 3, 1, '#'); // 3 tiles up per step with a one-tile gap: the suit is 40px tall, so 2-tile steps bumped your head. The sphere (jump 3 tiles) climbs them too
   b.put(73, 36, 'f').put(79, 34, 'f').put(84, 41, 't').put(68, 41, 'c');
   b.fill(71, 14, 22, 8).fill(71, 22, 18, 1, '#').put(84, 21, 'k').put(76, 21, 'c').put(80, 21, 'd');
   b.fill(63, 22, 8, 1, '#').fill(67, 20, 3, 2).put(70, 21, 'S').put(68, 21, 'e');

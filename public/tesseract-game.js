@@ -98,7 +98,7 @@ export function createGame(cv, g, opts) {
     const f = p.face, up = keys.up; const cx = p.x + p.w / 2;
     shots.push({ x: up ? cx + f * 2 : cx + f * 20, y: p.y + (up ? 2 : 17), vx: up ? 0 : f * 650, vy: up ? -650 : 0, life: .8, own: 'p', dmg: 1 }); fireCd = .17; fireFlash = 1; audio.sfx('shot');
   }
-  function placeBomb() { if (bombs.length >= 3) return; bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 + 2, t: BOMB.FUSE }); audio.sfx('bombset'); }
+  function placeBomb() { if (bombs.length >= 3) return; const f = p.onGround ? BOMB.FUSE : BOMB.AIR; bombs.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 + 2, t: f, f }); // on the ground you get a two-second fuse to step away; a bomb dropped in mid-air is quick, so you can still chain bomb-jumps up a shaft audio.sfx('bombset'); }
   function explode(b) {
     burst(b.x, b.y, 30, '255,190,100', 300, .7, 3); burst(b.x, b.y, 16, '255,255,255', 200, .35, 2.4, 0); burst(b.x, b.y, 12, '90,70,60', 120, 1, 5, -40, false);
     parts.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: .35, max: .35, size: 70, col: '255,200,120', grav: 0, add: true, ring: true });
@@ -313,7 +313,7 @@ export function createGame(cv, g, opts) {
     }
     // drops, bombs
     for (const d of drops) emit(() => { glowDot(g, d.x, d.y, 16, '120,255,170', .8); g.fillStyle = '#d8ffe6'; g.beginPath(); g.arc(d.x, d.y, 3.4, 0, TAU); g.fill(); });
-    for (const b of bombs) { g.fillStyle = '#222a35'; g.beginPath(); g.arc(b.x, b.y, 6, 0, TAU); g.fill(); emit(() => { const bl = Math.sin(b.t * 36) > 0; glowDot(g, b.x, b.y, 24, bl ? '255,90,60' : '255,170,90', bl ? .9 : .4); g.fillStyle = bl ? '#fff' : '#ff8a4d'; g.beginPath(); g.arc(b.x, b.y - 1, 2.4, 0, TAU); g.fill(); }); }
+    for (const b of bombs) { g.fillStyle = '#222a35'; g.beginPath(); g.arc(b.x, b.y, 6, 0, TAU); g.fill(); emit(() => { const bl = Math.sin(((b.f - b.t) * (9 + (b.f - b.t) * 9))) > 0; glowDot(g, b.x, b.y, 24, bl ? '255,90,60' : '255,170,90', bl ? .9 : .4); g.fillStyle = bl ? '#fff' : '#ff8a4d'; g.beginPath(); g.arc(b.x, b.y - 1, 2.4, 0, TAU); g.fill(); }); }
     // machines
     for (const e of foes) {
       if (e.dead || e.x < cam.x - 150 || e.x > cam.x + W + 150) continue; const c = pc();
@@ -335,7 +335,7 @@ export function createGame(cv, g, opts) {
     for (const l of lampList) L(l.x, l.y, l.r * (1 + Math.sin(t * 7 + l.ph) * .015), l.c, .95);
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2; if (mode !== 'dead') { if (p.ball) L(cx, cy, 120, [255, 190, 120], .85); else L(cx + p.face * 14, cy - 8, 230, [205, 230, 255], .9); }
     for (const s of shots) L(s.x, s.y, s.big ? 90 : 70, s.own === 'p' ? [100, 200, 255] : [255, 130, 70], .9);
-    for (const b of bombs) L(b.x, b.y, 80, [255, 140, 70], .5 + Math.sin(b.t * 36) * .3);
+    for (const b of bombs) L(b.x, b.y, 80, [255, 140, 70], .5 + Math.sin(((b.f - b.t) * (9 + (b.f - b.t) * 9))) * .3);
     for (const it of items) L(it.x, it.y, 100, ITEM_COL[it.kind].split(',').map(Number), .7);
     for (const f of lv.feats) { const px = f.tx * TS + 16, py = (f.ty + 1) * TS - 20; L(px, py, f.kind === 's' ? 130 : 150, f.kind === 's' ? [110, 255, 200] : [120, 200, 255], .75 + saveFlash * .5); }
     for (const e of foes) { if (e.dead) continue; const ex = e.x + e.w / 2, ey = e.y + e.h / 2; if (e.kind === 'w') L(ex, ey, 340, e.phase >= 3 ? [255, 90, 120] : [170, 120, 255], .95); else L(ex, ey, 70, e.kind === 't' ? [255, 90, 70] : [255, 120, 70], .55); }
