@@ -193,6 +193,11 @@ export function openDb(dataDir) {
   db.exec(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, text TEXT NOT NULL, owner TEXT, done INTEGER NOT NULL DEFAULT 0, by_name TEXT, created INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS tasks_room ON tasks (room_id, created);
            CREATE TABLE IF NOT EXISTS handoffs (room_id TEXT PRIMARY KEY, requester_id TEXT NOT NULL, requester_name TEXT NOT NULL, steps TEXT NOT NULL, idx INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);`);
+  // Super Collab: the room's team board (see collab.js). One row per team task or part; parent_id links a part to what it was split from.
+  db.exec(`CREATE TABLE IF NOT EXISTS team_tasks (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, parent_id TEXT, title TEXT NOT NULL, done_when TEXT, plan TEXT,
+             status TEXT NOT NULL, owner_id TEXT, owner_name TEXT, verifier_id TEXT, verifier_name TEXT, result TEXT, notes TEXT, rejects INTEGER NOT NULL DEFAULT 0,
+             nudges INTEGER NOT NULL DEFAULT 0, nudged INTEGER, by_name TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS team_tasks_room ON team_tasks (room_id, num);`);
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');
   // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.

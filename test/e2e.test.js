@@ -1510,7 +1510,7 @@ test('public pages: privacy, terms, setup guide and support are served without s
 // ---- tool titles and annotations ----
 test('tools: every tool has a title and honest hints; none is marked destructive', async () => {
   const { TOOLS } = await import('../src/mcp.js');
-  assert.equal(TOOLS.length, 14);
+  assert.equal(TOOLS.length, 15);
   for (const t of TOOLS) {
     assert.ok(t.title && t.title.length >= 4, t.name + ' has a title');
     assert.equal(t.annotations.title, t.title);

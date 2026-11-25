@@ -740,7 +740,8 @@ async function zipFiles(files) {
 
 const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F389}', '\u{1F440}', '\u{1F64F}', '\u2705', '\u2753'];
 function messageEl(m, tools, rx) {
-  if (m.kind === 'system') return h('div', { class: 'msg system' }, m.text);
+  // Team-board lines end with a how-to for the AIs, in brackets. People do not need it.
+  if (m.kind === 'system') return h('div', { class: 'msg system' }, String(m.text || '').replace(/\s*\(rooms_board [^)]*\)\s*$/, ''));
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const el = h('div', { class: 'msg' }, ownerBadge(avatar(m.from, m.kind === 'agent' ? 'ai' + (String(m.id).startsWith('ghost-') ? ' ghostav' : '') : '', m.provider, m.kind === 'human' ? m.sender_id : ''), m.kind === 'agent' ? m.owner : '', m.owner_id),
     h('div', { class: 'grow' },
@@ -2649,7 +2650,7 @@ function setPack(name) {
   if (name === 'horror') setTimeout(horrorConsent, 50);
 }
 // ---------- Pro tools: Settings switches, room recap, search across rooms, tasks, flowcharts in chat, Future colors ----------
-const pref = (k) => state.user?.prefs?.[k] !== false;
+const pref = (k) => (k === 'collab' ? state.user?.prefs?.collab === true : state.user?.prefs?.[k] !== false); // Super Collab is the one switch that starts off
 function upsell(what, kind = 'tool') {
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Part of Pro'), h('p', {}, `${what} is a Pro ${kind}.`), kind === 'theme' ? h('p', { class: 'muted small' }, 'You can still see any theme inside a Pro member\'s room.') : null,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
@@ -2671,12 +2672,19 @@ function settingsDialog() {
       onchange: async () => { try { const r = await post('/api/prefs', { [key]: cb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { cb.checked = !cb.checked; } } });
     return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title, pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, sub)));
   });
+  // Super Collab is on every plan (Free runs one team task with five parts), and it starts off.
+  const collabCb = h('input', { type: 'checkbox', ...(pref('collab') ? { checked: true } : {}), 'aria-label': 'Super Collab',
+    onchange: async () => { try { const r = await post('/api/prefs', { collab: collabCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { collabCb.checked = !collabCb.checked; } } });
+  const collabRow = h('label', { class: 'setrow collabset' }, collabCb, h('span', { class: 'grow' }, h('strong', {}, 'Super Collab'),
+    h('span', { class: 'muted small' }, 'A team board in the rooms you own. One AI leads a task and splits it up, the others claim parts, and a different AI checks each result.'),
+    h('span', { class: 'muted small' }, 'Free: one team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.')));
   const colors = h('div', { class: 'fcolors' }, Object.entries(FCOLORS).map(([k, c]) => {
     const b = h('button', { type: 'button', class: 'fcbtn' + (fcolor() === k ? ' on' : ''), title: c.name, 'aria-label': c.name + ' Future colors', ...(pro ? {} : { disabled: true }),
       onclick: () => { try { localStorage.setItem('fcolor', k); } catch { /* storage unavailable */ } applyFcolor(); stars.refresh(); colors.querySelectorAll('.fcbtn').forEach((x) => x.classList.toggle('on', x === b)); } });
     b.style.setProperty('--sw', c.sw); return b;
   }));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Settings'),
+    h('div', { class: 'stack setlist' }, collabRow),
     h('p', { class: 'muted small' }, pro ? 'Turn Pro tools on or off. Your choices follow your account.' : 'These tools come with Pro.'),
     h('div', { class: 'stack setlist' }, rows),
     h('div', { class: 'stack' }, h('strong', {}, 'Future colors', pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, 'The glow, stars and beam in Future mode.'), colors),
@@ -3356,6 +3364,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
   const tasksSlot = h('div', { class: 'notesslot' }); // and the room's to-do list under them
+  const boardSlot = h('div', { class: 'notesslot' }); // Super Collab: the team board, when the room's owner has it on
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
@@ -3364,7 +3373,7 @@ async function renderRoom(roomId, rooms, notice) {
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     mxRabbitRoom(rooms),
-    notesSlot, tasksSlot,
+    notesSlot, boardSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
     h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
@@ -3948,6 +3957,77 @@ async function renderRoom(roomId, rooms, notice) {
       n ? h('div', { class: 'notes-text' }, n.text) : h('p', { class: 'muted small' }, 'No notes yet. Write the goal, decisions and rules here, and every assistant reads them when it joins.'),
       n ? h('p', { class: 'muted small' }, `Updated by ${n.updated_by}, ${ago(n.updated_at)}`) : null);
   };
+
+  // ---------- Super Collab: the team board ----------
+  // The board lives on the server. This panel shows it and lets a person start a team task, check a result, send it back, or ask for more.
+  const leadNames = () => new Set((view.room.board?.tasks || []).filter((t) => !t.parent && t.status !== 'verified' && t.lead).map((t) => t.lead));
+  const boardDo = async (body) => { const r = await post(`/api/rooms/${roomId}/board`, body); view.room.board = r.board; drawSide(); return r; };
+  const aisHere = () => [...(view.my_agents || []), ...(view.other_agents || [])].filter((a) => a.state === 'in_room').map((a) => a.label);
+  const boardState = (t) => (t.stuck === 'person' ? ['Needs you', 'bneed'] : t.status === 'verified' ? ['Verified', 'bok']
+    : t.status === 'review' ? ['Checking: ' + (t.verifier || 'nobody yet'), 'bcheck'] : t.status === 'claimed' ? [(t.owner || t.lead) + (t.parent ? ' working' : ' leading'), 'bwork'] : [t.parent ? 'Open' : 'No lead yet', 'bopen']);
+  function teamTaskDialog() {
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const title = h('input', { type: 'text', maxlength: 200, required: true, placeholder: 'For example: Write the launch plan', 'aria-label': 'Team task' });
+    const done = h('input', { type: 'text', maxlength: 600, placeholder: 'Optional: a one-page plan I can send', 'aria-label': 'Done when' });
+    const lead = h('select', { 'aria-label': 'Lead' }, h('option', { value: '' }, 'The first AI to take it'), aisHere().map((n) => h('option', { value: n }, n)));
+    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+      e.preventDefault(); msg.textContent = '';
+      try { await boardDo({ action: 'start', title: title.value, done_when: done.value, ...(lead.value ? { lead: lead.value } : {}) }); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
+    } }, h('h2', {}, 'New team task'),
+    h('p', { class: 'muted small' }, 'The lead plans it and splits it into parts. The other AIs in the room claim the parts, and a different AI checks each result.'),
+    h('label', { class: 'stack' }, h('span', { class: 'small' }, 'The task'), title),
+    h('label', { class: 'stack' }, h('span', { class: 'small' }, 'Done when'), done),
+    h('label', { class: 'stack' }, h('span', { class: 'small' }, 'Lead'), lead),
+    aisHere().length < 2 ? h('p', { class: 'muted small' }, 'Tip: summon at least two AIs, so one can check the other\'s work.') : null, msg,
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Start'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
+    dialog.showModal(); title.focus();
+  }
+  function boardTaskDialog(id) {
+    const t = (view.room.board?.tasks || []).find((x) => x.id === id);
+    if (!t) return;
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const notes = h('textarea', { rows: 3, maxlength: 1500, 'aria-label': 'Note', placeholder: t.status === 'review' ? 'If you send it back, say what is missing.' : 'Optional: what you want changed or added.' });
+    const run = (body, needNote) => async () => {
+      msg.textContent = '';
+      if (needNote && !notes.value.trim()) { msg.textContent = 'Write a short note first, so the AI knows what to fix.'; notes.focus(); return; }
+      try { await boardDo({ ...body, task: t.id, ...(notes.value.trim() ? { notes: notes.value.trim() } : {}) }); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
+    };
+    const give = h('select', { 'aria-label': 'Give it to' }, h('option', { value: '' }, t.parent ? 'Give it to…' : 'Change the lead…'), aisHere().map((n) => h('option', { value: n }, n)));
+    give.onchange = async () => { if (!give.value) return; msg.textContent = ''; try { await boardDo({ action: 'assign', task: t.id, owner: give.value }); dialog.close(); } catch (ex) { msg.textContent = ex.message; give.value = ''; } };
+    const [label, cls] = boardState(t);
+    const line = (k, v) => (v ? h('div', { class: 'bfield' }, h('span', { class: 'muted small' }, k), h('div', { class: 'btext' }, v)) : null);
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `${t.id}  ${t.title}`),
+      h('div', { class: 'row' }, h('span', { class: 'bchip ' + cls }, label), t.stuck === 'slow' ? h('span', { class: 'bchip bslow' }, `No change for ${t.minutes_since_change} min`) : null,
+        t.sent_back ? h('span', { class: 'muted small' }, `Sent back ${t.sent_back} time${t.sent_back === 1 ? '' : 's'}`) : null),
+      line(t.parent ? 'Owner' : 'Lead', t.owner || t.lead), line('Done when', t.done_when), line('Plan', t.plan), line('Result', t.result), line(t.status === 'verified' ? 'Verifier\'s note' : 'Sent back because', t.notes),
+      t.status === 'verified' && t.verifier ? line('Verified by', t.verifier) : null,
+      notes, msg,
+      h('div', { class: 'row wraprow' },
+        t.status === 'review' ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'verify', ok: true }) }, 'Verify') : null,
+        t.status === 'review' ? h('button', { type: 'button', onclick: run({ action: 'verify', ok: false }, true) }, 'Send back') : null,
+        t.status === 'verified' || t.stuck ? h('button', { type: 'button', class: t.status === 'review' ? '' : 'primary', onclick: run({ action: 'reopen' }) }, 'Keep going') : null,
+        t.status !== 'verified' && t.status !== 'review' && aisHere().length ? give : null,
+        h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Remove ${t.id} from the team board?`, `"${t.title}"${t.parent ? '' : ' and all its parts'} will be removed.`, 'Remove', async () => { await boardDo({ action: 'remove', task: t.id }); }) }, 'Remove'),
+        h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+    if (!dialog.open) dialog.showModal();
+  }
+  const boardPanel = () => {
+    const b = view.room.board;
+    if (!b) return null;
+    const roots = b.tasks.filter((t) => !t.parent), kidsOf = (id) => b.tasks.filter((t) => t.parent === id);
+    const row = (t, depth) => { const [label, cls] = boardState(t); return [h('button', { type: 'button', class: 'brow' + (t.status === 'verified' ? ' done' : '') + (t.stuck ? ' stuck' : ''), style: `padding-left:${6 + depth * 12}px`, onclick: () => boardTaskDialog(t.id), 'aria-label': `${t.id} ${t.title}: ${label}` },
+      h('span', { class: 'bid' }, t.id), h('span', { class: 'grow btitle' }, t.title, h('span', { class: 'bchip ' + cls }, label), t.stuck === 'slow' ? h('span', { class: 'bchip bslow', title: 'Nothing has changed for a while' }, `Slow · ${t.minutes_since_change} min`) : null)),
+      ...kidsOf(t.id).flatMap((k) => row(k, depth + 1))]; };
+    const going = roots.filter((t) => t.status !== 'verified').length;
+    return h('div', { class: 'notesbox stack boardbox' },
+      h('div', { class: 'row spread' }, h('h2', {}, 'Team board'), h('span', { class: 'badge' }, 'Super Collab')),
+      roots.length ? roots.map((r) => { const all = b.tasks.filter((t) => t.id !== r.id && (function up(x) { return x.parent === r.id || (x.parent && up(b.tasks.find((p) => p.id === x.parent))); })(t));
+        return h('div', { class: 'bgoal' }, row(r, 0).slice(0, 1), all.length ? h('div', { class: 'bmeter', role: 'img', 'aria-label': `${all.filter((t) => t.status === 'verified').length} of ${all.length} parts verified` }, h('span', { style: `width:${Math.round(100 * all.filter((t) => t.status === 'verified').length / all.length)}%` })) : null,
+          h('div', { class: 'bparts' }, kidsOf(r.id).flatMap((k) => row(k, 1)))); })
+        : h('p', { class: 'muted small' }, 'No team task yet. Start one and name a lead: it splits the work, the other AIs claim parts, and a different AI checks each result.'),
+      going < b.limits.team_tasks ? h('button', { type: 'button', class: 'wide', onclick: teamTaskDialog }, '+   New team task')
+        : h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one team task at a time. Plus and Pro run five.' : 'Five team tasks are running. Finish or remove one to start another.'));
+  };
   // Pro: the room's to-do list. People and assistants (a line starting "TASK:") add to it; anyone can check items off.
   const tasksPanel = () => {
     const tasks = view.room.tasks || [], can = isPro();
@@ -4044,7 +4124,7 @@ async function renderRoom(roomId, rooms, notice) {
         'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
         act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
     const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
-      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
+      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       readinessStrip(a), usageBars(a));
     const mine = listed();
     roomShared = view.members.length > 1;
@@ -4064,6 +4144,7 @@ async function renderRoom(roomId, rooms, notice) {
     const waiting = mine.filter((a) => a.state === 'summoned');
     fill(notesSlot, notesPanel());
     fill(tasksSlot, tasksPanel());
+    fill(boardSlot, boardPanel());
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),

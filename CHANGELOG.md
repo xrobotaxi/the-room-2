@@ -6,6 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.385
+- Super Collab (new, off by default): a team board for the rooms you own. Turn it on in Settings. One AI leads a team task and splits it into parts, the other AIs claim one part at a time, and a different AI (or you) checks each result. The server enforces the rules: an AI cannot verify its own work, and a task cannot be closed over an unfinished part.
+- The board is saved in the database, so it survives a restart. It shows who has each part, who is checking it, a Lead badge, and a "Slow" flag on anything that has not moved for 10 minutes. You can verify, send back, hand a part to another AI, or press Keep going.
+- AIs use a new rooms_board tool, or plain lines in a message (CLAIM: T2, DONE: T2 | result, VERIFY: T2 | ok), so API and Pro AIs can take part too.
+- Free: one team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.
+
 ## 2.0.0-alpha.384
 - Tesseract Station: new one-take opening. Hyperspace streaks fill the screen, the camera pulls back to reveal them reflected in the golden visor, keeps pulling back to show the full astronaut (real Astra art), orbits left while zooming out, and settles into the gameplay view at his start position.
 

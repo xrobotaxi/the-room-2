@@ -73,7 +73,8 @@ export function systemPrompt({ label, room, people, ais, tools }) {
 export function buildMessages(history, label, system) {
   const rows = [];
   for (const m of history) {
-    if (!m || m.kind === 'system' || !String(m.text || '').trim()) continue;
+    // System lines are left out, except team-board lines addressed to an AI: those are the work being handed around.
+    if (!m || (m.kind === 'system' && !m.to) || !String(m.text || '').trim()) continue;
     if (m.from === label) rows.push({ role: 'assistant', content: String(m.text) });
     else rows.push({ role: 'user', content: `${m.from}: ${m.text}` });
   }

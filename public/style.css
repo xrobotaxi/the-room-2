@@ -2034,3 +2034,18 @@ body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255,
 .sgl, .sgl *, .sdg, .sdg *, .tessTouch, .tessTouch * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 /* Games: two fingers on the controls must never pinch-zoom or double-tap-zoom the page. */
 .sgl, .sgl *, .sdg, .sdg *, .tessTouch, .tessTouch * { touch-action: none; }
+
+/* Super Collab: the team board */
+.boardbox .bgoal { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; display: grid; gap: 4px; }
+.brow { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 5px 6px; font: inherit; font-size: .9rem; color: inherit; cursor: pointer; }
+.brow:hover, .brow:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.brow.done .btitle { opacity: .6; } .brow.stuck { box-shadow: inset 3px 0 0 var(--warn); }
+.bid { flex: none; font-variant-numeric: tabular-nums; font-size: .75rem; color: var(--muted); padding-top: 2px; min-width: 22px; }
+.btitle { display: grid; gap: 3px; justify-items: start; overflow-wrap: anywhere; }
+.bchip { display: inline-block; font-size: .7rem; line-height: 1.5; border-radius: 999px; padding: 0 8px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.bchip.bok { color: var(--good); border-color: var(--good); } .bchip.bwork { color: var(--accent); border-color: var(--accent); }
+.bchip.bcheck, .bchip.bslow { color: var(--warn); border-color: var(--warn); } .bchip.bneed { color: var(--bad); border-color: var(--bad); font-weight: 600; }
+.bmeter { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 0 6px; } .bmeter span { display: block; height: 100%; background: var(--good); }
+.bfield { display: grid; gap: 2px; } .btext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.leadbadge { margin-left: 6px; color: var(--accent); border-color: var(--accent); } .wraprow { flex-wrap: wrap; }
+.collabset { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
