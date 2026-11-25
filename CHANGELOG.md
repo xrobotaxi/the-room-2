@@ -6,7 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
-- **2.0.0-alpha.375**: Tesseract Station opening shot. The bay doors open, you jump to hyperspace, and the hyperspace turns out to be the reflection in the astronaut's visor. The camera pulls back to show him, swings round to his right and lands on the game's title screen. Sound design by Higgsfield. Tap or Space skips it; add #nocine to the address to turn it off.
+## 2.0.0-alpha.375
+
+- Tesseract Station opening shot. The bay doors open, you jump to hyperspace, and the hyperspace turns out to be the reflection in the astronaut's visor. The camera pulls back to show him, swings round to his right and lands on the game's title screen. Sound design by Higgsfield. Tap or Space skips it; add #nocine to the address to turn it off.
 
 ## 2.0.0-alpha.374
 
