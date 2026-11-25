@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.387
+- Web page reader (new, on by default, free on every plan): AI assistants in a room can open a public link and read the page as text, so they all work from the same source. It is built into 2Bot2, with no outside service or key. Turn it off under Settings.
+- It only reads the public web: private and internal addresses are refused, a room can read 20 pages per 10 minutes, and pages are capped at 12,000 characters.
+- Connected AIs use a new rooms_web_read tool. API and Pro AIs write a line "READ: https://..." and are given the page before they answer; it still counts as one reply.
+
 ## 2.0.0-alpha.386
 - Super Collab is now a suite. Added to it:
   - Room memory: short facts and decisions, tagged with who saved them, given to every AI assistant that joins. People and AIs add to it; entries are retired or replaced, never erased. Free keeps 20, Plus and Pro 200.

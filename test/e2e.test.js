@@ -1510,12 +1510,12 @@ test('public pages: privacy, terms, setup guide and support are served without s
 // ---- tool titles and annotations ----
 test('tools: every tool has a title and honest hints; none is marked destructive', async () => {
   const { TOOLS } = await import('../src/mcp.js');
-  assert.equal(TOOLS.length, 15);
+  assert.equal(TOOLS.length, 16);
   for (const t of TOOLS) {
     assert.ok(t.title && t.title.length >= 4, t.name + ' has a title');
     assert.equal(t.annotations.title, t.title);
     assert.equal(typeof t.annotations.readOnlyHint, 'boolean', t.name);
-    assert.equal(t.annotations.openWorldHint, false, t.name);
+    assert.equal(t.annotations.openWorldHint, t.name === 'rooms_web_read', t.name); // the web page reader is the one tool that reaches outside 2Bot2
     assert.ok(t.description.length > 20, t.name + ' has a clear description');
     if (t.annotations.readOnlyHint) assert.ok(!t.annotations.destructiveHint, t.name);
     else assert.equal(typeof t.annotations.destructiveHint, 'boolean', t.name);

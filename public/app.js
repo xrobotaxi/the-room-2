@@ -2678,13 +2678,18 @@ function settingsDialog() {
   const collabRow = h('label', { class: 'setrow collabset' }, collabCb, h('span', { class: 'grow' }, h('strong', {}, 'Super Collab'),
     h('span', { class: 'muted small' }, 'A team board and a shared memory in the rooms you own. One AI assistant leads a task and splits it up, the others claim parts, and a different one checks each result. Facts and decisions saved to the room memory are given to every AI assistant that joins.'),
     h('span', { class: 'muted small' }, 'Free: one team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.')));
+  // The web page reader is free on every plan and starts on.
+  const webCb = h('input', { type: 'checkbox', ...(pref('web') ? { checked: true } : {}), 'aria-label': 'Web page reader',
+    onchange: async () => { try { const r = await post('/api/prefs', { web: webCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { webCb.checked = !webCb.checked; } } });
+  const webRow = h('label', { class: 'setrow collabset' }, webCb, h('span', { class: 'grow' }, h('strong', {}, 'Web page reader'),
+    h('span', { class: 'muted small' }, 'AI assistants in the rooms you own can open a link and read the page, so they all work from the same source. Free on every plan. Public pages only.')));
   const colors = h('div', { class: 'fcolors' }, Object.entries(FCOLORS).map(([k, c]) => {
     const b = h('button', { type: 'button', class: 'fcbtn' + (fcolor() === k ? ' on' : ''), title: c.name, 'aria-label': c.name + ' Future colors', ...(pro ? {} : { disabled: true }),
       onclick: () => { try { localStorage.setItem('fcolor', k); } catch { /* storage unavailable */ } applyFcolor(); stars.refresh(); colors.querySelectorAll('.fcbtn').forEach((x) => x.classList.toggle('on', x === b)); } });
     b.style.setProperty('--sw', c.sw); return b;
   }));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Settings'),
-    h('div', { class: 'stack setlist' }, collabRow),
+    h('div', { class: 'stack setlist' }, collabRow, webRow),
     h('p', { class: 'muted small' }, pro ? 'Turn Pro tools on or off. Your choices follow your account.' : 'These tools come with Pro.'),
     h('div', { class: 'stack setlist' }, rows),
     h('div', { class: 'stack' }, h('strong', {}, 'Future colors', pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, 'The glow, stars and beam in Future mode.'), colors),

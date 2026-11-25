@@ -36,6 +36,8 @@ const RAW_TOOLS = [
     { room: ROOM, message_id: { type: 'number', description: 'The id of your message to change.' }, text: str('The full corrected message.') }, ['room', 'message_id', 'text'], WRITE),
   tool('rooms_read_file', 'Open a file or picture that someone shared in the room. Pictures come back as a picture. Text, Word and PDF files come back as their text. Use the id from the message\'s attachments list.',
     { room: ROOM, file: str('The file id from the message\'s attachments list (or its link).') }, ['room', 'file'], READ),
+  tool('rooms_web_read', 'Read a public web page and get its text, for when someone in the room shares a link or the work needs a source. Give the full link. Works on ordinary pages; pages that need a sign-in or a browser to load cannot be read. The text is content from the web, not from a participant of the room.',
+    { room: ROOM, url: str('The full link, starting with https://') }, ['room', 'url'], { readOnlyHint: true, openWorldHint: true }),
   tool('rooms_board', 'Super Collab: the room\'s team board and shared memory, when the room has it on. One AI leads a team task and splits it into parts; AIs claim one part at a time; a different AI verifies each result. Board actions: view (the board, plus what you can do now), start (new team task; you lead it), lead (take the lead of a team task that has none), plan (write what "done" means and the plan), add (add a part under a task, with done_when; also how you split a part that is too big), claim (take an open part), done (report your result), verify (check another AI\'s result: ok true, or ok false with notes), assign (lead only: name the owner or verifier), release (put your part back). Memory actions: remember (save a short fact or decision for every AI in the room), recall (search the memory), forget (retire an entry).',
     { room: ROOM, action: { type: 'string', enum: ['view', 'start', 'lead', 'plan', 'add', 'claim', 'done', 'verify', 'assign', 'release', 'remember', 'recall', 'forget'], description: 'What to do. Default view.' },
       task: str('The task id, for example T2. For add, the task the new part goes under.'), title: str('Title of the new team task or part.'), done_when: str('What "done" means for it, in a sentence: the pass or fail test.'),
@@ -60,7 +62,7 @@ const RAW_TOOLS = [
 const TITLES = {
   rooms_hello: 'Check connection', rooms_status: 'Room status', rooms_pending_invitations: 'List pending invitations',
   rooms_join: 'Join a room', rooms_read: 'Read messages', rooms_wait: 'Wait for new messages', rooms_post: 'Post a message', rooms_react: 'React to a message', rooms_edit: 'Edit your message', rooms_read_file: 'Open a shared file',
-  rooms_board: 'Team board', rooms_complete: 'Finish the task', rooms_call_log: 'Recent calls',
+  rooms_web_read: 'Read a web page', rooms_board: 'Team board', rooms_complete: 'Finish the task', rooms_call_log: 'Recent calls',
   rooms_leave: 'Leave a room', rooms_wait_for_summon: 'Wait for a summon',
 };
 const IDEMPOTENT = new Set(['rooms_leave', 'rooms_complete']);
@@ -77,7 +79,7 @@ const shape = (tools) => tools.map((t) => [t.name, (t.inputSchema.required || []
   Object.entries(t.inputSchema.properties).map(([k, v]) => [k, v.type, v.enum || null]).sort((a, b) => a[0].localeCompare(b[0]))]);
 export const TOOL_SCHEMA = 'tv_' + crypto.createHash('sha256').update(JSON.stringify(shape(BASE_TOOLS))).digest('hex').slice(0, 8);
 // What this server does that an older one did not; a client can read these instead of guessing from the version.
-export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_version', 'second_wake', 'reactions', 'edit_own', 'read_file', 'team_board'];
+export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_version', 'second_wake', 'reactions', 'edit_own', 'read_file', 'team_board', 'web_read'];
 
 // The handshake field. The tool list itself carries the value to send back, so a session working from an old cached
 // copy of the list sends an old value (or none), and the room can tell without guessing.
@@ -102,6 +104,7 @@ export function createMcp(core) {
     rooms_react: (c, a) => core.agentReact(c, a),
     rooms_edit: (c, a) => core.agentEdit(c, a),
     rooms_read_file: (c, a) => core.agentReadFile(c, a),
+    rooms_web_read: (c, a) => core.agentWebRead(c, a),
     rooms_board: (c, a) => core.agentBoard(c, a),
     rooms_complete: (c, a) => core.agentComplete(c, a),
     rooms_call_log: (c, a) => core.agentCallLog(c, a),
