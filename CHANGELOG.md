@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.384
+- Tesseract Station: new one-take opening. Hyperspace streaks fill the screen, the camera pulls back to reveal them reflected in the golden visor, keeps pulling back to show the full astronaut (real Astra art), orbits left while zooming out, and settles into the gameplay view at his start position.
+
 ## 2.0.0-alpha.383
 - Tesseract Station: new accessibility option "Tap jumps" for input that can only send quick single taps. Press T on the title screen or in the pause menu to turn it on or off (saved on this device, off by default). When on: every jump is full height, a tap of Left or Right keeps him moving for a moment and steers him in the air, he hops up one-tile steps he pushes into, and one Down tap folds into the sphere. With it off, nothing changes.
 

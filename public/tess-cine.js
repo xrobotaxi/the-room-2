@@ -10,9 +10,15 @@ const sm = (a, b, t) => { const k = clamp((t - a) / (b - a)); return k * k * (3 
 const io = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const eo = (t) => 1 - Math.pow(1 - t, 3);
 const T_HOLD = 0.8, T_DROP = 3.7, T1 = 5.4, T2 = 9.6, Z0 = 200, Z1 = 12;
+// The astronaut in the shot is real art (front view turning to side profile, keyed to a sprite strip); 30 frames, each anchored by its visor.
+const ORB = {"n": 30, "fw": 209, "fh": 328, "X0": 378, "Y0": 32, "vis": [[646.3, 81.9, 1845], [631.1, 92.4, 1740], [630.1, 99.9, 1457], [628.0, 103.5, 1398], [624.2, 106.6, 1352], [620.1, 107.4, 1319], [616.4, 110.1, 1325], [612.7, 111.2, 1326], [607.2, 113.4, 1309], [602.3, 112.3, 1238], [596.0, 113.9, 1127], [585.4, 120.2, 1059], [594.6, 113.6, 1055], [590.7, 113.3, 954], [586.1, 113.2, 926], [582.3, 113.6, 862], [578.2, 114.4, 763], [573.3, 110.5, 674], [569.7, 109.2, 651], [562.5, 106.2, 653], [561.2, 108.3, 625], [557.5, 105.6, 657], [547.3, 101.2, 691], [549.3, 101.9, 654], [542.3, 99.1, 570], [518.2, 89.3, 260], [516.3, 85.9, 284], [513.8, 83.3, 191], [516.4, 82.0, 183], [517.2, 81.2, 213]]};
+const OS = 46 / 640; // logical units per source pixel: he is 46 tall, the same as in the game
+const orbImg = typeof Image !== 'undefined' ? new Image() : null; let orbOk = false;
+const frontImg = typeof Image !== 'undefined' ? new Image() : null; if (frontImg) frontImg.src = '/tess/front.webp';
+const orbLoad = orbImg ? new Promise((res) => { orbImg.onload = () => { orbOk = true; (frontImg.complete ? res() : (frontImg.onload = res)); }; orbImg.onerror = () => res(); orbImg.src = '/tess/orbit.webp'; setTimeout(res, 3000); }) : Promise.resolve();
 
 export function playOpening({ cv, g, game, soundOn, root }) {
-  return new Promise((resolve) => {
+  return orbLoad.then(() => new Promise((resolve) => {
     const dbg = game.dbg, k = cv.width / W, CW = cv.width, CH = cv.height, p = dbg.p, cam = dbg.cam;
     const gc = document.createElement('canvas'); gc.width = CW; gc.height = CH; const gx = gc.getContext('2d');
     const bc = document.createElement('canvas'); bc.width = Math.ceil(CW / 6); bc.height = Math.ceil(CH / 6); const bx = bc.getContext('2d');
@@ -21,7 +27,7 @@ export function playOpening({ cv, g, game, soundOn, root }) {
     const warp = []; for (let i = 0; i < 340; i++) warp.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() * 0.98 + 0.02 });
     const deep = []; for (let i = 0; i < 260; i++) deep.push({ x: Math.random(), y: Math.random(), d: 0.15 + Math.random() * 0.85, b: 0.3 + Math.random() * 0.7 });
     const f = p.face || 1, pcx = p.x + p.w / 2, pfy = p.y + p.h;
-    const V = { x: pcx + f * 5.25, y: pfy - 42 }, M = { x: pcx, y: pfy - 24 }, G = { x: cam.x + W / 2, y: cam.y + H / 2 };
+    const V = { x: pcx + f * (5.25 + (641.7 - ORB.vis[0][0]) * OS), y: pfy + (94 - 679) * OS }, M = { x: pcx, y: pfy - 24 }, G = { x: cam.x + W / 2, y: cam.y + H / 2 };
     const sfxs = []; let timers = [], done = false, c = 0, last = 0, raf = 0, skipT = -1;
     const play = (url, vol, at) => timers.push(setTimeout(() => { if (done || !soundOn()) return; try { const a = new Audio(url); a.volume = vol; a.play().catch(() => {}); sfxs.push(a); } catch { /* no sound */ } }, at * 1000));
     play('/sfx/tc-hum.mp3', 0.55, 0); play('/sfx/tc-drop.mp3', 0.9, T_DROP - 0.15); play('/sfx/tc-whoosh.mp3', 0.85, T1 - 0.6);
@@ -71,6 +77,22 @@ export function playOpening({ cv, g, game, soundOn, root }) {
       g.globalCompositeOperation = 'source-over';
     }
 
+    // one frame of the turn-around, placed so its visor sits where the visor of the game's own sprite will be
+    function orbitFrame(i, alpha) {
+      const [vx, vy] = ORB.vis[i], x0 = pcx + f * 5.25 + (ORB.X0 - vx) * OS * f, w = (ORB.fw / 0.5) * OS, h = (ORB.fh / 0.5) * OS, y0 = pfy + (ORB.Y0 - 679) * OS;
+      g.save(); g.globalAlpha *= alpha; if (f < 0) { g.translate(pcx * 2, 0); g.scale(-1, 1); } g.drawImage(orbImg, i * ORB.fw, 0, ORB.fw, ORB.fh, f < 0 ? pcx * 2 - x0 - w : x0, y0, w, h); g.restore();
+    }
+    function drawOrbit(ce) {
+      const ob = sm(T1 - 0.1, T2 - 2.3, ce) * (ORB.n - 1), i = Math.floor(ob), fr = ob - i;
+      const sg = g.createRadialGradient(pcx, pfy, 1, pcx, pfy, 14); sg.addColorStop(0, 'rgba(0,0,0,.35)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.beginPath(); g.ellipse(pcx, pfy + .5, 14, 2.8, 0, 0, TAU); g.fill();
+      orbitFrame(i, 1); if (fr > 0.02 && i < ORB.n - 1) orbitFrame(i + 1, fr);
+      if (ob < 1.2 && frontImg.complete && frontImg.naturalWidth) { // the sharp front picture carries the close-ups, then hands over to the strip
+        const k0 = 0.545 * OS, x0 = pcx + f * (5.25 + (499.5 - 368 * 0.545 + 368 * 0.545 - ORB.vis[0][0]) * OS), a0 = 1 - clamp(ob / 1.2);
+        g.save(); g.globalAlpha *= a0; if (f < 0) { g.translate(pcx * 2, 0); g.scale(-1, 1); } const w0 = 517 * k0, h0 = 1175 * k0, lx = f < 0 ? pcx * 2 - (pcx + 5.25 + (499.5 - ORB.vis[0][0]) * OS) - w0 : pcx + 5.25 + (499.5 - ORB.vis[0][0]) * OS;
+        g.drawImage(frontImg, lx, pfy + (40 - 679) * OS, w0, h0); g.restore();
+      }
+    }
+
     function frame(now) {
       if (done) return; raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; c += dt;
@@ -91,14 +113,14 @@ export function playOpening({ cv, g, game, soundOn, root }) {
       const hyp = 1 - sm(T_DROP, T_DROP + 1.6, ce);
       if (a < 1) { // a glow on the suit from the hyperspace outside, then the cold light of the station
         g.save(); g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(M.x + 10, M.y, 4, M.x + 10, M.y, 60); gl.addColorStop(0, `rgba(110,170,255,${(0.1 + 0.2 * hyp) * (1 - a)})`); gl.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gl; g.fillRect(M.x - 70, M.y - 70, 160, 140); g.restore();
-        g.save(); g.globalAlpha = 1 - a; g.translate(pcx, 0); g.scale(Math.cos(yaw), 1); g.translate(-pcx, 0); drawPilot(g, { ...p, onGround: true, vx: 0, ball: false }, { t: ce, blink: 0, aim: '', morphT: 1, fire: 0, run: 0 }, null); g.restore();
+        g.save(); g.globalAlpha = 1 - a; if (orbOk) drawOrbit(ce); else { g.translate(pcx, 0); g.scale(Math.cos(yaw), 1); g.translate(-pcx, 0); drawPilot(g, { ...p, onGround: true, vx: 0, ball: false }, { t: ce, blink: 0, aim: '', morphT: 1, fire: 0, run: 0 }, null); } g.restore();
       }
       if (a > 0) { g.globalAlpha = a; g.drawImage(gc, 0, 0, CW, CH, cam.x, cam.y, W, H); g.globalAlpha = 1; }
       if (a < 1 && Z > 5) { // the visor
-        const cs = Math.cos(roll), sn = Math.sin(roll), dx = (V.x - C.x) * Z, dy = (V.y - C.y) * Z, sx = CW / 2 + dx * cs - dy * sn, sy = CH / 2 + dx * sn + dy * cs, rxp = 1.95 * Z, ryp = 2.75 * Z;
+        const cs = Math.cos(roll), sn = Math.sin(roll), dx = (V.x - C.x) * Z, dy = (V.y - C.y) * Z, sx = CW / 2 + dx * cs - dy * sn, sy = CH / 2 + dx * sn + dy * cs, rxp = 3.05 * Z, ryp = 3.3 * Z;
         const rim = Math.max(0.6, 0.55 * Z / 40);
-        g.save(); g.beginPath(); g.ellipse(V.x, V.y, 1.95, 2.75, 0, 0, TAU); g.clip(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1 - a; visorScene(sx, sy, rxp, ryp, 1 - a); g.restore();
-        g.save(); g.globalAlpha = 1 - a; g.strokeStyle = '#161f2e'; g.lineWidth = 0.7 * rim; g.beginPath(); g.ellipse(V.x, V.y, 2.1, 2.9, 0, 0, TAU); g.stroke(); g.strokeStyle = 'rgba(200,225,255,.55)'; g.lineWidth = 0.14 * rim; g.beginPath(); g.ellipse(V.x, V.y, 1.95, 2.75, 0, 0, TAU); g.stroke(); g.restore();
+        g.save(); g.beginPath(); g.ellipse(V.x, V.y, 3.05, 3.3, 0, 0, TAU); g.clip(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1 - a; visorScene(sx, sy, rxp, ryp, 1 - a); g.restore();
+        g.save(); g.globalAlpha = 1 - a; g.strokeStyle = '#161f2e'; g.lineWidth = 0.7 * rim; g.beginPath(); g.ellipse(V.x, V.y, 3.2, 3.45, 0, 0, TAU); g.stroke(); g.strokeStyle = 'rgba(200,225,255,.55)'; g.lineWidth = 0.14 * rim; g.beginPath(); g.ellipse(V.x, V.y, 3.05, 3.3, 0, 0, TAU); g.stroke(); g.restore();
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
       // opening flash: the hyperspace flash of the arrival fades into the shot
@@ -118,5 +140,5 @@ export function playOpening({ cv, g, game, soundOn, root }) {
       if (ce >= T2) finish();
     }
     raf = requestAnimationFrame((n) => { last = n; frame(n); });
-  });
+  }));
 }
