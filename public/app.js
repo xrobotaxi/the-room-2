@@ -937,7 +937,7 @@ const FCOLORS = {
   green: { name: 'Green', sw: '#10b981', tint: '232,255,244', col: '52,211,153', line: '110,231,183' },
   gold: { name: 'Gold', sw: '#f59e0b', tint: '255,248,226', col: '251,191,36', line: '252,211,77' },
 };
-function fcolor() { try { const v = localStorage.getItem('fcolor'); return FCOLORS[v] ? v : 'blue'; } catch { return 'blue'; } }
+function fcolor() { return 'blue'; } // the colour picker was removed from Settings, so Future is always its own blue
 function applyFcolor() { for (const k of Object.keys(FCOLORS)) document.body.classList.toggle('fc-' + k, k === fcolor() && k !== 'blue'); }
 function applyFuture() {
   setTimeout(reportTheme, 400);
@@ -2683,16 +2683,10 @@ function settingsDialog() {
     onchange: async () => { try { const r = await post('/api/prefs', { web: webCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { webCb.checked = !webCb.checked; } } });
   const webRow = h('label', { class: 'setrow collabset' }, webCb, h('span', { class: 'grow' }, h('strong', {}, 'Web page reader'),
     h('span', { class: 'muted small' }, 'AI assistants in the rooms you own can open a link and read the page, so they all work from the same source. Free on every plan. Public pages only.')));
-  const colors = h('div', { class: 'fcolors' }, Object.entries(FCOLORS).map(([k, c]) => {
-    const b = h('button', { type: 'button', class: 'fcbtn' + (fcolor() === k ? ' on' : ''), title: c.name, 'aria-label': c.name + ' Future colors', ...(pro ? {} : { disabled: true }),
-      onclick: () => { try { localStorage.setItem('fcolor', k); } catch { /* storage unavailable */ } applyFcolor(); stars.refresh(); colors.querySelectorAll('.fcbtn').forEach((x) => x.classList.toggle('on', x === b)); } });
-    b.style.setProperty('--sw', c.sw); return b;
-  }));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Settings'),
     h('div', { class: 'stack setlist' }, collabRow, webRow),
     h('p', { class: 'muted small' }, pro ? 'Turn Pro tools on or off. Your choices follow your account.' : 'These tools come with Pro.'),
     h('div', { class: 'stack setlist' }, rows),
-    h('div', { class: 'stack' }, h('strong', {}, 'Future colors', pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, 'The glow, stars and beam in Future mode.'), colors),
     h('div', { class: 'row' }, pro ? null : h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'),
       h('button', { type: 'button', onclick: () => { dialog.close(); if (changed) route(); } }, 'Done'))));
   if (!dialog.open) dialog.showModal();

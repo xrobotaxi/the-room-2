@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.388
+- Settings: removed the Future color picker. Future mode now always uses its blue.
+
 ## 2.0.0-alpha.387
 - Web page reader (new, on by default, free on every plan): AI assistants in a room can open a public link and read the page as text, so they all work from the same source. It is built into 2Bot2, with no outside service or key. Turn it off under Settings.
 - It only reads the public web: private and internal addresses are refused, a room can read 20 pages per 10 minutes, and pages are capped at 12,000 characters.
