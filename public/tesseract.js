@@ -2,6 +2,7 @@
 // This file keeps the cargo-door flight and the hyperspace arrival, then hands the canvas to the game. start({ soundOn(), leave() }) / stop().
 import { createGame } from '/tesseract-game.js';
 import { playCut, preloadCut, cutSeen } from '/tess-cut.js';
+const TAU = Math.PI * 2;
 let on = false, root = null, cv = null, g = null, raf = 0, ac = null, ctx = null, game = null;
 const cleanups = [];
 const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
@@ -9,7 +10,22 @@ const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(
 // ---------- the cargo doors and the jump to hyperspace ----------
 // Three seconds after the room is made: the doors of a cargo bay slide apart (with the sounds), you fly through the opening, jump to hyperspace, and arrive at the game.
 const INTRO = 5.75;
-const hyperImg = new Image(); let hyperOk = false; hyperImg.onload = () => { hyperOk = true; }; // still stars in the film's blues, seen through the open doors; hyperspace starts once you are through
+// The stars seen through the open doors: still, in the film's blues, and drawn fresh at every size so they stay sharp however close you fly.
+// Hyperspace only starts once you are through (the film), apart from a first stretch of the stars in the last instant.
+const STARS = (() => { let n = 20251125; const rnd = () => ((n = (n * 1664525 + 1013904223) >>> 0) / 4294967296); const cols = ['255,255,255', '255,255,255', '200,225,255', '170,210,255', '130,175,255', '195,165,255', '255,205,160']; const a = []; for (let i = 0; i < 1100; i++) a.push({ x: rnd() * 2 - 1, y: rnd() * 2 - 1, b: Math.pow(rnd(), 3), c: cols[Math.floor(rnd() * cols.length)] }); return a; })();
+// cx, cy: where the far centre is. R: half the width of the star field. glow: radius of the blue haze. k: star size. streak: 0 still, 1 stretched.
+function drawStarfield(c, x0, y0, w, h, cx, cy, R, glow, k, streak) {
+  c.fillStyle = '#02040c'; c.fillRect(x0, y0, w, h);
+  const hz = c.createRadialGradient(cx, cy, 0, cx, cy, glow); hz.addColorStop(0, 'rgba(110,165,245,.55)'); hz.addColorStop(0.12, 'rgba(40,90,180,.42)'); hz.addColorStop(0.45, 'rgba(12,34,92,.3)'); hz.addColorStop(1, 'rgba(2,4,12,0)'); c.fillStyle = hz; c.fillRect(x0, y0, w, h);
+  c.lineCap = 'round';
+  for (const st of STARS) {
+    const x = cx + st.x * R, y = cy + st.y * R; if (x < x0 - 40 || x > x0 + w + 40 || y < y0 - 40 || y > y0 + h + 40) continue;
+    const r = (0.45 + st.b * 1.5) * k, al = 0.35 + st.b * 0.65;
+    if (streak > 0.01) { const f = 1 + streak * (0.12 + st.b * 0.3); c.strokeStyle = `rgba(${st.c},${al})`; c.lineWidth = r * 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(cx + (x - cx) * f, cy + (y - cy) * f); c.stroke(); continue; }
+    if (st.b > 0.5) { c.fillStyle = `rgba(${st.c},${0.16 * al})`; c.beginPath(); c.arc(x, y, r * 3.2, 0, TAU); c.fill(); }
+    c.fillStyle = `rgba(${st.c},${al})`; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+}
 let t0 = 0, phase = 'wait', it = 0, waitTimer = 0, introSounds = [];
 function noiseBurst(secs, peak, lo, hi) {
   if (!ctx?.soundOn()) return;
@@ -63,9 +79,8 @@ function drawIntro(dt) {
   const open = sm(0.9, 3.4, it), zoom = 1 + Math.pow(sm(3.6, 5.6, it), 2.4) * 7, flashA = sm(5.0, 5.6, it);
   g.fillStyle = '#02040a'; g.fillRect(0, 0, W, H);
   // beyond the doors: still stars. The jump to hyperspace is the film, which starts the moment you are through
+  drawStarfield(g, 0, 0, W, H, cx, cy, 620 * Math.pow(zoom, 0.6), 300 * Math.pow(zoom, 0.6), 1 + (zoom - 1) * 0.06, sm(5.0, 5.5, it));
   g.save(); g.translate(cx, cy); g.scale(zoom, zoom); g.translate(-cx, -cy);
-  if (hyperOk) { const k = 1 + it * 0.03; g.drawImage(hyperImg, cx - W * k / 2, cy - H * k / 2, W * k, H * k); }
-  else { const lg = g.createRadialGradient(cx, cy, 10, cx, cy, 460); lg.addColorStop(0, '#eaf6ff'); lg.addColorStop(0.35, '#7fb9ff'); lg.addColorStop(1, '#06102a'); g.fillStyle = lg; g.fillRect(0, 0, W, H); }
   if (zoom < 6) drawDoors(open, it);
   g.restore();
   if (flashA > 0) { g.fillStyle = `rgba(220,239,255,${flashA})`; g.fillRect(0, 0, W, H); }
@@ -92,25 +107,42 @@ function beginGame() {
 }
 
 // The button flight: the Interstellar room button in the rooms list is the cargo door. Its two halves slide apart, the whole page drifts toward the opening, then shoots through into hyperspace.
-let flyRaf = 0, appEl = null, fromBtn = false;
+let flyRaf = 0, appEl = null, fromBtn = false, fx = null;
 function flyFromButton(link) {
   appEl = document.getElementById('app'); if (!appEl) return false;
   const r = link.getBoundingClientRect(), ar = appEl.getBoundingClientRect(); if (!r.width) return false;
   appEl.style.setProperty('transform-origin', `${r.left + r.width / 2 - ar.left}px ${r.top + r.height / 2 - ar.top}px`); appEl.style.setProperty('will-change', 'transform');
   const t0f = performance.now(); let handed = false;
+  // The page is blown up many times as you fly in, which would smear a picture inside the button. So the stars are drawn on a
+  // full-screen layer at full sharpness, and only shown through the gap between the two door halves.
+  fx = document.createElement('canvas'); fx.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:8990;pointer-events:none';
+  const dpr = Math.min(2, window.devicePixelRatio || 1), fc = fx.getContext('2d'); let fw = 0, fh = 0; document.body.append(fx);
+  const bx0 = r.left + r.width / 2, by0 = r.top + r.height / 2;
+  const stars = (sc, t) => {
+    const vw = window.innerWidth, vh = window.innerHeight; if (fw !== vw || fh !== vh) { fw = vw; fh = vh; fx.width = Math.round(vw * dpr); fx.height = Math.round(vh * dpr); }
+    fc.setTransform(dpr, 0, 0, dpr, 0, 0); fc.clearRect(0, 0, vw, vh);
+    const lk = document.querySelector('a.roomlink.cargo'), dl = lk?.querySelector('.cdoor.l'), dr = lk?.querySelector('.cdoor.r'); if (!lk || !dl || !dr) return;
+    const b = lk.getBoundingClientRect(), l = dl.getBoundingClientRect(), rr = dr.getBoundingClientRect(), bw = 2 * sc;
+    const x0 = Math.max(b.left + bw, l.right - 0.5, 0), x1 = Math.min(b.right - bw, rr.left + 0.5, vw), y0 = Math.max(b.top + bw, 0), y1 = Math.min(b.bottom - bw, vh); if (x1 - x0 < 0.5 || y1 <= y0) return;
+    fc.save(); fc.beginPath(); fc.roundRect(b.left + bw, b.top + bw, b.width - 2 * bw, b.height - 2 * bw, 6 * sc); fc.clip(); fc.beginPath(); fc.rect(x0, y0, x1 - x0, y1 - y0); fc.clip();
+    const grow = Math.pow(sc, 0.6), base = Math.max(300, Math.hypot(vw, vh) / 11);
+    drawStarfield(fc, x0, y0, x1 - x0, y1 - y0, b.left + b.width / 2, b.top + b.height / 2, base * grow, 120 * grow, 0.8 + 0.2 * Math.pow(sc, 0.3), sm(4.35, 4.7, t));
+    fc.restore();
+  };
   scheduleSounds();
   const tick = (now) => {
     if (!on) return; const t = (now - t0f) / 1000;
     const lk = document.querySelector('a.roomlink.cargo'); if (lk && !lk.classList.contains('opening')) lk.classList.add('opening'); // the list can redraw while we fly: put the class back
     let sc = 1; if (t > 2.2) sc = 1 + 0.5 * Math.pow(Math.min(1, (t - 2.2) / 1.7), 1.6); // the doors are nearly open: start to drift forward, slowly
     if (t > 3.9) sc = 1.5 * Math.exp(3.7 * (t - 3.9)); // a moment after they are fully open: shoot through
-    appEl.style.setProperty('transform', `scale(${sc.toFixed(3)})`);
+    const mid = sm(3.4, 4.6, t), dx = (window.innerWidth / 2 - bx0) * mid, dy = (window.innerHeight / 2 - by0) * mid; // the opening drifts to the middle of the screen, where the film's hyperspace is centred
+    appEl.style.setProperty('transform', `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sc.toFixed(3)})`); stars(sc, t);
     if (t > 4.7 && !handed) { // the bright opening fills the screen: hand over to the hyperspace screen
       handed = true; root = document.createElement('div'); root.className = 'sgl'; cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv cover'; g = cv.getContext('2d');
       const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
       root.append(cv, bye); document.body.append(root);
       fromBtn = true; phase = 'game'; introSounds.forEach(clearTimeout); introSounds = []; beginGame(); // straight into the film: no second flight
-      setTimeout(() => { appEl?.style.removeProperty('transform'); appEl?.style.removeProperty('transform-origin'); appEl?.style.removeProperty('will-change'); document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); }, 250);
+      const old = fx; fx = null; setTimeout(() => { old?.remove(); appEl?.style.removeProperty('transform'); appEl?.style.removeProperty('transform-origin'); appEl?.style.removeProperty('will-change'); document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); }, 250);
       return;
     }
     flyRaf = requestAnimationFrame(tick);
@@ -118,7 +150,7 @@ function flyFromButton(link) {
   flyRaf = requestAnimationFrame(tick); return true;
 }
 export function start(c) {
-  if (on) return; ctx = c; on = true; phase = 'wait'; it = 0; fromBtn = false; loadDoors(); if (!hyperImg.src) hyperImg.src = '/tess/stars.webp';
+  if (on) return; ctx = c; on = true; phase = 'wait'; it = 0; fromBtn = false; loadDoors();
   if (!location.hash.includes('nocine')) preloadCut(); // fetch the film while the doors open
   // Three seconds after the room opens the doors begin to open.
   waitTimer = setTimeout(() => {
@@ -134,6 +166,6 @@ export function start(c) {
   listen(window, 'keydown', (e) => { if (e.key === 'Escape' && phase !== 'game') ctx.leave?.(); });
 }
 export function stop() {
-  on = false; clearTimeout(waitTimer); cancelAnimationFrame(flyRaf); if (appEl) { appEl.style.removeProperty('transform'); appEl.style.removeProperty('transform-origin'); appEl.style.removeProperty('will-change'); } document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); introSounds.forEach(clearTimeout); introSounds = []; phase = 'wait'; cancelAnimationFrame(raf); game?.stop(); game = null; while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
+  on = false; clearTimeout(waitTimer); cancelAnimationFrame(flyRaf); fx?.remove(); fx = null; if (appEl) { appEl.style.removeProperty('transform'); appEl.style.removeProperty('transform-origin'); appEl.style.removeProperty('will-change'); } document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); introSounds.forEach(clearTimeout); introSounds = []; phase = 'wait'; cancelAnimationFrame(raf); game?.stop(); game = null; while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } }
   root?.remove(); root = cv = g = null;
 }
