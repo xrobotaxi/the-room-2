@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.392
+- Tesseract Station intro: the open Interstellar button now shows still stars in the film's blues, so hyperspace only starts once you fly in. The film plays in the same 16:9 area as the game instead of filling the whole window, so the two match on wide screens. The title is back: TESSERACT STATION flies in while the camera orbits the astronaut, and the film ends on the title screen with BEGIN.
+
 ## 2.0.0-alpha.391
 - Tesseract Station: one intro instead of two. The open Interstellar room button now shows the film's own hyperspace picture behind its doors, and the film starts the moment you fly through, with no second drawn flight and no title screen in between. A new player goes door, film, game. A player with a saved game sees only the hyperspace jump and lands on the title screen with CONTINUE. The old drawn hyperspace flight and its two sounds are removed.
 

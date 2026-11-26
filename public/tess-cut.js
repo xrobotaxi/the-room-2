@@ -23,9 +23,10 @@ export function preloadCut() {
 }
 
 // Resolves when the cutscene has handed over to the game (finished, skipped, or could not play).
-// flash: the film opens out of the bright light at the end of the cargo-door flight instead of fading in from the game.
+// flash: the film opens out of a burst of light at the end of the cargo-door flight instead of fading in from the game.
+// title: the game's title flies in during the orbit, so the film ends on the title screen.
 // short: only the hyperspace jump, for a player who already has a saved game.
-export function playCut({ cv, root, soundOn, flash, short }) {
+export function playCut({ cv, root, soundOn, flash, short, title }) {
   return new Promise((resolve) => {
     if (!root || !cv) return resolve('none');
     const v = warm || document.createElement('video'); warm = null;
@@ -34,21 +35,34 @@ export function playCut({ cv, root, soundOn, flash, short }) {
     v.muted = !(soundOn?.() ?? true);
     const wrap = document.createElement('div'); wrap.className = 'tessCut';
     wrap.style.cssText = 'position:absolute;z-index:6;overflow:hidden;background:#000;opacity:0;transition:opacity .35s ease;pointer-events:auto;cursor:pointer';
-    if (flash) { wrap.style.background = '#dcefff'; wrap.style.transition = 'none'; wrap.style.opacity = '1'; }
-    v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block' + (flash ? ';opacity:0;transition:opacity .55s ease' : '');
+    // The burst of light covers the whole screen; the film itself sits exactly on the game picture, so the two are the same size.
+    let burst = null; if (flash) { burst = document.createElement('div'); burst.style.cssText = 'position:absolute;inset:0;z-index:7;background:#dcefff;opacity:1;transition:opacity .7s ease;pointer-events:none'; wrap.style.transition = 'none'; wrap.style.opacity = '1'; }
+    const noBurst = () => { if (burst) { const b = burst; burst = null; b.style.opacity = '0'; setTimeout(() => b.remove(), 750); } };
+    v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block';
     const text = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;pointer-events:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;' + css; wrap.append(d); return d; };
-    const suit = text('left:4.5%;top:7%;color:#9fe8ff;font-size:clamp(9px,1.25vw,15px);letter-spacing:.14em;line-height:1.9;text-shadow:0 0 8px rgba(80,200,255,.8);white-space:pre');
-    const radio = text('left:8%;right:8%;bottom:9%;text-align:center;color:#fff;font-size:clamp(11px,1.6vw,20px);letter-spacing:.03em;text-shadow:0 2px 6px #000,0 0 14px rgba(0,0,0,.9)');
-    const skip = text('right:3%;bottom:4%;color:rgba(220,235,255,.75);font-size:clamp(9px,1.05vw,13px);letter-spacing:.12em;text-shadow:0 1px 4px #000');
+    const suit = text('left:4.5%;top:7%;color:#9fe8ff;font-size:1.3em;letter-spacing:.14em;line-height:1.9;text-shadow:0 0 8px rgba(80,200,255,.8);white-space:pre');
+    const radio = text('left:8%;right:8%;bottom:9%;text-align:center;color:#fff;font-size:1.7em;letter-spacing:.03em;text-shadow:0 2px 6px #000,0 0 14px rgba(0,0,0,.9)');
+    const skip = text('right:3%;bottom:4%;color:rgba(220,235,255,.75);font-size:1.1em;letter-spacing:.12em;text-shadow:0 1px 4px #000');
     skip.textContent = 'SPACE OR TAP TO SKIP';
+    // The title, laid out where the title screen draws it (960x540 picture; 1em is 1% of the width), so the film dissolves onto it.
+    let dim = null, tName = null, tSub = null, tLine = null, tGo = null;
+    if (title) {
+      dim = text('inset:0;background:rgb(1,3,10);opacity:0');
+      tName = text('left:0;right:0;top:25.2%;text-align:center;color:#fff;font-weight:800;font-size:6.667em;line-height:1;text-shadow:0 0 .38em rgba(120,200,255,.8);opacity:0;transform-origin:50% 50%');
+      tName.textContent = 'TESSERACT';
+      tSub = text('left:0;right:0;top:38.1%;text-align:center;color:rgba(180,220,255,.9);font-weight:600;font-size:2.292em;line-height:1;opacity:0'); tSub.textContent = 'S T A T I O N';
+      tLine = text('left:40.625%;width:18.75%;top:44.4%;height:.4%;background:rgba(255,190,110,.8);opacity:0;transform-origin:50% 50%');
+      tGo = text('left:0;right:0;top:52.5%;text-align:center;color:#fff;font-weight:700;font-size:2.083em;line-height:1;opacity:0'); tGo.textContent = '> BEGIN <';
+    }
     wrap.prepend(v);
     // Sit exactly over the game picture, whatever size the canvas is shown at.
-    const place = () => { const a = cv.getBoundingClientRect(), b = root.getBoundingClientRect(); wrap.style.left = (a.left - b.left) + 'px'; wrap.style.top = (a.top - b.top) + 'px'; wrap.style.width = a.width + 'px'; wrap.style.height = a.height + 'px'; };
+    // The canvas letterboxes its 16:9 picture, so the film takes that same 16:9 area, not the whole window.
+    const place = () => { const a = cv.getBoundingClientRect(), b = root.getBoundingClientRect(); const w = Math.min(a.width, a.height * 16 / 9), h = w * 9 / 16; wrap.style.left = (a.left - b.left + (a.width - w) / 2) + 'px'; wrap.style.top = (a.top - b.top + (a.height - h) / 2) + 'px'; wrap.style.width = w + 'px'; wrap.style.height = h + 'px'; wrap.style.fontSize = (w / 100) + 'px'; };
     if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
-    place(); root.append(wrap);
+    place(); root.append(wrap); if (burst) root.append(burst);
     let done = false, leaving = false, raf = 0, guard = 0;
     const finish = (why) => {
-      if (done) return; done = true;
+      if (done) return; done = true; noBurst();
       cancelAnimationFrame(raf); clearTimeout(guard); window.removeEventListener('resize', place); window.removeEventListener('keydown', onKey, true); wrap.removeEventListener('pointerdown', onTap);
       if (!short) { try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* storage unavailable */ } }
       resolve(why);
@@ -68,6 +82,7 @@ export function playCut({ cv, root, soundOn, flash, short }) {
       else if (!['Tab', 'F5', 'F11', 'F12'].includes(e.key)) { e.stopImmediatePropagation(); } // the game must not act on keys pressed during the film
     };
     const onTap = (e) => { e.preventDefault(); leave('skipped', true); };
+    const ease = (x, a, b) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
     const lines = (set, now) => set.filter(([a, b]) => now >= a && now < b);
     const typed = (a, s, now) => s.slice(0, Math.max(0, Math.floor((now - a) * 34)));
     const tick = () => {
@@ -76,13 +91,18 @@ export function playCut({ cv, root, soundOn, flash, short }) {
       suit.textContent = lines(SUIT, now).map(([a, , s]) => typed(a, s, now)).join('\n'); suit.style.opacity = String(Math.min(1, Math.max(0, (9.2 - now) / 0.6)));
       const r = lines(RADIO, now)[0]; radio.textContent = r ? r[2] : '';
       skip.style.opacity = now > 12.5 ? '0' : '1';
+      if (title) { // the title flies in from close up as the camera orbits, then the picture dims to the title screen and BEGIN appears
+        const k = ease(now, 10.6, 12.3); tName.style.opacity = String(k); tName.style.transform = `scale(${(1 + (1 - k) * 1.9).toFixed(3)})`; tName.style.letterSpacing = ((1 - k) * 0.5).toFixed(3) + 'em';
+        const k2 = ease(now, 12.1, 13.0); tSub.style.opacity = String(k2); tLine.style.opacity = String(k2); tLine.style.transform = `scaleX(${k2.toFixed(3)})`;
+        dim.style.opacity = String(0.62 * ease(now, 13.3, 15.4)); tGo.style.opacity = String(ease(now, 14.6, 15.5));
+      }
       if (short && now >= SHORT_END) leave('short', true);
       if (now >= END_AT) leave('ended');
     };
     window.addEventListener('resize', place); window.addEventListener('keydown', onKey, true); wrap.addEventListener('pointerdown', onTap);
     v.addEventListener('error', () => { wrap.remove(); finish('error'); });
     v.addEventListener('ended', () => leave('ended'));
-    const begin = () => { wrap.style.opacity = '1'; v.style.opacity = '1'; raf = requestAnimationFrame(tick); };
+    const begin = () => { wrap.style.opacity = '1'; noBurst(); raf = requestAnimationFrame(tick); };
     // If it cannot start within a few seconds (slow line, blocked playback), go straight to the game instead of a black screen.
     guard = setTimeout(() => { if (!done && (v.currentTime || 0) < 0.05) { wrap.remove(); try { v.pause(); } catch { /* ignore */ } finish('timeout'); } }, 6000);
     try { v.currentTime = 0; } catch { /* not seekable yet */ }

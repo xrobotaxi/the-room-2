@@ -9,7 +9,7 @@ const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(
 // ---------- the cargo doors and the jump to hyperspace ----------
 // Three seconds after the room is made: the doors of a cargo bay slide apart (with the sounds), you fly through the opening, jump to hyperspace, and arrive at the game.
 const INTRO = 5.75;
-const hyperImg = new Image(); let hyperOk = false; hyperImg.onload = () => { hyperOk = true; }; // the film's first frame: what is seen through the open doors
+const hyperImg = new Image(); let hyperOk = false; hyperImg.onload = () => { hyperOk = true; }; // still stars in the film's blues, seen through the open doors; hyperspace starts once you are through
 let t0 = 0, phase = 'wait', it = 0, waitTimer = 0, introSounds = [];
 function noiseBurst(secs, peak, lo, hi) {
   if (!ctx?.soundOn()) return;
@@ -62,7 +62,7 @@ function drawIntro(dt) {
   it += dt; const W = 960, H = 540, cx = W / 2, cy = H / 2;
   const open = sm(0.9, 3.4, it), zoom = 1 + Math.pow(sm(3.6, 5.6, it), 2.4) * 7, flashA = sm(5.0, 5.6, it);
   g.fillStyle = '#02040a'; g.fillRect(0, 0, W, H);
-  // beyond the doors: the hyperspace the film opens on, so the film can start the moment you are through
+  // beyond the doors: still stars. The jump to hyperspace is the film, which starts the moment you are through
   g.save(); g.translate(cx, cy); g.scale(zoom, zoom); g.translate(-cx, -cy);
   if (hyperOk) { const k = 1 + it * 0.03; g.drawImage(hyperImg, cx - W * k / 2, cy - H * k / 2, W * k, H * k); }
   else { const lg = g.createRadialGradient(cx, cy, 10, cx, cy, 460); lg.addColorStop(0, '#eaf6ff'); lg.addColorStop(0.35, '#7fb9ff'); lg.addColorStop(1, '#06102a'); g.fillStyle = lg; g.fillRect(0, 0, W, H); }
@@ -87,8 +87,9 @@ function beginGame() {
   if (!on) return;
   game.start();
   if (!cine) return;
-  // No saved game: the whole film, then straight into the game. A saved game: only the jump, then the title screen with CONTINUE.
-  if (game.hasSave) cut({ flash: true, short: true }); else game.beginNew();
+  // No saved game: the whole film, with the title flying in during the orbit, ending on the title screen with BEGIN.
+  // A saved game: only the jump, then the title screen with CONTINUE.
+  if (game.hasSave) cut({ flash: true, short: true }); else game.playIntro({ flash: true, title: true });
 }
 
 // The button flight: the Interstellar room button in the rooms list is the cargo door. Its two halves slide apart, the whole page drifts toward the opening, then shoots through into hyperspace.
@@ -118,7 +119,7 @@ function flyFromButton(link) {
   flyRaf = requestAnimationFrame(tick); return true;
 }
 export function start(c) {
-  if (on) return; ctx = c; on = true; phase = 'wait'; it = 0; fromBtn = false; loadDoors(); if (!hyperImg.src) hyperImg.src = '/tess/hyper.webp';
+  if (on) return; ctx = c; on = true; phase = 'wait'; it = 0; fromBtn = false; loadDoors(); if (!hyperImg.src) hyperImg.src = '/tess/stars.webp';
   if (!location.hash.includes('nocine')) preloadCut(); // fetch the film while the doors open
   // Three seconds after the room opens the doors begin to open.
   waitTimer = setTimeout(() => {
