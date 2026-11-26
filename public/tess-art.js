@@ -87,7 +87,7 @@ export function makeBackdrop(th) {
     const hole = holeLayer(sky.width, sky.height, 760, 230, 74), far = starLayer(sky.width, sky.height, 260, 11, ['#fff', '#cfe0ff', '#ffe6c8']), near = starLayer(sky.width, sky.height, 80, 12, ['#fff', '#bcd4ff']);
     const girders = mkc(sky.width + 400, sky.height), gc = girders.getContext('2d'); gc.fillStyle = '#05070d'; gc.strokeStyle = '#05070d';
     for (let i = 0; i < 7; i++) { const x = i * 190 + 30, w = 26 + (i * 37) % 30; gc.fillRect(x, 0, w, girders.height); gc.fillRect(x - 40, 120 + (i * 53) % 260, w + 140, 14); gc.fillStyle = 'rgba(255,190,110,.5)'; for (let k = 0; k < 6; k++) if ((i + k) % 3) gc.fillRect(x + 6, 40 + k * 90, 3, 5); gc.fillStyle = '#05070d'; }
-    return { draw(g2, cx, cy, t) { g2.drawImage(sky, -cx * .02 - 20, -cy * .02 - 10); g2.globalAlpha = .9; g2.drawImage(far, -cx * .05 - 10, -cy * .05 - 10); g2.drawImage(hole, -cx * .035 - 20, -cy * .035 - 10); g2.drawImage(near, -cx * .09 - 10, -cy * .09 - 10); g2.globalAlpha = 1; g2.globalAlpha = .55; g2.drawImage(girders, -((cx * .16) % 190) - 60, -cy * .06, girders.width, girders.height); g2.globalAlpha = 1; const tw = Math.sin(t * 2.3) * .5 + .5; g2.fillStyle = `rgba(255,170,90,${.04 + tw * .03})`; g2.fillRect(0, 0, W, H); } };
+    return { draw(g2, cx, cy, t) { g2.drawImage(sky, -cx * .02 - 20, -cy * .02 - 10); g2.globalAlpha = .9; g2.drawImage(far, -cx * .05 - 10, -cy * .05 - 10); g2.drawImage(near, -cx * .09 - 10, -cy * .09 - 10); g2.globalAlpha = 1; g2.globalAlpha = .55; g2.drawImage(girders, -((cx * .16) % 190) - 60, -cy * .06, girders.width, girders.height); g2.globalAlpha = 1; const tw = Math.sin(t * 2.3) * .5 + .5; g2.fillStyle = `rgba(255,170,90,${.04 + tw * .03})`; g2.fillRect(0, 0, W, H); } };
   }
   if (th === 1) {
     const sky = mkc(W + 220, H + 160), c = sky.getContext('2d'); const g = c.createLinearGradient(0, 0, 0, sky.height); g.addColorStop(0, '#050c1c'); g.addColorStop(.45, '#16324c'); g.addColorStop(.7, '#4b86a0'); g.addColorStop(1, '#9fd0d8'); c.fillStyle = g; c.fillRect(0, 0, sky.width, sky.height);
@@ -204,13 +204,15 @@ function drawPilotSprite(g, p, o, emit) {
   emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 40, 12, '210,235,255', .1); });
 }
 // The status light on his chest blinks Morse code at the start of every board: dot 0.16s, dash 3 dots, 1 dot between marks, 3 between letters.
-// The first two boards send EUREKA; the last board sends STAY.
-const MORSE = { E: '.', U: '..-', R: '.-.', K: '-.-', A: '.-', S: '...', T: '-', Y: '-.--' };
+// The Docking Ring sends EUREKA, the last board STAY; under the Tidal Wing hatch he gets a longer message (the bomb-climb lesson).
+const MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..', '.': '.-.-.-', ',': '--..--', ' ': '' };
 const morseCache = {};
-function morseOf(word) { return morseCache[word] ||= (() => { const out = []; let t = 0; word.split('').forEach((ch, li) => { if (li) t += 0.48; MORSE[ch].split('').forEach((m, i) => { if (i) t += 0.16; const d = m === '.' ? 0.16 : 0.48; out.push([t, t + d]); t += d; }); }); out.total = t; return out; })(); }
-export const morseLen = (word) => morseOf(word).total;
-export function morseLight(t, word = 'EUREKA') { const on = morseOf(word); if (t < 0 || t > on.total) return 0; for (const [a, b] of on) if (t >= a && t < b) return 2; return 1; } // 0 off, 1 lamp dim between marks, 2 lit
-// An idle chest lamp: dim cyan always, bright warm white while the code is sending.
+// marks as [start, end] seconds; sp scales the whole speed (1 = slow and readable, smaller = faster); ends[i] is when character i has finished
+function morseOf(word, sp = 1) { return morseCache[word + '|' + sp] ||= (() => { const out = [], ends = []; let t = 0; word.split('').forEach((ch, li) => { if (li) t += 0.48 * sp; if (ch === ' ') t += 0.48 * sp; (MORSE[ch] || '').split('').forEach((m, i) => { if (i) t += 0.16 * sp; const d = (m === '.' ? 0.16 : 0.48) * sp; out.push([t, t + d]); t += d; }); ends.push(t); }); out.total = t; out.ends = ends; return out; })(); }
+export const morseLen = (word, sp = 1) => morseOf(word, sp).total;
+export const morseSoFar = (t, word, sp = 1) => { const e = morseOf(word, sp).ends; let n = 0; while (n < e.length && e[n] <= t) n++; return word.slice(0, n); }; // the letters sent so far
+export function morseLight(t, word = 'EUREKA', sp = 1) { const on = morseOf(word, sp); if (t < 0 || t > on.total) return 0; for (const [a, b] of on) if (t >= a && t < b) return 2; return 1; } // 0 off, 1 lamp dim between marks, 2 lit
+
 function chestLight(g, o, emit, cx, fy, f) {
   const x = 4.4, y = -31.4, on = o.light > 1 ? 1 : 0;
   g.fillStyle = '#10151d'; g.beginPath(); g.arc(x, y, 1.9, 0, TAU); g.fill();

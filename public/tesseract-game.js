@@ -1,7 +1,7 @@
 // Tesseract Station: the game itself (Future theme, a room named "Interstellar"). A Metroid-style adventure in three connected sectors:
 // find new forms and tools, open the places they unlock, find the hidden rooms, and reach the guardian of the tesseract. Drawn on one canvas; nothing is sent to anyone.
 import { TS, PH, BOMB, loadSector, newPilot, stepPilot, bombBoost, moveX, moveY, ITEM_INFO } from '/tesseract-world.js';
-import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, morseLight, morseLen, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
+import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, morseLight, morseLen, morseSoFar, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
 import { createAudio } from '/tess-audio.js';
 
 const W = 960, H = 540, TAU = Math.PI * 2, SAVE_KEY = 'tesseract-save-v1';
@@ -50,7 +50,11 @@ export function createGame(cv, g, opts) {
   const keys = {}, press = {};
   let R = null, lv = null, p = null, items = [], foes = [], shots = [], bombs = [], parts = [], drops = [], emitQ = [], lights = [], lampList = [];
   let legendGlow = 0; // seconds the controls legend stays lit after the player first gets control
-  const morseWord = () => (lv && lv.id === 2 ? 'STAY' : 'EUREKA'); // EUREKA on the first two boards, STAY on the last
+  const morseWord = () => (lv && lv.id === 2 ? 'STAY' : lv && lv.id === 0 ? 'EUREKA' : ''); // EUREKA in the Docking Ring, STAY on the last board, nothing at the start of the Tidal Wing
+  // Under the Tidal Wing's air hatch, once he has the sphere and the bombs but not yet the thrusters, the lamp teaches him the bomb climb.
+  const HATCH_MSG = 'BALL. BOMB IN THE SHAFT. IT BLOWS IN TWO SECONDS AND THROWS YOU UP. DROP A SECOND BOMB WHILE YOU RISE. STEER ONTO THE LEDGE.', HATCH_SP = 0.3;
+  let hatchT = 99, hatchCool = 0;
+  const underHatch = () => lv && lv.id === 1 && R.ab.sphere && R.ab.bomb && !R.ab.thrust && p.y > 26 * TS && p.x + p.w / 2 > 56 * TS && p.x + p.w / 2 < 61 * TS;
   let morseT = 99, mode = 'title', menuSel = 0, t = 0, acc = 0, last = 0, inv = 0, shake = 0, fade = 1, fadeTo = 0, fadeCb = null, hurtFlash = 0, fireCd = 0, fireFlash = 0, morphT = 1, deadT = 0, endT = 0, itemBanner = null, card = null, toastQ = null, boss = null, bossSeal = false, saveFlash = 0, noteT = 0;
   const cam = { x: 0, y: 0 }; let raf = 0, stopped = false, hasSave = false, saveInfo = null;
   const cleanups = []; const listen = (tg, ev, fn, o) => { tg.addEventListener(ev, fn, o); cleanups.push(() => tg.removeEventListener(ev, fn, o)); };
@@ -65,7 +69,7 @@ export function createGame(cv, g, opts) {
   // ---------- sectors ----------
   function enterSector(i, at, keepBall) {
     if (seen) R.seen[R.sec] = Array.from(seen).join('');
-    R.sec = i; lv = loadSector(i); morseT = -1.2; // the chest light sends EUREKA at the start of every board
+    R.sec = i; lv = loadSector(i); morseT = -1.2; hatchT = 99; hatchCool = 0; // the chest light sends EUREKA at the start of every board
     for (const k of R.broken[i]) { const [x, y] = k.split(',').map(Number); lv.set(x, y, '.'); }
     for (const k of R.opened[i]) { const [x, y] = k.split(',').map(Number); lv.set(x, y, '.'); }
     items = lv.items.filter((it) => !R.taken[it.id]).map((it) => ({ ...it, x: it.tx * TS + 16, y: it.ty * TS + 16 }));
@@ -245,7 +249,12 @@ export function createGame(cv, g, opts) {
     parts = parts.filter((q) => q.life > 0); if (parts.length > 700) parts.splice(0, parts.length - 700);
     if (mode === 'title' || mode === 'cine') { updateAmbient(dt); return; }
     if (legendGlow > 0 && mode === 'play') legendGlow = Math.max(0, legendGlow - dt);
-    if (mode === 'play' && morseT < morseLen(morseWord()) + 1) morseT += dt;
+    if (mode === 'play' && morseWord() && morseT < morseLen(morseWord()) + 1) morseT += dt;
+    if (mode === 'play') {
+      hatchCool = Math.max(0, hatchCool - dt);
+      if (hatchT < morseLen(HATCH_MSG, HATCH_SP) + 25) hatchT += dt;
+      if (hatchT > morseLen(HATCH_MSG, HATCH_SP) + 25 && hatchCool <= 0 && underHatch()) { hatchT = -1; hatchCool = 40; } // it starts when he gets under the hatch and repeats if he comes back later
+    }
     if (mode === 'pause') return;
     if (mode === 'item') { itemBanner.t += dt; if (itemBanner.t > .7 && (press.jump || press.fire || press.enter)) { mode = 'play'; itemBanner = null; } return; }
     if (mode === 'dead') { deadT += dt; if (deadT > 1.6 && fadeTo === 0) { fadeTo = 1; fadeCb = respawn; } return; }
@@ -313,7 +322,7 @@ export function createGame(cv, g, opts) {
   const solidAt = (x, y) => lv.solid(x, y);
   function drawWorld(emit) {
     const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18);
-    if (th === 0 && holeOk) windowsOf(lv).forEach((r) => drawWindowView(r, emit, r.x < 20 * TS));
+    if (th === 0 && holeOk) windowsOf(lv).forEach((r) => { if (r.w >= 12 * TS) drawWindowView(r, emit, false); }); // only the big hangar window shows the black hole; the small airlock window at the start just shows stars
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) {
       const ch = lv.grid[ty][tx], px = tx * TS, py = ty * TS;
       if (ch === 'o') {
@@ -372,7 +381,7 @@ export function createGame(cv, g, opts) {
       if (e.kind === 'c') drawCrawler(g, e, t, emit); else if (e.kind === 'f') drawFlyer(g, e, t, emit, c.x, c.y); else if (e.kind === 't') drawTurret(g, e, t, emit, c.x, c.y); else drawBoss(g, e, t, emit, c.x, c.y);
     }
     // the pilot
-    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: morseLight(morseT, morseWord()) }, emit);
+    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: hatchT >= 0 && hatchT <= morseLen(HATCH_MSG, HATCH_SP) ? morseLight(hatchT, HATCH_MSG, HATCH_SP) : morseWord() ? morseLight(morseT, morseWord()) : 0 }, emit);
     // shots
     for (const s of shots) emit(() => {
       if (s.own === 'p') { g.strokeStyle = 'rgba(160,240,255,.9)'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x - s.vx * .03, s.y - s.vy * .03); g.lineTo(s.x, s.y); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); glowDot(g, s.x, s.y, 22, '120,225,255', .8); }
@@ -436,6 +445,13 @@ export function createGame(cv, g, opts) {
     // mission card
     if (card) { const a = Math.min(1, card.t / .8) * Math.min(1, (6 - card.t) / .8); g.save(); g.globalAlpha = a; hudText(card.title, W / 2, 140, 13, T.key, 'center', 700); hudText(card.sub, W / 2, 182, 38, '#ffffff', 'center', 700); g.fillStyle = T.key; g.fillRect(W / 2 - 60, 196, 120, 2); hudText(card.goal, W / 2, 224, 13, 'rgba(210,235,255,.9)', 'center'); g.restore(); }
     // toast / log text
+    if (hatchT >= 0 && hatchT < morseLen(HATCH_MSG, HATCH_SP) + 25) { // the message he is receiving, decoded as the lamp sends it
+      const done = hatchT >= morseLen(HATCH_MSG, HATCH_SP), got = morseSoFar(hatchT, HATCH_MSG, HATCH_SP), lit = !done && morseLight(hatchT, HATCH_MSG, HATCH_SP) === 2;
+      g.save(); g.globalAlpha = Math.min(1, (morseLen(HATCH_MSG, HATCH_SP) + 25 - hatchT) / 2); g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(got || ' ', 56), bw = Math.min(W - 80, 56 * 8 + 60), bh = Math.max(1, lines.length) * 19 + 34, bx = W / 2 - bw / 2, by = 76;
+      g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(bx, by, bw, bh); g.fillStyle = '#79c8ff'; g.fillRect(bx, by, 3, bh);
+      hudText(done ? 'MESSAGE FROM THE LAMP' : 'INCOMING SIGNAL', bx + 18, by + 17, 11, '#79c8ff'); g.fillStyle = lit ? '#fff3c4' : 'rgba(255,230,160,.25)'; g.beginPath(); g.arc(bx + bw - 16, by + 14, 4, 0, 6.3); g.fill();
+      lines.forEach((l, i) => hudText(l, bx + 18, by + 38 + i * 19, 13, '#e8f4ff')); g.restore();
+    }
     if (toastQ) { const a = Math.min(1, toastQ.t / .3) * Math.min(1, (toastQ.secs - toastQ.t) / .5); const txt = toastQ.type ? toastQ.text.slice(0, Math.floor(toastQ.t * 46)) : toastQ.text; g.save(); g.globalAlpha = a; g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(toastQ.text, 62), sub = wrap(txt, 62); const bw = Math.min(W - 80, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 19 + 18; g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(W / 2 - bw / 2, H - 40 - bh, bw, bh); g.fillStyle = toastQ.type ? '#79c8ff' : T.key; g.fillRect(W / 2 - bw / 2, H - 40 - bh, 3, bh); sub.forEach((l, i) => hudText(l, W / 2 - bw / 2 + 18, H - 40 - bh + 24 + i * 19, 13, '#e8f4ff')); g.restore(); }
     // controls legend (always on screen)
     { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
@@ -569,7 +585,7 @@ export function createGame(cv, g, opts) {
     get hasSave() { refreshSaveInfo(); return hasSave; }, playIntro,
     stop() { stopped = true; cancelAnimationFrame(raf); audio.stop(); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } } touchEl?.remove(); },
     // for tests and debugging (reachable only with #tessdebug in the address)
-    dbg: { get morseT() { return morseT; }, set morseT(v) { morseT = v; }, setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
+    dbg: { get morseT() { return morseT; }, set morseT(v) { morseT = v; }, get hatchT() { return hatchT; }, set hatchT(v) { hatchT = v; }, setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
   };
   return api;
 }

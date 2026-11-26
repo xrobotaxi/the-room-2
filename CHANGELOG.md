@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.399
+
+- Tesseract: the Tidal Wing no longer sends EUREKA at the start. Under the air hatch (once he has the sphere and bombs, before the thrusters) the chest lamp sends a longer Morse message teaching the bomb climb: fold into a ball in the shaft, drop a bomb, it throws you up after two seconds, drop a second bomb while rising, steer onto the ledge. The decoded text appears on screen as it is sent. Also: the small airlock window at the very start no longer shows the black hole (only the big hangar window does).
+
 ## 2.0.0-alpha.398
 - Tesseract Station: the chest lamp's Morse code now depends on the board. The first two boards (Docking Ring, Tidal Wing) still send EUREKA; the last board (The Tesseract) sends STAY.
 
