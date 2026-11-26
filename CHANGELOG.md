@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.406
+
+- In the bookshelf, touching the portal takes him back at once (no E needed). It only switches on after he has floated away from it, so arriving does not bounce him straight back.
+
 ## 2.0.0-alpha.405
 
 - The other three secret rooms (the closet under the first corridor, the one under the pump room, the side chamber in the vault) are now hidden the same way as the bookshelf passage: filled in with plain wall blocks, with two air-vent blocks you can see into. One vent sits right over the item, so its glow shows through and tells you something is in there, but not how to reach it (bomb the cracked blocks).

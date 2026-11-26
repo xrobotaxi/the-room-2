@@ -108,7 +108,7 @@ export function createGame(cv, g, opts) {
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     LIB.notes.forEach((n, i) => { if (n.hit === undefined && Math.hypot(n.x - cx, n.y - cy) < 30 && Math.abs(n.z - LIB.z) < .28) { n.hit = LIB.t; LIB.n++; audio.sfx('heal'); burst(n.x, n.y, 26, '255,220,160', 120, 1.2, 2, 0); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Something new has appeared in the lattice.', 5, true); } } });
     if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5 && Math.hypot(LIB.watch.x - cx, LIB.watch.y - cy) < 34 && Math.abs(LIB.watch.z - LIB.z) < .3) { R.watch = true; audio.sfx('save'); burst(LIB.watch.x, LIB.watch.y, 22, '255,225,170', 160, 1, 2, 0); toast('A wristwatch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); }
-    if (press.use) { const f = lv.feats.find((q) => q.kind === '<'); if (f && Math.hypot(f.tx * TS + 16 - cx, f.ty * TS + 16 - cy) < 90) useLift(f); }
+    { const f = lv.feats.find((q) => q.kind === '<'); if (f && mode === 'play') { const d = Math.hypot(f.tx * TS + 16 - cx, f.ty * TS + 16 - cy); if (d > 150) LIB.armed = true; else if (LIB.armed && d < 44) useLift(f); } } // touching the portal takes him straight back (not until he has floated away from it once, since he arrives on it)
   }
   function drawLibProps(emit) {
     LIB.notes.forEach((n, i) => {
@@ -161,7 +161,7 @@ export function createGame(cv, g, opts) {
     const sv = R.seen[i]; seen = new Uint8Array(lv.w * lv.h); if (sv && sv.length === seen.length) for (let k = 0; k < sv.length; k++) seen[k] = sv.charCodeAt(k) - 48;
     p = newPilot(at.tx, at.ty); if (keepBall) { /* no */ }
     inv = 0; fireCd = 0; morphT = 1; backdrops[lv.theme] ||= lv.theme === 3 ? libBackdrop : makeBackdrop(lv.theme);
-    if (i === 3) { LIB.z = .5; LIB.vz = 0; LIB.n = R.watch ? 4 : 0; LIB.notes.forEach((n) => { n.hit = R.watch ? -99 : undefined; }); LIB.t = 0; LIB.doneT = R.watch ? -99 : -1; }
+    if (i === 3) { LIB.armed = false; LIB.z = .5; LIB.vz = 0; LIB.n = R.watch ? 4 : 0; LIB.notes.forEach((n) => { n.hit = R.watch ? -99 : undefined; }); LIB.t = 0; LIB.doneT = R.watch ? -99 : -1; }
     snapCam(); audio.setSector(i);
     if (!R.visited[i]) { R.visited[i] = true; card = { t: 0, title: lv.mission, sub: lv.name, goal: lv.goal }; }
     revealMap(true);
@@ -540,7 +540,7 @@ export function createGame(cv, g, opts) {
     // toast / log text
     if (toastQ) { const a = Math.min(1, toastQ.t / .3) * Math.min(1, (toastQ.secs - toastQ.t) / .5); const txt = toastQ.type ? toastQ.text.slice(0, Math.floor(toastQ.t * 46)) : toastQ.text; g.save(); g.globalAlpha = a; g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(toastQ.text, 62), sub = wrap(txt, 62); const bw = Math.min(W - 80, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 19 + 18; g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(W / 2 - bw / 2, H - 40 - bh, bw, bh); g.fillStyle = toastQ.type ? '#79c8ff' : T.key; g.fillRect(W / 2 - bw / 2, H - 40 - bh, 3, bh); sub.forEach((l, i) => hudText(l, W / 2 - bw / 2 + 18, H - 40 - bh + 24 + i * 19, 13, '#e8f4ff')); g.restore(); }
     // controls legend (always on screen)
-    { const L = lv.id === 3 ? [['\u2190 \u2192 \u2191 \u2193 / WASD', 'Float'], ['Space / Z', 'Deeper'], ['X / J / Left click', 'Back toward you'], ['Touch the glowing notes', 'Collect'], ['E', 'Use at the portal'], ['Esc', 'Pause']] : [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+    { const L = lv.id === 3 ? [['\u2190 \u2192 \u2191 \u2193 / WASD', 'Float'], ['Space / Z', 'Deeper'], ['X / J / Left click', 'Back toward you'], ['Touch the glowing notes', 'Collect'], ['Touch the portal', 'Leave'], ['Esc', 'Pause']] : [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
       let tw = 0; for (const [a, b] of L) tw += g.measureText(a).width + g.measureText(b).width + 26; tw -= 14; let x = W / 2 - tw / 2; g.fillStyle = 'rgba(4,10,22,.6)'; g.fillRect(x - 12, H - 24, tw + 24, 20);
       if (legendGlow > 0) { const a = Math.min(1, legendGlow / 1.2) * (.55 + .45 * Math.sin(t * 7)); g.save(); g.shadowColor = 'rgba(120,210,255,.95)'; g.shadowBlur = 16; g.strokeStyle = `rgba(150,220,255,${a})`; g.lineWidth = 1.5; g.strokeRect(x - 12.5, H - 24.5, tw + 25, 21); g.restore(); }
       for (const [a, b] of L) { g.fillStyle = '#ffe9a8'; g.textAlign = 'left'; g.fillText(a, x, H - 10); x += g.measureText(a).width + 6; g.fillStyle = 'rgba(205,230,255,.85)'; g.fillText(b, x, H - 10); x += g.measureText(b).width + 20; } }
