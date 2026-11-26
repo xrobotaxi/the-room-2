@@ -26,10 +26,10 @@ export function createGame(cv, g, opts) {
     for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (l.grid[y][x] === 'o' && l.grid[y][x - 1] !== 'o' && l.grid[y - 1]?.[x] !== 'o') { let w = 1, h = 1; while (l.grid[y][x + w] === 'o') w++; while (l.grid[y + h]?.[x] === 'o') h++; out.push({ x: x * TS, y: y * TS, w: w * TS, h: h * TS }); }
     return (l._wins = out);
   };
-  function drawWindowView(r, emit, mirror, small) {
+  function drawWindowView(r, emit, mirror, small, alt) {
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2, ccx = cam.x + W / 2, ccy = cam.y + H / 2;
     if (r.x + r.w < cam.x - 20 || r.x > cam.x + W + 20 || r.y + r.h < cam.y - 20 || r.y > cam.y + H + 20) return;
-    const src = !small && space && space.ok ? space.render(t) : holeImg, iw0 = src.naturalWidth || src.width, ih0 = src.naturalHeight || src.height, crop = small ? [.03 * iw0, .02 * ih0, .36 * iw0, .46 * ih0] : [0, 0, iw0, ih0]; // small windows look at the quiet star field in the corner of the picture
+    const src = !small && space && space.ok ? space.render(t) : holeImg, iw0 = src.naturalWidth || src.width, ih0 = src.naturalHeight || src.height, crop = small ? (r.w < 12 * TS ? [.03 * iw0, .02 * ih0, .36 * iw0, .46 * ih0] : alt ? [.5 * iw0, .52 * ih0, .5 * iw0, .46 * ih0] : [0, .02 * ih0, .5 * iw0, .45 * ih0]) : [0, 0, iw0, ih0]; // windows without the black hole look at the quiet star fields in the corners of the picture
     const sc = Math.max(r.w * 1.12 / crop[2], r.h * 1.15 / crop[3]), iw = crop[2] * sc, ih = crop[3] * sc, sx = (iw - r.w) / 2, sy = (ih - r.h) / 2;
     // the picture is far away: it hardly moves while you walk past, so the black hole slides slowly across the glass
     const dx = Math.max(-sx, Math.min(sx, -(ccx - cx) * 0.16 + (mirror ? sx * 0.5 : -sx * 0.6))), dy = Math.max(-sy, Math.min(sy, -(ccy - cy) * 0.12));
@@ -387,7 +387,7 @@ export function createGame(cv, g, opts) {
   const solidAt = (x, y) => lv.solid(x, y);
   function drawWorld(emit) {
     const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = th === 3 ? -1 : Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18); // the library has no tiles: the picture is the room
-    if (th !== 3 && holeOk) windowsOf(lv).forEach((r) => drawWindowView(r, emit, false, r.w < 12 * TS)); // every big window looks out at the black hole; the small airlock window just shows stars
+    if (th !== 3 && holeOk) { const ws = windowsOf(lv), main = ws.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a), ws[0]); ws.forEach((r, i) => drawWindowView(r, emit, false, r !== main || r.w < 12 * TS, i % 2)); } // only the biggest window of a board looks out at the black hole; the others see plain space
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) {
       const ch = lv.grid[ty][tx], px = tx * TS, py = ty * TS;
       if (ch === 'o') {

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.402
+
+- Tesseract: only the biggest window on each board looks out at the black hole; any other window shows plain space (star field and nebula).
+
 ## 2.0.0-alpha.401
 
 - Tesseract: the black hole in the big windows is now alive (a WebGL shader over the painted picture): the lensed disk flows and shears with the inner part faster, bright and dim patches ride along, background stars bend into a sparkling ring around the shadow, threads of light spiral in, and the glow breathes. Every board's big windows now look out at it; the small airlock window shows the quiet star field. Falls back to the still picture without WebGL.
