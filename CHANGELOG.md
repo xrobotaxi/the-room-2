@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.407
+
+- Bookshelf fixes: the notes could not be grabbed because he also had to match their depth almost exactly. Reach is now bigger and depth is forgiving, and a note you are near but too far in or out from says DEEPER (Space) or CLOSER (X). The way back is now a glowing ring labelled BACK instead of the old floor rod.
+
 ## 2.0.0-alpha.406
 
 - In the bookshelf, touching the portal takes him back at once (no E needed). It only switches on after he has floated away from it, so arriving does not bounce him straight back.

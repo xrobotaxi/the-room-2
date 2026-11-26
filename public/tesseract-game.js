@@ -106,8 +106,8 @@ export function createGame(cv, g, opts) {
     if (Math.abs(p.vx) > 12) p.face = p.vx > 0 ? 1 : -1;
     p.onGround = false; p.ball = false; p.ev = [];
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
-    LIB.notes.forEach((n, i) => { if (n.hit === undefined && Math.hypot(n.x - cx, n.y - cy) < 30 && Math.abs(n.z - LIB.z) < .28) { n.hit = LIB.t; LIB.n++; audio.sfx('heal'); burst(n.x, n.y, 26, '255,220,160', 120, 1.2, 2, 0); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Something new has appeared in the lattice.', 5, true); } } });
-    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5 && Math.hypot(LIB.watch.x - cx, LIB.watch.y - cy) < 34 && Math.abs(LIB.watch.z - LIB.z) < .3) { R.watch = true; audio.sfx('save'); burst(LIB.watch.x, LIB.watch.y, 22, '255,225,170', 160, 1, 2, 0); toast('A wristwatch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); }
+    LIB.notes.forEach((n, i) => { if (n.hit === undefined && Math.hypot(n.x - cx, n.y - cy) < 42 && Math.abs(n.z - LIB.z) < .5) { n.hit = LIB.t; LIB.n++; audio.sfx('heal'); burst(n.x, n.y, 26, '255,220,160', 120, 1.2, 2, 0); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Something new has appeared in the lattice.', 5, true); } } });
+    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5 && Math.hypot(LIB.watch.x - cx, LIB.watch.y - cy) < 44 && Math.abs(LIB.watch.z - LIB.z) < .5) { R.watch = true; audio.sfx('save'); burst(LIB.watch.x, LIB.watch.y, 22, '255,225,170', 160, 1, 2, 0); toast('A wristwatch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); }
     { const f = lv.feats.find((q) => q.kind === '<'); if (f && mode === 'play') { const d = Math.hypot(f.tx * TS + 16 - cx, f.ty * TS + 16 - cy); if (d > 150) LIB.armed = true; else if (LIB.armed && d < 44) useLift(f); } } // touching the portal takes him straight back (not until he has floated away from it once, since he arrives on it)
   }
   function drawLibProps(emit) {
@@ -116,11 +116,15 @@ export function createGame(cv, g, opts) {
       if (n.hit === undefined) {
         g.save(); g.globalAlpha = al; g.translate(n.x, y); g.scale(sc, sc); g.rotate(Math.sin(LIB.t * .8 + i) * .5); g.fillStyle = '#3a2a1a'; g.fillRect(-10, -7, 20, 14); g.fillStyle = '#e9d2a2'; g.fillRect(-9, -6, 18, 12); g.fillStyle = '#8a5a2a'; g.fillRect(-1, -7, 2, 14); g.restore();
         emit(() => glowDot(g, n.x, y, 70 * sc, '255,205,130', (.6 + Math.sin(LIB.t * 3 + i) * .18) * al));
+        { const dx = n.x - (p.x + p.w / 2), dy = n.y - (p.y + p.h / 2); if (Math.hypot(dx, dy) < 140 && Math.abs(df) >= .45) { g.fillStyle = 'rgba(255,235,200,.85)'; g.font = '700 10px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText(df > 0 ? 'DEEPER  (Space)' : 'CLOSER  (X)', n.x, y - 22); g.textAlign = 'left'; } } // out of reach in depth: say which way
       } else { // the letter it leaves hanging in the dust
         const pts = letterPts(n.ch), pr = clamp((LIB.t - n.hit - .2) / 1.8, 0, 1);
         emit(() => { for (let q = 0; q < pts.length; q++) { const o = pts[q]; if (o[2] > pr) continue; const tw = .5 + .5 * Math.sin(LIB.t * 2.2 + q); g.fillStyle = `rgba(255,226,170,${.35 + tw * .5})`; g.fillRect(n.x + o[0] * 1.5 * sc + Math.sin(LIB.t + q) * 1.4, n.y + o[1] * 1.5 * sc + Math.cos(LIB.t * .8 + q) * 1.4, 2 * sc, 2 * sc); } glowDot(g, n.x, n.y, 70, '255,210,140', .12 * pr); });
       }
     });
+    { const f = lv.feats.find((q) => q.kind === '<'); if (f) { // the way back: a ring of light, touch it to leave
+      const x = f.tx * TS + 16, y = f.ty * TS + 16; g.save(); g.translate(x, y); g.fillStyle = 'rgba(8,10,20,.85)'; g.beginPath(); g.ellipse(0, 0, 26, 40, 0, 0, TAU); g.fill(); g.restore();
+      emit(() => { g.save(); g.translate(x, y); for (let k = 0; k < 4; k++) { const a = LIB.t * (.8 + k * .3) * (k % 2 ? -1 : 1); g.strokeStyle = `rgba(150,215,255,${.75 - k * .14})`; g.lineWidth = 2.6 - k * .4; g.beginPath(); g.ellipse(0, 0, 26 - k * 5, 40 - k * 7, 0, a, a + TAU * .72); g.stroke(); } glowDot(g, 0, 0, 120, '120,200,255', .5 + Math.sin(LIB.t * 2.4) * .1); g.fillStyle = 'rgba(215,240,255,.9)'; g.font = '700 11px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText('BACK', 0, -52); g.restore(); }); } }
     if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5) { // a wristwatch drifts into view; its glow ticks the same word
       const w = LIB.watch, fade = clamp((LIB.t - LIB.doneT - 1.5) / 1.2, 0, 1), x = w.x, y = w.y + Math.sin(LIB.t * 1.1) * 7, ml = morseLen('STAY') + 2.5, on = morseLight((LIB.t - LIB.doneT - 1.5) % ml, 'STAY') === 2;
       const wsc = clamp(1 - (w.z - LIB.z) * .85, .35, 1.6); g.save(); g.globalAlpha = fade; g.translate(x, y); g.scale(wsc, wsc); g.rotate(Math.sin(LIB.t * .6) * .6);
@@ -433,7 +437,7 @@ export function createGame(cv, g, opts) {
     // doors drawn on top of the back wall
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) { const ch = lv.grid[ty][tx]; if (ch === 'D' || ch === 'L') drawDoorTile(g, ch, tx * TS, ty * TS, th, R.keys[R.sec], t, emit, lv.at(tx, ty - 1) === ch, lv.at(tx, ty + 1) === ch); }
     // consoles, lifts
-    for (const f of lv.feats) {
+    if (th !== 3) for (const f of lv.feats) {
       const px = f.tx * TS, py = (f.ty + 1) * TS; if (px < cam.x - 60 || px > cam.x + W + 60 || py < cam.y - 40 || py > cam.y + H + 160) continue;
       if (f.kind === 's') {
         g.fillStyle = '#2b3342'; g.fillRect(px + 7, py - 36, 18, 36); g.fillStyle = '#566177'; g.fillRect(px + 7, py - 36, 18, 3); g.fillStyle = '#0b1018'; g.fillRect(px + 10, py - 30, 12, 14);
@@ -672,7 +676,7 @@ export function createGame(cv, g, opts) {
     get hasSave() { refreshSaveInfo(); return hasSave; }, playIntro,
     stop() { stopped = true; cancelAnimationFrame(raf); audio.stop(); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } } touchEl?.remove(); },
     // for tests and debugging (reachable only with #tessdebug in the address)
-    dbg: { get morseT() { return morseT; }, set morseT(v) { morseT = v; }, get hatchT() { return hatchT; }, set hatchT(v) { hatchT = v; }, setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
+    dbg: { LIB, get morseT() { return morseT; }, set morseT(v) { morseT = v; }, get hatchT() { return hatchT; }, set hatchT(v) { hatchT = v; }, setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
   };
   return api;
 }
