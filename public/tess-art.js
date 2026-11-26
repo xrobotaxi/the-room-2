@@ -185,6 +185,7 @@ function drawPilotSprite(g, p, o, emit) {
     const D = 25, mt = o.morphT < 1 ? 0.5 + 0.5 * o.morphT : 1, im = IMG.ball;
     g.translate(0, -D / 2); g.scale(mt, mt); g.rotate(p.roll * f); g.drawImage(im, -D / 2, -D / 2 * im.height / im.width, D, D * im.height / im.width);
     g.restore();
+    if (o.light) { const on = o.light > 1, ly = fy - 21; g.fillStyle = '#10151d'; g.beginPath(); g.arc(cx, ly, 2.1, 0, TAU); g.fill(); g.fillStyle = on ? '#fff6d8' : 'rgba(95,227,255,.55)'; g.beginPath(); g.arc(cx, ly, 1.4, 0, TAU); g.fill(); if (on) emit?.(() => { glowDot(emitCtx, cx, ly, 11, '255,236,170', .8); glowDot(emitCtx, cx, ly, 4, '255,255,255', 1); }); } // the lamp stays visible when he is folded into a ball
     emit?.(() => { glowDot(emitCtx, cx, fy - 12, 26, '255,190,90', .32 + Math.sin(o.t * 6) * .08); });
     return;
   }
@@ -211,7 +212,6 @@ const morseCache = {};
 // marks as [start, end] seconds; sp scales the whole speed (1 = slow and readable, smaller = faster); ends[i] is when character i has finished
 function morseOf(word, sp = 1) { return morseCache[word + '|' + sp] ||= (() => { const out = [], ends = []; let t = 0; word.split('').forEach((ch, li) => { if (li) t += 0.48 * sp; if (ch === ' ') t += 0.48 * sp; (MORSE[ch] || '').split('').forEach((m, i) => { if (i) t += 0.16 * sp; const d = (m === '.' ? 0.16 : 0.48) * sp; out.push([t, t + d]); t += d; }); ends.push(t); }); out.total = t; out.ends = ends; return out; })(); }
 export const morseLen = (word, sp = 1) => morseOf(word, sp).total;
-export const morseSoFar = (t, word, sp = 1) => { const e = morseOf(word, sp).ends; let n = 0; while (n < e.length && e[n] <= t) n++; return word.slice(0, n); }; // the letters sent so far
 export function morseLight(t, word = 'EUREKA', sp = 1) { const on = morseOf(word, sp); if (t < 0 || t > on.total) return 0; for (const [a, b] of on) if (t >= a && t < b) return 2; return 1; } // 0 off, 1 lamp dim between marks, 2 lit
 
 function chestLight(g, o, emit, cx, fy, f) {

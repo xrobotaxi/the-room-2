@@ -1,7 +1,8 @@
 // Tesseract Station: the game itself (Future theme, a room named "Interstellar"). A Metroid-style adventure in three connected sectors:
 // find new forms and tools, open the places they unlock, find the hidden rooms, and reach the guardian of the tesseract. Drawn on one canvas; nothing is sent to anyone.
 import { TS, PH, BOMB, loadSector, newPilot, stepPilot, bombBoost, moveX, moveY, ITEM_INFO } from '/tesseract-world.js';
-import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, morseLight, morseLen, morseSoFar, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
+import { createSpaceView } from '/tess-space.js';
+import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, morseLight, morseLen, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
 import { createAudio } from '/tess-audio.js';
 
 const W = 960, H = 540, TAU = Math.PI * 2, SAVE_KEY = 'tesseract-save-v1';
@@ -19,21 +20,22 @@ export function createGame(cv, g, opts) {
   const blB = document.createElement('canvas'); blB.width = 240; blB.height = 135; const blBc = blB.getContext('2d');
   const backdrops = {};
   // The big windows of the Docking Ring look out on a painted black hole (made with Higgsfield), far away behind the glass.
-  const holeImg = new Image(); let holeOk = false; holeImg.onload = () => { holeOk = true; }; holeImg.src = '/tess/hole.webp';
+  const holeImg = new Image(); let holeOk = false, space = null; holeImg.onload = () => { holeOk = true; space = createSpaceView(holeImg); }; holeImg.src = '/tess/hole.webp'; // the shader brings it to life (tess-space.js); the plain picture is the fallback
   const windowsOf = (l) => { // the rectangles of window tiles, found once per sector
     if (l._wins) return l._wins; const out = [];
     for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (l.grid[y][x] === 'o' && l.grid[y][x - 1] !== 'o' && l.grid[y - 1]?.[x] !== 'o') { let w = 1, h = 1; while (l.grid[y][x + w] === 'o') w++; while (l.grid[y + h]?.[x] === 'o') h++; out.push({ x: x * TS, y: y * TS, w: w * TS, h: h * TS }); }
     return (l._wins = out);
   };
-  function drawWindowView(r, emit, mirror) {
+  function drawWindowView(r, emit, mirror, small) {
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2, ccx = cam.x + W / 2, ccy = cam.y + H / 2;
     if (r.x + r.w < cam.x - 20 || r.x > cam.x + W + 20 || r.y + r.h < cam.y - 20 || r.y > cam.y + H + 20) return;
-    const iw0 = holeImg.naturalWidth, ih0 = holeImg.naturalHeight, sc = Math.max(r.w * 1.12 / iw0, r.h * 1.15 / ih0), iw = iw0 * sc, ih = ih0 * sc, sx = (iw - r.w) / 2, sy = (ih - r.h) / 2;
+    const src = !small && space && space.ok ? space.render(t) : holeImg, iw0 = src.naturalWidth || src.width, ih0 = src.naturalHeight || src.height, crop = small ? [.03 * iw0, .02 * ih0, .36 * iw0, .46 * ih0] : [0, 0, iw0, ih0]; // small windows look at the quiet star field in the corner of the picture
+    const sc = Math.max(r.w * 1.12 / crop[2], r.h * 1.15 / crop[3]), iw = crop[2] * sc, ih = crop[3] * sc, sx = (iw - r.w) / 2, sy = (ih - r.h) / 2;
     // the picture is far away: it hardly moves while you walk past, so the black hole slides slowly across the glass
     const dx = Math.max(-sx, Math.min(sx, -(ccx - cx) * 0.16 + (mirror ? sx * 0.5 : -sx * 0.6))), dy = Math.max(-sy, Math.min(sy, -(ccy - cy) * 0.12));
     g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
     g.fillStyle = '#000'; g.fillRect(r.x, r.y, r.w, r.h);
-    g.save(); g.translate(cx + dx, cy + dy); if (mirror) g.scale(-1, 1); g.drawImage(holeImg, -iw / 2, -ih / 2, iw, ih); g.restore();
+    g.save(); g.translate(cx + dx, cy + dy); if (mirror) g.scale(-1, 1); g.drawImage(src, crop[0], crop[1], crop[2], crop[3], -iw / 2, -ih / 2, iw, ih); g.restore();
     // glass: a slow warm pulse from the disk, soft diagonal reflections, and a dark rim so the view sits behind the frame
     g.globalCompositeOperation = 'lighter'; const pu = .05 + Math.sin(t * .7) * .015; const gl = g.createRadialGradient(cx + dx * .5, cy, 10, cx + dx * .5, cy, r.w * .45); gl.addColorStop(0, `rgba(255,170,80,${pu})`); gl.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gl; g.fillRect(r.x, r.y, r.w, r.h);
     for (const [fx, wd, a] of [[.18, 34, .05], [.24, 10, .07], [.7, 52, .035], [.78, 8, .05]]) { const gx = r.x + r.w * fx - (ccx - cx) * 0.08; g.fillStyle = `rgba(200,225,255,${a})`; g.beginPath(); g.moveTo(gx, r.y); g.lineTo(gx + wd, r.y); g.lineTo(gx + wd - r.h * .45, r.y + r.h); g.lineTo(gx - r.h * .45, r.y + r.h); g.closePath(); g.fill(); }
@@ -385,7 +387,7 @@ export function createGame(cv, g, opts) {
   const solidAt = (x, y) => lv.solid(x, y);
   function drawWorld(emit) {
     const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = th === 3 ? -1 : Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18); // the library has no tiles: the picture is the room
-    if (th === 0 && holeOk) windowsOf(lv).forEach((r) => { if (r.w >= 12 * TS) drawWindowView(r, emit, false); }); // only the big hangar window shows the black hole; the small airlock window at the start just shows stars
+    if (th !== 3 && holeOk) windowsOf(lv).forEach((r) => drawWindowView(r, emit, false, r.w < 12 * TS)); // every big window looks out at the black hole; the small airlock window just shows stars
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) {
       const ch = lv.grid[ty][tx], px = tx * TS, py = ty * TS;
       if (ch === 'o') {
@@ -509,13 +511,6 @@ export function createGame(cv, g, opts) {
     // mission card
     if (card) { const a = Math.min(1, card.t / .8) * Math.min(1, (6 - card.t) / .8); g.save(); g.globalAlpha = a; hudText(card.title, W / 2, 140, 13, T.key, 'center', 700); hudText(card.sub, W / 2, 182, 38, '#ffffff', 'center', 700); g.fillStyle = T.key; g.fillRect(W / 2 - 60, 196, 120, 2); hudText(card.goal, W / 2, 224, 13, 'rgba(210,235,255,.9)', 'center'); g.restore(); }
     // toast / log text
-    if (hatchT >= 0 && hatchT < morseLen(HATCH_MSG, HATCH_SP) + 25) { // the message he is receiving, decoded as the lamp sends it
-      const done = hatchT >= morseLen(HATCH_MSG, HATCH_SP), got = morseSoFar(hatchT, HATCH_MSG, HATCH_SP), lit = !done && morseLight(hatchT, HATCH_MSG, HATCH_SP) === 2;
-      g.save(); g.globalAlpha = Math.min(1, (morseLen(HATCH_MSG, HATCH_SP) + 25 - hatchT) / 2); g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(got || ' ', 56), bw = Math.min(W - 80, 56 * 8 + 60), bh = Math.max(1, lines.length) * 19 + 34, bx = W / 2 - bw / 2, by = 76;
-      g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(bx, by, bw, bh); g.fillStyle = '#79c8ff'; g.fillRect(bx, by, 3, bh);
-      hudText(done ? 'MESSAGE FROM THE LAMP' : 'INCOMING SIGNAL', bx + 18, by + 17, 11, '#79c8ff'); g.fillStyle = lit ? '#fff3c4' : 'rgba(255,230,160,.25)'; g.beginPath(); g.arc(bx + bw - 16, by + 14, 4, 0, 6.3); g.fill();
-      lines.forEach((l, i) => hudText(l, bx + 18, by + 38 + i * 19, 13, '#e8f4ff')); g.restore();
-    }
     if (toastQ) { const a = Math.min(1, toastQ.t / .3) * Math.min(1, (toastQ.secs - toastQ.t) / .5); const txt = toastQ.type ? toastQ.text.slice(0, Math.floor(toastQ.t * 46)) : toastQ.text; g.save(); g.globalAlpha = a; g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(toastQ.text, 62), sub = wrap(txt, 62); const bw = Math.min(W - 80, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 19 + 18; g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(W / 2 - bw / 2, H - 40 - bh, bw, bh); g.fillStyle = toastQ.type ? '#79c8ff' : T.key; g.fillRect(W / 2 - bw / 2, H - 40 - bh, 3, bh); sub.forEach((l, i) => hudText(l, W / 2 - bw / 2 + 18, H - 40 - bh + 24 + i * 19, 13, '#e8f4ff')); g.restore(); }
     // controls legend (always on screen)
     { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';

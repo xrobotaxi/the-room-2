@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.401
+
+- Tesseract: the black hole in the big windows is now alive (a WebGL shader over the painted picture): the lensed disk flows and shears with the inner part faster, bright and dim patches ride along, background stars bend into a sparkling ring around the shadow, threads of light spiral in, and the glow breathes. Every board's big windows now look out at it; the small airlock window shows the quiet star field. Falls back to the still picture without WebGL.
+- Tesseract: the Tidal Wing hatch Morse is no longer decoded on screen: the player only sees the lamp blink, and the lamp now also shows on the sphere form.
+
 ## 2.0.0-alpha.400
 
 - Tesseract: a secret fourth board, THE LIBRARY, another dimension. Bomb the cracked floor in the corridor on the last board to drop into a hidden chamber, then take its lift. The room is a cinematic generated picture of an endless bookshelf hall with moving light beams, threads of light, dust, film grain, letterbox bars and a glossy floor that mirrors him (he is drawn larger and warmer lit). Four glowing books: press E beside each and it tips off the shelf, leaving a letter of dust (S T A Y). After all four a pocket watch appears whose glow ticks STAY in Morse; pick it up with E. New sector has its own music key. Old saves still load.
