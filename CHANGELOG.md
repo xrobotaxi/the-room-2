@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.403
+
+- Tesseract secret room redone as the film's tesseract, not a library: an impossible lattice of bookshelf backs stretching in every direction (two generated pictures layered, one turned a quarter turn and slowly spinning, plus sliding streaks of shelf-lines). No gravity: he floats freely up, down, left, right, and also deeper in (Space / Z) and back toward you (X / J / left click), gliding on after you let go, with a depth gauge. Four glowing notes drift at different depths and positions; touch each to collect it and leave a letter of dust (progress slots at the top, edge arrows point to the ones not found). After all four a wristwatch (not a pocket watch) drifts in; its glow ticks STAY. Leave by the portal with E. Board renamed THE BOOKSHELF.
+
 ## 2.0.0-alpha.402
 
 - Tesseract: only the biggest window on each board looks out at the black hole; any other window shows plain space (star field and nebula).

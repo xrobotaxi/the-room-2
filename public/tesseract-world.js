@@ -245,9 +245,9 @@ function sectorC() {
 }
 // ---------- sector 4: the library, another dimension behind the last board (secret) ----------
 function sectorD() {
-  const b = mk(64, 17);
-  b.fill(1, 1, 62, 13).put(4, 13, '<');
-  return parse(b, { id: 3, name: 'THE LIBRARY', mission: 'ANOTHER DIMENSION', goal: 'Time is a place here. Find the glowing books and press E beside them.', theme: 3, logs: [] });
+  const b = mk(96, 60);
+  b.fill(2, 2, 92, 56).put(6, 30, '<');
+  return parse(b, { id: 3, name: 'THE BOOKSHELF', mission: 'ANOTHER DIMENSION', goal: 'No up and no down. Float, and reach for the glowing notes.', theme: 3, logs: [] });
 }
 export const SECTORS = [sectorA, sectorB, sectorC, sectorD];
 export const loadSector = (i) => makeLevel(SECTORS[i]());

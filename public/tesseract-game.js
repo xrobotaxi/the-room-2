@@ -69,62 +69,81 @@ export function createGame(cv, g, opts) {
   function refreshSaveInfo() { const r = readSave(); hasSave = !!r; saveInfo = r; }
 
 
-  // ---------- the library: another dimension behind the last board, drawn like a film and not like the station ----------
-  const libImg = new Image(); let libOk = false; libImg.onload = () => { libOk = true; }; libImg.src = '/tess/library.webp';
-  const LIB = { books: [18, 28, 38, 48], word: 'STAY', n: 0, hit: [], t: 0, doneT: -1 }, LIB_FLOOR = 14 * TS, ptsCache = {};
+  // ---------- the bookshelf dimension (sector 3): no up and no down, drawn like the film's tesseract ----------
+  const latA = new Image(), latB = new Image(); latA.src = '/tess/lattice-a.webp'; latB.src = '/tess/lattice-b.webp';
+  const LIB = { notes: [[24, 18, 'S', .15], [46, 44, 'T', .8], [70, 14, 'A', .45], [84, 40, 'Y', .95]].map(([tx, ty, ch, z]) => ({ x: tx * TS + 16, y: ty * TS + 16, z, ch, hit: undefined })), watch: { x: 48 * TS + 16, y: 29 * TS + 16, z: .5 }, n: 0, t: 0, doneT: -1, z: .5, vz: 0 } // z is depth: 0 is nearest the glass, 1 is deepest in, ptsCache = {};
   const letterPts = (ch) => ptsCache[ch] ||= (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 72; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.font = '700 64px Georgia, "Times New Roman", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, 32, 38); const d = x.getImageData(0, 0, 64, 72).data, o = []; for (let j = 0; j < 72; j += 2) for (let i = 0; i < 64; i += 2) if (d[(j * 64 + i) * 4 + 3] > 128) o.push([i - 32, j - 36, hash(i, j) % 100 / 100]); return o; })();
   const libBackdrop = {
     draw(gc, cx, cy, tt) {
-      gc.fillStyle = '#05070a'; gc.fillRect(0, 0, W, H);
-      const sc = 1.16 + Math.sin(tt * .17) * .004, iw = W * sc, ih = iw * 752 / 1344, fx = clamp(cx / Math.max(1, lv.w * TS - W), 0, 1), ix = -(iw - W) * fx, iy = H - ih + 26;
-      if (libOk) gc.drawImage(libImg, ix, iy, iw, ih);
+      gc.fillStyle = '#04060a'; gc.fillRect(0, 0, W, H);
+      const fx = clamp(cx / Math.max(1, lv.w * TS - W), 0, 1), fy = clamp(cy / Math.max(1, lv.h * TS - H), 0, 1);
+      // two lattices of bookshelf backs, one turned a quarter turn and slowly spinning, so every direction is a corridor
+      const layer = (im, sc, par, rot, alpha, mode, quarter) => { if (!im.naturalWidth) return; gc.save(); gc.globalAlpha = alpha; gc.globalCompositeOperation = mode; gc.translate(W / 2 - (fx - .5) * par * W, H / 2 - (fy - .5) * par * H); gc.rotate(rot + (quarter ? Math.PI / 2 : 0)); const iw = W * sc * (1 + .45 * (LIB.z - .5)), ih = iw * 752 / 1344; gc.drawImage(im, -iw / 2, -ih / 2, iw, ih); gc.restore(); }; // flying deeper makes the lattice rush up around him
+      layer(latA, 1.55 + Math.sin(tt * .13) * .05, .35, Math.sin(tt * .05) * .035, 1, 'source-over', false);
+      layer(latB, 1.95 + Math.sin(tt * .11 + 1) * .06, .75, tt * .012, .5, 'screen', true);
       gc.save(); gc.globalCompositeOperation = 'lighter';
-      for (let k = 0; k < 3; k++) { const x0 = 160 + k * 300 + Math.sin(tt * .25 + k * 2) * 40 - fx * 60 * (k + 1) * .3, a = .05 + .03 * Math.sin(tt * .6 + k); const gr = gc.createLinearGradient(x0, 0, x0 + 120, H * .85); gr.addColorStop(0, `rgba(255,225,170,${a})`); gr.addColorStop(1, 'rgba(255,225,170,0)'); gc.fillStyle = gr; gc.beginPath(); gc.moveTo(x0, 0); gc.lineTo(x0 + 70, 0); gc.lineTo(x0 + 260, H * .85); gc.lineTo(x0 + 120, H * .85); gc.fill(); }
-      // threads of light drifting across the shelves
-      for (let k = 0; k < 5; k++) { const y0 = 60 + k * 62, ph = tt * (.35 + k * .06) + k * 1.7; gc.strokeStyle = `rgba(255,214,140,${.22 + .12 * Math.sin(ph * 2)})`; gc.lineWidth = 1.1; gc.beginPath(); for (let x = -10; x <= W + 10; x += 24) { const y = y0 + Math.sin(x * .012 + ph) * 26 + Math.sin(x * .031 - ph * 1.4) * 8 - fx * 30; x === -10 ? gc.moveTo(x, y) : gc.lineTo(x, y); } gc.stroke(); }
-      // dust in the beams
-      for (let k = 0; k < 70; k++) { const sp = .6 + hash(k, 3) % 10 / 10, x = (hash(k, 7) % 1000 / 1000 * W * 1.3 + tt * 8 * sp - fx * 80 * sp) % (W * 1.3) - 60, y = (hash(k, 9) % 1000 / 1000 * H + Math.sin(tt * .5 * sp + k) * 14 - tt * 5 * sp + H * 4) % H, a = .15 + .35 * Math.abs(Math.sin(tt * sp + k)); gc.fillStyle = `rgba(255,236,200,${a})`; gc.fillRect(x, y, 1.6 + sp, 1.6 + sp); }
+      // long smeared bundles of shelf-lines slide past at three depths
+      for (let k = 0; k < 54; k++) {
+        const dep = k % 3, par = [.5, 1, 1.7][dep], horiz = hash(k, 2) % 2 === 0, len = 140 + hash(k, 4) % 520, ww = W * 1.6, hh = H * 1.6;
+        const x = ((hash(k, 7) % 1000 / 1000) * ww - fx * (lv.w * TS - W) * par * .22 + tt * (3 + dep * 3) * (hash(k, 3) % 2 ? 1 : -1)) % ww, y = ((hash(k, 9) % 1000 / 1000) * hh - fy * (lv.h * TS - H) * par * .22) % hh, bx = (x + ww) % ww - W * .3, by = (y + hh) % hh - H * .3;
+        const cols = ['255,205,140', '150,190,230', '230,170,110']; const col = cols[hash(k, 5) % 3], n = 5 + hash(k, 6) % 7;
+        for (let i = 0; i < n; i++) { const o = i * (2.2 + dep), a = (.05 + .05 * (hash(k, i + 20) % 10) / 10) * (dep + 1) * .8; gc.fillStyle = `rgba(${col},${a})`; if (horiz) gc.fillRect(bx, by + o, len * (.6 + hash(k, i) % 5 / 10), 1.2 + dep * .6); else gc.fillRect(bx + o, by, 1.2 + dep * .6, len * (.6 + hash(k, i) % 5 / 10)); }
+      }
+      // threads of light drifting through, and dust
+      for (let k = 0; k < 5; k++) { const y0 = 70 + k * 85 - fy * 40, ph = tt * (.3 + k * .05) + k * 1.7; gc.strokeStyle = `rgba(255,214,140,${.2 + .1 * Math.sin(ph * 2)})`; gc.lineWidth = 1.1; gc.beginPath(); for (let x = -10; x <= W + 10; x += 24) { const y = y0 + Math.sin(x * .011 + ph) * 30 + Math.sin(x * .027 - ph * 1.3) * 9; x === -10 ? gc.moveTo(x, y) : gc.lineTo(x, y); } gc.stroke(); }
+      for (let k = 0; k < 80; k++) { const sp = .5 + hash(k, 3) % 10 / 10, x = (hash(k, 7) % 1000 / 1000 * W * 1.3 + tt * 6 * sp - fx * 90 * sp) % (W * 1.3) - 60, y = (hash(k, 9) % 1000 / 1000 * H * 1.2 + Math.sin(tt * .5 * sp + k) * 16 - tt * 4 * sp - fy * 70 * sp + H * 4) % (H * 1.2), a = .12 + .35 * Math.abs(Math.sin(tt * sp + k)); gc.fillStyle = `rgba(255,236,200,${a})`; gc.fillRect(x, y, 1.6 + sp, 1.6 + sp); }
       gc.restore();
     },
   };
-  function libUse() {
-    const cx = p.x + p.w / 2;
-    if (LIB.n >= 4 && !R.watch && Math.abs(56 * TS + 16 - cx) < 36) { R.watch = true; audio.sfx('save'); burst(56 * TS + 16, LIB_FLOOR - 30, 22, '255,225,170', 160, 1, 2, -40); toast('A pocket watch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); return; }
-    LIB.books.forEach((bx, i) => { if (LIB.hit[i] === undefined && Math.abs(bx * TS + 16 - cx) < 40) { LIB.hit[i] = LIB.t; LIB.n++; audio.sfx('heal'); burst(bx * TS + 16, LIB_FLOOR - 92, 26, '255,220,160', 120, 1.2, 2, 30); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Every book you tipped left a letter in the dust. Something is on the floor.', 5, true); } } });
+  // weightless flight: he drifts where he pushes, glides on, and turns slowly as he goes
+  function floatStep(dt) {
+    const ax = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), ay = (keys.down ? 1 : 0) - (keys.up ? 1 : 0), MAX = 175;
+    if (ax || ay) { const l = Math.hypot(ax, ay); p.vx += ax / l * 430 * dt; p.vy += ay / l * 430 * dt; }
+    const az = (keys.jump ? 1 : 0) - (keys.fire ? 1 : 0); LIB.vz += az * 1.5 * dt; LIB.vz *= Math.max(0, 1 - (az ? .5 : 1.3) * dt); LIB.vz = clamp(LIB.vz, -.6, .6); LIB.z += LIB.vz * dt; if (LIB.z < 0 || LIB.z > 1) { LIB.z = clamp(LIB.z, 0, 1); LIB.vz *= -.3; }
+    const k = Math.max(0, 1 - (ax || ay ? .35 : 1.1) * dt); p.vx *= k; p.vy *= k; const sp = Math.hypot(p.vx, p.vy); if (sp > MAX) { p.vx *= MAX / sp; p.vy *= MAX / sp; }
+    const hit = () => { for (let ty = Math.floor(p.y / TS); ty <= Math.floor((p.y + p.h - 1) / TS); ty++) for (let tx = Math.floor(p.x / TS); tx <= Math.floor((p.x + p.w - 1) / TS); tx++) if (lv.solid(tx, ty)) return true; return false; };
+    p.x += p.vx * dt; if (hit()) { p.x -= p.vx * dt; p.vx *= -.35; } p.y += p.vy * dt; if (hit()) { p.y -= p.vy * dt; p.vy *= -.35; }
+    if (Math.abs(p.vx) > 12) p.face = p.vx > 0 ? 1 : -1;
+    p.onGround = false; p.ball = false; p.ev = [];
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    LIB.notes.forEach((n, i) => { if (n.hit === undefined && Math.hypot(n.x - cx, n.y - cy) < 30 && Math.abs(n.z - LIB.z) < .28) { n.hit = LIB.t; LIB.n++; audio.sfx('heal'); burst(n.x, n.y, 26, '255,220,160', 120, 1.2, 2, 0); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Something new has appeared in the lattice.', 5, true); } } });
+    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5 && Math.hypot(LIB.watch.x - cx, LIB.watch.y - cy) < 34 && Math.abs(LIB.watch.z - LIB.z) < .3) { R.watch = true; audio.sfx('save'); burst(LIB.watch.x, LIB.watch.y, 22, '255,225,170', 160, 1, 2, 0); toast('A wristwatch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); }
+    if (press.use) { const f = lv.feats.find((q) => q.kind === '<'); if (f && Math.hypot(f.tx * TS + 16 - cx, f.ty * TS + 16 - cy) < 90) useLift(f); }
   }
   function drawLibProps(emit) {
-    LIB.books.forEach((bx, i) => {
-      const x = bx * TS + 16, hit = LIB.hit[i], k = hit === undefined ? 0 : clamp((LIB.t - hit) / .5, 0, 1), y = LIB_FLOOR - 92 + Math.sin(LIB.t * 1.6 + i) * 4 + k * 70;
-      if (hit === undefined || k < 1) {
-        g.save(); g.translate(x, y); g.rotate(k * 1.2); g.fillStyle = '#3a2a1a'; g.fillRect(-9, -7, 18, 14); g.fillStyle = '#e9d2a2'; g.fillRect(-8, -6, 16, 12); g.fillStyle = '#8a5a2a'; g.fillRect(-1, -7, 2, 14); g.restore();
-        if (hit === undefined) emit(() => { glowDot(g, x, y, 54, '255,205,130', .55 + Math.sin(LIB.t * 3 + i) * .15); const near = Math.abs(p.x + p.w / 2 - x) < 40; if (near) { g.fillStyle = 'rgba(255,240,210,.95)'; g.font = '700 12px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText('E', x, y - 22); g.textAlign = 'left'; } });
-      }
-      if (hit !== undefined) { // the letter this book leaves in the dust
-        const pts = letterPts(LIB.word[i]), pr = clamp((LIB.t - hit - .3) / 1.8, 0, 1), ly = LIB_FLOOR - 250;
-        emit(() => { for (let n = 0; n < pts.length; n++) { const q = pts[n]; if (q[2] > pr) continue; const tw = .5 + .5 * Math.sin(LIB.t * 2.2 + n); g.fillStyle = `rgba(255,226,170,${.35 + tw * .5})`; g.fillRect(x + q[0] * 1.5 + Math.sin(LIB.t + n) * 1.4, ly + q[1] * 1.5 + Math.cos(LIB.t * .8 + n) * 1.4, 2, 2); } glowDot(g, x, ly, 70, '255,210,140', .12 * pr); });
+    LIB.notes.forEach((n, i) => {
+      const bob = Math.sin(LIB.t * 1.3 + i * 2) * 6, y = n.y + bob, df = n.z - LIB.z, sc = clamp(1 - df * .85, .35, 1.6), al = clamp(1 - Math.abs(df) * .55, .35, 1); // farther in is smaller and dimmer
+      if (n.hit === undefined) {
+        g.save(); g.globalAlpha = al; g.translate(n.x, y); g.scale(sc, sc); g.rotate(Math.sin(LIB.t * .8 + i) * .5); g.fillStyle = '#3a2a1a'; g.fillRect(-10, -7, 20, 14); g.fillStyle = '#e9d2a2'; g.fillRect(-9, -6, 18, 12); g.fillStyle = '#8a5a2a'; g.fillRect(-1, -7, 2, 14); g.restore();
+        emit(() => glowDot(g, n.x, y, 70 * sc, '255,205,130', (.6 + Math.sin(LIB.t * 3 + i) * .18) * al));
+      } else { // the letter it leaves hanging in the dust
+        const pts = letterPts(n.ch), pr = clamp((LIB.t - n.hit - .2) / 1.8, 0, 1);
+        emit(() => { for (let q = 0; q < pts.length; q++) { const o = pts[q]; if (o[2] > pr) continue; const tw = .5 + .5 * Math.sin(LIB.t * 2.2 + q); g.fillStyle = `rgba(255,226,170,${.35 + tw * .5})`; g.fillRect(n.x + o[0] * 1.5 * sc + Math.sin(LIB.t + q) * 1.4, n.y + o[1] * 1.5 * sc + Math.cos(LIB.t * .8 + q) * 1.4, 2 * sc, 2 * sc); } glowDot(g, n.x, n.y, 70, '255,210,140', .12 * pr); });
       }
     });
-    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5) { // the watch appears; its glow ticks the same word
-      const x = 56 * TS + 16, y = LIB_FLOOR - 22, fade = clamp((LIB.t - LIB.doneT - 1.5) / 1.2, 0, 1), ml = morseLen('STAY') + 2.5, on = morseLight((LIB.t - LIB.doneT - 1.5) % ml, 'STAY') === 2;
-      g.save(); g.globalAlpha = fade; g.fillStyle = '#c9ced6'; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.fill(); g.fillStyle = '#10151d'; g.beginPath(); g.arc(x, y, 7.2, 0, TAU); g.fill(); g.strokeStyle = '#e8edf5'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(LIB.t * 6.28) * 6, y + Math.sin(LIB.t * 6.28) * 6); g.stroke(); g.fillStyle = '#c9ced6'; g.fillRect(x - 2, y - 14, 4, 5); g.restore();
-      emit(() => { glowDot(g, x, y, on ? 90 : 46, '255,225,170', fade * (on ? .9 : .35)); if (Math.abs(p.x + p.w / 2 - x) < 36) { g.fillStyle = 'rgba(255,240,210,.95)'; g.font = '700 12px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText('E', x, y - 26); g.textAlign = 'left'; } });
+    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5) { // a wristwatch drifts into view; its glow ticks the same word
+      const w = LIB.watch, fade = clamp((LIB.t - LIB.doneT - 1.5) / 1.2, 0, 1), x = w.x, y = w.y + Math.sin(LIB.t * 1.1) * 7, ml = morseLen('STAY') + 2.5, on = morseLight((LIB.t - LIB.doneT - 1.5) % ml, 'STAY') === 2;
+      const wsc = clamp(1 - (w.z - LIB.z) * .85, .35, 1.6); g.save(); g.globalAlpha = fade; g.translate(x, y); g.scale(wsc, wsc); g.rotate(Math.sin(LIB.t * .6) * .6);
+      g.fillStyle = '#2a2018'; g.fillRect(-4, -22, 8, 13); g.fillRect(-4, 9, 8, 13); g.fillStyle = '#c9ced6'; g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.fill(); g.fillStyle = '#10151d'; g.beginPath(); g.arc(0, 0, 8.2, 0, TAU); g.fill();
+      g.strokeStyle = '#e8edf5'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(LIB.t * 6.28) * 7, Math.sin(LIB.t * 6.28) * 7); g.stroke(); g.restore();
+      emit(() => glowDot(g, x, y, on ? 100 : 52, '255,225,170', fade * (on ? .9 : .38)));
     }
   }
-  // the pilot in the library: lit warmer, mirrored in the glossy floor, with a contact shadow
+  // the pilot floats: lit warmer, tilting with his drift, with a halo instead of a shadow
   function drawLibPilot(po, emit) {
-    const cx = p.x + p.w / 2;
-    const SC = 1.5, fy = p.y + p.h; // he is drawn larger here so the room feels big around him
-    g.save(); g.beginPath(); g.rect(cam.x - 20, LIB_FLOOR, W + 40, 220); g.clip(); g.translate(0, 2 * LIB_FLOOR); g.scale(1, -1); g.translate(cx, fy); g.scale(SC, SC); g.translate(-cx, -fy); g.globalAlpha = .3; drawPilot(g, p, { ...po, refl: [] }, () => {}); g.restore();
-    const sg = g.createRadialGradient(cx, LIB_FLOOR + 1, 2, cx, LIB_FLOOR + 1, 30); sg.addColorStop(0, 'rgba(0,0,0,.55)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(cx, LIB_FLOOR + 1); g.scale(1, .22); g.translate(-cx, -LIB_FLOOR - 1); g.fillStyle = sg; g.fillRect(cx - 32, LIB_FLOOR - 30, 64, 62); g.restore();
-    g.save(); g.translate(cx, fy); g.scale(SC, SC); g.translate(-cx, -fy); g.filter = 'contrast(1.14) saturate(1.12) brightness(1.08)'; drawPilot(g, p, po, emit); g.restore();
-    emit(() => { glowDot(g, cx + p.face * -10, p.y + 8, 70, '255,210,150', .1); });
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2, tilt = clamp(p.vx * .0035, -.5, .5) + Math.sin(LIB.t * .7) * .08, SC = 1.5, bob = Math.sin(LIB.t * 1.2) * 2;
+    g.save(); g.translate(cx, cy + bob); g.rotate(tilt); g.scale(SC, SC); g.translate(-cx, -cy); g.filter = 'contrast(1.14) saturate(1.12) brightness(1.08)'; drawPilot(g, p, po, emit); g.restore();
+    emit(() => glowDot(g, cx, cy, 90, '255,210,150', .1));
   }
-  // film look over the whole picture: bars, a cool/warm grade, grain and a heavier vignette
+  // film look over the whole picture, plus the little progress slots and pointers to what he has not found yet
   function libFilm() {
-    g.save(); g.globalCompositeOperation = 'soft-light'; const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(60,110,140,.5)'); gr.addColorStop(.6, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(255,170,90,.55)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+    g.save(); g.globalCompositeOperation = 'soft-light'; const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(60,110,140,.45)'); gr.addColorStop(.6, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(255,170,90,.45)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
     g.save(); for (let n = 0; n < 160; n++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .07})`; g.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); } g.restore();
-    g.save(); g.globalCompositeOperation = 'lighter'; for (let n = 0; n < 6; n++) { const bx = (hash(n, 5) % 1000 / 1000 * W * 1.2 + LIB.t * (4 + n) - cam.x * (.4 + n * .08)) % (W * 1.2), by = (hash(n, 8) % 1000 / 1000) * H, r = 22 + n * 9, bg = g.createRadialGradient(bx, by, 0, bx, by, r); bg.addColorStop(0, 'rgba(255,215,150,.06)'); bg.addColorStop(1, 'rgba(255,215,150,0)'); g.fillStyle = bg; g.fillRect(bx - r, by - r, r * 2, r * 2); } g.restore();
     g.fillStyle = '#000'; g.fillRect(0, 0, W, 38); g.fillRect(0, H - 38, W, 38);
+    LIB.notes.forEach((n, i) => { const sx = W / 2 + (i - 1.5) * 30; g.fillStyle = 'rgba(255,230,180,.16)'; g.fillRect(sx - 11, 44, 22, 26); if (n.hit !== undefined) { g.fillStyle = '#ffe2aa'; g.font = '700 18px Georgia, serif'; g.textAlign = 'center'; g.fillText(n.ch, sx, 64); g.textAlign = 'left'; } });
+    g.fillStyle = 'rgba(255,230,180,.16)'; g.fillRect(24, 100, 6, 120); g.fillStyle = '#ffd9a0'; g.fillRect(22, 100 + LIB.z * 112, 10, 8); g.fillStyle = 'rgba(255,240,210,.7)'; g.font = '600 9px ui-monospace, Menlo, monospace'; g.fillText('NEAR', 36, 108); g.fillText('DEEP', 36, 220);
+    const targets = LIB.notes.filter((n) => n.hit === undefined).map((n) => [n.x, n.y]); if (LIB.n >= 4 && !R.watch) targets.push([LIB.watch.x, LIB.watch.y]);
+    for (const [wx, wy] of targets) { const sx = wx - cam.x, sy = wy - cam.y; if (sx > 20 && sx < W - 20 && sy > 50 && sy < H - 50) continue; const ex = clamp(sx, 26, W - 26), ey = clamp(sy, 56, H - 52), an = Math.atan2(sy - H / 2, sx - W / 2); g.save(); g.translate(ex, ey); g.rotate(an); g.globalAlpha = .35 + .2 * Math.sin(LIB.t * 3); g.fillStyle = '#ffd9a0'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -6); g.lineTo(-6, 6); g.fill(); g.restore(); }
   }
 
   // ---------- sectors ----------
@@ -142,7 +161,7 @@ export function createGame(cv, g, opts) {
     const sv = R.seen[i]; seen = new Uint8Array(lv.w * lv.h); if (sv && sv.length === seen.length) for (let k = 0; k < sv.length; k++) seen[k] = sv.charCodeAt(k) - 48;
     p = newPilot(at.tx, at.ty); if (keepBall) { /* no */ }
     inv = 0; fireCd = 0; morphT = 1; backdrops[lv.theme] ||= lv.theme === 3 ? libBackdrop : makeBackdrop(lv.theme);
-    if (i === 3) { LIB.n = R.watch ? 4 : 0; LIB.hit = []; LIB.t = 0; LIB.doneT = R.watch ? -99 : -1; }
+    if (i === 3) { LIB.z = .5; LIB.vz = 0; LIB.n = R.watch ? 4 : 0; LIB.notes.forEach((n) => { n.hit = R.watch ? -99 : undefined; }); LIB.t = 0; LIB.doneT = R.watch ? -99 : -1; }
     snapCam(); audio.setSector(i);
     if (!R.visited[i]) { R.visited[i] = true; card = { t: 0, title: lv.mission, sub: lv.name, goal: lv.goal }; }
     revealMap(true);
@@ -336,7 +355,7 @@ export function createGame(cv, g, opts) {
     // Down once kneels; Down again folds into the sphere. Moving, jumping or Up stands him back up.
     if (!p.onGround || p.ball || inp.x || inp.jumpEdge) crouch = false;
     else if (press.down && !(tapJ && R.ab.sphere)) { if (!crouch) { crouch = true; inp.downEdge = false; } else if (R.ab.sphere) crouch = false; else { crouch = false; if (noteT > 2) { noteT = 0; toast('You cannot fold down yet. Look for the sphere in the Docking Ring.', 3.5); } } }
-    stepPilot(lv, p, inp, dt, R.ab);
+    if (lv.id === 3) { crouch = false; floatStep(dt); } else stepPilot(lv, p, inp, dt, R.ab);
     if (tapJ && !p.ball && inp.x && p.vx === 0) { // tap mode step assist: pushing into a one-tile step (or brushing its lip in the air) lifts him onto it
       const hit = (x, y) => { for (let ty = Math.floor(y / TS); ty <= Math.floor((y + p.h - 1) / TS); ty++) for (let tx = Math.floor(x / TS); tx <= Math.floor((x + p.w - 1) / TS); tx++) if (lv.solid(tx, ty)) return true; return false; };
       for (let d = 2; d <= (p.onGround ? 34 : 16); d += 2) if (!hit(p.x + inp.x * 3, p.y - d)) { p.y -= d; p.x += inp.x * 3; p.vy = Math.min(p.vy, 0); p.onGround = false; break; }
@@ -350,7 +369,6 @@ export function createGame(cv, g, opts) {
     // interact: save stations and lifts
     const cx = p.x + p.w / 2, cyy = p.y + p.h - 4;
     if ((press.up || press.use) && p.onGround) for (const f of lv.feats) { if (Math.abs(f.tx * TS + 16 - cx) < 22 && Math.abs((f.ty + 1) * TS - 6 - cyy) < 30) { if (f.kind === 's') { saveHere(); break; } if (!p.ball) { useLift(f); break; } } }
-    if (lv.id === 3 && (press.use || press.up) && p.onGround && !p.ball) libUse();
     // hazards
     { const x0 = Math.floor(p.x / TS), x1 = Math.floor((p.x + p.w - 1) / TS), y0 = Math.floor(p.y / TS), y1 = Math.floor((p.y + p.h - 1) / TS); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const ch = lv.at(x, y); if (ch === 'a') hurt(10, p.x, 'acid'); else if (ch === '^' && p.y + p.h > y * TS + 14) { hurt(20, p.x + p.w / 2 + (Math.random() - .5) * 40, 'spike'); p.vy = -420; } } }
     // items
@@ -513,7 +531,7 @@ export function createGame(cv, g, opts) {
     // toast / log text
     if (toastQ) { const a = Math.min(1, toastQ.t / .3) * Math.min(1, (toastQ.secs - toastQ.t) / .5); const txt = toastQ.type ? toastQ.text.slice(0, Math.floor(toastQ.t * 46)) : toastQ.text; g.save(); g.globalAlpha = a; g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; const lines = wrap(toastQ.text, 62), sub = wrap(txt, 62); const bw = Math.min(W - 80, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 19 + 18; g.fillStyle = 'rgba(4,10,22,.78)'; g.fillRect(W / 2 - bw / 2, H - 40 - bh, bw, bh); g.fillStyle = toastQ.type ? '#79c8ff' : T.key; g.fillRect(W / 2 - bw / 2, H - 40 - bh, 3, bh); sub.forEach((l, i) => hudText(l, W / 2 - bw / 2 + 18, H - 40 - bh + 24 + i * 19, 13, '#e8f4ff')); g.restore(); }
     // controls legend (always on screen)
-    { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+    { const L = lv.id === 3 ? [['\u2190 \u2192 \u2191 \u2193 / WASD', 'Float'], ['Space / Z', 'Deeper'], ['X / J / Left click', 'Back toward you'], ['Touch the glowing notes', 'Collect'], ['E', 'Use at the portal'], ['Esc', 'Pause']] : [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
       let tw = 0; for (const [a, b] of L) tw += g.measureText(a).width + g.measureText(b).width + 26; tw -= 14; let x = W / 2 - tw / 2; g.fillStyle = 'rgba(4,10,22,.6)'; g.fillRect(x - 12, H - 24, tw + 24, 20);
       if (legendGlow > 0) { const a = Math.min(1, legendGlow / 1.2) * (.55 + .45 * Math.sin(t * 7)); g.save(); g.shadowColor = 'rgba(120,210,255,.95)'; g.shadowBlur = 16; g.strokeStyle = `rgba(150,220,255,${a})`; g.lineWidth = 1.5; g.strokeRect(x - 12.5, H - 24.5, tw + 25, 21); g.restore(); }
       for (const [a, b] of L) { g.fillStyle = '#ffe9a8'; g.textAlign = 'left'; g.fillText(a, x, H - 10); x += g.measureText(a).width + 6; g.fillStyle = 'rgba(205,230,255,.85)'; g.fillText(b, x, H - 10); x += g.measureText(b).width + 20; } }
