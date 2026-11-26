@@ -2,7 +2,7 @@
 // find new forms and tools, open the places they unlock, find the hidden rooms, and reach the guardian of the tesseract. Drawn on one canvas; nothing is sent to anyone.
 import { TS, PH, BOMB, loadSector, newPilot, stepPilot, bombBoost, moveX, moveY, ITEM_INFO } from '/tesseract-world.js';
 import { createSpaceView } from '/tess-space.js';
-import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, morseLight, morseLen, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
+import { THEMES, tileSprite, blockSprite, backSprite, ventSprite, makeBackdrop, drawPilot, morseLight, morseLen, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
 import { createAudio } from '/tess-audio.js';
 
 const W = 960, H = 540, TAU = Math.PI * 2, SAVE_KEY = 'tesseract-save-v1';
@@ -268,8 +268,13 @@ export function createGame(cv, g, opts) {
     R.save = { sec: R.sec, tx: Math.floor((p.x + p.w / 2) / TS), ty: Math.floor((p.y + p.h - 1) / TS) }; R.hp = R.maxHp; saveFlash = 1; audio.sfx('save'); writeSave(); toast('Saved. Energy restored.', 2.5);
     burst(p.x + p.w / 2, p.y + p.h / 2, 18, '120,255,200', 140, .8, 2, -60);
   }
+  function dropIn() { // falling out of the secret passage lands him in the bookshelf board
+    mode = 'lift'; fadeTo = 1; audio.sfx('lift');
+    fadeCb = () => { const pad = loadSector(3).feats.find((q) => q.kind === '<'); enterSector(3, { tx: pad.tx, ty: pad.ty }); R.save = { sec: 3, tx: pad.tx, ty: pad.ty }; writeSave(); mode = 'play'; fadeTo = 0; };
+  }
   function useLift(f) {
     mode = 'lift'; fadeTo = 1; audio.sfx('lift');
+    if (lv.id === 3) { fadeCb = () => { const sp = loadSector(2).feats.find((q) => q.kind === '<'); enterSector(2, { tx: sp.tx, ty: sp.ty }); R.save = { sec: 2, tx: sp.tx, ty: sp.ty }; writeSave(); mode = 'play'; fadeTo = 0; }; return; } // back from the bookshelf: the start of the last board
     fadeCb = () => {
       const to = f.kind === '>' ? R.sec + 1 : R.sec - 1; const next = loadSector(to), pad = next.feats.find((q) => q.kind === (f.kind === '>' ? '<' : '>'));
       enterSector(to, { tx: pad.tx, ty: pad.ty }); R.save = { sec: to, tx: pad.tx, ty: pad.ty }; writeSave(); mode = 'play'; fadeTo = 0;
@@ -392,6 +397,7 @@ export function createGame(cv, g, opts) {
     }
     shots = shots.filter((s) => !s.dead);
     updateFoes(dt);
+    if (lv.id === 2 && mode === 'play' && p.x > 27 * TS && p.y > 46 * TS) dropIn(); // out of the bottom of the secret passage
     if (R.hp > 0 && p.y > lv.h * TS + 100) { R.hp = 0; die(); }
     // camera
     const look = p.face * 70, ty = p.y + p.h / 2 - H / 2 - 20 + (p.vy > 380 ? 60 : 0);
@@ -402,7 +408,7 @@ export function createGame(cv, g, opts) {
   function updateAmbient() { for (const k in press) press[k] = false; }
 
   // ---------- drawing ----------
-  const solidAt = (x, y) => lv.solid(x, y);
+  const isCover = (c) => c === 'W' || c === 'V', solidAt = (x, y) => lv.solid(x, y) || isCover(lv.at(x, y));
   function drawWorld(emit) {
     const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = th === 3 ? -1 : Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18); // the library has no tiles: the picture is the room
     if (th !== 3 && holeOk) { const ws = windowsOf(lv), main = ws.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a), ws[0]); ws.forEach((r, i) => drawWindowView(r, emit, false, r !== main || r.w < 12 * TS, i % 2)); } // only the biggest window of a board looks out at the black hole; the others see plain space
@@ -418,6 +424,7 @@ export function createGame(cv, g, opts) {
       }
       if (ch === '#') { const m = (solidAt(tx, ty - 1) ? 0 : 1) | (solidAt(tx + 1, ty) ? 0 : 2) | (solidAt(tx, ty + 1) ? 0 : 4) | (solidAt(tx - 1, ty) ? 0 : 8), hh = hash(tx, ty) % 9; g.drawImage(tileSprite(th, m, [0, 0, 0, 1, 2, 3, 4, 0, 0][hh]), px, py, TS, TS); continue; }
       if (ch === 'B' || ch === 'S') { g.drawImage(blockSprite(th, ch), px, py, TS, TS); continue; }
+      if (isCover(ch)) { g.drawImage(backSprite(th, 0), px, py, TS, TS); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(px, py, TS, TS); continue; } // the secret passage: dark inside, the wall is drawn over the pilot later
       const hb = hash(tx, ty) % 12; g.drawImage(backSprite(th, hb < 7 ? 0 : hb - 6), px, py, TS, TS);
       if (ch === 'D' || ch === 'L') continue;
       if (ch === 'a') { const col = th === 0 ? '150,255,70' : th === 1 ? '50,200,255' : '255,80,220'; const gr = g.createLinearGradient(0, py, 0, py + TS); gr.addColorStop(0, `rgba(${col},.25)`); gr.addColorStop(1, `rgba(${col},.7)`); g.fillStyle = gr; g.fillRect(px, py + 9, TS, TS - 9); g.strokeStyle = `rgba(${col},1)`; g.lineWidth = 2; g.beginPath(); for (let k = 0; k <= 8; k++) { const yy = py + 9 + Math.sin(t * 3 + (px + k * 4) * .08) * 1.8; g[k ? 'lineTo' : 'moveTo'](px + k * 4, yy); } g.stroke(); emit(() => { glowDot(g, px + 16, py + 12, 34, col, .45); if (th === 1 && ((t * 8 + tx) | 0) % 7 === 0) { g.strokeStyle = 'rgba(200,250,255,.9)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(px + 6, py + 10); g.lineTo(px + 14, py + 3); g.lineTo(px + 18, py + 8); g.lineTo(px + 26, py); g.stroke(); } }); }
@@ -464,7 +471,9 @@ export function createGame(cv, g, opts) {
       if (e.kind === 'c') drawCrawler(g, e, t, emit); else if (e.kind === 'f') drawFlyer(g, e, t, emit, c.x, c.y); else if (e.kind === 't') drawTurret(g, e, t, emit, c.x, c.y); else drawBoss(g, e, t, emit, c.x, c.y);
     }
     // the pilot
-    if (mode !== 'dead') { const po = { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: hatchT >= 0 && hatchT <= morseLen(HATCH_MSG, HATCH_SP) ? morseLight(hatchT, HATCH_MSG, HATCH_SP) : morseWord() ? morseLight(morseT, morseWord()) : 0 }; if (lv.theme === 3) drawLibPilot(po, emit); else drawPilot(g, p, po, emit); }
+    const x0c = Math.max(0, Math.floor(cam.x / TS)), x1c = Math.min(lv.w - 1, x0c + 31), y0c = Math.max(0, Math.floor(cam.y / TS)), y1c = Math.min(lv.h - 1, y0c + 18), hc = lv.at(Math.floor((p.x + p.w / 2) / TS), Math.floor((p.y + p.h / 2) / TS)), hiding = hc === 'W' || hc === 'V';
+    if (mode !== 'dead') { const po = { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: hatchT >= 0 && hatchT <= morseLen(HATCH_MSG, HATCH_SP) ? morseLight(hatchT, HATCH_MSG, HATCH_SP) : morseWord() ? morseLight(morseT, morseWord()) : 0 }; if (lv.theme === 3) drawLibPilot(po, emit); else drawPilot(g, p, po, hiding ? () => {} : emit); }
+    if (lv.theme !== 3) for (let ty = y0c; ty <= y1c; ty++) for (let tx = x0c; tx <= x1c; tx++) { const ch = lv.grid[ty][tx]; if (ch === 'W') g.drawImage(tileSprite(lv.theme, 0, 0), tx * TS, ty * TS, TS, TS); else if (ch === 'V') g.drawImage(ventSprite(lv.theme), tx * TS, ty * TS, TS, TS); } // wall over the secret passage, with vents you can see him through
     if (lv.theme === 3) drawLibProps(emit);
     // shots
     for (const s of shots) emit(() => {
@@ -521,7 +530,7 @@ export function createGame(cv, g, opts) {
     g.fillStyle = 'rgba(4,10,22,.62)'; g.fillRect(mx - 2, my - 2, mw * ms + 4, mh * ms + 4); g.strokeStyle = 'rgba(140,200,255,.35)'; g.strokeRect(mx - 1.5, my - 1.5, mw * ms + 3, mh * ms + 3);
     g.save(); g.beginPath(); g.rect(mx, my, mw * ms, mh * ms); g.clip();
     for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) { const x = tx0 + i, y = ty0 + j; if (x < 0 || y < 0 || x >= lv.w || y >= lv.h || !seen[y * lv.w + x]) continue; const ch = lv.at(x, y); let c;
-      if (ch === 'D') c = '#52d8ff'; else if (ch === 'L') c = T.key; else if (ch === 'a' || ch === '^') c = '#7fe36a'; else if (lv.solid(x, y)) c = (lv.solid(x, y - 1) && lv.solid(x, y + 1) && lv.solid(x - 1, y) && lv.solid(x + 1, y)) ? '#16294a' : '#6f93c0'; else c = '#274a7a'; g.fillStyle = c; g.fillRect(mx + i * ms, my + j * ms, ms, ms); }
+      if (ch === 'D') c = '#52d8ff'; else if (ch === 'L') c = T.key; else if (ch === 'a' || ch === '^') c = '#7fe36a'; else if (lv.solid(x, y) || ch === 'W' || ch === 'V') { const sl = (a, b) => lv.solid(a, b) || lv.at(a, b) === 'W' || lv.at(a, b) === 'V'; c = (sl(x, y - 1) && sl(x, y + 1) && sl(x - 1, y) && sl(x + 1, y)) ? '#16294a' : '#6f93c0'; } else c = '#274a7a'; g.fillStyle = c; g.fillRect(mx + i * ms, my + j * ms, ms, ms); }
     for (const f of lv.feats) { const x = f.tx - tx0, y = f.ty - ty0; if (seen[f.ty * lv.w + f.tx] && x >= 0 && x < mw && y >= 0 && y < mh) { g.fillStyle = f.kind === 's' ? '#6fffc8' : '#ffffff'; g.fillRect(mx + x * ms - 1, my + y * ms - 1, ms + 2, ms + 2); } }
     for (const it of items) { if (it.kind === 'sig' || !seen[it.ty * lv.w + it.tx]) continue; const x = it.tx - tx0, y = it.ty - ty0; if (x >= 0 && x < mw && y >= 0 && y < mh) { g.fillStyle = it.kind === 'd' ? '#79c8ff' : '#ffe45c'; g.fillRect(mx + x * ms, my + y * ms, ms, ms); } }
     if (Math.floor(t * 3) % 2 === 0) { g.fillStyle = '#fff'; g.fillRect(mx + (mw / 2) * ms - 1, my + (mh / 2) * ms - 1, ms + 2, ms + 2); }

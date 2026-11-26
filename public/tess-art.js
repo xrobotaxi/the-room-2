@@ -45,6 +45,13 @@ export function blockSprite(th, kind) { // 'B' cracked, 'S' looks like wall with
   }
   return (cache[key] = cv);
 }
+export function ventSprite(th) { // a wall tile with open slits: whatever is behind it shows through
+  const key = 'vent' + th; if (cache[key]) return cache[key];
+  const cv = mkc(32 * SS, 32 * SS), c = cv.getContext('2d'); c.drawImage(tileSprite(th, 0, 0), 0, 0); c.scale(SS, SS);
+  c.globalCompositeOperation = 'destination-out'; for (let y = 4; y < 28; y += 6) c.fillRect(6, y, 20, 4);
+  c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(0,0,0,.55)'; for (let y = 8; y < 28; y += 6) c.fillRect(6, y, 20, 1.5); c.fillStyle = 'rgba(255,255,255,.12)'; for (let y = 3; y < 28; y += 6) c.fillRect(6, y, 20, 1);
+  return (cache[key] = cv);
+}
 export function backSprite(th, v) {
   const key = 'bk' + th + '/' + v; if (cache[key]) return cache[key];
   const T = THEMES[th], cv = mkc(32 * SS, 32 * SS), c = cv.getContext('2d'); c.scale(SS, SS);

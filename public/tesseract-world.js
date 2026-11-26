@@ -211,7 +211,7 @@ function sectorB() {
 
 // ---------- sector 3: the Tesseract ----------
 function sectorC() {
-  const b = mk(112, 44);
+  const b = mk(112, 52);
   b.fill(2, 33, 8, 6).put(4, 38, '<').put(7, 38, 's').put(6, 38, 'd');
   b.door(10, 39);
   b.fill(11, 35, 14, 4).put(18, 38, 'c');
@@ -239,8 +239,11 @@ function sectorC() {
   b.fill(80, 24, 28, 15).put(100, 38, 'w');
   for (const [x, y, w] of [[84, 34, 4], [97, 34, 4], [90, 30, 5]]) b.fill(x, y, w, 1, '#');
   for (const [x, y, c, r] of [[5, 34, '#c8b0ff', 170], [17, 36, '#c8b0ff', 150], [42, 25, '#ffe0a0', 260], [32, 33, '#c8b0ff', 170], [54, 25, '#c8b0ff', 170], [64, 14, '#ffe0a0', 230], [60, 30, '#c8b0ff', 170], [84, 14, '#c8b0ff', 200], [74, 36, '#ffe0a0', 190], [94, 26, '#ffe0a0', 260], [104, 28, '#c8b0ff', 220], [86, 36, '#c8b0ff', 170], [36, 12, '#ffe0a0', 130]]) b.lamp(x, y, c, r);
-  // a hidden chamber under the corridor floor: bomb the cracked floor to drop in; its lift leads to the library
-  b.fill(14, 40, 8, 3).put(17, 39, 'B').put(18, 39, 'B').put(20, 42, '>').lamp(18, 41, '#ffd36e', 150);
+  // a secret way down under the corridor floor: bomb the two cracked blocks, drop into a walled-in passage, roll right, bomb one more cracked block and fall out of the board.
+  // W and V are cover tiles (not solid): W looks like plain wall, V like a wall with air vents, so the player is only seen through the vents.
+  b.put(17, 39, 'B').put(18, 39, 'B').fill(17, 40, 2, 3).fill(19, 42, 11, 1).fill(28, 43, 2, 5);
+  for (const [x, y] of [[17, 40], [18, 40], [17, 41], [18, 41], [17, 42], [18, 42], [19, 42], [20, 42], [21, 42], [22, 42], [23, 42], [24, 42], [25, 42], [26, 42], [27, 42], [28, 42], [29, 42], [28, 43], [29, 43], [28, 44], [29, 44], [28, 45], [29, 45], [28, 46], [29, 46], [28, 47], [29, 47]]) b.put(x, y, [[17, 40], [18, 40], [20, 42], [23, 42], [26, 42], [29, 44], [28, 46]].some(([a, c]) => a === x && c === y) ? 'V' : 'W');
+  b.put(24, 42, 'B'); // one more cracked block inside the passage: roll up to it and bomb it
   return parse(b, { id: 2, name: 'THE TESSERACT', mission: 'MISSION 3', goal: 'Take the violet keycard, open the core and bring the signal home.', theme: 2, key: 'VIOLET', logs: ['LIFT LOG: No stairs inside. Only the shelves of every minute.', 'VAULT SHELF: Love is the one thing that crosses time.'] });
 }
 // ---------- sector 4: the library, another dimension behind the last board (secret) ----------

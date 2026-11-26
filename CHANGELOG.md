@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.404
+
+- The secret way to the bookshelf board is now hidden for real. No more portal or open chamber under the corridor: the whole area is solid wall. Bomb the two cracked blocks in the floor and he drops into a walled-in passage where you only see him through the air-vent blocks, so you know he is still moving. As a ball he rolls right, has to bomb one more cracked block along the way, then falls out of the bottom and lands in the bookshelf. Coming back from the bookshelf puts him at the start of the last board.
+
 ## 2.0.0-alpha.403
 
 - Tesseract secret room redone as the film's tesseract, not a library: an impossible lattice of bookshelf backs stretching in every direction (two generated pictures layered, one turned a quarter turn and slowly spinning, plus sliding streaks of shelf-lines). No gravity: he floats freely up, down, left, right, and also deeper in (Space / Z) and back toward you (X / J / left click), gliding on after you let go, with a depth gauge. Four glowing notes drift at different depths and positions; touch each to collect it and leave a letter of dust (progress slots at the top, edge arrows point to the ones not found). After all four a wristwatch (not a pocket watch) drifts in; its glow ticks STAY. Leave by the portal with E. Board renamed THE BOOKSHELF.
