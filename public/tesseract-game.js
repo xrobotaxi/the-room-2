@@ -1,7 +1,7 @@
 // Tesseract Station: the game itself (Future theme, a room named "Interstellar"). A Metroid-style adventure in three connected sectors:
 // find new forms and tools, open the places they unlock, find the hidden rooms, and reach the guardian of the tesseract. Drawn on one canvas; nothing is sent to anyone.
 import { TS, PH, BOMB, loadSector, newPilot, stepPilot, bombBoost, moveX, moveY, ITEM_INFO } from '/tesseract-world.js';
-import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
+import { THEMES, tileSprite, blockSprite, backSprite, makeBackdrop, drawPilot, morseLight, MORSE_LEN, muzzle, drawCrawler, drawFlyer, drawTurret, drawBoss, drawDoorTile, glowDot, setEmitCtx, hash } from '/tess-art.js';
 import { createAudio } from '/tess-audio.js';
 
 const W = 960, H = 540, TAU = Math.PI * 2, SAVE_KEY = 'tesseract-save-v1';
@@ -21,7 +21,7 @@ export function createGame(cv, g, opts) {
   const keys = {}, press = {};
   let R = null, lv = null, p = null, items = [], foes = [], shots = [], bombs = [], parts = [], drops = [], emitQ = [], lights = [], lampList = [];
   let legendGlow = 0; // seconds the controls legend stays lit after the player first gets control
-  let mode = 'title', menuSel = 0, t = 0, acc = 0, last = 0, inv = 0, shake = 0, fade = 1, fadeTo = 0, fadeCb = null, hurtFlash = 0, fireCd = 0, fireFlash = 0, morphT = 1, deadT = 0, endT = 0, itemBanner = null, card = null, toastQ = null, boss = null, bossSeal = false, saveFlash = 0, noteT = 0;
+  let morseT = 99, mode = 'title', menuSel = 0, t = 0, acc = 0, last = 0, inv = 0, shake = 0, fade = 1, fadeTo = 0, fadeCb = null, hurtFlash = 0, fireCd = 0, fireFlash = 0, morphT = 1, deadT = 0, endT = 0, itemBanner = null, card = null, toastQ = null, boss = null, bossSeal = false, saveFlash = 0, noteT = 0;
   const cam = { x: 0, y: 0 }; let raf = 0, stopped = false, hasSave = false, saveInfo = null;
   const cleanups = []; const listen = (tg, ev, fn, o) => { tg.addEventListener(ev, fn, o); cleanups.push(() => tg.removeEventListener(ev, fn, o)); };
 
@@ -35,7 +35,7 @@ export function createGame(cv, g, opts) {
   // ---------- sectors ----------
   function enterSector(i, at, keepBall) {
     if (seen) R.seen[R.sec] = Array.from(seen).join('');
-    R.sec = i; lv = loadSector(i);
+    R.sec = i; lv = loadSector(i); morseT = -1.2; // the chest light sends EUREKA at the start of every board
     for (const k of R.broken[i]) { const [x, y] = k.split(',').map(Number); lv.set(x, y, '.'); }
     for (const k of R.opened[i]) { const [x, y] = k.split(',').map(Number); lv.set(x, y, '.'); }
     items = lv.items.filter((it) => !R.taken[it.id]).map((it) => ({ ...it, x: it.tx * TS + 16, y: it.ty * TS + 16 }));
@@ -215,6 +215,7 @@ export function createGame(cv, g, opts) {
     parts = parts.filter((q) => q.life > 0); if (parts.length > 700) parts.splice(0, parts.length - 700);
     if (mode === 'title' || mode === 'cine') { updateAmbient(dt); return; }
     if (legendGlow > 0 && mode === 'play') legendGlow = Math.max(0, legendGlow - dt);
+    if (mode === 'play' && morseT < MORSE_LEN + 1) morseT += dt;
     if (mode === 'pause') return;
     if (mode === 'item') { itemBanner.t += dt; if (itemBanner.t > .7 && (press.jump || press.fire || press.enter)) { mode = 'play'; itemBanner = null; } return; }
     if (mode === 'dead') { deadT += dt; if (deadT > 1.6 && fadeTo === 0) { fadeTo = 1; fadeCb = respawn; } return; }
@@ -340,7 +341,7 @@ export function createGame(cv, g, opts) {
       if (e.kind === 'c') drawCrawler(g, e, t, emit); else if (e.kind === 'f') drawFlyer(g, e, t, emit, c.x, c.y); else if (e.kind === 't') drawTurret(g, e, t, emit, c.x, c.y); else drawBoss(g, e, t, emit, c.x, c.y);
     }
     // the pilot
-    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights() }, emit);
+    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: morseLight(morseT) }, emit);
     // shots
     for (const s of shots) emit(() => {
       if (s.own === 'p') { g.strokeStyle = 'rgba(160,240,255,.9)'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x - s.vx * .03, s.y - s.vy * .03); g.lineTo(s.x, s.y); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); glowDot(g, s.x, s.y, 22, '120,225,255', .8); }
@@ -537,7 +538,7 @@ export function createGame(cv, g, opts) {
     get hasSave() { refreshSaveInfo(); return hasSave; }, playIntro,
     stop() { stopped = true; cancelAnimationFrame(raf); audio.stop(); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } } touchEl?.remove(); },
     // for tests and debugging (reachable only with #tessdebug in the address)
-    dbg: { setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
+    dbg: { get morseT() { return morseT; }, set morseT(v) { morseT = v; }, setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
   };
   return api;
 }

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.396
+- Tesseract Station: a status lamp on the astronaut's chest blinks EUREKA in Morse code at the start of every board (about seven seconds, starting a moment after you get control). It stays a dim cyan between marks and flashes warm white for each dot and dash. Shown while he is standing or running; hidden when he is crouched, in the air or in ball form.
+
 ## 2.0.0-alpha.395
 - Tesseract Station: the open Interstellar button now has the same bright star in the middle as the one reflected in the astronaut's visor (blue-white core, soft halo, thin horizontal flare). It grows as you fly in and stays in the centre as hyperspace starts.
 
