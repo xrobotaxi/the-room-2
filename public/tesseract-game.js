@@ -18,6 +18,35 @@ export function createGame(cv, g, opts) {
   const blA = document.createElement('canvas'); blA.width = 480; blA.height = 270; const blAc = blA.getContext('2d');
   const blB = document.createElement('canvas'); blB.width = 240; blB.height = 135; const blBc = blB.getContext('2d');
   const backdrops = {};
+  // The big windows of the Docking Ring look out on a painted black hole (made with Higgsfield), far away behind the glass.
+  const holeImg = new Image(); let holeOk = false; holeImg.onload = () => { holeOk = true; }; holeImg.src = '/tess/hole.webp';
+  const windowsOf = (l) => { // the rectangles of window tiles, found once per sector
+    if (l._wins) return l._wins; const out = [];
+    for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (l.grid[y][x] === 'o' && l.grid[y][x - 1] !== 'o' && l.grid[y - 1]?.[x] !== 'o') { let w = 1, h = 1; while (l.grid[y][x + w] === 'o') w++; while (l.grid[y + h]?.[x] === 'o') h++; out.push({ x: x * TS, y: y * TS, w: w * TS, h: h * TS }); }
+    return (l._wins = out);
+  };
+  function drawWindowView(r, emit, mirror) {
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, ccx = cam.x + W / 2, ccy = cam.y + H / 2;
+    if (r.x + r.w < cam.x - 20 || r.x > cam.x + W + 20 || r.y + r.h < cam.y - 20 || r.y > cam.y + H + 20) return;
+    const iw0 = holeImg.naturalWidth, ih0 = holeImg.naturalHeight, sc = Math.max(r.w * 1.12 / iw0, r.h * 1.15 / ih0), iw = iw0 * sc, ih = ih0 * sc, sx = (iw - r.w) / 2, sy = (ih - r.h) / 2;
+    // the picture is far away: it hardly moves while you walk past, so the black hole slides slowly across the glass
+    const dx = Math.max(-sx, Math.min(sx, -(ccx - cx) * 0.16 + (mirror ? sx * 0.5 : -sx * 0.6))), dy = Math.max(-sy, Math.min(sy, -(ccy - cy) * 0.12));
+    g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
+    g.fillStyle = '#000'; g.fillRect(r.x, r.y, r.w, r.h);
+    g.save(); g.translate(cx + dx, cy + dy); if (mirror) g.scale(-1, 1); g.drawImage(holeImg, -iw / 2, -ih / 2, iw, ih); g.restore();
+    // glass: a slow warm pulse from the disk, soft diagonal reflections, and a dark rim so the view sits behind the frame
+    g.globalCompositeOperation = 'lighter'; const pu = .05 + Math.sin(t * .7) * .015; const gl = g.createRadialGradient(cx + dx * .5, cy, 10, cx + dx * .5, cy, r.w * .45); gl.addColorStop(0, `rgba(255,170,80,${pu})`); gl.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gl; g.fillRect(r.x, r.y, r.w, r.h);
+    for (const [fx, wd, a] of [[.18, 34, .05], [.24, 10, .07], [.7, 52, .035], [.78, 8, .05]]) { const gx = r.x + r.w * fx - (ccx - cx) * 0.08; g.fillStyle = `rgba(200,225,255,${a})`; g.beginPath(); g.moveTo(gx, r.y); g.lineTo(gx + wd, r.y); g.lineTo(gx + wd - r.h * .45, r.y + r.h); g.lineTo(gx - r.h * .45, r.y + r.h); g.closePath(); g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+    const vg = g.createRadialGradient(cx, cy, r.h * .35, cx, cy, r.w * .62); vg.addColorStop(0, 'rgba(0,0,6,0)'); vg.addColorStop(1, 'rgba(0,0,6,.5)'); g.fillStyle = vg; g.fillRect(r.x, r.y, r.w, r.h);
+    const tg = g.createLinearGradient(0, r.y, 0, r.y + r.h); tg.addColorStop(0, 'rgba(0,0,8,.35)'); tg.addColorStop(.18, 'rgba(0,0,8,0)'); tg.addColorStop(.85, 'rgba(0,0,8,0)'); tg.addColorStop(1, 'rgba(0,0,8,.4)'); g.fillStyle = tg; g.fillRect(r.x, r.y, r.w, r.h);
+    g.restore();
+    // a thick metal frame with a lit inner edge and bolts
+    const fm = 8; g.fillStyle = '#0b1019'; g.fillRect(r.x - 2, r.y - 2, r.w + 4, fm); g.fillRect(r.x - 2, r.y + r.h - fm + 2, r.w + 4, fm); g.fillRect(r.x - 2, r.y - 2, fm, r.h + 4); g.fillRect(r.x + r.w - fm + 2, r.y - 2, fm, r.h + 4);
+    g.strokeStyle = 'rgba(150,185,230,.55)'; g.lineWidth = 1.2; g.strokeRect(r.x + fm - 2.5, r.y + fm - 2.5, r.w - 2 * fm + 5, r.h - 2 * fm + 5); g.strokeStyle = 'rgba(255,255,255,.12)'; g.strokeRect(r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3);
+    g.fillStyle = 'rgba(150,175,210,.6)'; for (let bx = r.x + 16; bx < r.x + r.w - 8; bx += 48) for (const by of [r.y + 2, r.y + r.h - 4]) g.fillRect(bx, by, 2.2, 2.2);
+    if (emit) emit(() => { glowDot(g, cx + dx * .5, cy, r.w * .5, '255,150,70', .07 + Math.sin(t * .7) * .02); });
+  }
   const keys = {}, press = {};
   let R = null, lv = null, p = null, items = [], foes = [], shots = [], bombs = [], parts = [], drops = [], emitQ = [], lights = [], lampList = [];
   let legendGlow = 0; // seconds the controls legend stays lit after the player first gets control
@@ -283,6 +312,7 @@ export function createGame(cv, g, opts) {
   const solidAt = (x, y) => lv.solid(x, y);
   function drawWorld(emit) {
     const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18);
+    if (th === 0 && holeOk) windowsOf(lv).forEach((r) => drawWindowView(r, emit, r.x < 20 * TS));
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) {
       const ch = lv.grid[ty][tx], px = tx * TS, py = ty * TS;
       if (ch === 'o') {
@@ -290,7 +320,7 @@ export function createGame(cv, g, opts) {
         const fr = (a, b, c, d) => { g.fillStyle = 'rgba(10,14,22,.95)'; g.fillRect(a, b, c, d); g.fillStyle = 'rgba(190,220,255,.35)'; };
         if (lv.at(tx, ty - 1) !== 'o') { fr(px, py, TS, 5); g.fillRect(px, py + 5, TS, 1); } if (lv.at(tx, ty + 1) !== 'o') { fr(px, py + TS - 5, TS, 5); g.fillRect(px, py + TS - 6, TS, 1); }
         if (lv.at(tx - 1, ty) !== 'o') { fr(px, py, 5, TS); g.fillRect(px + 5, py, 1, TS); } if (lv.at(tx + 1, ty) !== 'o') { fr(px + TS - 5, py, 5, TS); g.fillRect(px + TS - 6, py, 1, TS); }
-        if (tx % 5 === 0 && lv.at(tx, ty - 1) === 'o' || tx % 5 === 0 && lv.at(tx, ty + 1) === 'o') { g.fillStyle = 'rgba(10,14,22,.9)'; g.fillRect(px + 13, py, 6, TS); g.fillStyle = 'rgba(190,220,255,.25)'; g.fillRect(px + 14, py, 1, TS); }
+        if (th !== 0 && (tx % 5 === 0 && lv.at(tx, ty - 1) === 'o' || tx % 5 === 0 && lv.at(tx, ty + 1) === 'o')) { g.fillStyle = 'rgba(10,14,22,.9)'; g.fillRect(px + 13, py, 6, TS); g.fillStyle = 'rgba(190,220,255,.25)'; g.fillRect(px + 14, py, 1, TS); }
         continue;
       }
       if (ch === '#') { const m = (solidAt(tx, ty - 1) ? 0 : 1) | (solidAt(tx + 1, ty) ? 0 : 2) | (solidAt(tx, ty + 1) ? 0 : 4) | (solidAt(tx - 1, ty) ? 0 : 8), hh = hash(tx, ty) % 9; g.drawImage(tileSprite(th, m, [0, 0, 0, 1, 2, 3, 4, 0, 0][hh]), px, py, TS, TS); continue; }

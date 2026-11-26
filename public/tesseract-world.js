@@ -140,7 +140,7 @@ function sectorA() {
   // the hangar: stairs of platforms up to the north-east
   b.fill(33, 18, 26, 12).fill(36, 28, 5, 1, '#').fill(42, 26, 5, 1, '#').fill(48, 24, 5, 1, '#').fill(54, 22, 5, 1, '#');
   b.put(46, 21, 'f').put(57, 29, 't').put(38, 29, 'c').put(45, 29, 'c');
-  b.fill(36, 19, 14, 3, 'o'); // a long window
+  b.fill(35, 18, 18, 6, 'o'); // a big panoramic window onto the black hole
   b.door(59, 30);
   // upper route to the shrine
   b.fill(59, 19, 12, 3);

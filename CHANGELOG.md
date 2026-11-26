@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.397
+- Tesseract Station, Docking Ring: the hangar window is much bigger (18 by 6 tiles instead of 14 by 3) and now looks out on a cinematic black hole painted with Higgsfield: a thin white-gold accretion disk with the lensed ring bent over and under the dark sphere, deep star field, film grain. It sits far away behind the glass, so it slides slowly across the window as you walk and jump past. The glass has a slow warm pulse from the disk, soft reflections, a dark rim and a metal frame, and the disk lights the room faintly. The airlock window uses the same view, mirrored. The vertical posts that cut the window are gone.
+
 ## 2.0.0-alpha.396
 - Tesseract Station: a status lamp on the astronaut's chest blinks EUREKA in Morse code at the start of every board (about seven seconds, starting a moment after you get control). It stays a dim cyan between marks and flashes warm white for each dot and dash. Shown while he is standing or running; hidden when he is crouched, in the air or in ball form.
 
