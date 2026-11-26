@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.400
+
+- Tesseract: a secret fourth board, THE LIBRARY, another dimension. Bomb the cracked floor in the corridor on the last board to drop into a hidden chamber, then take its lift. The room is a cinematic generated picture of an endless bookshelf hall with moving light beams, threads of light, dust, film grain, letterbox bars and a glossy floor that mirrors him (he is drawn larger and warmer lit). Four glowing books: press E beside each and it tips off the shelf, leaving a letter of dust (S T A Y). After all four a pocket watch appears whose glow ticks STAY in Morse; pick it up with E. New sector has its own music key. Old saves still load.
+
 ## 2.0.0-alpha.399
 
 - Tesseract: the Tidal Wing no longer sends EUREKA at the start. Under the air hatch (once he has the sphere and bombs, before the thrusters) the chest lamp sends a longer Morse message teaching the bomb climb: fold into a ball in the shaft, drop a bomb, it throws you up after two seconds, drop a second bomb while rising, steer onto the ledge. The decoded text appears on screen as it is sent. Also: the small airlock window at the very start no longer shows the black hole (only the big hangar window does).

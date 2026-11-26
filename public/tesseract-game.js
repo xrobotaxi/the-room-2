@@ -60,15 +60,75 @@ export function createGame(cv, g, opts) {
   const cleanups = []; const listen = (tg, ev, fn, o) => { tg.addEventListener(ev, fn, o); cleanups.push(() => tg.removeEventListener(ev, fn, o)); };
 
   // ---------- the saved game ----------
-  function newRun() { return { sec: 0, ab: { sphere: false, bomb: false, thrust: false }, keys: [false, false, false], maxHp: 100, hp: 100, cells: 0, taken: {}, broken: [[], [], []], opened: [[], [], []], seen: ['', '', ''], visited: [false, false, false], save: { sec: 0, tx: 5, ty: 29 }, time: 0, deaths: 0, bossDead: false, done: false }; }
+  function newRun() { return { sec: 0, ab: { sphere: false, bomb: false, thrust: false }, keys: [false, false, false], maxHp: 100, hp: 100, cells: 0, taken: {}, broken: [[], [], [], []], opened: [[], [], [], []], seen: ['', '', '', ''], visited: [false, false, false, false], save: { sec: 0, tx: 5, ty: 29 }, time: 0, deaths: 0, bossDead: false, done: false }; }
   function readSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && s.v === 1 && s.run) return s.run; } catch { /* none */ } return null; }
   function writeSave() { if (!R) return; try { const r = { ...R, seen: R.seen.map((x, i) => (i === R.sec && seen ? Array.from(seen).join('') : x)) }; localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, run: r })); } catch { /* storage not available */ } }
   let seen = null;
   function refreshSaveInfo() { const r = readSave(); hasSave = !!r; saveInfo = r; }
 
+
+  // ---------- the library: another dimension behind the last board, drawn like a film and not like the station ----------
+  const libImg = new Image(); let libOk = false; libImg.onload = () => { libOk = true; }; libImg.src = '/tess/library.webp';
+  const LIB = { books: [18, 28, 38, 48], word: 'STAY', n: 0, hit: [], t: 0, doneT: -1 }, LIB_FLOOR = 14 * TS, ptsCache = {};
+  const letterPts = (ch) => ptsCache[ch] ||= (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 72; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.font = '700 64px Georgia, "Times New Roman", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, 32, 38); const d = x.getImageData(0, 0, 64, 72).data, o = []; for (let j = 0; j < 72; j += 2) for (let i = 0; i < 64; i += 2) if (d[(j * 64 + i) * 4 + 3] > 128) o.push([i - 32, j - 36, hash(i, j) % 100 / 100]); return o; })();
+  const libBackdrop = {
+    draw(gc, cx, cy, tt) {
+      gc.fillStyle = '#05070a'; gc.fillRect(0, 0, W, H);
+      const sc = 1.16 + Math.sin(tt * .17) * .004, iw = W * sc, ih = iw * 752 / 1344, fx = clamp(cx / Math.max(1, lv.w * TS - W), 0, 1), ix = -(iw - W) * fx, iy = H - ih + 26;
+      if (libOk) gc.drawImage(libImg, ix, iy, iw, ih);
+      gc.save(); gc.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 3; k++) { const x0 = 160 + k * 300 + Math.sin(tt * .25 + k * 2) * 40 - fx * 60 * (k + 1) * .3, a = .05 + .03 * Math.sin(tt * .6 + k); const gr = gc.createLinearGradient(x0, 0, x0 + 120, H * .85); gr.addColorStop(0, `rgba(255,225,170,${a})`); gr.addColorStop(1, 'rgba(255,225,170,0)'); gc.fillStyle = gr; gc.beginPath(); gc.moveTo(x0, 0); gc.lineTo(x0 + 70, 0); gc.lineTo(x0 + 260, H * .85); gc.lineTo(x0 + 120, H * .85); gc.fill(); }
+      // threads of light drifting across the shelves
+      for (let k = 0; k < 5; k++) { const y0 = 60 + k * 62, ph = tt * (.35 + k * .06) + k * 1.7; gc.strokeStyle = `rgba(255,214,140,${.22 + .12 * Math.sin(ph * 2)})`; gc.lineWidth = 1.1; gc.beginPath(); for (let x = -10; x <= W + 10; x += 24) { const y = y0 + Math.sin(x * .012 + ph) * 26 + Math.sin(x * .031 - ph * 1.4) * 8 - fx * 30; x === -10 ? gc.moveTo(x, y) : gc.lineTo(x, y); } gc.stroke(); }
+      // dust in the beams
+      for (let k = 0; k < 70; k++) { const sp = .6 + hash(k, 3) % 10 / 10, x = (hash(k, 7) % 1000 / 1000 * W * 1.3 + tt * 8 * sp - fx * 80 * sp) % (W * 1.3) - 60, y = (hash(k, 9) % 1000 / 1000 * H + Math.sin(tt * .5 * sp + k) * 14 - tt * 5 * sp + H * 4) % H, a = .15 + .35 * Math.abs(Math.sin(tt * sp + k)); gc.fillStyle = `rgba(255,236,200,${a})`; gc.fillRect(x, y, 1.6 + sp, 1.6 + sp); }
+      gc.restore();
+    },
+  };
+  function libUse() {
+    const cx = p.x + p.w / 2;
+    if (LIB.n >= 4 && !R.watch && Math.abs(56 * TS + 16 - cx) < 36) { R.watch = true; audio.sfx('save'); burst(56 * TS + 16, LIB_FLOOR - 30, 22, '255,225,170', 160, 1, 2, -40); toast('A pocket watch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); return; }
+    LIB.books.forEach((bx, i) => { if (LIB.hit[i] === undefined && Math.abs(bx * TS + 16 - cx) < 40) { LIB.hit[i] = LIB.t; LIB.n++; audio.sfx('heal'); burst(bx * TS + 16, LIB_FLOOR - 92, 26, '255,220,160', 120, 1.2, 2, 30); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Every book you tipped left a letter in the dust. Something is on the floor.', 5, true); } } });
+  }
+  function drawLibProps(emit) {
+    LIB.books.forEach((bx, i) => {
+      const x = bx * TS + 16, hit = LIB.hit[i], k = hit === undefined ? 0 : clamp((LIB.t - hit) / .5, 0, 1), y = LIB_FLOOR - 92 + Math.sin(LIB.t * 1.6 + i) * 4 + k * 70;
+      if (hit === undefined || k < 1) {
+        g.save(); g.translate(x, y); g.rotate(k * 1.2); g.fillStyle = '#3a2a1a'; g.fillRect(-9, -7, 18, 14); g.fillStyle = '#e9d2a2'; g.fillRect(-8, -6, 16, 12); g.fillStyle = '#8a5a2a'; g.fillRect(-1, -7, 2, 14); g.restore();
+        if (hit === undefined) emit(() => { glowDot(g, x, y, 54, '255,205,130', .55 + Math.sin(LIB.t * 3 + i) * .15); const near = Math.abs(p.x + p.w / 2 - x) < 40; if (near) { g.fillStyle = 'rgba(255,240,210,.95)'; g.font = '700 12px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText('E', x, y - 22); g.textAlign = 'left'; } });
+      }
+      if (hit !== undefined) { // the letter this book leaves in the dust
+        const pts = letterPts(LIB.word[i]), pr = clamp((LIB.t - hit - .3) / 1.8, 0, 1), ly = LIB_FLOOR - 250;
+        emit(() => { for (let n = 0; n < pts.length; n++) { const q = pts[n]; if (q[2] > pr) continue; const tw = .5 + .5 * Math.sin(LIB.t * 2.2 + n); g.fillStyle = `rgba(255,226,170,${.35 + tw * .5})`; g.fillRect(x + q[0] * 1.5 + Math.sin(LIB.t + n) * 1.4, ly + q[1] * 1.5 + Math.cos(LIB.t * .8 + n) * 1.4, 2, 2); } glowDot(g, x, ly, 70, '255,210,140', .12 * pr); });
+      }
+    });
+    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5) { // the watch appears; its glow ticks the same word
+      const x = 56 * TS + 16, y = LIB_FLOOR - 22, fade = clamp((LIB.t - LIB.doneT - 1.5) / 1.2, 0, 1), ml = morseLen('STAY') + 2.5, on = morseLight((LIB.t - LIB.doneT - 1.5) % ml, 'STAY') === 2;
+      g.save(); g.globalAlpha = fade; g.fillStyle = '#c9ced6'; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.fill(); g.fillStyle = '#10151d'; g.beginPath(); g.arc(x, y, 7.2, 0, TAU); g.fill(); g.strokeStyle = '#e8edf5'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(LIB.t * 6.28) * 6, y + Math.sin(LIB.t * 6.28) * 6); g.stroke(); g.fillStyle = '#c9ced6'; g.fillRect(x - 2, y - 14, 4, 5); g.restore();
+      emit(() => { glowDot(g, x, y, on ? 90 : 46, '255,225,170', fade * (on ? .9 : .35)); if (Math.abs(p.x + p.w / 2 - x) < 36) { g.fillStyle = 'rgba(255,240,210,.95)'; g.font = '700 12px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText('E', x, y - 26); g.textAlign = 'left'; } });
+    }
+  }
+  // the pilot in the library: lit warmer, mirrored in the glossy floor, with a contact shadow
+  function drawLibPilot(po, emit) {
+    const cx = p.x + p.w / 2;
+    const SC = 1.5, fy = p.y + p.h; // he is drawn larger here so the room feels big around him
+    g.save(); g.beginPath(); g.rect(cam.x - 20, LIB_FLOOR, W + 40, 220); g.clip(); g.translate(0, 2 * LIB_FLOOR); g.scale(1, -1); g.translate(cx, fy); g.scale(SC, SC); g.translate(-cx, -fy); g.globalAlpha = .3; drawPilot(g, p, { ...po, refl: [] }, () => {}); g.restore();
+    const sg = g.createRadialGradient(cx, LIB_FLOOR + 1, 2, cx, LIB_FLOOR + 1, 30); sg.addColorStop(0, 'rgba(0,0,0,.55)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(cx, LIB_FLOOR + 1); g.scale(1, .22); g.translate(-cx, -LIB_FLOOR - 1); g.fillStyle = sg; g.fillRect(cx - 32, LIB_FLOOR - 30, 64, 62); g.restore();
+    g.save(); g.translate(cx, fy); g.scale(SC, SC); g.translate(-cx, -fy); g.filter = 'contrast(1.14) saturate(1.12) brightness(1.08)'; drawPilot(g, p, po, emit); g.restore();
+    emit(() => { glowDot(g, cx + p.face * -10, p.y + 8, 70, '255,210,150', .1); });
+  }
+  // film look over the whole picture: bars, a cool/warm grade, grain and a heavier vignette
+  function libFilm() {
+    g.save(); g.globalCompositeOperation = 'soft-light'; const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(60,110,140,.5)'); gr.addColorStop(.6, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(255,170,90,.55)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+    g.save(); for (let n = 0; n < 160; n++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .07})`; g.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); } g.restore();
+    g.save(); g.globalCompositeOperation = 'lighter'; for (let n = 0; n < 6; n++) { const bx = (hash(n, 5) % 1000 / 1000 * W * 1.2 + LIB.t * (4 + n) - cam.x * (.4 + n * .08)) % (W * 1.2), by = (hash(n, 8) % 1000 / 1000) * H, r = 22 + n * 9, bg = g.createRadialGradient(bx, by, 0, bx, by, r); bg.addColorStop(0, 'rgba(255,215,150,.06)'); bg.addColorStop(1, 'rgba(255,215,150,0)'); g.fillStyle = bg; g.fillRect(bx - r, by - r, r * 2, r * 2); } g.restore();
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, 38); g.fillRect(0, H - 38, W, 38);
+  }
+
   // ---------- sectors ----------
   function enterSector(i, at, keepBall) {
     if (seen) R.seen[R.sec] = Array.from(seen).join('');
+    R.broken[i] ||= []; R.opened[i] ||= []; R.seen[i] ||= ''; R.visited[i] ||= false; // saves made before the library existed
     R.sec = i; lv = loadSector(i); morseT = -1.2; hatchT = 99; hatchCool = 0; // the chest light sends EUREKA at the start of every board
     for (const k of R.broken[i]) { const [x, y] = k.split(',').map(Number); lv.set(x, y, '.'); }
     for (const k of R.opened[i]) { const [x, y] = k.split(',').map(Number); lv.set(x, y, '.'); }
@@ -79,7 +139,8 @@ export function createGame(cv, g, opts) {
     lampList = lv.lamps.map((l) => { let ty = Math.floor(l.y / TS); const tx = Math.floor(l.x / TS); let n = 0; while (ty > 0 && !lv.solid(tx, ty - 1) && n++ < 10) ty--; return { x: tx * TS + 16, y: ty * TS + 6, c: rgb(l.c), r: l.r, ph: hash(tx, ty) % 100 / 10 }; });
     const sv = R.seen[i]; seen = new Uint8Array(lv.w * lv.h); if (sv && sv.length === seen.length) for (let k = 0; k < sv.length; k++) seen[k] = sv.charCodeAt(k) - 48;
     p = newPilot(at.tx, at.ty); if (keepBall) { /* no */ }
-    inv = 0; fireCd = 0; morphT = 1; backdrops[lv.theme] ||= makeBackdrop(lv.theme);
+    inv = 0; fireCd = 0; morphT = 1; backdrops[lv.theme] ||= lv.theme === 3 ? libBackdrop : makeBackdrop(lv.theme);
+    if (i === 3) { LIB.n = R.watch ? 4 : 0; LIB.hit = []; LIB.t = 0; LIB.doneT = R.watch ? -99 : -1; }
     snapCam(); audio.setSector(i);
     if (!R.visited[i]) { R.visited[i] = true; card = { t: 0, title: lv.mission, sub: lv.name, goal: lv.goal }; }
     revealMap(true);
@@ -249,6 +310,7 @@ export function createGame(cv, g, opts) {
     parts = parts.filter((q) => q.life > 0); if (parts.length > 700) parts.splice(0, parts.length - 700);
     if (mode === 'title' || mode === 'cine') { updateAmbient(dt); return; }
     if (legendGlow > 0 && mode === 'play') legendGlow = Math.max(0, legendGlow - dt);
+    if (lv.id === 3 && mode === 'play') LIB.t += dt;
     if (mode === 'play' && morseWord() && morseT < morseLen(morseWord()) + 1) morseT += dt;
     if (mode === 'play') {
       hatchCool = Math.max(0, hatchCool - dt);
@@ -286,6 +348,7 @@ export function createGame(cv, g, opts) {
     // interact: save stations and lifts
     const cx = p.x + p.w / 2, cyy = p.y + p.h - 4;
     if ((press.up || press.use) && p.onGround) for (const f of lv.feats) { if (Math.abs(f.tx * TS + 16 - cx) < 22 && Math.abs((f.ty + 1) * TS - 6 - cyy) < 30) { if (f.kind === 's') { saveHere(); break; } if (!p.ball) { useLift(f); break; } } }
+    if (lv.id === 3 && (press.use || press.up) && p.onGround && !p.ball) libUse();
     // hazards
     { const x0 = Math.floor(p.x / TS), x1 = Math.floor((p.x + p.w - 1) / TS), y0 = Math.floor(p.y / TS), y1 = Math.floor((p.y + p.h - 1) / TS); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const ch = lv.at(x, y); if (ch === 'a') hurt(10, p.x, 'acid'); else if (ch === '^' && p.y + p.h > y * TS + 14) { hurt(20, p.x + p.w / 2 + (Math.random() - .5) * 40, 'spike'); p.vy = -420; } } }
     // items
@@ -321,7 +384,7 @@ export function createGame(cv, g, opts) {
   // ---------- drawing ----------
   const solidAt = (x, y) => lv.solid(x, y);
   function drawWorld(emit) {
-    const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18);
+    const th = lv.theme, x0 = Math.floor(cam.x / TS), y0 = Math.floor(cam.y / TS), x1 = th === 3 ? -1 : Math.min(lv.w - 1, x0 + 31), y1 = Math.min(lv.h - 1, y0 + 18); // the library has no tiles: the picture is the room
     if (th === 0 && holeOk) windowsOf(lv).forEach((r) => { if (r.w >= 12 * TS) drawWindowView(r, emit, false); }); // only the big hangar window shows the black hole; the small airlock window at the start just shows stars
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) {
       const ch = lv.grid[ty][tx], px = tx * TS, py = ty * TS;
@@ -381,7 +444,8 @@ export function createGame(cv, g, opts) {
       if (e.kind === 'c') drawCrawler(g, e, t, emit); else if (e.kind === 'f') drawFlyer(g, e, t, emit, c.x, c.y); else if (e.kind === 't') drawTurret(g, e, t, emit, c.x, c.y); else drawBoss(g, e, t, emit, c.x, c.y);
     }
     // the pilot
-    if (mode !== 'dead') drawPilot(g, p, { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: hatchT >= 0 && hatchT <= morseLen(HATCH_MSG, HATCH_SP) ? morseLight(hatchT, HATCH_MSG, HATCH_SP) : morseWord() ? morseLight(morseT, morseWord()) : 0 }, emit);
+    if (mode !== 'dead') { const po = { t, aim: keys.up && !p.ball ? 'up' : 'side', crouch, fire: fireFlash, blink: inv > 0 && inv < 1.2 ? inv : 0, morphT, refl: reflLights(), light: hatchT >= 0 && hatchT <= morseLen(HATCH_MSG, HATCH_SP) ? morseLight(hatchT, HATCH_MSG, HATCH_SP) : morseWord() ? morseLight(morseT, morseWord()) : 0 }; if (lv.theme === 3) drawLibPilot(po, emit); else drawPilot(g, p, po, emit); }
+    if (lv.theme === 3) drawLibProps(emit);
     // shots
     for (const s of shots) emit(() => {
       if (s.own === 'p') { g.strokeStyle = 'rgba(160,240,255,.9)'; g.lineWidth = 3.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x - s.vx * .03, s.y - s.vy * .03); g.lineTo(s.x, s.y); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); glowDot(g, s.x, s.y, 22, '120,225,255', .8); }
@@ -482,6 +546,7 @@ export function createGame(cv, g, opts) {
     blAc.globalCompositeOperation = 'copy'; blAc.drawImage(cv, 0, 0, 480, 270); blBc.globalCompositeOperation = 'copy'; blBc.drawImage(blA, 0, 0, 240, 135);
     g.globalCompositeOperation = 'screen'; g.globalAlpha = .42; g.drawImage(blB, 0, 0, W, H); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     const vg = g.createRadialGradient(W / 2, H / 2, H * .38, W / 2, H / 2, H * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,12,.62)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    if (lv.theme === 3) libFilm();
     if (hurtFlash > 0) { g.fillStyle = `rgba(255,40,40,${hurtFlash * .22})`; g.fillRect(0, 0, W, H); }
     if (clean === true) return;
     if (mode === 'cine') return; // the opening cutscene plays over the bare world, so the hand-over picture matches it

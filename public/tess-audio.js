@@ -46,7 +46,7 @@ export function createAudio(soundOn) {
     tick: () => { tone(1500, 1500, 0.018, 0.02, 'square'); },
   };
   // ---- music: a slow organ pad that changes chord every two bars, with a patient arpeggio over it ----
-  const KEYS = [{ root: 45, chords: [[0, 3, 7], [-4, 0, 3], [-9, -2, 3], [-2, 2, 7]] }, { root: 43, chords: [[0, 3, 7], [-5, -2, 2], [-4, 0, 3], [-7, -4, 0]] }, { root: 40, chords: [[0, 4, 7], [-5, -1, 2], [-3, 0, 4], [-7, -3, 0]] }];
+  const KEYS = [{ root: 45, chords: [[0, 3, 7], [-4, 0, 3], [-9, -2, 3], [-2, 2, 7]] }, { root: 43, chords: [[0, 3, 7], [-5, -2, 2], [-4, 0, 3], [-7, -4, 0]] }, { root: 40, chords: [[0, 4, 7], [-5, -1, 2], [-3, 0, 4], [-7, -3, 0]] }, { root: 38, chords: [[0, 7, 12], [-5, 2, 7], [-3, 4, 9], [-7, 0, 5]] }];
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function pad(chord, root, when, dur) {
     if (!ok()) return; try {

@@ -9,6 +9,7 @@ export const THEMES = [
   { name: 'DOCKING RING', base: ['#454f63', '#2c3445'], hi: '#a9bfdc', accent: '#ffb347', back: ['#0b1019', '#141b28'], ambient: [86, 98, 128], key: '#ffb347', crack: '#ffb060' },
   { name: 'TIDAL WING', base: ['#2c4f5b', '#193540'], hi: '#8fe0f2', accent: '#4de2ff', back: ['#061418', '#0b222b'], ambient: [70, 104, 124], key: '#4de2ff', crack: '#7ff0ff' },
   { name: 'THE TESSERACT', base: ['#3b2f58', '#251c3d'], hi: '#c3adff', accent: '#ffd36e', back: ['#09061a', '#140e28'], ambient: [92, 74, 130], key: '#c08cff', crack: '#ffd36e' },
+  { name: 'THE LIBRARY', base: ['#2a2218', '#1a150e'], hi: '#ffd9a0', accent: '#ffcf7a', back: ['#05070a', '#0b1014'], ambient: [215, 205, 190], key: '#ffcf7a', crack: '#ffd9a0' },
 ];
 
 const cache = {};

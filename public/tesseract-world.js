@@ -239,7 +239,15 @@ function sectorC() {
   b.fill(80, 24, 28, 15).put(100, 38, 'w');
   for (const [x, y, w] of [[84, 34, 4], [97, 34, 4], [90, 30, 5]]) b.fill(x, y, w, 1, '#');
   for (const [x, y, c, r] of [[5, 34, '#c8b0ff', 170], [17, 36, '#c8b0ff', 150], [42, 25, '#ffe0a0', 260], [32, 33, '#c8b0ff', 170], [54, 25, '#c8b0ff', 170], [64, 14, '#ffe0a0', 230], [60, 30, '#c8b0ff', 170], [84, 14, '#c8b0ff', 200], [74, 36, '#ffe0a0', 190], [94, 26, '#ffe0a0', 260], [104, 28, '#c8b0ff', 220], [86, 36, '#c8b0ff', 170], [36, 12, '#ffe0a0', 130]]) b.lamp(x, y, c, r);
+  // a hidden chamber under the corridor floor: bomb the cracked floor to drop in; its lift leads to the library
+  b.fill(14, 40, 8, 3).put(17, 39, 'B').put(18, 39, 'B').put(20, 42, '>').lamp(18, 41, '#ffd36e', 150);
   return parse(b, { id: 2, name: 'THE TESSERACT', mission: 'MISSION 3', goal: 'Take the violet keycard, open the core and bring the signal home.', theme: 2, key: 'VIOLET', logs: ['LIFT LOG: No stairs inside. Only the shelves of every minute.', 'VAULT SHELF: Love is the one thing that crosses time.'] });
 }
-export const SECTORS = [sectorA, sectorB, sectorC];
+// ---------- sector 4: the library, another dimension behind the last board (secret) ----------
+function sectorD() {
+  const b = mk(64, 17);
+  b.fill(1, 1, 62, 13).put(4, 13, '<');
+  return parse(b, { id: 3, name: 'THE LIBRARY', mission: 'ANOTHER DIMENSION', goal: 'Time is a place here. Find the glowing books and press E beside them.', theme: 3, logs: [] });
+}
+export const SECTORS = [sectorA, sectorB, sectorC, sectorD];
 export const loadSector = (i) => makeLevel(SECTORS[i]());
