@@ -2060,3 +2060,27 @@ body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255,
   #printdoc h1 { font-size: 20pt; margin: 0 0 4pt; } #printdoc h2 { font-size: 13pt; margin: 16pt 0 4pt; } #printdoc .printmeta { color: #555; font-size: 10pt; margin-bottom: 12pt; }
   #printdoc .printtext { white-space: pre-wrap; overflow-wrap: anywhere; } #printdoc section { break-inside: avoid-page; }
 }
+
+/* Future: every room button is a console plate, to sit beside the Interstellar cargo door instead of a plain gray row */
+body.future .roomlink + .roomlink { margin-top: 8px; }
+body.future .roomlink:not(.cargo) { position: relative; min-height: 58px; padding: 10px 12px; border: 1px solid #24507c; border-radius: 8px; overflow: hidden;
+  background: linear-gradient(180deg, #11304f 0%, #0b1d33 100%); box-shadow: inset 0 0 0 1px rgba(120, 200, 255, .14), 0 2px 8px rgba(0, 0, 0, .28);
+  transition: border-color .25s ease, box-shadow .25s ease, transform .15s ease; }
+body.future .roomlink:not(.cargo)::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(var(--fc1, 59, 130, 246), .9), rgba(125, 211, 252, .9), transparent); opacity: .55; }
+body.future .roomlink:not(.cargo)::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 34%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(160, 215, 255, .16), transparent); transform: skewX(-18deg); transition: left .55s ease; }
+body.future .roomlink:not(.cargo):hover { background: linear-gradient(180deg, #143a60 0%, #0d233d 100%); border-color: var(--fcB, #7dd3fc);
+  box-shadow: inset 0 0 0 1px rgba(120, 200, 255, .22), 0 0 12px rgba(var(--fc1, 59, 130, 246), .4); }
+body.future .roomlink:not(.cargo):hover::after { left: 110%; }
+body.future .roomlink:not(.cargo):active { transform: translateY(1px); }
+body.future .roomlink:not(.cargo).on { background: linear-gradient(180deg, #17426e 0%, #0e2742 100%); border-color: #7cc8ff;
+  box-shadow: inset 3px 0 0 var(--fcB, #7dd3fc), inset 0 0 0 1px rgba(120, 200, 255, .35), 0 0 14px rgba(56, 214, 255, .6); }
+body.future .roomlink:not(.cargo) > * { position: relative; z-index: 1; }
+body.future .roomlink:not(.cargo) .rname { color: #eef6ff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+body.future .roomlink:not(.cargo) .rsub { color: rgba(190, 222, 255, .72); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; }
+body.future .roomlink:not(.cargo) .av { background: #0a1c31; color: #d6ecff; border: 1.5px solid var(--fcB, #7dd3fc); box-shadow: 0 0 8px rgba(var(--fc1, 59, 130, 246), .5), inset 0 0 6px rgba(125, 211, 252, .18); }
+body.future .roomlink:not(.cargo) .dot.here { border-color: rgba(160, 210, 255, .55); }
+body.future .roomlink:not(.cargo) .dot.here.on { background: #5cc8ff; border-color: #5cc8ff; box-shadow: 0 0 8px #5cc8ff; }
+body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, #7dd3fc); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { body.future .roomlink:not(.cargo)::after { display: none; } }

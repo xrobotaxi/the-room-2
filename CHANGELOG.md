@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.389
+- Future theme: the room buttons are no longer plain gray. Each is a dark blue console plate with a glowing edge, to match the Interstellar cargo door. The open room glows.
+
 ## 2.0.0-alpha.388
 - Settings: removed the Future color picker. Future mode now always uses its blue.
 
