@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.395
+- Tesseract Station: the open Interstellar button now has the same bright star in the middle as the one reflected in the astronaut's visor (blue-white core, soft halo, thin horizontal flare). It grows as you fly in and stays in the centre as hyperspace starts.
+
 ## 2.0.0-alpha.394
 - Tesseract Station: the stars behind the Interstellar button's doors stay sharp all the way in. They are now drawn fresh at every size instead of being a small picture that got blown up. The opening also drifts to the middle of the screen as you fly, and the stars begin to stretch in the last instant, so the film's hyperspace picks up from the same spot. Also fixed the drawn-door version of the flight (used when the rooms list is hidden), which could stop on a missing value.
 

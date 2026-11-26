@@ -17,6 +17,11 @@ const STARS = (() => { let n = 20251125; const rnd = () => ((n = (n * 1664525 + 
 function drawStarfield(c, x0, y0, w, h, cx, cy, R, glow, k, streak) {
   c.fillStyle = '#02040c'; c.fillRect(x0, y0, w, h);
   const hz = c.createRadialGradient(cx, cy, 0, cx, cy, glow); hz.addColorStop(0, 'rgba(110,165,245,.55)'); hz.addColorStop(0.12, 'rgba(40,90,180,.42)'); hz.addColorStop(0.45, 'rgba(12,34,92,.3)'); hz.addColorStop(1, 'rgba(2,4,12,0)'); c.fillStyle = hz; c.fillRect(x0, y0, w, h);
+  // The one bright star in the middle, the same as the one in the astronaut's visor (blue-white core, soft halo, long thin horizontal flare).
+  { const m = Math.sqrt(R / 300), L = 30 * m, hg = c.createRadialGradient(cx, cy, 0, cx, cy, 11 * m); hg.addColorStop(0, 'rgba(200,225,255,.75)'); hg.addColorStop(1, 'rgba(90,140,255,0)'); c.fillStyle = hg; c.fillRect(cx - 12 * m, cy - 12 * m, 24 * m, 24 * m);
+    const fl = c.createLinearGradient(cx - L, 0, cx + L, 0); fl.addColorStop(0, 'rgba(150,190,255,0)'); fl.addColorStop(0.5, 'rgba(210,230,255,.85)'); fl.addColorStop(1, 'rgba(150,190,255,0)'); c.fillStyle = fl; c.fillRect(cx - L, cy - 0.7 * m, 2 * L, 1.4 * m);
+    const vf = c.createLinearGradient(0, cy - L * 0.3, 0, cy + L * 0.3); vf.addColorStop(0, 'rgba(150,190,255,0)'); vf.addColorStop(0.5, 'rgba(210,230,255,.45)'); vf.addColorStop(1, 'rgba(150,190,255,0)'); c.fillStyle = vf; c.fillRect(cx - 0.5 * m, cy - L * 0.3, 1 * m, L * 0.6);
+    c.fillStyle = 'rgba(245,250,255,1)'; c.beginPath(); c.arc(cx, cy, 2.2 * m, 0, TAU); c.fill(); }
   c.lineCap = 'round';
   for (const st of STARS) {
     const x = cx + st.x * R, y = cy + st.y * R; if (x < x0 - 40 || x > x0 + w + 40 || y < y0 - 40 || y > y0 + h + 40) continue;
