@@ -20,6 +20,7 @@ export function createGame(cv, g, opts) {
   const backdrops = {};
   const keys = {}, press = {};
   let R = null, lv = null, p = null, items = [], foes = [], shots = [], bombs = [], parts = [], drops = [], emitQ = [], lights = [], lampList = [];
+  let legendGlow = 0; // seconds the controls legend stays lit after the player first gets control
   let mode = 'title', menuSel = 0, t = 0, acc = 0, last = 0, inv = 0, shake = 0, fade = 1, fadeTo = 0, fadeCb = null, hurtFlash = 0, fireCd = 0, fireFlash = 0, morphT = 1, deadT = 0, endT = 0, itemBanner = null, card = null, toastQ = null, boss = null, bossSeal = false, saveFlash = 0, noteT = 0;
   const cam = { x: 0, y: 0 }; let raf = 0, stopped = false, hasSave = false, saveInfo = null;
   const cleanups = []; const listen = (tg, ev, fn, o) => { tg.addEventListener(ev, fn, o); cleanups.push(() => tg.removeEventListener(ev, fn, o)); };
@@ -212,7 +213,8 @@ export function createGame(cv, g, opts) {
     if (toastQ) { toastQ.t += dt; if (toastQ.t > toastQ.secs) toastQ = null; }
     for (const q of parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += q.grav * dt; q.life -= dt; if (q.grav > 100 && !q.ring) { const tx = Math.floor(q.x / TS), ty = Math.floor((q.y + 1) / TS); if (lv && lv.solid(tx, ty) && q.vy > 0) { q.vy *= -.35; q.vx *= .6; } } }
     parts = parts.filter((q) => q.life > 0); if (parts.length > 700) parts.splice(0, parts.length - 700);
-    if (mode === 'title') { updateAmbient(dt); return; }
+    if (mode === 'title' || mode === 'cine') { updateAmbient(dt); return; }
+    if (legendGlow > 0 && mode === 'play') legendGlow = Math.max(0, legendGlow - dt);
     if (mode === 'pause') return;
     if (mode === 'item') { itemBanner.t += dt; if (itemBanner.t > .7 && (press.jump || press.fire || press.enter)) { mode = 'play'; itemBanner = null; } return; }
     if (mode === 'dead') { deadT += dt; if (deadT > 1.6 && fadeTo === 0) { fadeTo = 1; fadeCb = respawn; } return; }
@@ -406,6 +408,7 @@ export function createGame(cv, g, opts) {
     // controls legend (always on screen)
     { const L = [['\u2190 \u2192 / A D', 'Move'], ['Space / Z / Right click', 'Jump'], ['X / J / Left click', p.ball ? (R.ab.bomb ? 'Bomb' : 'Fire') : 'Fire'], [p.ball ? '\u2191' : '\u2193', p.ball ? 'Stand up' : R.ab.sphere ? 'Sphere' : 'Sphere (not found yet)'], ['\u2191 / E', 'Aim up / Use'], ['Esc', 'Pause']]; g.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
       let tw = 0; for (const [a, b] of L) tw += g.measureText(a).width + g.measureText(b).width + 26; tw -= 14; let x = W / 2 - tw / 2; g.fillStyle = 'rgba(4,10,22,.6)'; g.fillRect(x - 12, H - 24, tw + 24, 20);
+      if (legendGlow > 0) { const a = Math.min(1, legendGlow / 1.2) * (.55 + .45 * Math.sin(t * 7)); g.save(); g.shadowColor = 'rgba(120,210,255,.95)'; g.shadowBlur = 16; g.strokeStyle = `rgba(150,220,255,${a})`; g.lineWidth = 1.5; g.strokeRect(x - 12.5, H - 24.5, tw + 25, 21); g.restore(); }
       for (const [a, b] of L) { g.fillStyle = '#ffe9a8'; g.textAlign = 'left'; g.fillText(a, x, H - 10); x += g.measureText(a).width + 6; g.fillStyle = 'rgba(205,230,255,.85)'; g.fillText(b, x, H - 10); x += g.measureText(b).width + 20; } }
     // boss bar
     if (boss && boss.active && !boss.dead) { const bw = 420, bx = W / 2 - bw / 2, by = 0; g.fillStyle = 'rgba(4,10,22,.7)'; g.fillRect(bx - 4, 464, bw + 8, 22); g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(bx, 470, bw, 10); const gg = g.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#8b3dff'); gg.addColorStop(1, '#ff6a8a'); g.fillStyle = gg; g.fillRect(bx, 470, bw * Math.max(0, boss.hp) / boss.max, 10); hudText('THE WARDEN', W / 2, 462, 11, '#d8c8ff', 'center', 700); }
@@ -414,7 +417,8 @@ export function createGame(cv, g, opts) {
   function overlayBox(title, lines, sub) {
     g.fillStyle = 'rgba(2,6,16,.72)'; g.fillRect(0, 0, W, H); hudText(title, W / 2, 230, 34, '#fff', 'center', 700); lines.forEach((l, i) => hudText(l, W / 2, 272 + i * 22, 14, 'rgba(210,235,255,.9)', 'center')); if (sub) hudText(sub, W / 2, 400, 12, 'rgba(160,210,255,.6)', 'center');
   }
-  function draw() {
+  // clean === true draws the world only (no HUD, title or overlays): the opening cutscene hands over to this exact picture.
+  function draw(clean) {
     const k = cv.width / W; g.setTransform(k, 0, 0, k, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; emitQ.length = 0;
     const emit = (fn) => emitQ.push(fn);
     backdrops[lv.theme].draw(g, cam.x, cam.y, t);
@@ -431,6 +435,8 @@ export function createGame(cv, g, opts) {
     g.globalCompositeOperation = 'screen'; g.globalAlpha = .42; g.drawImage(blB, 0, 0, W, H); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     const vg = g.createRadialGradient(W / 2, H / 2, H * .38, W / 2, H / 2, H * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,12,.62)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     if (hurtFlash > 0) { g.fillStyle = `rgba(255,40,40,${hurtFlash * .22})`; g.fillRect(0, 0, W, H); }
+    if (clean === true) return;
+    if (mode === 'cine') return; // the opening cutscene plays over the bare world, so the hand-over picture matches it
     if (mode !== 'title') drawHud();
     if (mode === 'item' && itemBanner) {
       const a = Math.min(1, itemBanner.t * 3); g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(2,6,16,.8)'; g.fillRect(0, 170, W, 190); const col = ITEM_COL[itemBanner.kind] || '255,255,255'; g.fillStyle = `rgba(${col},.9)`; g.fillRect(0, 170, W, 2); g.fillRect(0, 358, W, 2);
@@ -449,6 +455,7 @@ export function createGame(cv, g, opts) {
     g.fillStyle = 'rgba(255,190,110,.8)'; g.fillRect(W / 2 - 90, 240, 180, 2);
     const opts2 = hasSave ? ['CONTINUE', 'NEW GAME'] : ['BEGIN']; opts2.forEach((o, i) => { const sel = i === menuSel; hudText((sel ? '> ' : '  ') + o + (sel ? ' <' : '  '), W / 2, 300 + i * 34, 20, sel ? '#ffffff' : 'rgba(180,210,240,.55)', 'center', 700); });
     if (hasSave && saveInfo) hudText('Energy ' + saveInfo.maxHp + ' · cells ' + saveInfo.cells + '/5 · ' + Math.floor(saveInfo.time / 60) + ' min' + (saveInfo.done ? ' · COMPLETE' : ''), W / 2, 380, 11, 'rgba(160,210,255,.55)', 'center');
+    if (opts.cutscene && opts.cutSeen?.()) hudText('I  watch the intro again', W / 2, 428, 12, 'rgba(190,225,255,.8)', 'center');
     hudText('T  tap jumps (accessibility): ' + (tapJ ? 'ON' : 'OFF'), W / 2, 448, 12, 'rgba(255,233,168,.85)', 'center');
     hudText('Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds into the sphere once you find it', W / 2, 470, 12, `rgba(180,215,245,${pulse})`, 'center'); hudText('Esc pauses', W / 2, 490, 11, 'rgba(150,190,230,.5)', 'center');
   }
@@ -468,20 +475,31 @@ export function createGame(cv, g, opts) {
       const n = hasSave ? 2 : 1;
       if (name === 'up') { menuSel = (menuSel + n - 1) % n; audio.sfx('tick'); } else if (name === 'down') { menuSel = (menuSel + 1) % n; audio.sfx('tick'); }
       else if (name === 'jump' || name === 'enter' || name === 'fire') startFromTitle();
+    } else if (mode === 'cine') { /* the cutscene owns the keys */
     } else if (mode === 'pause' && !repeat) { if (name === 'jump' || name === 'enter') { mode = 'play'; } }
   }
   function startFromTitle() {
     audio.sfx('ui'); const cont = hasSave && menuSel === 0;
     if (cont) { R = readSave(); enterSector(R.sec, { tx: R.save.tx, ty: R.save.ty }); R.sec = R.save.sec; if (R.save.sec !== R.sec) enterSector(R.save.sec, { tx: R.save.tx, ty: R.save.ty }); R.hp = R.maxHp; card = { t: 0, title: 'WELCOME BACK', sub: lv.name, goal: lv.goal }; }
     else { R = newRun(); try { localStorage.removeItem(SAVE_KEY); } catch { /* none */ } const first = loadSector(0); enterSector(0, { tx: first.spawn.x, ty: first.spawn.y }); }
-    mode = 'play'; audio.musicOn(R.sec); fade = 1; fadeTo = 0;
-    if (!cont) setTimeout(() => { if (!stopped && mode === 'play') toast('Arrows move · Space jumps · X or left click fires. Look for something that lets you fold down.', 7); }, 3500);
+    const go = (viaCut) => {
+      if (stopped) return;
+      mode = 'play'; audio.musicOn(R.sec); fade = viaCut ? 0 : 1; fadeTo = 0; legendGlow = cont ? 0 : 5;
+      if (!cont) card = { t: 0, title: lv.mission, sub: lv.name, goal: lv.goal }; // the mission card starts when the player gets control, not during the film
+      if (!cont) setTimeout(() => { if (!stopped && mode === 'play') toast('Arrows move · Space jumps · X or left click fires. Look for something that lets you fold down.', 7); }, 3500);
+    };
+    // A new game opens with the cutscene the first time. After that it goes straight in, and the title screen offers it again.
+    if (!cont && opts.cutscene && !opts.cutSeen?.()) { mode = 'cine'; fade = 0; fadeTo = 0; for (const k in keys) keys[k] = false; opts.cutscene().then(() => go(true), () => go(false)); return; }
+    go(false);
   }
   listen(window, 'keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape' && !e.repeat) { if (mode === 'play') mode = 'pause'; else if (mode === 'pause') mode = 'play'; else if (mode === 'title') opts.leave?.(); e.preventDefault(); return; }
     if (mode === 'pause' && (e.key === 'q' || e.key === 'Q')) { opts.leave?.(); return; }
     if ((mode === 'pause' || mode === 'title') && (e.key === 't' || e.key === 'T') && !e.repeat) { setTapJ(!tapJ); e.preventDefault(); return; }
+    // The title screen can replay the opening cutscene once it has been seen.
+    if (mode === 'title' && (e.key === 'i' || e.key === 'I') && !e.repeat && opts.cutscene && opts.cutSeen?.()) { e.preventDefault(); const first = loadSector(0); enterSector(0, { tx: first.spawn.x, ty: first.spawn.y }); mode = 'cine'; const back = () => { if (!stopped) mode = 'title'; }; opts.cutscene().then(back, back); return; }
+    if (mode === 'cine') return;
     const n = MAP[e.key]; if (!n) return; e.preventDefault(); setKey(n, true, e.repeat);
   });
   listen(window, 'keyup', (e) => { const n = MAP[e.key]; if (n) { keys[n] = false; } });

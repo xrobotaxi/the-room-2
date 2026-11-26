@@ -1,7 +1,7 @@
 // Tesseract Station (Future theme): a room named exactly "Interstellar" opens a cargo bay, jumps to hyperspace and drops you into a Metroid-style adventure (tesseract-game.js).
 // This file keeps the cargo-door flight and the hyperspace arrival, then hands the canvas to the game. start({ soundOn(), leave() }) / stop().
 import { createGame } from '/tesseract-game.js';
-import { playOpening } from '/tess-cine.js';
+import { playCut, preloadCut, cutSeen } from '/tess-cut.js';
 let on = false, root = null, cv = null, g = null, raf = 0, ac = null, ctx = null, game = null;
 const cleanups = [];
 const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
@@ -92,11 +92,13 @@ function frame(now) {
 }
 function beginGame() {
   cv.width = 1920; cv.height = 1080; g = cv.getContext('2d');
-  game = createGame(cv, g, { soundOn: () => ctx.soundOn(), leave: () => ctx.leave?.(), root });
+  // The opening cutscene plays when a new game begins (see tess-cut.js); #nocine turns it off for testing.
+  const cine = !location.hash.includes('nocine');
+  game = createGame(cv, g, { soundOn: () => ctx.soundOn(), leave: () => ctx.leave?.(), root,
+    ...(cine ? { cutscene: () => playCut({ cv, root, soundOn: () => ctx.soundOn() }), cutSeen } : {}) });
   if (location.hash.includes('tessdebug')) window.__tess = game.dbg;
-  const go = () => { if (on) game.start(); };
-  if (location.hash.includes('nocine')) return go();
-  playOpening({ cv, g, game, soundOn: () => ctx.soundOn(), root }).catch(() => {}).then(go);
+  if (cine) preloadCut();
+  if (on) game.start();
 }
 
 // The button flight: the Interstellar room button in the rooms list is the cargo door. Its two halves slide apart, the whole page drifts toward the opening, then shoots through into hyperspace.

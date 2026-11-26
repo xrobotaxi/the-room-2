@@ -6,6 +6,14 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.390
+- Tesseract Station: a new film-quality opening cutscene. One continuous shot: the hyperspace jump, the reveal that it was a reflection in the astronaut's gold visor, the pull-back to his full body, the orbit, and the settle into the gameplay view, where it fades into the live game on the same picture.
+- Sound for the cutscene: a hyperspace roar that drops to near silence, breathing inside the helmet, suit start-up tones, a radio line from Control, and a score that lands as the game view arrives. It follows the room's sound switch.
+- Story on screen: suit read-outs on the visor shot and the radio line as captions, so it reads with the sound off.
+- It plays when you press BEGIN on a new game, the first time only. Space, Enter, Escape or a tap skips it, and the title screen offers "I  watch the intro again".
+- The Mission 1 card now starts when you get control, and the controls legend glows for the first few seconds.
+- Phones, small windows and data-saver connections get a lighter 720p file. The older drawn intro shot is removed.
+
 ## 2.0.0-alpha.389
 - Future theme: the room buttons are no longer plain gray. Each is a dark blue console plate with a glowing edge, to match the Interstellar cargo door. The open room glows.
 
