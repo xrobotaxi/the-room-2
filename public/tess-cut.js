@@ -52,7 +52,8 @@ export function playCut({ cv, root, soundOn, flash, short, title }) {
       tName.textContent = 'TESSERACT';
       tSub = text('left:0;right:0;top:38.1%;text-align:center;color:rgba(180,220,255,.9);font-weight:600;font-size:2.292em;line-height:1;opacity:0'); tSub.textContent = 'S T A T I O N';
       tLine = text('left:40.625%;width:18.75%;top:44.4%;height:.4%;background:rgba(255,190,110,.8);opacity:0;transform-origin:50% 50%');
-      tGo = text('left:0;right:0;top:52.5%;text-align:center;color:#fff;font-weight:700;font-size:2.083em;line-height:1;opacity:0'); tGo.textContent = '> BEGIN <';
+      tGo = text('left:0;right:0;top:52.5%;text-align:center;color:#fff;font-weight:700;font-size:2.083em;line-height:1.632;margin-top:-.316em;opacity:0;white-space:pre'); // the menu rows, 34 picture pixels apart like the title screen
+      (Array.isArray(title) ? title : ['BEGIN']).forEach((o, i) => { const r = document.createElement('div'); r.textContent = i ? o : '> ' + o + ' <'; if (i) r.style.color = 'rgba(180,210,240,.55)'; tGo.append(r); });
     }
     wrap.prepend(v);
     // Sit exactly over the game picture, whatever size the canvas is shown at.

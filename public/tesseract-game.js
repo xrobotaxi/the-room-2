@@ -481,7 +481,7 @@ export function createGame(cv, g, opts) {
   // The opening film over the first room, ending on the title screen (the film brings the title in itself during the orbit).
   function playIntro(o) {
     if (!opts.cutscene) return; const first = loadSector(0); enterSector(0, { tx: first.spawn.x, ty: first.spawn.y }); mode = 'cine'; fade = 0; fadeTo = 0; menuSel = 0; for (const k in keys) keys[k] = false;
-    const back = () => { if (!stopped) mode = 'title'; }; opts.cutscene(o).then(back, back);
+    refreshSaveInfo(); const back = () => { if (!stopped) mode = 'title'; }; opts.cutscene({ ...(o || {}), title: hasSave ? ['CONTINUE', 'NEW GAME'] : ['BEGIN'] }).then(back, back);
   }
   function startFromTitle() {
     audio.sfx('ui'); const cont = hasSave && menuSel === 0;
@@ -503,7 +503,7 @@ export function createGame(cv, g, opts) {
     if (mode === 'pause' && (e.key === 'q' || e.key === 'Q')) { opts.leave?.(); return; }
     if ((mode === 'pause' || mode === 'title') && (e.key === 't' || e.key === 'T') && !e.repeat) { setTapJ(!tapJ); e.preventDefault(); return; }
     // The title screen can replay the opening cutscene once it has been seen.
-    if (mode === 'title' && (e.key === 'i' || e.key === 'I') && !e.repeat && opts.cutscene && opts.cutSeen?.()) { e.preventDefault(); playIntro({ title: true }); return; }
+    if (mode === 'title' && (e.key === 'i' || e.key === 'I') && !e.repeat && opts.cutscene && opts.cutSeen?.()) { e.preventDefault(); playIntro(); return; }
     if (mode === 'cine') return;
     const n = MAP[e.key]; if (!n) return; e.preventDefault(); setKey(n, true, e.repeat);
   });

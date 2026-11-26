@@ -87,9 +87,8 @@ function beginGame() {
   if (!on) return;
   game.start();
   if (!cine) return;
-  // No saved game: the whole film, with the title flying in during the orbit, ending on the title screen with BEGIN.
-  // A saved game: only the jump, then the title screen with CONTINUE.
-  if (game.hasSave) cut({ flash: true, short: true }); else game.playIntro({ flash: true, title: true });
+  // Every visit: the whole film, with the title flying in during the orbit, ending on the title screen (BEGIN, or CONTINUE with a saved game).
+  game.playIntro({ flash: true });
 }
 
 // The button flight: the Interstellar room button in the rooms list is the cargo door. Its two halves slide apart, the whole page drifts toward the opening, then shoots through into hyperspace.

@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.393
+- Tesseract Station: the intro film now plays every time you go into Interstellar, not only the first time. With a saved game it ends on the title screen with CONTINUE and NEW GAME. Space, Enter, Escape or a tap still skips it.
+
 ## 2.0.0-alpha.392
 - Tesseract Station intro: the open Interstellar button now shows still stars in the film's blues, so hyperspace only starts once you fly in. The film plays in the same 16:9 area as the game instead of filling the whole window, so the two match on wide screens. The title is back: TESSERACT STATION flies in while the camera orbits the astronaut, and the film ends on the title screen with BEGIN.
 
