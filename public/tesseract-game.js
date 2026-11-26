@@ -10,7 +10,7 @@ const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) &
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const KEY_NAMES = ['AMBER', 'TEAL', 'VIOLET'];
-const ITEM_COL = { m: '120,220,255', b: '255,160,80', j: '120,255,200', e: '255,230,90', k: '255,200,120', d: '120,200,255', sig: '255,240,200' };
+const ITEM_COL = { m: '120,220,255', b: '255,160,80', j: '120,255,200', e: '255,230,90', k: '255,200,120', d: '120,200,255', w: '255,225,170', sig: '255,240,200' };
 
 export function createGame(cv, g, opts) {
   const audio = createAudio(opts.soundOn || (() => true));
@@ -72,6 +72,7 @@ export function createGame(cv, g, opts) {
   // ---------- the bookshelf dimension (sector 3): no up and no down, drawn like the film's tesseract ----------
   const latA = new Image(), latB = new Image(); latA.src = '/tess/lattice-a.webp'; latB.src = '/tess/lattice-b.webp';
   const LIB = { notes: [[24, 18, 'S', .15], [46, 44, 'T', .8], [70, 14, 'A', .45], [84, 40, 'Y', .95]].map(([tx, ty, ch, z]) => ({ x: tx * TS + 16, y: ty * TS + 16, z, ch, hit: undefined })), watch: { x: 48 * TS + 16, y: 29 * TS + 16, z: .5 }, n: 0, t: 0, doneT: -1, z: .5, vz: 0 } // z is depth: 0 is nearest the glass, 1 is deepest in, ptsCache = {};
+  const ptsCache = {};
   const letterPts = (ch) => ptsCache[ch] ||= (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 72; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.font = '700 64px Georgia, "Times New Roman", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, 32, 38); const d = x.getImageData(0, 0, 64, 72).data, o = []; for (let j = 0; j < 72; j += 2) for (let i = 0; i < 64; i += 2) if (d[(j * 64 + i) * 4 + 3] > 128) o.push([i - 32, j - 36, hash(i, j) % 100 / 100]); return o; })();
   const libBackdrop = {
     draw(gc, cx, cy, tt) {
@@ -107,8 +108,8 @@ export function createGame(cv, g, opts) {
     p.onGround = false; p.ball = false; p.ev = [];
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     LIB.notes.forEach((n, i) => { if (n.hit === undefined && Math.hypot(n.x - cx, n.y - cy) < 42 && Math.abs(n.z - LIB.z) < .5) { n.hit = LIB.t; LIB.n++; audio.sfx('heal'); burst(n.x, n.y, 26, '255,220,160', 120, 1.2, 2, 0); if (LIB.n === 4) { LIB.doneT = LIB.t; toast('Something new has appeared in the lattice.', 5, true); } } });
-    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5 && Math.hypot(LIB.watch.x - cx, LIB.watch.y - cy) < 44 && Math.abs(LIB.watch.z - LIB.z) < .5) { R.watch = true; audio.sfx('save'); burst(LIB.watch.x, LIB.watch.y, 22, '255,225,170', 160, 1, 2, 0); toast('A wristwatch. Its second hand ticks one word, over and over: STAY.', 6, true); writeSave(); }
-    { const f = lv.feats.find((q) => q.kind === '<'); if (f && mode === 'play') { const d = Math.hypot(f.tx * TS + 16 - cx, f.ty * TS + 16 - cy); if (d > 150) LIB.armed = true; else if (LIB.armed && d < 44) useLift(f); } } // touching the portal takes him straight back (not until he has floated away from it once, since he arrives on it)
+    if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5 && Math.hypot(LIB.watch.x - cx, LIB.watch.y - cy) < 44 && Math.abs(LIB.watch.z - LIB.z) < .5) { R.watch = true; R.maxHp += 50; R.hp = R.maxHp; audio.sfx('item'); burst(LIB.watch.x, LIB.watch.y, 22, '255,225,170', 160, 1, 2, 0); itemBanner = { t: 0, name: 'THE WRISTWATCH', how: 'Its second hand ticks one word, over and over: STAY. Your energy is fully restored and your maximum is up by 50. The portal is the way back.', kind: 'w' }; mode = 'item'; writeSave(); }
+    { const f = lv.feats.find((q) => q.kind === '<'); if (f && mode === 'play') { const d = Math.hypot(f.tx * TS + 16 - cx, (f.ty + 1) * TS - 40 - cy); if (d > 150) LIB.armed = true; else if (LIB.armed && d < 56) useLift(f); } } // touching the portal takes him straight back (not until he has floated away from it once, since he arrives on it)
   }
   function drawLibProps(emit) {
     LIB.notes.forEach((n, i) => {
@@ -122,9 +123,6 @@ export function createGame(cv, g, opts) {
         emit(() => { for (let q = 0; q < pts.length; q++) { const o = pts[q]; if (o[2] > pr) continue; const tw = .5 + .5 * Math.sin(LIB.t * 2.2 + q); g.fillStyle = `rgba(255,226,170,${.35 + tw * .5})`; g.fillRect(n.x + o[0] * 1.5 * sc + Math.sin(LIB.t + q) * 1.4, n.y + o[1] * 1.5 * sc + Math.cos(LIB.t * .8 + q) * 1.4, 2 * sc, 2 * sc); } glowDot(g, n.x, n.y, 70, '255,210,140', .12 * pr); });
       }
     });
-    { const f = lv.feats.find((q) => q.kind === '<'); if (f) { // the way back: a ring of light, touch it to leave
-      const x = f.tx * TS + 16, y = f.ty * TS + 16; g.save(); g.translate(x, y); g.fillStyle = 'rgba(8,10,20,.85)'; g.beginPath(); g.ellipse(0, 0, 26, 40, 0, 0, TAU); g.fill(); g.restore();
-      emit(() => { g.save(); g.translate(x, y); for (let k = 0; k < 4; k++) { const a = LIB.t * (.8 + k * .3) * (k % 2 ? -1 : 1); g.strokeStyle = `rgba(150,215,255,${.75 - k * .14})`; g.lineWidth = 2.6 - k * .4; g.beginPath(); g.ellipse(0, 0, 26 - k * 5, 40 - k * 7, 0, a, a + TAU * .72); g.stroke(); } glowDot(g, 0, 0, 120, '120,200,255', .5 + Math.sin(LIB.t * 2.4) * .1); g.fillStyle = 'rgba(215,240,255,.9)'; g.font = '700 11px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText('BACK', 0, -52); g.restore(); }); } }
     if (LIB.n >= 4 && !R.watch && LIB.t - LIB.doneT > 1.5) { // a wristwatch drifts into view; its glow ticks the same word
       const w = LIB.watch, fade = clamp((LIB.t - LIB.doneT - 1.5) / 1.2, 0, 1), x = w.x, y = w.y + Math.sin(LIB.t * 1.1) * 7, ml = morseLen('STAY') + 2.5, on = morseLight((LIB.t - LIB.doneT - 1.5) % ml, 'STAY') === 2;
       const wsc = clamp(1 - (w.z - LIB.z) * .85, .35, 1.6); g.save(); g.globalAlpha = fade; g.translate(x, y); g.scale(wsc, wsc); g.rotate(Math.sin(LIB.t * .6) * .6);
@@ -146,7 +144,7 @@ export function createGame(cv, g, opts) {
     g.fillStyle = '#000'; g.fillRect(0, 0, W, 38); g.fillRect(0, H - 38, W, 38);
     LIB.notes.forEach((n, i) => { const sx = W / 2 + (i - 1.5) * 30; g.fillStyle = 'rgba(255,230,180,.16)'; g.fillRect(sx - 11, 44, 22, 26); if (n.hit !== undefined) { g.fillStyle = '#ffe2aa'; g.font = '700 18px Georgia, serif'; g.textAlign = 'center'; g.fillText(n.ch, sx, 64); g.textAlign = 'left'; } });
     g.fillStyle = 'rgba(255,230,180,.16)'; g.fillRect(24, 100, 6, 120); g.fillStyle = '#ffd9a0'; g.fillRect(22, 100 + LIB.z * 112, 10, 8); g.fillStyle = 'rgba(255,240,210,.7)'; g.font = '600 9px ui-monospace, Menlo, monospace'; g.fillText('NEAR', 36, 108); g.fillText('DEEP', 36, 220);
-    const targets = LIB.notes.filter((n) => n.hit === undefined).map((n) => [n.x, n.y]); if (LIB.n >= 4 && !R.watch) targets.push([LIB.watch.x, LIB.watch.y]);
+    const targets = LIB.notes.filter((n) => n.hit === undefined).map((n) => [n.x, n.y]); if (LIB.n >= 4 && !R.watch) targets.push([LIB.watch.x, LIB.watch.y]); { const pf = lv.feats.find((q) => q.kind === '<'); if (pf && LIB.n >= 4) targets.push([pf.tx * TS + 16, (pf.ty + 1) * TS - 40]); }
     for (const [wx, wy] of targets) { const sx = wx - cam.x, sy = wy - cam.y; if (sx > 20 && sx < W - 20 && sy > 50 && sy < H - 50) continue; const ex = clamp(sx, 26, W - 26), ey = clamp(sy, 56, H - 52), an = Math.atan2(sy - H / 2, sx - W / 2); g.save(); g.translate(ex, ey); g.rotate(an); g.globalAlpha = .35 + .2 * Math.sin(LIB.t * 3); g.fillStyle = '#ffd9a0'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -6); g.lineTo(-6, 6); g.fill(); g.restore(); }
   }
 
@@ -437,7 +435,7 @@ export function createGame(cv, g, opts) {
     // doors drawn on top of the back wall
     for (let ty = y0; ty <= y1; ty++) for (let tx = Math.max(0, x0); tx <= x1; tx++) { const ch = lv.grid[ty][tx]; if (ch === 'D' || ch === 'L') drawDoorTile(g, ch, tx * TS, ty * TS, th, R.keys[R.sec], t, emit, lv.at(tx, ty - 1) === ch, lv.at(tx, ty + 1) === ch); }
     // consoles, lifts
-    if (th !== 3) for (const f of lv.feats) {
+    for (const f of lv.feats) {
       const px = f.tx * TS, py = (f.ty + 1) * TS; if (px < cam.x - 60 || px > cam.x + W + 60 || py < cam.y - 40 || py > cam.y + H + 160) continue;
       if (f.kind === 's') {
         g.fillStyle = '#2b3342'; g.fillRect(px + 7, py - 36, 18, 36); g.fillStyle = '#566177'; g.fillRect(px + 7, py - 36, 18, 3); g.fillStyle = '#0b1018'; g.fillRect(px + 10, py - 30, 12, 14);
@@ -579,7 +577,7 @@ export function createGame(cv, g, opts) {
     if (mode !== 'title') drawHud();
     if (mode === 'item' && itemBanner) {
       const a = Math.min(1, itemBanner.t * 3); g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(2,6,16,.8)'; g.fillRect(0, 170, W, 190); const col = ITEM_COL[itemBanner.kind] || '255,255,255'; g.fillStyle = `rgba(${col},.9)`; g.fillRect(0, 170, W, 2); g.fillRect(0, 358, W, 2);
-      hudText(itemBanner.kind === 'k' || itemBanner.kind === 'e' ? 'ACQUIRED' : 'NEW ABILITY', W / 2, 206, 12, `rgb(${col})`, 'center', 700); hudText(itemBanner.name, W / 2, 252, 36, '#fff', 'center', 700);
+      hudText(itemBanner.kind === 'k' || itemBanner.kind === 'e' || itemBanner.kind === 'w' ? 'ACQUIRED' : 'NEW ABILITY', W / 2, 206, 12, `rgb(${col})`, 'center', 700); hudText(itemBanner.name, W / 2, 252, 36, '#fff', 'center', 700);
       wrap(itemBanner.how, 70).forEach((l, i) => hudText(l, W / 2, 292 + i * 20, 14, 'rgba(215,236,255,.92)', 'center')); if (itemBanner.t > .7) hudText('PRESS SPACE', W / 2, 342, 11, 'rgba(160,210,255,.7)', 'center'); g.restore();
     }
     if (mode === 'pause') overlayBox('PAUSED', ['Space  resume', 'T  tap jumps (accessibility): ' + (tapJ ? 'ON' : 'OFF'), 'Q  leave the game'], 'Arrows or A D move · Space jump · X, J or left click fire · right click jumps · Down folds · Up unfolds · Up at a console or lift uses it');
