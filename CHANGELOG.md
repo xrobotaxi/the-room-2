@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.398
+- Tesseract Station: the chest lamp's Morse code now depends on the board. The first two boards (Docking Ring, Tidal Wing) still send EUREKA; the last board (The Tesseract) sends STAY.
+
 ## 2.0.0-alpha.397
 - Tesseract Station, Docking Ring: the hangar window is much bigger (18 by 6 tiles instead of 14 by 3) and now looks out on a cinematic black hole painted with Higgsfield: a thin white-gold accretion disk with the lensed ring bent over and under the dark sphere, deep star field, film grain. It sits far away behind the glass, so it slides slowly across the window as you walk and jump past. The glass has a slow warm pulse from the disk, soft reflections, a dark rim and a metal frame, and the disk lights the room faintly. The airlock window uses the same view, mirrored. The vertical posts that cut the window are gone.
 

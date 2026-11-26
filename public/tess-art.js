@@ -203,11 +203,13 @@ function drawPilotSprite(g, p, o, emit) {
   if (o.fire > 0) { const m = muzzle(p, up, cr); emit?.(() => { glowDot(emitCtx, m.x, m.y, 14, '140,235,255', .8 * o.fire); }); }
   emit?.(() => { glowDot(emitCtx, cx + f * 4, fy - 40, 12, '210,235,255', .1); });
 }
-// The status light on his chest blinks EUREKA in Morse code at the start of every board: dot 0.16s, dash 3 dots, 1 dot between marks, 3 between letters.
-const MORSE = { E: '.', U: '..-', R: '.-.', K: '-.-', A: '.-' };
-const MORSE_ON = (() => { const out = []; let t = 0; 'EUREKA'.split('').forEach((ch, li) => { if (li) t += 0.48; MORSE[ch].split('').forEach((m, i) => { if (i) t += 0.16; const d = m === '.' ? 0.16 : 0.48; out.push([t, t + d]); t += d; }); }); out.total = t; return out; })();
-export const MORSE_LEN = MORSE_ON.total;
-export function morseLight(t) { if (t < 0 || t > MORSE_LEN) return 0; for (const [a, b] of MORSE_ON) if (t >= a && t < b) return 2; return 1; } // 0 off, 1 lamp dim between marks, 2 lit
+// The status light on his chest blinks Morse code at the start of every board: dot 0.16s, dash 3 dots, 1 dot between marks, 3 between letters.
+// The first two boards send EUREKA; the last board sends STAY.
+const MORSE = { E: '.', U: '..-', R: '.-.', K: '-.-', A: '.-', S: '...', T: '-', Y: '-.--' };
+const morseCache = {};
+function morseOf(word) { return morseCache[word] ||= (() => { const out = []; let t = 0; word.split('').forEach((ch, li) => { if (li) t += 0.48; MORSE[ch].split('').forEach((m, i) => { if (i) t += 0.16; const d = m === '.' ? 0.16 : 0.48; out.push([t, t + d]); t += d; }); }); out.total = t; return out; })(); }
+export const morseLen = (word) => morseOf(word).total;
+export function morseLight(t, word = 'EUREKA') { const on = morseOf(word); if (t < 0 || t > on.total) return 0; for (const [a, b] of on) if (t >= a && t < b) return 2; return 1; } // 0 off, 1 lamp dim between marks, 2 lit
 // An idle chest lamp: dim cyan always, bright warm white while the code is sending.
 function chestLight(g, o, emit, cx, fy, f) {
   const x = 4.4, y = -31.4, on = o.light > 1 ? 1 : 0;
