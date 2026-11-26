@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.391
+- Tesseract Station: one intro instead of two. The open Interstellar room button now shows the film's own hyperspace picture behind its doors, and the film starts the moment you fly through, with no second drawn flight and no title screen in between. A new player goes door, film, game. A player with a saved game sees only the hyperspace jump and lands on the title screen with CONTINUE. The old drawn hyperspace flight and its two sounds are removed.
+
 ## 2.0.0-alpha.390
 - Tesseract Station: a new film-quality opening cutscene. One continuous shot: the hyperspace jump, the reveal that it was a reflection in the astronaut's gold visor, the pull-back to his full body, the orbit, and the settle into the gameplay view, where it fades into the live game on the same picture.
 - Sound for the cutscene: a hyperspace roar that drops to near silence, breathing inside the helmet, suit start-up tones, a radio line from Control, and a score that lands as the game view arrives. It follows the room's sound switch.

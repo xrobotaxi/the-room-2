@@ -8,8 +8,9 @@ const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(
 
 // ---------- the cargo doors and the jump to hyperspace ----------
 // Three seconds after the room is made: the doors of a cargo bay slide apart (with the sounds), you fly through the opening, jump to hyperspace, and arrive at the game.
-const INTRO = 8.4;
-let t0 = 0, phase = 'wait', it = 0, stars = [], waitTimer = 0, introSounds = [];
+const INTRO = 5.75;
+const hyperImg = new Image(); let hyperOk = false; hyperImg.onload = () => { hyperOk = true; }; // the film's first frame: what is seen through the open doors
+let t0 = 0, phase = 'wait', it = 0, waitTimer = 0, introSounds = [];
 function noiseBurst(secs, peak, lo, hi) {
   if (!ctx?.soundOn()) return;
   try {
@@ -26,13 +27,10 @@ function sfx(name, vol = 0.9) {
   try { const a = SFX[name] ||= new Audio('/sfx/' + name + '.mp3'); a.currentTime = 0; a.volume = vol; a.play().catch(() => {}); } catch { /* no sound */ }
 }
 function scheduleSounds() {
-  ['alarm', 'door', 'jump', 'arrive'].forEach((n) => { SFX[n] ||= Object.assign(new Audio('/sfx/' + n + '.mp3'), { preload: 'auto' }); });
+  ['alarm', 'door'].forEach((n) => { SFX[n] ||= Object.assign(new Audio('/sfx/' + n + '.mp3'), { preload: 'auto' }); });
   introSound(0, () => sfx('alarm', 0.8));  // the alarm sounds just before the doors move
   introSound(0.9, () => sfx('door'));      // the bay doors unseal and slide open
-  introSound(4.7, () => sfx('jump', 1)); // the ship leaps to light speed
-  introSound(7.5, () => sfx('arrive'));  // and drops out at the game
 }
-function makeStars() { stars = []; for (let i = 0; i < 260; i++) stars.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() }); }
 const sm = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const doorImg = {}; const loadDoors = () => { for (const k of ['left', 'right']) { const im = new Image(); im.onload = () => { doorImg[k] = im; }; im.src = '/theme/cargo-' + k + '.webp'; } };
 function drawDoors(open, t) {
@@ -62,26 +60,15 @@ function drawDoors(open, t) {
 }
 function drawIntro(dt) {
   it += dt; const W = 960, H = 540, cx = W / 2, cy = H / 2;
-  const open = sm(0.9, 3.4, it), zoom = 1 + Math.pow(sm(3.6, 5.6, it), 2.4) * 7, hyper = sm(5.2, 5.9, it), flashA = sm(7.5, 8.2, it);
+  const open = sm(0.9, 3.4, it), zoom = 1 + Math.pow(sm(3.6, 5.6, it), 2.4) * 7, flashA = sm(5.0, 5.6, it);
   g.fillStyle = '#02040a'; g.fillRect(0, 0, W, H);
-  // beyond the doors: bright bay light and a field of stars
+  // beyond the doors: the hyperspace the film opens on, so the film can start the moment you are through
   g.save(); g.translate(cx, cy); g.scale(zoom, zoom); g.translate(-cx, -cy);
-  const lg = g.createRadialGradient(cx, cy, 10, cx, cy, 460); lg.addColorStop(0, '#eaf6ff'); lg.addColorStop(0.35, '#7fb9ff'); lg.addColorStop(1, '#06102a'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#fff'; for (let i = 0; i < 90; i++) { const sx = (i * 137.5) % W, sy = (i * 71.3) % H; g.fillRect(sx, sy, 1.5, 1.5); }
-  if (zoom < 6 && !fromBtn) drawDoors(open, it);
+  if (hyperOk) { const k = 1 + it * 0.03; g.drawImage(hyperImg, cx - W * k / 2, cy - H * k / 2, W * k, H * k); }
+  else { const lg = g.createRadialGradient(cx, cy, 10, cx, cy, 460); lg.addColorStop(0, '#eaf6ff'); lg.addColorStop(0.35, '#7fb9ff'); lg.addColorStop(1, '#06102a'); g.fillStyle = lg; g.fillRect(0, 0, W, H); }
+  if (zoom < 6) drawDoors(open, it);
   g.restore();
-  // hyperspace: the stars become lines racing out of the centre
-  if (hyper > 0) {
-    g.fillStyle = `rgba(3,6,20,${0.85 * hyper})`; g.fillRect(0, 0, W, H);
-    const speed = 0.15 + hyper * 1.4 + sm(5.9, 7.4, it) * 1.2;
-    for (const s of stars) {
-      const z0 = s.z; s.z -= speed * dt * 0.9; if (s.z <= 0.02) { s.z = 1; s.x = (Math.random() - 0.5) * 2; s.y = (Math.random() - 0.5) * 2; continue; }
-      const x1 = cx + s.x * cx / z0 * 0.35, y1 = cy + s.y * cy / z0 * 0.35, x2 = cx + s.x * cx / s.z * 0.35, y2 = cy + s.y * cy / s.z * 0.35;
-      g.strokeStyle = `rgba(${150 + (1 - s.z) * 105},${200 + (1 - s.z) * 55},255,${Math.min(1, (1 - s.z) * 1.3) * hyper})`; g.lineWidth = 0.6 + (1 - s.z) * 2.4; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-    }
-    const tg = g.createRadialGradient(cx, cy, 0, cx, cy, 220); tg.addColorStop(0, `rgba(200,230,255,${0.5 * hyper})`); tg.addColorStop(1, 'rgba(60,120,255,0)'); g.fillStyle = tg; g.fillRect(0, 0, W, H);
-  }
-  if (flashA > 0) { g.fillStyle = `rgba(255,255,255,${flashA})`; g.fillRect(0, 0, W, H); }
+  if (flashA > 0) { g.fillStyle = `rgba(220,239,255,${flashA})`; g.fillRect(0, 0, W, H); }
   if (it < 0.7) { g.fillStyle = `rgba(2,4,10,${1 - it / 0.7})`; g.fillRect(0, 0, W, H); }
   if (it >= INTRO) { phase = 'game'; cv.classList.remove('cover'); introSounds.forEach(clearTimeout); introSounds = []; cancelAnimationFrame(raf); beginGame(); }
 }
@@ -91,14 +78,17 @@ function frame(now) {
   if (phase === 'intro') { drawIntro(dt); return; }
 }
 function beginGame() {
-  cv.width = 1920; cv.height = 1080; g = cv.getContext('2d');
-  // The opening cutscene plays when a new game begins (see tess-cut.js); #nocine turns it off for testing.
+  cv.classList.remove('cover'); cv.width = 1920; cv.height = 1080; g = cv.getContext('2d');
+  // The film starts the moment you are through the doors (see tess-cut.js); #nocine turns it off for testing.
   const cine = !location.hash.includes('nocine');
-  game = createGame(cv, g, { soundOn: () => ctx.soundOn(), leave: () => ctx.leave?.(), root,
-    ...(cine ? { cutscene: () => playCut({ cv, root, soundOn: () => ctx.soundOn() }), cutSeen } : {}) });
+  const cut = (o) => playCut({ cv, root, soundOn: () => ctx.soundOn(), ...(o || {}) });
+  game = createGame(cv, g, { soundOn: () => ctx.soundOn(), leave: () => ctx.leave?.(), root, ...(cine ? { cutscene: cut, cutSeen } : {}) });
   if (location.hash.includes('tessdebug')) window.__tess = game.dbg;
-  if (cine) preloadCut();
-  if (on) game.start();
+  if (!on) return;
+  game.start();
+  if (!cine) return;
+  // No saved game: the whole film, then straight into the game. A saved game: only the jump, then the title screen with CONTINUE.
+  if (game.hasSave) cut({ flash: true, short: true }); else game.beginNew();
 }
 
 // The button flight: the Interstellar room button in the rooms list is the cargo door. Its two halves slide apart, the whole page drifts toward the opening, then shoots through into hyperspace.
@@ -118,8 +108,8 @@ function flyFromButton(link) {
     if (t > 4.7 && !handed) { // the bright opening fills the screen: hand over to the hyperspace screen
       handed = true; root = document.createElement('div'); root.className = 'sgl'; cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; cv.className = 'sglcv cover'; g = cv.getContext('2d');
       const bye = document.createElement('button'); bye.type = 'button'; bye.className = 'sglleave'; bye.textContent = 'leave'; bye.addEventListener('click', () => ctx.leave?.());
-      root.append(cv, bye); document.body.append(root); 
-      fromBtn = true; it = 4.95; phase = 'intro'; t0 = performance.now(); raf = requestAnimationFrame(frame);
+      root.append(cv, bye); document.body.append(root);
+      fromBtn = true; phase = 'game'; introSounds.forEach(clearTimeout); introSounds = []; beginGame(); // straight into the film: no second flight
       setTimeout(() => { appEl?.style.removeProperty('transform'); appEl?.style.removeProperty('transform-origin'); appEl?.style.removeProperty('will-change'); document.querySelector('a.roomlink.cargo')?.classList.remove('opening'); }, 250);
       return;
     }
@@ -128,7 +118,8 @@ function flyFromButton(link) {
   flyRaf = requestAnimationFrame(tick); return true;
 }
 export function start(c) {
-  if (on) return; ctx = c; on = true; phase = 'wait'; it = 0; fromBtn = false; makeStars(); loadDoors();
+  if (on) return; ctx = c; on = true; phase = 'wait'; it = 0; fromBtn = false; loadDoors(); if (!hyperImg.src) hyperImg.src = '/tess/hyper.webp';
+  if (!location.hash.includes('nocine')) preloadCut(); // fetch the film while the doors open
   // Three seconds after the room opens the doors begin to open.
   waitTimer = setTimeout(() => {
     if (!on) return;

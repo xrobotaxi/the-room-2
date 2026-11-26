@@ -7,6 +7,7 @@ const small = () => { try { return navigator.connection?.saveData || window.matc
 const src = () => (small() ? '/tess/intro-720.mp4' : '/tess/intro.mp4');
 const END_AT = 15.95;     // by here the film has settled onto the game's exact start frame; the rest of the file is the music ringing out
 const FADE_MS = 1100;
+const SHORT_END = 2.3;   // the hyperspace part only: what a returning player sees on the way to the title screen
 // Suit telemetry and the radio line, shown as text so the story reads with the sound off too. [from, to, text]
 const SUIT = [[4.5, 9.2, 'SUIT ONLINE'], [5.1, 9.2, 'SEAL OK  ·  O2 100%'], [5.8, 9.2, 'STATION SIGNAL: NONE']];
 const RADIO = [[5.6, 6.8, 'CONTROL: Jump complete.'], [6.9, 10.2, 'CONTROL: Tesseract Station has been dark for nine days.'], [10.3, 13.4, 'CONTROL: Find out why, and bring the signal home.']];
@@ -22,7 +23,9 @@ export function preloadCut() {
 }
 
 // Resolves when the cutscene has handed over to the game (finished, skipped, or could not play).
-export function playCut({ cv, root, soundOn }) {
+// flash: the film opens out of the bright light at the end of the cargo-door flight instead of fading in from the game.
+// short: only the hyperspace jump, for a player who already has a saved game.
+export function playCut({ cv, root, soundOn, flash, short }) {
   return new Promise((resolve) => {
     if (!root || !cv) return resolve('none');
     const v = warm || document.createElement('video'); warm = null;
@@ -31,7 +34,8 @@ export function playCut({ cv, root, soundOn }) {
     v.muted = !(soundOn?.() ?? true);
     const wrap = document.createElement('div'); wrap.className = 'tessCut';
     wrap.style.cssText = 'position:absolute;z-index:6;overflow:hidden;background:#000;opacity:0;transition:opacity .35s ease;pointer-events:auto;cursor:pointer';
-    v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block';
+    if (flash) { wrap.style.background = '#dcefff'; wrap.style.transition = 'none'; wrap.style.opacity = '1'; }
+    v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block' + (flash ? ';opacity:0;transition:opacity .55s ease' : '');
     const text = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;pointer-events:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;' + css; wrap.append(d); return d; };
     const suit = text('left:4.5%;top:7%;color:#9fe8ff;font-size:clamp(9px,1.25vw,15px);letter-spacing:.14em;line-height:1.9;text-shadow:0 0 8px rgba(80,200,255,.8);white-space:pre');
     const radio = text('left:8%;right:8%;bottom:9%;text-align:center;color:#fff;font-size:clamp(11px,1.6vw,20px);letter-spacing:.03em;text-shadow:0 2px 6px #000,0 0 14px rgba(0,0,0,.9)');
@@ -46,13 +50,13 @@ export function playCut({ cv, root, soundOn }) {
     const finish = (why) => {
       if (done) return; done = true;
       cancelAnimationFrame(raf); clearTimeout(guard); window.removeEventListener('resize', place); window.removeEventListener('keydown', onKey, true); wrap.removeEventListener('pointerdown', onTap);
-      try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* storage unavailable */ }
+      if (!short) { try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* storage unavailable */ } }
       resolve(why);
     };
     // Fade the film away over the live game (the same picture), hand control back, and let the music ring out before the element goes.
     const leave = (why, fast) => {
       if (leaving) return; leaving = true;
-      const ms = fast ? 450 : FADE_MS;
+      const ms = fast ? (why === 'short' ? 800 : 450) : FADE_MS;
       wrap.style.transition = `opacity ${ms}ms ease`; wrap.style.opacity = '0'; wrap.style.pointerEvents = 'none';
       if (fast) { const v0 = v.volume, t0 = performance.now(); const down = () => { const k = Math.min(1, (performance.now() - t0) / ms); try { v.volume = v0 * (1 - k); } catch { /* ignore */ } if (k < 1) requestAnimationFrame(down); }; down(); }
       setTimeout(() => finish(why), ms);
@@ -72,12 +76,13 @@ export function playCut({ cv, root, soundOn }) {
       suit.textContent = lines(SUIT, now).map(([a, , s]) => typed(a, s, now)).join('\n'); suit.style.opacity = String(Math.min(1, Math.max(0, (9.2 - now) / 0.6)));
       const r = lines(RADIO, now)[0]; radio.textContent = r ? r[2] : '';
       skip.style.opacity = now > 12.5 ? '0' : '1';
+      if (short && now >= SHORT_END) leave('short', true);
       if (now >= END_AT) leave('ended');
     };
     window.addEventListener('resize', place); window.addEventListener('keydown', onKey, true); wrap.addEventListener('pointerdown', onTap);
     v.addEventListener('error', () => { wrap.remove(); finish('error'); });
     v.addEventListener('ended', () => leave('ended'));
-    const begin = () => { wrap.style.opacity = '1'; raf = requestAnimationFrame(tick); };
+    const begin = () => { wrap.style.opacity = '1'; v.style.opacity = '1'; raf = requestAnimationFrame(tick); };
     // If it cannot start within a few seconds (slow line, blocked playback), go straight to the game instead of a black screen.
     guard = setTimeout(() => { if (!done && (v.currentTime || 0) < 0.05) { wrap.remove(); try { v.pause(); } catch { /* ignore */ } finish('timeout'); } }, 6000);
     try { v.currentTime = 0; } catch { /* not seekable yet */ }

@@ -478,8 +478,9 @@ export function createGame(cv, g, opts) {
     } else if (mode === 'cine') { /* the cutscene owns the keys */
     } else if (mode === 'pause' && !repeat) { if (name === 'jump' || name === 'enter') { mode = 'play'; } }
   }
-  function startFromTitle() {
-    audio.sfx('ui'); const cont = hasSave && menuSel === 0;
+  // auto: the cargo-door flight leads straight into the film and a new game, with no title screen in between.
+  function startFromTitle(auto) {
+    if (!auto) audio.sfx('ui'); const cont = !auto && hasSave && menuSel === 0;
     if (cont) { R = readSave(); enterSector(R.sec, { tx: R.save.tx, ty: R.save.ty }); R.sec = R.save.sec; if (R.save.sec !== R.sec) enterSector(R.save.sec, { tx: R.save.tx, ty: R.save.ty }); R.hp = R.maxHp; card = { t: 0, title: 'WELCOME BACK', sub: lv.name, goal: lv.goal }; }
     else { R = newRun(); try { localStorage.removeItem(SAVE_KEY); } catch { /* none */ } const first = loadSector(0); enterSector(0, { tx: first.spawn.x, ty: first.spawn.y }); }
     const go = (viaCut) => {
@@ -489,7 +490,7 @@ export function createGame(cv, g, opts) {
       if (!cont) setTimeout(() => { if (!stopped && mode === 'play') toast('Arrows move · Space jumps · X or left click fires. Look for something that lets you fold down.', 7); }, 3500);
     };
     // A new game opens with the cutscene the first time. After that it goes straight in, and the title screen offers it again.
-    if (!cont && opts.cutscene && !opts.cutSeen?.()) { mode = 'cine'; fade = 0; fadeTo = 0; for (const k in keys) keys[k] = false; opts.cutscene().then(() => go(true), () => go(false)); return; }
+    if (!cont && opts.cutscene && (auto || !opts.cutSeen?.())) { mode = 'cine'; fade = 0; fadeTo = 0; for (const k in keys) keys[k] = false; opts.cutscene(auto ? { flash: true } : {}).then(() => go(true), () => go(false)); return; }
     go(false);
   }
   listen(window, 'keydown', (e) => {
@@ -529,6 +530,7 @@ export function createGame(cv, g, opts) {
   refreshSaveInfo(); R = newRun(); { const first = loadSector(0); enterSector(0, { tx: first.spawn.x, ty: first.spawn.y }); fade = 0; }
   const api = {
     start() { last = performance.now(); raf = requestAnimationFrame(frame); },
+    get hasSave() { refreshSaveInfo(); return hasSave; }, beginNew() { startFromTitle(true); },
     stop() { stopped = true; cancelAnimationFrame(raf); audio.stop(); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } } touchEl?.remove(); },
     // for tests and debugging (reachable only with #tessdebug in the address)
     dbg: { setTapJ, get tapJ() { return tapJ; }, get R() { return R; }, get p() { return p; }, get lv() { return lv; }, get mode() { return mode; }, get foes() { return foes; }, keys, press, cam, step, draw, setMode: (m) => { mode = m; }, enter: enterSector, begin: () => { menuSel = 0; hasSave = false; startFromTitle(); }, toast, hurt, killFoe },
