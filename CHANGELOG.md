@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.405
+
+- The other three secret rooms (the closet under the first corridor, the one under the pump room, the side chamber in the vault) are now hidden the same way as the bookshelf passage: filled in with plain wall blocks, with two air-vent blocks you can see into. One vent sits right over the item, so its glow shows through and tells you something is in there, but not how to reach it (bomb the cracked blocks).
+
 ## 2.0.0-alpha.404
 
 - The secret way to the bookshelf board is now hidden for real. No more portal or open chamber under the corridor: the whole area is solid wall. Bomb the two cracked blocks in the floor and he drops into a walled-in passage where you only see him through the air-vent blocks, so you know he is still moving. As a ball he rolls right, has to bomb one more cracked block along the way, then falls out of the bottom and lands in the bookshelf. Coming back from the bookshelf puts him at the start of the last board.

@@ -100,6 +100,7 @@ function mk(w, h) {
   const b = {
     w, h, g,
     fill(x, y, ww, hh, ch = '.') { for (let j = y; j < y + hh; j++) for (let i = x; i < x + ww; i++) if (i >= 0 && j >= 0 && i < w && j < h) g[j][i] = ch; return b; },
+    hide(x, y, w, h, vents = []) { b.cv ||= []; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) b.cv.push([i, j, vents.some(([a, c]) => a === i && c === j) ? 'V' : 'W']); return b; }, // a secret room: walled over like plain wall, with a few air vents to see into it
     put(x, y, ch) { if (x >= 0 && y >= 0 && x < w && y < h) g[y][x] = ch; return b; },
     door(x, floorRow, ch = 'D') { for (let k = 1; k <= 3; k++) b.put(x, floorRow - k, ch); return b; }, // three tall, standing on the floor row below it
     lamp(x, y, c, r) { (b.lamps ||= []).push({ x: x * TS + 16, y: y * TS + 16, c, r }); return b; },
@@ -124,6 +125,7 @@ function parse(b, meta) {
     else if ('s<>'.includes(ch)) { feats.push({ kind: ch, tx: x, ty: y }); grid[y][x] = '.'; }
     else if (ch === 'P') { spawn = { x, y }; grid[y][x] = '.'; }
   }
+  for (const [x, y, c] of b.cv || []) grid[y][x] = c;
   return { id: meta.id, name: meta.name, mission: meta.mission, goal: meta.goal, theme: meta.theme, grid, items, enemies, feats, spawn, lamps: b.lamps || [], w: b.w, h: b.h, key: meta.key };
 }
 
@@ -135,7 +137,7 @@ function sectorA() {
   b.door(16, 30);
   // the first corridor, with a low step, a hidden closet under the floor (bombs) and a crawler
   b.fill(17, 26, 15, 4).fill(22, 29, 2, 1, '#').put(28, 29, 'c');
-  b.fill(22, 31, 6, 1).put(24, 30, 'B').put(25, 30, 'B').put(23, 31, 'e');
+  b.fill(22, 31, 6, 1).put(24, 30, 'B').put(25, 30, 'B').put(23, 31, 'e').hide(22, 31, 6, 1, [[23, 31], [26, 31]]);
   b.door(32, 30);
   // the hangar: stairs of platforms up to the north-east
   b.fill(33, 18, 26, 12).fill(36, 28, 5, 1, '#').fill(42, 26, 5, 1, '#').fill(48, 24, 5, 1, '#').fill(54, 22, 5, 1, '#');
@@ -183,7 +185,7 @@ function sectorB() {
   // west: a tunnel only the sphere fits through, into the pump room (bombs), with a closet under its floor
   b.fill(20, 19, 9, 1);
   b.fill(10, 14, 10, 6).put(14, 19, 'b').put(17, 19, 'd').put(12, 19, 'c');
-  b.fill(14, 21, 6, 1).put(16, 20, 'B').put(17, 20, 'B').put(15, 21, 'e');
+  b.fill(14, 21, 6, 1).put(16, 20, 'B').put(17, 20, 'B').put(15, 21, 'e').hide(14, 21, 6, 1, [[15, 21], [18, 21]]);
   // east door, the gallery with the bomb wall, and the sphere shaft up to the thruster vault
   b.door(53, 30);
   b.fill(54, 26, 8, 4).put(57, 29, 'c');
@@ -231,7 +233,7 @@ function sectorC() {
   b.put(66, 28, 'f').put(62, 15, 'f');
   // the vault behind the tunnel: the violet keycard, and a block to bomb
   b.fill(69, 18, 10, 1).fill(79, 13, 12, 6).put(88, 18, 'k').put(83, 18, 'c').put(86, 18, 'c').put(80, 18, 'd');
-  b.fill(92, 17, 3, 2).put(91, 18, 'B').put(93, 18, 'e');
+  b.fill(92, 17, 3, 2).put(91, 18, 'B').put(93, 18, 'e').hide(92, 17, 3, 2, [[93, 18], [94, 17]]);
   // the lobby, the lock and the arena
   b.door(69, 39);
   b.fill(70, 35, 9, 4).put(74, 38, 's');
