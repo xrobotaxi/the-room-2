@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.412
+- Fix: connecting Gemini (and any app whose sign-in code is long) failed with "Ciphertext HMAC does not verify". The sign-in `state` was being cut to 512 characters; it now comes back exactly as sent.
+
 ## 2.0.0-alpha.411
 
 - Sharpen my idea (new): a checkbox right under the message box, off by default and remembered per room on your device. Ticked, your message is not answered straight away. One AI asks you up to 3 short questions in one message, you answer in one message, and then the AIs that would normally answer do so with your answers in mind. The asking AI starts its answer with a one-line "Goal".

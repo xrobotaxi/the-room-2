@@ -301,6 +301,19 @@ test('OAuth: the approve screen only exists for known apps and registered addres
   assert.ok((await api('GET', '/api/oauth/request?' + form({ ...base0, client_id: loop.client_id, redirect_uri: 'http://127.0.0.1:9999/other' }))).json.fatal, 'but not the path');
 });
 
+test('OAuth: a long state (Google sends an encrypted one over 512 characters) comes back untouched, not shortened', async () => {
+  const api = withCookie(await signup('Edward'));
+  const reg = (await j('POST', '/oauth/register', { client_name: 'App', redirect_uris: [REDIRECT] })).json;
+  const { challenge } = pkce();
+  const long = 'AMsk' + 'z5pI3XxArE4Ya1i7_-'.repeat(60);
+  assert.ok(long.length > 900);
+  const q = { response_type: 'code', client_id: reg.client_id, redirect_uri: REDIRECT, state: long, code_challenge: challenge, code_challenge_method: 'S256' };
+  const ok = await api('POST', '/api/oauth/consent', { request: q, approve: true });
+  assert.equal(new URL(ok.json.redirect).searchParams.get('state'), long, 'every character comes back');
+  const huge = await api('GET', '/api/oauth/request?' + form({ ...q, state: 'x'.repeat(9000) }));
+  assert.ok(huge.json.fatal, 'an absurdly long one is refused, not cut');
+});
+
 test('OAuth: Deny sends the app back with access_denied and issues nothing; consent needs a signed-in person', async () => {
   const api = withCookie(await signup('Edward'));
   const reg = (await j('POST', '/oauth/register', { client_name: 'App', redirect_uris: [REDIRECT] })).json;

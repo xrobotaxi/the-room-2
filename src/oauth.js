@@ -158,7 +158,10 @@ export function createOAuth({ db, cfg, core }) {
     const redirectUri = str('redirect_uri');
     if (!redirectUri) return { fatal: 'The app did not say where to send you back to.' };
     if (!redirectAllowed(client, redirectUri)) return { fatal: 'The address this app wants to send you back to does not match the one it registered.' };
-    const state = str('state').slice(0, 512);
+    // The state must come back exactly as it was sent, or the app rejects it. Google's is a long encrypted token, so it is
+    // never shortened here; one that is absurdly long is refused instead.
+    const state = str('state');
+    if (state.length > 8192) return { fatal: 'The app sent a sign-in code that is too long, so the sign-in cannot continue.' };
     const fail = (error, description) => ({ redirect: redirectWith(redirectUri, { error, error_description: description, state }) });
     if (str('response_type') !== 'code') return fail('unsupported_response_type', 'Only response_type=code is supported.');
     const challenge = str('code_challenge');
