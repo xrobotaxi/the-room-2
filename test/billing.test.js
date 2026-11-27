@@ -13,6 +13,7 @@ let app, base, dataDir;
 const calls = [];
 const subs = new Map(); // fake Stripe's subscriptions
 let customers = 0;
+const staleCustomers = new Set(); // customers that exist only in the other Stripe mode
 
 // A tiny fake of the Stripe endpoints 2Bot2 uses.
 async function fakeStripe(url, { method, headers, body }) {
@@ -22,6 +23,7 @@ async function fakeStripe(url, { method, headers, body }) {
   calls.push({ method, path: u.pathname, form });
   const ok = (o) => ({ status: 200, text: JSON.stringify(o) });
   if (method === 'POST' && u.pathname === '/v1/customers') return ok({ id: `cus_${++customers}` });
+  if (method === 'POST' && u.pathname === '/v1/checkout/sessions' && staleCustomers.has(form.get('customer'))) return { status: 400, text: JSON.stringify({ error: { type: 'invalid_request_error', code: 'resource_missing', param: 'customer', message: "No such customer: 'x'; a similar object exists in test mode, but a live mode key was used to make this request." } }) };
   if (method === 'POST' && u.pathname === '/v1/checkout/sessions') return ok({ id: 'cs_' + calls.length, url: 'https://checkout.stripe.com/c/pay/cs_' + calls.length });
   if (method === 'POST' && u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.com/p/session/x' });
   const m = u.pathname.match(/^\/v1\/subscriptions\/(.+)$/);
@@ -226,4 +228,37 @@ test('invite months earned after the free month was used still come at the next 
   await sendEvent({ id: 'evt_a1', type: 'checkout.session.completed', data: { object: { id: 'cs_a', mode: 'subscription', customer, subscription: 'sub_a', client_reference_id: host.id } } });
   await sendEvent({ id: 'evt_a2', type: 'customer.subscription.deleted', data: { object: sub('sub_a', customer, 'price_1UdMU1FmsuhDzzf1w4s4X0C9', 'canceled') } });
   assert.equal((await host.get('/api/billing')).body.free_months, 0, 'the month is not handed out twice');
+});
+
+test('a customer saved in Stripe test mode is replaced with a live one, and checkout opens', async () => {
+  const p = await signup('stale' + Date.now() + '@example.com');
+  app.db.run('UPDATE users SET stripe_customer = ? WHERE id = ?', 'cus_from_test_mode', p.id);
+  staleCustomers.add('cus_from_test_mode');
+  app.cfg.billingPublic = true;
+  try {
+    const before = calls.length;
+    const r = await p.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.match(r.body.url, /^https:\/\/checkout\.stripe\.com\//);
+    const mine = calls.slice(before);
+    assert.equal(mine.filter((c) => c.path === '/v1/checkout/sessions').length, 2, 'tried once with the old customer, once with the new');
+    assert.equal(mine.filter((c) => c.path === '/v1/customers').length, 1, 'one new customer');
+    const saved = app.db.get('SELECT stripe_customer FROM users WHERE id = ?', p.id).stripe_customer;
+    assert.notEqual(saved, 'cus_from_test_mode');
+  } finally { app.cfg.billingPublic = false; }
+});
+
+test('any other Stripe refusal is still shown as the plain payment-service message and is not retried', async () => {
+  const p = await signup('other' + Date.now() + '@example.com');
+  app.cfg.billingPublic = true;
+  try {
+    const orig = app.cfg.stripeFetch;
+    app.cfg.stripeFetch = async (url, o) => (url.endsWith('/v1/checkout/sessions') ? { status: 400, text: JSON.stringify({ error: { type: 'invalid_request_error', code: 'resource_missing', param: 'line_items[0][price]' } }) } : orig(url, o));
+    const before = calls.length;
+    const r = await p.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
+    assert.equal(r.status, 502);
+    assert.match(r.body.error?.message || '', /payment service said no/);
+    app.cfg.stripeFetch = orig;
+    assert.equal(calls.slice(before).filter((c) => c.path === '/v1/checkout/sessions').length, 0);
+  } finally { app.cfg.billingPublic = false; }
 });

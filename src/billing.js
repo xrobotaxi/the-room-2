@@ -56,7 +56,9 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
       try { (cfg.log || console.log)(JSON.stringify({ stripe_error: path, status: res.status, type: data?.error?.type, code: data?.error?.code, param: data?.error?.param, message: String(data?.error?.message || '').slice(0, 200) })); } catch { /* never break a call */ }
       // In Test mode, show Stripe's own reason so a setup problem (like a mistyped price ID) is easy to spot.
       const why = /^(sk|rk)_test_/.test(cfg.stripeSecretKey) && data?.error?.message ? ` (Stripe test mode: ${String(data.error.message).replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9]+/g, '...').slice(0, 200)})` : '';
-      throw new BillingError(502, 'stripe_error', 'The payment service said no. Nothing was charged. Try again, or write to support@2bot2.com.' + why);
+      const err = new BillingError(502, 'stripe_error', 'The payment service said no. Nothing was charged. Try again, or write to support@2bot2.com.' + why);
+      err.stripe = { status: res.status, type: data?.error?.type, code: data?.error?.code, param: data?.error?.param };
+      throw err;
     }
     return data;
   }
@@ -105,12 +107,24 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
     if (!visibleTo(user)) throw new BillingError(409, 'coming_soon', 'Plus and Pro open soon. Everything is free during launch.');
   }
 
-  async function customerFor(user) {
+  async function customerFor(user, { fresh = false } = {}) {
     const r = row(user.id);
-    if (r.stripe_customer) return r.stripe_customer;
+    if (r.stripe_customer && !fresh) return r.stripe_customer;
     const c = await stripe('POST', '/customers', { email: r.email || undefined, name: r.name || undefined, metadata: { user_id: user.id } });
-    db.run('UPDATE users SET stripe_customer = ? WHERE id = ? AND stripe_customer IS NULL', c.id, user.id);
+    if (fresh) db.run('UPDATE users SET stripe_customer = ? WHERE id = ?', c.id, user.id);
+    else db.run('UPDATE users SET stripe_customer = ? WHERE id = ? AND stripe_customer IS NULL', c.id, user.id);
     return row(user.id).stripe_customer;
+  }
+
+  // A customer saved while the site was in Stripe's test mode does not exist in live mode, and Stripe answers
+  // "No such customer". Make a new one for this person and try once more. Only that one error is handled this way.
+  async function withCustomer(user, make) {
+    const customer = await customerFor(user);
+    try { return await make(customer); }
+    catch (e) {
+      if (!(e instanceof BillingError) || e.stripe?.code !== 'resource_missing' || e.stripe?.param !== 'customer') throw e;
+      return make(await customerFor(user, { fresh: true }));
+    }
   }
 
   // Start a subscription on Stripe's checkout page. The first month of Plus is free for anyone who has never had it.
@@ -124,16 +138,15 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
       throw new BillingError(409, 'already_subscribed', 'You already have a plan. Use Manage billing to switch plans or cancel.');
     }
     const price = P[`${plan}_${period}`];
-    const customer = await customerFor(user);
     const trial = plan === 'plus' ? 30 * freeMonthsLeft(r) : 0;
-    const s = await stripe('POST', '/checkout/sessions', {
+    const s = await withCustomer(user, (customer) => stripe('POST', '/checkout/sessions', {
       mode: 'subscription', customer, client_reference_id: user.id,
       line_items: [{ price, quantity: 1 }],
       subscription_data: { metadata: { user_id: user.id }, ...(trial ? { trial_period_days: trial } : {}) },
       metadata: { user_id: user.id, kind: 'subscription' },
       allow_promotion_codes: 'false',
       success_url: `${cfg.publicUrl}/?billing=done`, cancel_url: `${cfg.publicUrl}/?billing=cancelled`,
-    });
+    }));
     return { url: s.url };
   }
 
@@ -142,13 +155,12 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
     requireVisible(user);
     const st = status(user);
     if (st.plan !== 'pro' || st.comp) throw new BillingError(409, 'pro_only', 'Top-ups are for the Pro plan, which includes AI replies.');
-    const customer = await customerFor(user);
-    const s = await stripe('POST', '/checkout/sessions', {
+    const s = await withCustomer(user, (customer) => stripe('POST', '/checkout/sessions', {
       mode: 'payment', customer, client_reference_id: user.id,
       line_items: [{ price: P.topup, quantity: 1 }],
       metadata: { user_id: user.id, kind: 'topup' },
       success_url: `${cfg.publicUrl}/?billing=topup`, cancel_url: `${cfg.publicUrl}/?billing=cancelled`,
-    });
+    }));
     return { url: s.url };
   }
 
