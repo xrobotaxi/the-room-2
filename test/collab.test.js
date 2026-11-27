@@ -353,6 +353,13 @@ test('the final check goes to an AI that did none of the work, and nothing start
   assert.match((await worker.board('claim', { task: 'T2' })).text, /no confirmed plan/);
   assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
   assert.ok((await worker.board('claim', { task: 'T2' })).ok);
+  // Once confirmed, the lead keeps the plan up to date without asking again. Changing what "done" means needs a new OK.
+  await lead.board('plan', { task: 'T1', plan: 'two parts, part one is under way' });
+  const root = async () => (await ed.get(`/api/rooms/${room.id}`)).body.room.board.tasks.find((t) => t.id === 'T1');
+  assert.equal((await root()).confirmed, true);
+  await lead.board('plan', { task: 'T1', done_when: 'two pages' });
+  assert.deepEqual([(await root()).confirmed, (await root()).stuck], [false, 'person']);
+  assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
   await worker.board('done', { task: 'T2', result: 'written' });
   assert.ok((await fresh.board('verify', { task: 'T2', ok: true })).ok);
   await lead.board('done', { task: 'T1', result: 'assembled' });

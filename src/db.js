@@ -202,6 +202,9 @@ export function openDb(dataDir) {
   addCol('team_tasks', 'after', 'TEXT');
   addCol('team_tasks', 'spent', 'INTEGER');
   addCol('team_tasks', 'paused', 'INTEGER');
+  // Sharpen my idea: the one round of questions a room can have going (see sharpen.js).
+  db.exec(`CREATE TABLE IF NOT EXISTS sharpen (room_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, user_name TEXT NOT NULL, asker_id TEXT NOT NULL, asker_name TEXT NOT NULL,
+             body TEXT NOT NULL, audience TEXT NOT NULL, stage TEXT NOT NULL, created INTEGER NOT NULL, asked INTEGER);`);
   addCol('team_tasks', 'confirmed', 'INTEGER');
   db.exec('UPDATE team_tasks SET confirmed = 1 WHERE confirmed IS NULL'); // team tasks made before plans needed confirming keep going
   db.exec(`CREATE TABLE IF NOT EXISTS room_memory (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT,

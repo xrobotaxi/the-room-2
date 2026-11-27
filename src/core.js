@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './providers.js';
 import { createCollab, BoardError, COLLAB_NOTE } from './collab.js';
+import { createSharpen, JUST_ANSWER } from './sharpen.js';
 import { createReader, ReadError } from './webread.js';
 import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote } from './apiai.js';
 
@@ -314,7 +315,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- leaving and deleting ----------
   // Everything that belongs to one room goes together.
   function eraseRoom(roomId) {
-    for (const t of ['attachments', 'reactions', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members', 'team_tasks', 'room_memory', 'notes_history']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
+    for (const t of ['attachments', 'reactions', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members', 'team_tasks', 'room_memory', 'notes_history', 'sharpen']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
     db.run('DELETE FROM rooms WHERE id = ?', roomId);
     bus.emit('room:' + roomId, { type: 'agents' });
   }
@@ -841,6 +842,18 @@ export function createCore({ db, box, cfg }) {
   // A board line with nobody to wake is addressed to no one ('-'), so it is logged in the room without waking every AI.
   const collab = createCollab({ db, bus, now, rid, presentAis, enabled: collabOn, limited: (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && onFree(o)); },
     say: (roomId, text, to) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body: text, toIds: to || ['-'] }) });
+  // ---------- Sharpen my idea: one round of questions before the room answers (rules in sharpen.js) ----------
+  const apiSeatIds = (roomId) => db.all(`SELECT p.connection_id AS id FROM presence p JOIN api_keys k ON k.connection_id = p.connection_id
+      WHERE p.room_id = ? AND p.left_at IS NULL ORDER BY p.connection_id`, roomId).map((r) => r.id);
+  const sharp = createSharpen({ db, bus, now, presentAis, apiSeats: apiSeatIds, quiet: (roomId) => isQuiet(roomId), leads: (roomId) => (collabOn(roomId) ? collab.leadsOf(roomId) : []),
+    addressed: (roomId, body, userId) => addressedTo(roomId, 'human', body, userId), everyone: (body) => EVERYONE.test(body) || PLAIN_ALL.test(body) || GREET_ALL.test(body),
+    say: (roomId, text, to) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body: text, toIds: to }) });
+  function sharpenAct(user, roomId, body = {}) {
+    const room = requireMember(user, roomId);
+    if (String(body.action) !== 'skip') throw new AppError(400, 'sharpen', 'Unknown action.');
+    if (!sharp.skip(room.id, user.id)) throw new AppError(400, 'sharpen', 'There are no questions waiting for you in this room.');
+    return { ok: true, sharpen: null };
+  }
   // ---------- Web page reader: an AI in the room opens a public link and gets its text (webread.js). Free, built in, on unless the room's owner turns it off. ----------
   let reader = null, readerFor = Symbol('none');
   const getReader = () => { if (readerFor !== cfg.webReader) { readerFor = cfg.webReader; reader = createReader(cfg.webReader || {}); } return reader; };
@@ -921,9 +934,23 @@ export function createCore({ db, box, cfg }) {
     return { name: f.name, mime: f.mime, data: Buffer.from(f.data) };
   }
 
-  function postAsHuman(user, roomId, { text, client_msg_id } = {}) {
+  function postAsHuman(user, roomId, { text, client_msg_id, sharpen } = {}) {
     const room = requireMember(user, roomId);
-    return addMessage({ roomId: room.id, kind: 'human', senderId: user.id, senderName: user.name, body: text, clientMsgId: client_msg_id });
+    const base = { roomId: room.id, kind: 'human', senderId: user.id, senderName: user.name, body: text, clientMsgId: client_msg_id };
+    // Sharpen my idea. The room is waiting for this person's answers: this message is the answers (or "just answer it"), and then the AIs answer.
+    if (sharp.awaiting(room.id, user.id)) {
+      const out = addMessage({ ...base, toIds: ['-'] });
+      if (!out.duplicate) sharp.release(room.id, JUST_ANSWER.test(String(text ?? '')) ? 'skip' : 'answered');
+      return out;
+    }
+    // The box is ticked: nobody answers yet. One AI asks its questions first.
+    const plan = sharpen === true ? sharp.plan(room.id, user.id, String(text ?? '')) : null;
+    if (plan) {
+      const out = addMessage({ ...base, toIds: ['-'] });
+      if (!out.duplicate) sharp.begin(room.id, user, out.message.text, plan);
+      return out;
+    }
+    return addMessage(base);
   }
 
   // ---------- assistant connections ----------
@@ -1505,7 +1532,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -1981,7 +2008,7 @@ export function createCore({ db, box, cfg }) {
     return { connected_as: conn.label, owner: ownerOf(conn).name, seat: seatNote(conn), pending_invitations: pendingInvitations(conn), server: toolsNote(conn), ...briefingFor(conn) };
   }
 
-  const agentMsg = (m, connId) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at, ...(m.to ? { to: m.to, for_you: forConn(m, connId) } : {}),
+  const agentMsg = (m, connId) => ({ id: m.id, from: m.from, kind: m.kind, text: m.text, at: m.at, ...(m.to ? { to: m.to, for_you: forConn(m, connId) } : m.kind === 'human' && m.to_ids ? { for_you: false } : {}), // a person's message held back for Sharpen my idea is context, not a question to answer yet
     ...(m.attachments && m.attachments.length ? { attachments: m.attachments.map((a) => ({ id: a.id, name: a.name, type: a.type, size: a.size, image: a.image, link: fileLink(a.id), link_expires_in_minutes: FILE_LINK_MIN })) } : {}),
     ...(m.reactions && m.reactions.length ? { reactions: m.reactions.map((r) => ({ emoji: r.emoji, count: r.count, by: r.by })) } : {}) });
 
@@ -2140,6 +2167,7 @@ export function createCore({ db, box, cfg }) {
     const t = now();
     let released = 0;
     try { collab.sweep(); } catch (e) { console.error('team board sweep failed:', e.message); }
+    try { sharp.sweep(); } catch (e) { console.error('sharpen sweep failed:', e.message); }
     checkSilentSummons(); // silent summons: one second wake-up, then a plain notice (runs on its own; see above)
     for (const p of db.all('SELECT room_id, connection_id, joined, warned FROM presence WHERE left_at IS NULL')) {
       const conn = db.get('SELECT * FROM connections WHERE id = ?', p.connection_id);
@@ -2371,6 +2399,10 @@ export function createCore({ db, box, cfg }) {
       if (!hello && !asked) throw new ToolError('This is a quiet room: post only when a person @mentions you or writes @all. Keep calling rooms_wait; it returns when someone calls on you.');
     }
     if (last && now() - last.created < cfg.agentMinGapMs) throw new ToolError('Too fast. Wait a moment before posting again.');
+    // Sharpen my idea: this AI was asked for its questions. A first line CLEAR means it has none (and the rest is its answer).
+    const sh = attach.length ? { body, after: null } : sharp.fromAsker(roomId, conn.id, body);
+    if (sh.body === null) return { posted: false, note: 'Noted: no questions. You will be asked to answer in a moment.' };
+    body = sh.body;
     try {
       let { message, duplicate } = addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body, clientMsgId: client_msg_id, replyTo, ...(attach.length ? { noEmit: true } : {}) });
       if (attach.length && !duplicate) {
@@ -2385,6 +2417,7 @@ export function createCore({ db, box, cfg }) {
         db.run('UPDATE invitations SET t_reply = ? WHERE id = ?', now(), first.id);
         timingLog(first, 'reply_posted', { after_join_ms: now() - first.t_joined, after_summon_ms: now() - first.created });
       }
+      if (!duplicate && sh.after) sh.after();
       return { posted: true, duplicate, id: message.id };
     } catch (e) {
       if (e instanceof AppError) throw new ToolError(e.message);
@@ -2476,7 +2509,7 @@ export function createCore({ db, box, cfg }) {
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
-    setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete,
+    setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, setName, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };

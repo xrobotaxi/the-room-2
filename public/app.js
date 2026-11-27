@@ -3566,7 +3566,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (staged.length) { const files = staged.splice(0); drawStaged(); box.value = ''; grow(); return sendFiles(files, text); }
     err.textContent = '';
     if (document.body.classList.contains('future')) launchFx();
-    try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID() })).message); try { ghostAnswer(text); } catch {} }
+    try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID(), ...(sharpOn() && !view.room.sharpen ? { sharpen: true } : {}) })).message); try { ghostAnswer(text); } catch {} }
     catch (ex) { box.value = text; grow(); err.textContent = ex.message; }
   };
   // Typing @ opens a short list of the assistants in the room (and @all) to pick from.
@@ -4083,6 +4083,27 @@ async function renderRoom(roomId, rooms, notice) {
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
   const quietSlot = h('div', { class: 'quietbar' });
+  // Sharpen my idea: a box under the message box. Ticked, one AI asks a few questions before the room answers. Remembered per room, on this device.
+  const sharpKey = 'sharpen:' + roomId;
+  const sharpOn = () => { try { return localStorage.getItem(sharpKey) === '1'; } catch { return false; } };
+  const sharpLine = () => h('label', { class: 'checkrow small sharprow' }, h('input', { type: 'checkbox', ...(sharpOn() ? { checked: true } : {}), onchange: (e) => { try { localStorage.setItem(sharpKey, e.target.checked ? '1' : '0'); } catch { /* storage unavailable */ } } }),
+    h('span', {}, h('b', {}, 'Sharpen my idea'), h('span', { class: 'muted' }, '  The AI asks you a few questions first, so the answer fits what you want.')));
+  // What the room is waiting on from this person, shown just above the message box: answers to the AI's questions, or a team plan to confirm.
+  const needSlot = h('div', { class: 'needbar', role: 'status' });
+  const drawNeeds = () => {
+    const rows = [], sh = view.room.sharpen;
+    if (sh?.mine) {
+      const skip = h('button', { type: 'button', class: 'small', onclick: async (e) => { e.target.disabled = true; try { await post(`/api/rooms/${roomId}/sharpen`, { action: 'skip' }); view.room.sharpen = null; drawNeeds(); } catch (ex) { err.textContent = ex.message; e.target.disabled = false; } } }, 'Just answer it');
+      rows.push(h('div', { class: 'needrow' }, h('span', { class: 'grow' }, sh.stage === 'waiting' ? `Answer ${sh.asker}'s questions in one message, and the answer comes next.` : `${sh.asker} is reading your message and may ask a few questions first.`), skip));
+    } else if (sh) rows.push(h('div', { class: 'needrow' }, h('span', { class: 'grow muted' }, sh.stage === 'waiting' ? `${sh.asker} asked ${sh.by} a few questions first. The answer comes after.` : `${sh.asker} may ask ${sh.by} a few questions first.`)));
+    for (const t of (view.room.board?.tasks || [])) {
+      if (t.parent || t.confirmed || t.status !== 'claimed' || !(t.plan || t.done_when)) continue;
+      rows.push(h('div', { class: 'needrow' }, h('span', { class: 'grow' }, `${t.id} "${t.title}": ${t.lead || 'The lead'}'s plan is waiting for your OK. Nothing starts until you confirm it.`),
+        h('button', { type: 'button', class: 'small', onclick: () => boardTaskDialog(t.id) }, 'See the plan'),
+        h('button', { type: 'button', class: 'small primary', onclick: async (e) => { e.target.disabled = true; try { await boardDo({ action: 'confirm', task: t.id }); } catch (ex) { err.textContent = ex.message; e.target.disabled = false; } } }, 'Confirm plan')));
+    }
+    fill(needSlot, ...rows);
+  };
   const themeSlot = h('div', { class: 'sthslot' });
   const quietLine = () => view.room.role === 'owner'
     ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.quiet ? { checked: true } : {}), onchange: act(async () => {
@@ -4151,7 +4172,8 @@ async function renderRoom(roomId, rooms, notice) {
   function drawSide() {
     drawTyping();
     neonMap(view);
-    fill(quietSlot, quietLine(), themeShareLine());
+    fill(quietSlot, sharpLine(), quietLine(), themeShareLine());
+    drawNeeds();
     const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
         `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
@@ -4210,6 +4232,7 @@ async function renderRoom(roomId, rooms, notice) {
         taglineEl, hud, heatEl),
       themeSlot,
       list,
+      needSlot,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }

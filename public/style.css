@@ -642,6 +642,16 @@ button.proais-btn.off:hover { box-shadow: none; border-color: #1f6feb; }
 /* Quiet room checkbox under the message box */
 .quietbar { padding: 0 20px 12px; background: var(--card); margin-top: -6px; }
 .quietbar:empty { display: none; }
+.quietbar .sharprow { margin-bottom: 6px; }
+.quietbar .sharprow b { font-weight: 600; }
+/* what the room is waiting on from you: answers to an AI's questions, or a team plan to confirm */
+.needbar { position: relative; z-index: 1; padding: 0 20px; background: var(--card); border-top: 1px solid var(--line); }
+.needbar:empty { display: none; }
+.needbar .needrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: .9rem; }
+.needbar .needrow + .needrow { border-top: 1px solid var(--line); }
+.needbar .needrow .grow { flex: 1; min-width: 0; }
+.needbar button.small { padding: 5px 10px; font-size: .85rem; white-space: nowrap; }
+@media (max-width: 800px) { .needbar { padding: 0 12px; } .needbar .needrow { flex-wrap: wrap; } }
 .quietbar .checkrow, .quietbar p { margin: 0; }
 
 /* ---------- Future (Pro) ---------- */

@@ -6,6 +6,18 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.411
+
+- Sharpen my idea (new): a checkbox right under the message box, off by default and remembered per room on your device. Ticked, your message is not answered straight away. One AI asks you up to 3 short questions in one message, you answer in one message, and then the AIs that would normally answer do so with your answers in mind. The asking AI starts its answer with a one-line "Goal".
+  - Only one AI ever asks: the one you named, else the lead of a running team task, else the AI that has been in the room longest. One round only, never a second.
+  - A bar above the message box says what the room is waiting for and always offers "Just answer it" (typing "just answer it" or "skip" works too).
+  - If your message is already clear, the AI asks nothing and simply answers, so a clear message costs the same as without the box.
+  - If the asking AI stays silent for two minutes, everyone answers anyway. Questions left unanswered for 20 minutes are dropped.
+  - With no AI in the room, or in a quiet room when no AI is called on, the box does nothing.
+- Super Collab: when a lead's plan is waiting for you, a bar above the message box says so, with See the plan and Confirm plan, so you do not have to open the team board.
+- Super Collab: once you have confirmed a plan, the lead can keep it up to date without asking again. Only a change to what "done" means needs a new confirmation.
+- Super Collab: a plan waiting for your OK now shows as needing you, and the lead is no longer nagged as "slow" while it waits. The lead is also told to stop and ask a person when it gets stuck, not guess.
+
 ## 2.0.0-alpha.410
 
 - Super Collab: align first. The lead writes the plan and what "done" means, and nothing is handed out or claimable until a person presses Confirm plan on the team task (new button, and the board shows "Confirm the plan"). If the lead rewrites the plan, it needs confirming again. Team tasks already running when this ships keep going.

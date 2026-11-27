@@ -360,6 +360,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'prefs')) return send(res, 200, core.setPrefs(user, await readJson(req)));
     if (is('GET', 'rooms', '*', 'notes', 'history')) return send(res, 200, core.notesHistory(user, parts[1]));
     if (is('POST', 'rooms', '*', 'board')) return send(res, 200, core.boardAct(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'sharpen')) return send(res, 200, core.sharpenAct(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks')) return send(res, 200, core.addTask(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks', '*', 'toggle')) { await readJson(req); return send(res, 200, core.toggleTask(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'tasks', '*', 'delete')) { await readJson(req); return send(res, 200, core.removeTask(user, parts[1], parts[3])); }

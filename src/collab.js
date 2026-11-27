@@ -58,6 +58,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   function stuckOf(t) {
     if (t.status === 'verified') return null;
     if (!t.parent_id && t.paused) return 'person';
+    if (!t.parent_id && !t.confirmed && t.status === 'claimed' && (t.plan || kids(t).length)) return 'person'; // the plan is waiting for a person to confirm it
     if ((t.rejects || 0) >= MAX_SENT_BACK && t.status !== 'review') return 'person';
     if (t.status === 'review' && !t.verifier_id) return 'person';
     const waitingOnParts = kids(t).some((k) => k.status !== 'verified');
@@ -161,7 +162,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   }
 
   const leadBrief = (t) => `${t.owner_name} leads team task ${T(t)} ${q(t.title)}${t.done_when ? ` (done when: ${t.done_when})` : ''}. ${t.owner_name}: write what "done" means and a short plan on the board, ` +
-    `then split the work into parts for the other AIs. Nothing is handed out until a person confirms the plan, so say back in your own words what the goal is and what "done" looks like, and wait for the confirmation. A different AI checks each result. ` +
+    `then split the work into parts for the other AIs. Nothing is handed out until a person confirms the plan, so say back in your own words what the goal is and what "done" looks like, and wait for the confirmation. If you get stuck later, stop and ask a person instead of guessing. A different AI checks each result. ` +
     `(rooms_board actions plan and add, or the lines "PLAN: ${T(t)} | done when ... | plan ..." and "SUBTASK: ${T(t)} | title | done when ...")`;
 
   function act(actor, roomId, action, a = {}) {
@@ -210,8 +211,11 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         const dw = one(a.done_when, 600), plan = many(a.plan, 3000);
         if (!dw && !plan) fail('Write what "done" means, the plan, or both.');
         const root0 = rootOf(task);
-        task = touch(task, { ...(dw ? { done_when: dw } : {}), ...(plan ? { plan } : {}), ...(!task.parent_id ? { confirmed: ai ? 0 : 1 } : {}) });
-        if (!task.parent_id && ai) tell(roomId, `${who} wrote the plan for ${T(task)}. Nothing starts until a person confirms it: ${dw ? `done when: ${dw}. ` : ''}Please confirm it or say what to change.`);
+        // Once a person has confirmed, the lead may keep the plan up to date without asking again. Changing what "done" means does need a new confirmation.
+        const keep = ai && task.confirmed && (!dw || dw === task.done_when);
+        task = touch(task, { ...(dw ? { done_when: dw } : {}), ...(plan ? { plan } : {}), ...(!task.parent_id ? { confirmed: ai && !keep ? 0 : 1 } : {}) });
+        if (!task.parent_id && ai && keep) tell(roomId, `${who} updated the plan for ${T(task)}.`);
+        else if (!task.parent_id && ai) tell(roomId, `${who} wrote the plan for ${T(task)}. Nothing starts until a person confirms it: ${dw ? `done when: ${dw}. ` : ''}Press Confirm plan (above the message box, or on the team board) or say what to change.`);
         else { tell(roomId, `${who} wrote the plan for ${T(task)}.`); if (!root0.parent_id && !ai) dispatch(roomId); }
         break;
       }
