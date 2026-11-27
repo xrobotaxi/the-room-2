@@ -868,7 +868,7 @@ export function createCore({ db, box, cfg }) {
   }
   function agentBoard(conn, a = {}) {
     const roomId = requirePresent(conn, a.room);
-    if (['reopen', 'remove', 'resume'].includes(String(a.action))) throw new ToolError('Only a person can do that on the board.');
+    if (['reopen', 'remove', 'resume', 'confirm'].includes(String(a.action))) throw new ToolError('Only a person can do that on the board.');
     try { return collab.act({ kind: 'agent', id: conn.id, name: conn.label }, roomId, a.action || 'view', boardArgs(a)); }
     catch (e) { if (e instanceof BoardError) throw new ToolError(e.message); throw e; }
   }

@@ -3977,7 +3977,7 @@ async function renderRoom(roomId, rooms, notice) {
   };
   const boardDo = async (body) => { const r = await post(`/api/rooms/${roomId}/board`, body); view.room.board = r.board; drawSide(); return r; };
   const aisHere = () => [...(view.my_agents || []), ...(view.other_agents || [])].filter((a) => a.state === 'in_room').map((a) => a.label);
-  const boardState = (t) => (t.paused ? ['Paused: out of turns', 'bneed'] : t.waits_for && t.status === 'open' ? ['Waits for ' + t.waits_for.join(', '), 'bopen'] : t.stuck === 'person' ? ['Needs you', 'bneed'] : t.status === 'verified' ? ['Verified', 'bok']
+  const boardState = (t) => (t.paused ? ['Paused: out of turns', 'bneed'] : t.waits_for && t.status === 'open' ? ['Waits for ' + t.waits_for.join(', '), 'bopen'] : !t.parent && !t.confirmed && t.status === 'claimed' && (t.plan || t.done_when) ? ['Confirm the plan', 'bneed'] : t.stuck === 'person' ? ['Needs you', 'bneed'] : t.status === 'verified' ? ['Verified', 'bok']
     : t.status === 'review' ? ['Checking: ' + (t.verifier || 'nobody yet'), 'bcheck'] : t.status === 'claimed' ? [(t.owner || t.lead) + (t.parent ? ' working' : ' leading'), 'bwork'] : [t.parent ? 'Open' : 'No lead yet', 'bopen']);
   function teamTaskDialog() {
     const msg = h('p', { class: 'error', role: 'alert' });
@@ -4019,6 +4019,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'row wraprow' },
         t.status === 'review' ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'verify', ok: true }) }, 'Verify') : null,
         t.status === 'review' ? h('button', { type: 'button', onclick: run({ action: 'verify', ok: false }, true) }, 'Send back') : null,
+        !t.parent && !t.confirmed && t.status !== 'verified' && (t.plan || t.done_when) ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'confirm' }) }, 'Confirm plan') : null,
         t.paused ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'resume' }) }, 'Keep going') : null,
         !t.paused && (t.status === 'verified' || t.stuck) ? h('button', { type: 'button', class: t.status === 'review' ? '' : 'primary', onclick: run({ action: 'reopen' }) }, 'Keep going') : null,
         !t.parent && (t.result || t.plan) ? h('button', { type: 'button', onclick: () => { const parts = view.room.board.tasks.filter((x) => x.id !== t.id && x.result); dialog.close();

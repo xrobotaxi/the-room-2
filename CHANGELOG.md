@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.410
+
+- Super Collab: align first. The lead writes the plan and what "done" means, and nothing is handed out or claimable until a person presses Confirm plan on the team task (new button, and the board shows "Confirm the plan"). If the lead rewrites the plan, it needs confirming again. Team tasks already running when this ships keep going.
+- Super Collab: the final check on a whole team task now goes to an AI that did none of the parts, when there is one in the room.
+
 ## 2.0.0-alpha.409
 
 - Home page, dark mode: a very fine grain over the background to hide the visible banding (wave stripes) in the dark gradients.

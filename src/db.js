@@ -202,6 +202,8 @@ export function openDb(dataDir) {
   addCol('team_tasks', 'after', 'TEXT');
   addCol('team_tasks', 'spent', 'INTEGER');
   addCol('team_tasks', 'paused', 'INTEGER');
+  addCol('team_tasks', 'confirmed', 'INTEGER');
+  db.exec('UPDATE team_tasks SET confirmed = 1 WHERE confirmed IS NULL'); // team tasks made before plans needed confirming keep going
   db.exec(`CREATE TABLE IF NOT EXISTS room_memory (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT,
              created INTEGER NOT NULL, retired INTEGER, replaced_by INTEGER);
            CREATE INDEX IF NOT EXISTS room_memory_room ON room_memory (room_id, num);

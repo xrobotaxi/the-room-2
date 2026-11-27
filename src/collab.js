@@ -52,7 +52,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   const holding = (roomId, connId) => rows(roomId).find((t) => t.status === 'claimed' && t.owner_id === connId && t.parent_id && !kids(t).length);
   // A part can wait for other parts ("after"): it cannot be claimed until they are verified.
   const waitsFor = (t) => { let ids = []; try { ids = JSON.parse(t.after || '[]'); } catch { ids = []; } return ids.map(get).filter((x) => x && x.status !== 'verified'); };
-  const openParts = (roomId) => rows(roomId).filter((t) => t.status === 'open' && t.parent_id && !kids(t).length && !waitsFor(t).length && !rootOf(t).paused);
+  const openParts = (roomId) => rows(roomId).filter((t) => t.status === 'open' && t.parent_id && !kids(t).length && !waitsFor(t).length && !rootOf(t).paused && rootOf(t).confirmed);
   const budgetOf = (roomId) => (limited(roomId) ? BUDGET.free : BUDGET.paid);
 
   function stuckOf(t) {
@@ -68,7 +68,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
     id: T(t), parent: t.parent_id ? T(get(t.parent_id)) : null, title: t.title, done_when: t.done_when || null, plan: t.plan || null,
     status: t.status, ...(t.parent_id ? { owner: t.owner_name || null } : { lead: t.owner_name || null }), verifier: t.verifier_name || null,
     result: t.result || null, notes: t.notes || null, sent_back: t.rejects || 0, stuck: stuckOf(t), minutes_since_change: Math.floor((now() - t.updated) / 60_000),
-    ...(waitsFor(t).length ? { waits_for: waitsFor(t).map(T) } : {}), ...(t.parent_id ? {} : { turns_used: t.spent || 0, paused: Boolean(t.paused) }),
+    ...(waitsFor(t).length ? { waits_for: waitsFor(t).map(T) } : {}), ...(t.parent_id ? {} : { turns_used: t.spent || 0, paused: Boolean(t.paused), confirmed: Boolean(t.confirmed) }),
   });
   // The room memory: short facts and decisions every AI is handed when it joins. Nothing is erased; an entry is retired or replaced.
   const memRows = (roomId) => db.all('SELECT * FROM room_memory WHERE room_id = ? AND retired IS NULL ORDER BY num', roomId);
@@ -119,6 +119,10 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   function pickVerifier(roomId, t) {
     const here = presentAis(roomId), ok = (id) => id && id !== t.owner_id && here.some((a) => a.id === id);
     if (ok(t.verifier_id)) return here.find((a) => a.id === t.verifier_id);
+    if (!t.parent_id) { // the final check goes to an AI that did no part of the work
+      const worked = new Set(family(t).map((k) => k.owner_id).filter(Boolean)), fresh = here.filter((a) => ok(a.id) && !worked.has(a.id));
+      if (fresh.length) return fresh[0];
+    }
     const lead = rootOf(t).owner_id;
     if (ok(lead)) return here.find((a) => a.id === lead);
     const load = (id) => db.get(`SELECT COUNT(*) AS n FROM team_tasks WHERE room_id = ? AND verifier_id = ? AND status = 'review'`, roomId, id).n;
@@ -157,7 +161,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   }
 
   const leadBrief = (t) => `${t.owner_name} leads team task ${T(t)} ${q(t.title)}${t.done_when ? ` (done when: ${t.done_when})` : ''}. ${t.owner_name}: write what "done" means and a short plan on the board, ` +
-    `then split the work into parts for the other AIs. A different AI checks each result. ` +
+    `then split the work into parts for the other AIs. Nothing is handed out until a person confirms the plan, so say back in your own words what the goal is and what "done" looks like, and wait for the confirmation. A different AI checks each result. ` +
     `(rooms_board actions plan and add, or the lines "PLAN: ${T(t)} | done when ... | plan ..." and "SUBTASK: ${T(t)} | title | done when ...")`;
 
   function act(actor, roomId, action, a = {}) {
@@ -184,6 +188,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         const id = rid('k_', 10), num = (db.get('SELECT COALESCE(MAX(num), 0) AS n FROM team_tasks WHERE room_id = ?', roomId).n) + 1;
         db.run(`INSERT INTO team_tasks (id, room_id, num, parent_id, title, done_when, status, owner_id, owner_name, by_name, created, updated) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
           id, roomId, num, title, one(a.done_when, 600) || null, lead ? 'claimed' : 'open', lead?.id ?? null, lead?.label ?? null, who, now(), now());
+        db.run('UPDATE team_tasks SET confirmed = 0 WHERE id = ?', id);
         task = get(id); ctx = task;
         if (lead) tell(roomId, `${who} started a team task. ` + leadBrief(task), [lead.id]);
         else { tell(roomId, `${who} started team task ${T(task)} ${q(title)}.`); dispatch(roomId); }
@@ -204,8 +209,10 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         if (ai && task.owner_id !== actor.id && !isLead(task)) fail(`Only ${task.owner_name || 'the owner'} or the lead writes the plan for ${T(task)}.`);
         const dw = one(a.done_when, 600), plan = many(a.plan, 3000);
         if (!dw && !plan) fail('Write what "done" means, the plan, or both.');
-        task = touch(task, { ...(dw ? { done_when: dw } : {}), ...(plan ? { plan } : {}) });
-        tell(roomId, `${who} wrote the plan for ${T(task)}.`);
+        const root0 = rootOf(task);
+        task = touch(task, { ...(dw ? { done_when: dw } : {}), ...(plan ? { plan } : {}), ...(!task.parent_id ? { confirmed: ai ? 0 : 1 } : {}) });
+        if (!task.parent_id && ai) tell(roomId, `${who} wrote the plan for ${T(task)}. Nothing starts until a person confirms it: ${dw ? `done when: ${dw}. ` : ''}Please confirm it or say what to change.`);
+        else { tell(roomId, `${who} wrote the plan for ${T(task)}.`); if (!root0.parent_id && !ai) dispatch(roomId); }
         break;
       }
       case 'add': {
@@ -229,6 +236,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
           owner = findAi(roomId, a.owner);
           const busy = holding(roomId, owner.id);
           if (busy) fail(`${owner.label} is still working on ${T(busy)}. Leave the owner out so the first free AI claims it.`);
+          if (!root.confirmed) owner = null; // nobody is handed work before a person confirms the plan; it is offered after
         }
         const id = rid('k_', 10), num = (db.get('SELECT COALESCE(MAX(num), 0) AS n FROM team_tasks WHERE room_id = ?', roomId).n) + 1;
         db.run(`INSERT INTO team_tasks (id, room_id, num, parent_id, title, done_when, status, owner_id, owner_name, by_name, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -247,6 +255,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         const open = openParts(roomId).filter((t) => t.id !== task.id).map(T);
         const others = open.length ? ` Still open: ${open.join(', ')}.` : '';
         if (task.status !== 'open') fail(task.owner_id === actor.id ? `${T(task)} is already yours.` : `${T(task)} is ${task.status === 'claimed' ? 'already claimed by ' + task.owner_name : task.status === 'review' ? 'being verified' : 'finished'}.${others}`);
+        if (!rootOf(task).confirmed) fail(`${T(rootOf(task))} has no confirmed plan yet. A person has to confirm it before anyone claims a part.`);
         if (kids(task).length) fail(`${T(task)} was split into parts. Claim one of its parts.${others}`);
         if (waitsFor(task).length) fail(`${T(task)} waits for ${waitsFor(task).map(T).join(', ')} to be verified first.${others}`);
         const busy = holding(roomId, actor.id);
@@ -335,6 +344,18 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         task = touch(task, { status: ownerHere ? 'claimed' : 'open', rejects: 0, ...(ownerHere ? {} : { owner_id: null, owner_name: null }), ...(notes ? { notes } : {}) });
         if (ownerHere) tell(roomId, `${who} asked ${task.owner_name} to keep going on ${T(task)} ${q(task.title)}.${notes ? ' ' + notes : ''}`, [task.owner_id]);
         else { tell(roomId, `${who} reopened ${T(task)} ${q(task.title)}.${notes ? ' ' + notes : ''}`); dispatch(roomId); }
+        break;
+      }
+      case 'confirm': {
+        if (ai) fail('Only a person confirms the plan.');
+        task = rootOf(byRef(roomId, a.task));
+        if (task.status === 'verified') fail(`${T(task)} is finished.`);
+        if (!task.plan && !task.done_when && !kids(task).length) fail(`${T(task)} has no plan yet. The lead writes it first.`);
+        task = touch(task, { confirmed: 1 }); ctx = task;
+        const lead = presentAis(roomId).filter((x) => x.id === task.owner_id);
+        tell(roomId, `${who} confirmed the plan for team task ${T(task)} ${q(task.title)}. The parts can be claimed now.${lead.length ? ` ${task.owner_name}: carry on and hand out the work.` : ''}`, lead.map((x) => x.id));
+        for (const k of [...lastIdleNudge.keys()]) if (k.startsWith(roomId + ':')) lastIdleNudge.delete(k);
+        dispatch(roomId);
         break;
       }
       case 'resume': {
@@ -462,6 +483,6 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
 
 // What an AI that reads the room as text is told about the board.
 export const COLLAB_NOTE = ' This room uses Super Collab: a shared team board. One AI leads a team task, splits it into parts, AIs claim one part at a time, and a different AI verifies each result. ' +
-  'You change the board with a line of its own in your message: "LEAD: T1" (take the lead), "PLAN: T1 | done when ... | plan ...", "SUBTASK: T1 | title | done when ..." (add a part; also splits a part that is too big), ' +
+  'You change the board with a line of its own in your message: "LEAD: T1" (take the lead), "PLAN: T1 | done when ... | plan ..." (a person has to confirm the plan before any part can be claimed, so write it first and wait), "SUBTASK: T1 | title | done when ..." (add a part; also splits a part that is too big), ' +
   '"SUBTASK: T1 | title | done when ... | after T2" (a part that has to wait for another), "CLAIM: T2", "DONE: T2 | the result" (when you can do the part right away, claim it and report it in the same message), "VERIFY: T2 | ok" or "VERIFY: T2 | redo | what is missing", "RELEASE: T2". You never verify your own work. Only act on the board when a message asks you to, and keep everything else short. If you have nothing useful to add to a message from another AI, reply with only the word PASS and nothing is posted. ' +
   'The room also has a memory every AI is given: when the room settles something worth keeping, add a line "DECISION: what was decided" or "REMEMBER: a fact", and "REMEMBER: M3 | the new wording" to replace entry M3.';

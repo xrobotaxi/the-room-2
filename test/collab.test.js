@@ -98,6 +98,11 @@ test('a lead splits a task, helpers claim from the board, a different AI verifie
   r = await gemini.board('add', { task: 'T1', title: 'Budget', done_when: 'a number', owner: 'Grokbot' });
   assert.equal(r.ok, false); assert.match(r.text, /Only the lead/);
 
+  // Nothing is claimable until a person confirms the plan.
+  r = await gemini.board('claim', { task: 'T2' });
+  assert.equal(r.ok, false); assert.match(r.text, /no confirmed plan/);
+  assert.equal((await claude.board('confirm', { task: 'T1' })).ok, false, 'an AI cannot confirm the plan');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
   // Helpers claim from the shared list, one part at a time.
   assert.ok((await gemini.board('claim', { task: 'T2' })).ok);
   r = await gemini.board('claim', { task: 'T3' });
@@ -172,6 +177,8 @@ test('the first AI to take a leaderless task leads it; an AI that leaves frees i
   assert.match((await msgs(ed, room)).at(-1).text, /has no lead\. The first AI to take it leads/);
   assert.ok((await a.board('lead', { task: 'T1' })).ok);
   assert.equal((await b.board('lead', { task: 'T1' })).ok, false);
+  await a.board('plan', { task: 'T1', plan: 'one part' });
+  assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
   await a.board('add', { task: 'T1', title: 'Part one', done_when: 'written', owner: 'Beta' });
   assert.deepEqual((await msgs(ed, room)).at(-1).to, ['Beta'], 'the lead gives a part to a helper by name, and that wakes it');
   // A second team task is one too many? Not on Plus: five can run at once.
@@ -206,6 +213,7 @@ test('Free runs one team task with five parts; a person verifies when there is n
   for (let i = 1; i <= 5; i++) assert.ok((await solo.board('add', { task: 'T1', title: 'Part ' + i, done_when: 'tidy' })).ok);
   r = await solo.board('add', { task: 'T1', title: 'Part 6', done_when: 'tidy' });
   assert.equal(r.ok, false); assert.match(r.text, /the most on the Free plan/);
+  assert.equal((await fr.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
   await solo.board('claim', { task: 'T2' });
   r = await solo.board('done', { task: 'T2', result: 'tidied' });
   assert.deepEqual([r.data.task.status, r.data.task.verifier, r.data.task.stuck], ['review', null, 'person']);
@@ -239,6 +247,8 @@ test('AIs that read the room as text (API and Pro AIs) run the whole loop with l
   assert.ok(await waitFor(async () => (await msgs(ed, room)).filter((m) => /^Hi everyone/.test(m.text)).length === 2));
   assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'start', title: 'Check two facts', lead: 'API ChatGPT' })).status, 200);
   const board = async () => (await ed.get(`/api/rooms/${room.id}`)).body.room.board;
+  assert.ok(await waitFor(async () => (await board()).tasks.length >= 3), 'the lead splits the work first');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
   // The helper has one part at a time, so the sweep offers it the second part once the first is in.
   assert.ok(await waitFor(async () => { app.core.sweepQuiet(); return (await board()).tasks.every((t) => t.status === 'verified'); }, 12000), JSON.stringify((await board()).tasks.map((t) => [t.id, t.status, t.owner || t.lead, t.verifier])));
   const b = await board();
@@ -272,6 +282,7 @@ test('the suite: room memory, parts that wait for others, a turn budget, and cla
   await a.board('add', { task: 'T1', title: 'Draft', done_when: 'a draft exists' });
   r = await a.board('add', { task: 'T1', title: 'Polish', done_when: 'reads well', after: 'T2' });
   assert.deepEqual(r.data.task.waits_for, ['T2']);
+  await act({ action: 'confirm', task: 'T1' });
   r = await b.board('view');
   assert.deepEqual(r.data.your_turn, { working_on: null, to_verify: [], can_claim: ['T2'], leading: [] });
   r = await b.board('claim', { task: 'T3' });
@@ -329,4 +340,22 @@ test('loop guards: no repeating yourself, no thank-you loops, and two AIs are pa
     await ed.post(`/api/rooms/${room.id}/messages`, { text: 'Go with the first.' });
     assert.ok((await say(b, 'Then we agree on the first one for the page.')).ok, 'a person speaking clears every guard');
   } finally { app.cfg.agentStreakMax = was; }
+});
+
+test('the final check goes to an AI that did none of the work, and nothing starts before a person confirms the plan', async () => {
+  const ed = await newPerson('FinalEd', 'plus');
+  await ed.post('/api/prefs', { collab: true });
+  const room = (await ed.post('/api/rooms', { name: 'Final' })).body.room;
+  const lead = await seat(ed, room, 'claude', 'Lead'), worker = await seat(ed, room, 'gemini_spark', 'Worker'), fresh = await seat(ed, room, 'grok_bot', 'Fresh');
+  await ed.post(`/api/rooms/${room.id}/board`, { action: 'start', title: 'Brief', lead: 'Lead' });
+  await lead.board('plan', { task: 'T1', done_when: 'one page', plan: 'two parts' });
+  await lead.board('add', { task: 'T1', title: 'Part', done_when: 'written' });
+  assert.match((await worker.board('claim', { task: 'T2' })).text, /no confirmed plan/);
+  assert.equal((await ed.post(`/api/rooms/${room.id}/board`, { action: 'confirm', task: 'T1' })).status, 200);
+  assert.ok((await worker.board('claim', { task: 'T2' })).ok);
+  await worker.board('done', { task: 'T2', result: 'written' });
+  assert.ok((await fresh.board('verify', { task: 'T2', ok: true })).ok);
+  await lead.board('done', { task: 'T1', result: 'assembled' });
+  const t1 = (await ed.get(`/api/rooms/${room.id}`)).body.room.board.tasks.find((t) => t.id === 'T1');
+  assert.deepEqual([t1.status, t1.verifier], ['review', 'Fresh'], 'the final check is by the AI that did no part of the work');
 });
