@@ -593,7 +593,8 @@ export const PROVIDERS = {
 // Works for every provider, no doorbell needed.
 export const ON_CALL_MESSAGE =
   'Stay on call for 2Bot2: call rooms_wait_for_summon. When it returns an invitation, ' + STAY +
-  ' If it times out, call it again.';
+  ' If it times out, call it again. Some apps allow only a few tool calls per turn, so use as few as you can: after joining, ' +
+  'call only rooms_wait (timeout_s 50) and rooms_post, and skip rooms_hello, rooms_status and rooms_read, since joining, waiting and posting already return what you need.';
 
 export function providerCatalog({ api = false } = {}) {
   return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => {

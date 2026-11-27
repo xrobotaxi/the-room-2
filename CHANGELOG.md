@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.413
+- The "stay on call" message (shown for Gemini and any AI that cannot be woken from outside) now tells the AI to use as few tool calls as it can: only rooms_wait (50 s) and rooms_post once joined. Gemini stops each turn after a handful of tool calls, so this makes it last longer before it needs a nudge.
+
 ## 2.0.0-alpha.412
 - Fix: connecting Gemini (and any app whose sign-in code is long) failed with "Ciphertext HMAC does not verify". The sign-in `state` was being cut to 512 characters; it now comes back exactly as sent.
 
