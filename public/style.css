@@ -4,7 +4,7 @@
   --radius: 10px;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; overflow-x: clip; }
 body { margin: 0; background: var(--paper); color: var(--ink);
   font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 h1, h2, h3, p { margin: 0; }
@@ -26,7 +26,7 @@ button.primary { background: var(--accent); color: var(--accent-ink); border-col
 button.primary:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.25); }
 button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; }
 button.quiet:hover { color: var(--ink); text-decoration: underline; }
-button:disabled { opacity: 0.55; cursor: default; }
+button:disabled { opacity: 0.55; cursor: not-allowed; filter: grayscale(0.7); }
 input, textarea, select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
 select { color: var(--ink); }
 select option { background: var(--card); color: var(--ink); } /* the open list follows the theme too */
@@ -467,7 +467,7 @@ a.button.gbtn.abtn .alogo { display: inline-flex; }
 .st-bubble { background: #1e1f24; border: 1px solid #2c2d33; border-radius: 16px; padding: 9px 13px; max-width: 80%; line-height: 1.4; font-size: 0.95rem; }
 .st-msg.me .st-bubble { background: #c21d2d; border-color: #c21d2d; color: #fff; }
 .st-who { font-size: 0.75rem; font-weight: 600; opacity: 0.7; margin-bottom: 2px; }
-.st-input { margin: 0 16px 16px; padding: 12px 14px; border: 1px solid #2c2d33; border-radius: 12px; color: #77777f; }
+.st-input { margin: 0 16px 16px; padding: 12px 14px; border: 1px solid #2c2d33; border-radius: 12px; color: #8a8a93; }
 .st-step { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; opacity: 0.3; transition: opacity .4s; }
 .st-step.on { opacity: 1; }
 .st-step h3 { font-size: clamp(1.6rem, 3.2vw, 2.3rem); letter-spacing: -0.02em; margin: 10px 0 8px; }
