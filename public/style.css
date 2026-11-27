@@ -254,6 +254,8 @@ body.appview .msg .who .when { color: var(--muted); }
 /* landing dark mode */
 .ltoggle { width: 40px; padding: 8px 0 !important; font-size: 1.05rem; line-height: 1; }
 body.ldark-body { background: #0d0e11; }
+/* fine grain over the dark landing page: breaks up the banding of the slow dark gradients */
+.landing.ldark::after { content: ''; position: fixed; inset: 0; z-index: 3; pointer-events: none; background: url('/noise.png') 0 0 / 160px 160px; opacity: .05; mix-blend-mode: overlay; }
 .landing.ldark { color: #f3f3f5; --card: #16171c; --line: #2a2b33; --ink: #f3f3f5; --muted: #a0a2ae;
   background:
     radial-gradient(60% 45% at 8% 22%, #1c1d23 0%, rgba(28,29,35,0) 70%),

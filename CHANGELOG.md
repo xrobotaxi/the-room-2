@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.409
+
+- Home page, dark mode: a very fine grain over the background to hide the visible banding (wave stripes) in the dark gradients.
+
 ## 2.0.0-alpha.408
 
 - Fixed a crash in the bookshelf: grabbing the first note broke the drawing, so everything seemed to freeze and nothing else happened. Also: the way back looks like the normal lift portal again, and you leave simply by floating into it. The wristwatch now pays off: taking it shows an ACQUIRED banner, fully restores energy and raises maximum energy by 50. Once all four notes are found, an edge arrow also points to the portal so you can find your way back across the big room.
