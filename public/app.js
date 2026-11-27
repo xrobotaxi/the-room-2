@@ -3097,7 +3097,7 @@ async function planDialog(note = '') {
       planCards({ current, billing: b, period, onPick: pick }),
       b?.available ? h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, 'Invite friends, get Plus free'),
-          h('p', { class: 'muted small' }, `Each friend who signs up through one of your room invite links adds a free month of Plus, up to 2 more months. ${b.invites ? `Friends who joined so far: ${b.invites}. Free months earned: ${b.invite_months_earned} of 2${b.invite_months_earned >= 2 ? ' (the most you can earn; thank you for spreading the word!)' : ''}.` : 'Make an invite link from Share room link in any of your rooms.'}`))) : null,
+          h('p', { class: 'muted small' }, `When a friend signs up through one of your room invite links, you get one more free month of Plus. That is the most you can earn. ${b.invites ? `Friends who joined so far: ${b.invites}. Free months earned: ${b.invite_months_earned} of 1${b.invite_months_earned >= 1 ? ' (the most you can earn; thank you for spreading the word!)' : ''}.` : 'Make an invite link from Share room link in any of your rooms.'}`))) : null,
       h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, 'Top up AI replies'),
           h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.' + (b?.topup_replies ? ` You have bought ${b.topup_replies} extra replies.` : ''))),

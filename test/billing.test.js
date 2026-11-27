@@ -167,17 +167,17 @@ test('webhooks with a wrong, missing or old signature are refused and change not
   assert.equal(app.db.get("SELECT 1 FROM billing_events WHERE id = 'evt_bad'"), undefined);
 });
 
-test('invite months: each friend who signs up through your invite link adds a free month of Plus, up to 3 in all', async () => {
+test('invite months: each friend who signs up through your invite link adds a free month of Plus, once (2 months free in all)', async () => {
   app.cfg.diagnosticEmails.push('inviter@example.com');
   const host = await signup('inviter@example.com');
   const room = (await host.post('/api/rooms', { name: 'Party' })).body.room;
   const code = (await host.post(`/api/rooms/${room.id}/invite-link`)).body.url.split('/join/')[1];
-  // (A Free room holds 3 people, so two friends fill it; two invite months is also the most anyone can earn.)
+  // (A Free room holds 3 people, so two friends fill it; only one invite month counts, the most anyone can earn.)
   for (const e of ['f1@example.com', 'f2@example.com']) assert.equal((await (await signup(e)).post('/api/join', { code })).status, 200);
   let st = (await host.get('/api/billing')).body;
   assert.equal(st.invites, 2);
-  assert.equal(st.invite_months_earned, 2);
-  assert.equal(st.free_months, 3);
+  assert.equal(st.invite_months_earned, 1);
+  assert.equal(st.free_months, 2);
   // An old account joining later does not count.
   const old = await signup('old@example.com');
   app.db.run('UPDATE users SET created = ? WHERE id = ?', Date.now() - 30 * 86_400_000, old.id);
@@ -186,7 +186,7 @@ test('invite months: each friend who signs up through your invite link adds a fr
 
   await host.post('/api/billing/checkout', { plan: 'plus', period: 'month' });
   const cs = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form;
-  assert.equal(cs.get('subscription_data[trial_period_days]'), '90');
+  assert.equal(cs.get('subscription_data[trial_period_days]'), '60');
 });
 
 test('invite months for someone already on Plus push the next payment back a month', async () => {
@@ -205,11 +205,11 @@ test('invite months for someone already on Plus push the next payment back a mon
   assert.equal(upd.length, 1);
   assert.equal(Number(upd[0].form.get('trial_end')), end + 30 * 86400);
   assert.equal(upd[0].form.get('proration_behavior'), 'none');
-  // The second and third friends: one more month, then no more.
+  // The second and third friends: nothing more, one invite month is the most.
   await (await signup('g2@example.com')).post('/api/join', { code });
   await (await signup('g3@example.com')).post('/api/join', { code });
   await new Promise((r) => setTimeout(r, 200));
-  assert.equal(calls.filter((c) => c.method === 'POST' && c.path === '/v1/subscriptions/sub_p').length, 2);
+  assert.equal(calls.filter((c) => c.method === 'POST' && c.path === '/v1/subscriptions/sub_p').length, 1);
 });
 
 test('invite months earned after the free month was used still come at the next Plus checkout, once', async () => {

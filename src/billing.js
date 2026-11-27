@@ -10,7 +10,7 @@ import { safePost } from './outbound.js';
 
 const API = 'https://api.stripe.com/v1';
 const TOPUP_REPLIES = 500;
-const MAX_INVITE_MONTHS = 2; // + the first free month = up to 3 months of Plus free
+const MAX_INVITE_MONTHS = 1; // + the first free month = up to 2 months of Plus free
 const MONTH_S = 30 * 86400;
 const SIGNATURE_TOLERANCE_S = 300;
 
@@ -245,7 +245,7 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
   }
 
   // A friend signed up through this person's invite link. If they already have Plus, push their next payment back a month
-  // (up to 2 such months); if they have not subscribed yet, the month waits for their first Plus checkout.
+  // (one such month at most); if they have not subscribed yet, the month waits for their first Plus checkout.
   async function referral(userId) {
     if (!enabled()) return;
     const r = row(userId);

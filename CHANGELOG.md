@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.415
+- Free Plus months: the first month is free, and one invite earns one more month, 2 months free at most (it was up to 3). The cap is one invite month in the code, the plan dialog and the pricing page. Accounts that already have a subscription are not touched.
+
 ## 2.0.0-alpha.414
 - Fix: buying Plus or Pro failed for an account that had a Stripe customer saved in test mode ("No such customer" in live mode). Checkout now makes a new live customer for that person and tries once more. No other Stripe error is retried.
 
