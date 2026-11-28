@@ -1643,6 +1643,7 @@ function driftSync() {
 // Matrix (public/matrixfx.js): falling code behind everything, the room forming out of it when you walk in, new messages typed out letter by letter.
 let matrixMod = null;
 const mxSeen = new Set(); // rooms that have already had their entrance this visit
+let mxForce = false; // set when the person switches to Digital Rain inside the room they are already in: that counts as an entrance too
 // Old School Hip Hop (public/hiphopfx.js): brick wall, graffiti, a record, a boombox and a quiet beat; loaded only while that theme is on.
 let hhMod = null;
 function hiphopSync(restart) {
@@ -2684,6 +2685,7 @@ function setPack(name) {
   applyPack();
   if (name === 'neon') neonRadio(); else if (radioStop) radioStop();
   document.dispatchEvent(new Event('future-switch'));
+  if (name === 'matrix') mxForce = true; // the rain comes down once the board is drawn, as it does after a refresh
   route(); // draw the page again so the buttons match
   if (name === 'horror') setTimeout(horrorConsent, 50);
 }
@@ -4277,7 +4279,9 @@ async function renderRoom(roomId, rooms, notice) {
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
   if (packOn() && entered && !neonWelcomed) neonRadio(); // Neon Coast: the welcome plays the first time a room loads
-  if (matrixOn() && entered && !mxSeen.has(roomId)) { mxSeen.add(roomId); matrixIntro(); } else if (matrixOn() && entered) matrixMod?.then((x) => x.glitch()).catch(() => {}); // once per room visit, like the Haunted rebuild
+  const mxNow = mxForce; mxForce = false; // a theme switch, used up here whether or not the theme is on (it is not on a phone)
+  if (matrixOn() && mxNow && view) { mxSeen.add(roomId); matrixIntro(); } // switched to Digital Rain in this room: the rain builds the board again
+  else if (matrixOn() && entered && !mxSeen.has(roomId)) { mxSeen.add(roomId); matrixIntro(); } else if (matrixOn() && entered) matrixMod?.then((x) => x.glitch()).catch(() => {}); // once per room visit, like the Haunted rebuild
   h666.name = view.room.name; h666.roomId = roomId;
   if (horrorOn() && entered && !riseSeen.has(roomId)) { riseSeen.add(roomId); horrorRise(); } // once per room, not on every switch back
   if (ouijaOn()) (ouijaMod ||= import('/ouija.js')).then((m) => m.preload()).catch(() => {});

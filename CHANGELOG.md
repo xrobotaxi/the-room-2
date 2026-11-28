@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.421
+- Digital Rain: switching to the theme while you are already in a room now plays the entrance (the rain comes down and builds the board), the same as after a refresh. Before, the entrance only ran when you opened a room or reloaded the page, so a theme switch showed the finished board at once.
+
 ## 2.0.0-alpha.420
 - Perplexity guide rewritten from a real test: it needs a paid plan, must be used from a Computer chat (not Search), the connector has to be switched on with Connect, and it stays in the room while its chat is open. The steps now carry four screenshots, with the private link and account details blanked. Guides can show an optional picture under any step.
 
