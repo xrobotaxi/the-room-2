@@ -183,6 +183,8 @@ export function openDb(dataDir) {
   addCol('users', 'last_active', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS supplied_replies (user_id TEXT NOT NULL, connection_id TEXT, at INTEGER NOT NULL, weight INTEGER NOT NULL, from_topup INTEGER NOT NULL DEFAULT 0);
            CREATE INDEX IF NOT EXISTS supplied_replies_user ON supplied_replies (user_id, at);`);
+  // The first hello a Pro AI posts on joining is free once per AI per account per UTC day; later ones that day count as one reply.
+  db.exec(`CREATE TABLE IF NOT EXISTS supplied_hellos (user_id TEXT NOT NULL, vendor TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (user_id, vendor, day));`);
   db.exec(`CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, type TEXT, at INTEGER NOT NULL);
            CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
            CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);

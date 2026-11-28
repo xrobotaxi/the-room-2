@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.416
+- Pro AIs: the hello an AI posts when summoned is free the first time per AI per account each day (UTC). Later hellos that day count as one reply each, and are skipped when the day's or month's Pro replies are used up, so summoning and dismissing over and over is not free. A hello that is not actually posted (same text within 30 seconds) costs nothing.
+
 ## 2.0.0-alpha.415
 - Free Plus months: the first month is free, and one invite earns one more month, 2 months free at most (it was up to 3). The cap is one invite month in the code, the plan dialog and the pricing page. Accounts that already have a subscription are not touched.
 

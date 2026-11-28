@@ -1647,6 +1647,31 @@ test('API assistants: every vendor card pairs with an existing assistant card; C
   app.cfg.apiFetch = null;
 });
 
+test('Pro: the first hello per AI per day is free; later hellos that day count as one reply', async () => {
+  const ed = await newPerson('HelloEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.cfg.proKeys = { openai: 'sk-proj-2bot2-' + 'H'.repeat(40), anthropic: '', google: '', xai: '' };
+  app.cfg.proDaily = 100; app.cfg.proMonthly = 1000;
+  app.cfg.apiFetch = async () => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content: 'ok' } }] }) });
+  app.db.run("UPDATE users SET plan = 'pro', sub_status = 'active', sub_period_start = ? WHERE id = ?", Math.floor(Date.now() / 1000) - 3600, me.id);
+  const id = (await ed.post('/api/connections', { provider: 'api_chatgpt', label: 'Hello GPT' })).body.agent.id;
+  assert.equal((await ed.put(`/api/connections/${id}/use-2bot2`, {})).status, 200);
+  const room = (await ed.post('/api/rooms', { name: 'Hello room' })).body.room;
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  const hellos = async () => (await ed.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => /Hi everyone, Hello GPT here/.test(m.text)).length;
+  const used = () => app.core.proUsage(me.id).used_month;
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 'h1', stay: '10' });
+  assert.ok(await waitFor(async () => (await hellos()) === 1), 'first hello posted');
+  assert.equal(used(), 0, 'the first hello of the day is free');
+  await ed.post(`/api/rooms/${room.id}/dismiss`, { connection_id: id });
+  app.db.run('UPDATE messages SET created = created - 60000 WHERE room_id = ? AND sender_id = ?', room.id, id); // past the same-text guard
+  await new Promise((r) => setTimeout(r, 300));
+  await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 'h2', stay: '10' });
+  assert.ok(await waitFor(async () => (await hellos()) === 2), 'second hello posted');
+  assert.ok(await waitFor(async () => used() === 1), 'the second hello that day counts as one reply');
+  app.cfg.apiFetch = null;
+});
+
 test('Pro: AI assistants on 2Bot2\'s own key, thinking off, counted per reply; daily limit and top-ups; not for non-Pro', async () => {
   const ed = await newPerson('ProEd');
   const me = (await ed.get('/api/me')).body.user;

@@ -1415,11 +1415,27 @@ export function createCore({ db, box, cfg }) {
   async function runApiSeat(conn, data) {
     const joined = agentJoin(conn, { room: data.room, invitation_id: data.invitation_id });
     const roomId = joined.room.id;
-    // A short hello on joining. Written by 2Bot2, not the AI company, so it costs no reply. Not again after a server restart.
+    // A short hello on joining. Written by 2Bot2, not the AI company, so it costs nothing to make. Not again after a server restart.
+    // On Pro, the first hello per AI per account each UTC day is free; every later one that day counts as one reply, so
+    // summoning and dismissing again and again cannot be done for free.
     if (!data.resume) try {
+      const k = db.get('SELECT supplied, vendor FROM api_keys WHERE connection_id = ?', conn.id);
+      let counted = false, useTopup = false;
+      if (k?.supplied) {
+        const day = new Date(now()).toISOString().slice(0, 10);
+        if (db.get('SELECT 1 FROM supplied_hellos WHERE user_id = ? AND vendor = ? AND day = ?', conn.user_id, k.vendor, day)) {
+          const u = proUsage(conn.user_id);
+          if (u.used_today >= u.daily || (u.used_month >= u.allowance && u.topup_left <= 0)) throw new Error('over the Pro limit: no hello');
+          counted = true; useTopup = u.used_month >= u.allowance;
+        } else db.run('INSERT OR IGNORE INTO supplied_hellos (user_id, vendor, day) VALUES (?, ?, ?)', conn.user_id, k.vendor, day);
+      }
       const posted = agentPost(conn, { room: roomId, text: `Hi everyone, ${conn.label} here. Just type to chat and one of us answers. @mention me to ask me directly, or say "everyone" to hear from all of us.` });
       if (posted?.id) joined.last_id = Math.max(joined.last_id, posted.id);
-    } catch { /* paused or too fast: skip the hello */ }
+      if (counted && posted && !posted.duplicate) { // a hello that was not actually posted costs nothing
+        db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, ?, ?, 1, ?)', conn.user_id, conn.id, now(), useTopup ? 1 : 0);
+        if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', conn.user_id);
+      }
+    } catch { /* paused, too fast, or over the Pro limit: skip the hello */ }
     // After a restart, pick up from where this AI last listened, so messages sent while the server was down still get answered.
     let after = data.resume && Number.isFinite(data.after) ? Math.min(joined.last_id, data.after) : joined.last_id;
     const history = joined.messages.filter((m) => m.id <= after);
