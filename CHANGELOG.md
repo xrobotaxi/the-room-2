@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.425
+- One-time correction on the owner's test account: 500 top-up replies left behind by a refund made before refunds were handled are removed. It runs once and touches only that account.
+
 ## 2.0.0-alpha.424
 - Stripe webhook: a chargeback (charge.dispute.created) now only raises a flag. It is saved in a new disputes table and logged with the dispute id, amount and reason; nothing is cancelled, refunded or taken back by itself. Before, it also took the top-up replies back. A full refund still takes the top-up replies back.
 - Every webhook event is now logged as received, handled, skipped as a duplicate, ignored (type not handled) or failed, with its id and type. Refunds log the charge id, amount and payment id.

@@ -306,3 +306,11 @@ test('any other Stripe refusal is still shown as the plain payment-service messa
     assert.equal(calls.slice(before).filter((c) => c.path === '/v1/checkout/sessions').length, 0);
   } finally { app.cfg.billingPublic = false; }
 });
+
+test('the one-time test-account correction runs once and leaves other accounts alone', async () => {
+  const other = await signup('tester4@example.com');
+  app.db.run('UPDATE users SET topup_replies = 500 WHERE id = ?', other.id);
+  const before = app.db.get('SELECT COUNT(*) AS n FROM billing_events WHERE id LIKE ?', 'fix:%').n;
+  assert.equal(before, 1, 'the correction was recorded on first start');
+  assert.equal(app.db.get('SELECT topup_replies AS n FROM users WHERE id = ?', other.id).n, 500);
+});

@@ -191,6 +191,14 @@ export function openDb(dataDir) {
   db.exec(`CREATE TABLE IF NOT EXISTS disputes (id TEXT PRIMARY KEY, user_id TEXT, charge TEXT, payment_intent TEXT, amount INTEGER, reason TEXT, status TEXT NOT NULL DEFAULT 'review', at INTEGER NOT NULL);`); // chargebacks, flagged for a person to look at
   addCol('topups', 'payment_intent', 'TEXT'); // Stripe's id for the payment, so a refund can find the top-up it came from
   addCol('topups', 'refunded_at', 'INTEGER');
+  // One-time correction for the owner's own test account: its two $10 top-ups were both refunded in Stripe, but the first refund
+  // came before refunds were handled here, so 500 replies were left behind. Runs once, touches only that account.
+  { const fix = 'fix:topup-refund-before-handler:u_92oBWH7PwPcowRSz';
+    if (!db.prepare('SELECT 1 FROM billing_events WHERE id = ?').get(fix)) {
+      db.prepare('UPDATE topups SET refunded_at = COALESCE(refunded_at, ?) WHERE user_id = ?').run(Date.now(), 'u_92oBWH7PwPcowRSz');
+      db.prepare('UPDATE users SET topup_replies = 0, topup_used = 0 WHERE id = ?').run('u_92oBWH7PwPcowRSz');
+      db.prepare('INSERT INTO billing_events (id, type, at) VALUES (?, ?, ?)').run(fix, 'one-time correction', Date.now());
+    } }
   addCol('presence', 'notes_seen', 'INTEGER');
   addCol('users', 'trophies', 'TEXT'); // Neon Coast achievements: JSON {id: unlocked-at}
   addCol('users', 'prefs', 'TEXT'); // Pro tool switches (Settings), as JSON
