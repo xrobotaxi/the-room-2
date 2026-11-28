@@ -188,6 +188,7 @@ export function openDb(dataDir) {
   db.exec(`CREATE TABLE IF NOT EXISTS billing_events (id TEXT PRIMARY KEY, type TEXT, at INTEGER NOT NULL);
            CREATE TABLE IF NOT EXISTS topups (session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, replies INTEGER NOT NULL, at INTEGER NOT NULL);
            CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer) WHERE stripe_customer IS NOT NULL;`);
+  db.exec(`CREATE TABLE IF NOT EXISTS disputes (id TEXT PRIMARY KEY, user_id TEXT, charge TEXT, payment_intent TEXT, amount INTEGER, reason TEXT, status TEXT NOT NULL DEFAULT 'review', at INTEGER NOT NULL);`); // chargebacks, flagged for a person to look at
   addCol('topups', 'payment_intent', 'TEXT'); // Stripe's id for the payment, so a refund can find the top-up it came from
   addCol('topups', 'refunded_at', 'INTEGER');
   addCol('presence', 'notes_seen', 'INTEGER');

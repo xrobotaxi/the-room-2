@@ -189,6 +189,17 @@ test('a refunded top-up takes its unused replies back, once; a partial refund ch
   await buy('evt_r7', 'cs_keep', 'pi_keep');
   await sendEvent({ id: 'evt_r8', type: 'charge.refunded', data: { object: { id: 'ch_3', payment_intent: 'pi_sub', amount: 1000, amount_refunded: 1000, refunded: true } } });
   assert.equal((await t.get('/api/billing')).body.topup_replies, 500);
+  // a dispute only raises a flag: the replies stay, and a repeat adds nothing
+  const dispute = { id: 'evt_d1', type: 'charge.dispute.created', data: { object: { id: 'dp_1', charge: 'ch_9', payment_intent: 'pi_keep', amount: 1000, reason: 'fraudulent' } } };
+  await sendEvent(dispute);
+  await sendEvent({ ...dispute, id: 'evt_d2' });
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 500, 'a dispute takes nothing back by itself');
+  assert.equal(app.db.get('SELECT COUNT(*) AS n FROM disputes WHERE id = ?', 'dp_1').n, 1);
+  assert.equal(app.db.get('SELECT user_id, status FROM disputes WHERE id = ?', 'dp_1').user_id, t.id);
+  // the same event delivered twice changes nothing
+  const again = await sendEvent({ id: 'evt_r4', type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_new', amount: 1000, amount_refunded: 1000, refunded: true } } });
+  assert.equal(again.body.duplicate, true);
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 500);
 });
 
 test('webhooks with a wrong, missing or old signature are refused and change nothing', async () => {

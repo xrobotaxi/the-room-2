@@ -207,28 +207,34 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
   // Top-up replies on the account = every top-up that has not been refunded.
   const countTopups = (userId) => db.run('UPDATE users SET topup_replies = (SELECT COALESCE(SUM(replies), 0) FROM topups WHERE user_id = ? AND refunded_at IS NULL) WHERE id = ?', userId, userId);
 
-  async function revokeTopup(paymentIntent) {
-    if (!paymentIntent) return;
+  async function revokeTopup(paymentIntent) { // returns a short note for the log
+    if (!paymentIntent) return 'no payment id on the charge, nothing changed';
     let t = db.get('SELECT * FROM topups WHERE payment_intent = ?', paymentIntent);
     if (!t) { // a top-up bought before the payment id was saved: ask Stripe which checkout the payment belonged to
       const list = await stripe('GET', '/checkout/sessions', { payment_intent: paymentIntent });
       const sid = list.data?.[0]?.id;
       if (sid) t = db.get('SELECT * FROM topups WHERE session_id = ?', sid);
     }
-    if (!t || t.refunded_at) return;
+    if (!t) return 'not a top-up (for example a subscription payment), nothing changed; cancel the subscription in Stripe if that is what you want';
+    if (t.refunded_at) return 'top-up already taken back, nothing changed';
     db.run('UPDATE topups SET refunded_at = ?, payment_intent = COALESCE(payment_intent, ?) WHERE session_id = ?', now(), paymentIntent, t.session_id);
     countTopups(t.user_id);
     // With no top-up left, the replies used from it are forgotten too, so a later top-up starts with its full 500.
     if (!(db.get('SELECT topup_replies AS n FROM users WHERE id = ?', t.user_id)?.n > 0)) db.run('UPDATE users SET topup_used = 0 WHERE id = ?', t.user_id);
+    return `top-up of ${t.replies} replies taken back from user ${t.user_id}`;
   }
+
+  const log = (o) => { try { (cfg.log || console.log)(JSON.stringify({ stripe_webhook: o })); } catch { /* logging must never break a webhook */ } };
 
   async function webhook(raw, signatureHeader) {
     verify(raw, signatureHeader);
     let event;
     try { event = JSON.parse(raw.toString('utf8')); } catch { throw new BillingError(400, 'bad_json', 'Bad event.'); }
     // Each event is handled once, even if Stripe sends it again.
-    if (db.get('SELECT 1 FROM billing_events WHERE id = ?', event.id)) return { received: true, duplicate: true };
+    if (db.get('SELECT 1 FROM billing_events WHERE id = ?', event.id)) { log({ event: event.id, type: event.type, result: 'duplicate, skipped' }); return { received: true, duplicate: true }; }
+    log({ event: event.id, type: event.type, result: 'received' });
     const obj = event.data?.object || {};
+    try {
     switch (event.type) {
       case 'checkout.session.completed': {
         const userId = userForCustomer(obj.customer, obj.client_reference_id || obj.metadata?.user_id);
@@ -248,12 +254,21 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
         break;
       }
       // A top-up that is refunded in Stripe (in full) or lost to a chargeback stops counting, so its unused replies are taken back.
-      case 'charge.refunded':
-        if (obj.refunded === true || (obj.amount && obj.amount_refunded >= obj.amount)) await revokeTopup(obj.payment_intent);
+      case 'charge.refunded': {
+        const full = obj.refunded === true || Boolean(obj.amount && obj.amount_refunded >= obj.amount);
+        const what = !full ? 'partial refund, nothing changed' : await revokeTopup(obj.payment_intent);
+        log({ refund: what, charge: obj.id, amount: obj.amount_refunded, payment_intent: obj.payment_intent || null });
         break;
-      case 'charge.dispute.created':
-        await revokeTopup(obj.payment_intent);
+      }
+      // A dispute only raises a flag for a person to look at. Nothing is cancelled, refunded or taken back automatically.
+      case 'charge.dispute.created': {
+        let userId = db.get('SELECT user_id FROM topups WHERE payment_intent = ?', obj.payment_intent || '')?.user_id || null;
+        if (!userId && obj.charge) { try { userId = userForCustomer((await stripe('GET', `/charges/${obj.charge}`)).customer); } catch { /* the flag is still saved without a user */ } }
+        db.run('INSERT OR IGNORE INTO disputes (id, user_id, charge, payment_intent, amount, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          obj.id, userId, obj.charge || null, obj.payment_intent || null, obj.amount || null, obj.reason || null, now());
+        log({ dispute: 'flagged for review', dispute_id: obj.id, charge: obj.charge, amount: obj.amount, reason: obj.reason, user: userId });
         break;
+      }
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted':
@@ -263,9 +278,11 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
       case 'invoice.payment_failed':
         if (obj.subscription) applySubscription(await stripe('GET', `/subscriptions/${obj.subscription}`));
         break;
-      default: break;
+      default: log({ event: event.id, type: event.type, result: 'type not handled, ignored' }); break;
     }
+    } catch (e) { log({ event: event.id, type: event.type, result: 'failed', error: String(e?.message || e).slice(0, 200) }); throw e; }
     db.run('INSERT OR IGNORE INTO billing_events (id, type, at) VALUES (?, ?, ?)', event.id, String(event.type || ''), now());
+    log({ event: event.id, type: event.type, result: 'handled' });
     return { received: true };
   }
 

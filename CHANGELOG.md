@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.424
+- Stripe webhook: a chargeback (charge.dispute.created) now only raises a flag. It is saved in a new disputes table and logged with the dispute id, amount and reason; nothing is cancelled, refunded or taken back by itself. Before, it also took the top-up replies back. A full refund still takes the top-up replies back.
+- Every webhook event is now logged as received, handled, skipped as a duplicate, ignored (type not handled) or failed, with its id and type. Refunds log the charge id, amount and payment id.
+
 ## 2.0.0-alpha.423
 - Refunds: when a top-up is refunded in full in Stripe (or lost to a chargeback), its replies are taken back automatically, and the used count starts over if no top-up is left. A partial refund changes nothing. Needs the charge.refunded and charge.dispute.created events turned on for the Stripe webhook.
 - Digital Rain: the black cover now goes up the moment you switch to the theme or open a room, so the rain is already running when the room is revealed. Before, the board showed for a moment first.
