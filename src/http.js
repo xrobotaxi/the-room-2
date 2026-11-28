@@ -500,6 +500,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (/^\/haunt\/[a-z0-9_]+\.(webp|mp3)$/.test(p)) return serveStatic(res, p.slice(1));
       if (/^\/wallpapers\/[a-z]+(-thumb)?\.(webp|mp4)$/.test(p)) return serveStatic(res, p.slice(1), { req });
       if (/^\/logos\/[a-z]+\.png$/.test(p) || p === '/sounds/miami.mp3') return serveStatic(res, p.slice(1));
+      if (/^\/guide-img\/[a-z0-9-]+\.png$/.test(p)) return serveStatic(res, p.slice(1)); // screenshots shown in the setup guides
       // A short-lived link to one shared file, handed to an assistant in the room. The link itself is the permission.
       if (/^\/f\/[\w-]+$/.test(p) && req.method === 'GET') {
         const f = core.fileByLink(p.slice(3));

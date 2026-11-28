@@ -12,7 +12,8 @@ export function guidePage(slug, site) {
   const g = GUIDES[slug];
   if (!g) return null;
   const checked = DATE.format(new Date(g.checked + 'T00:00:00Z'));
-  const ol = (steps) => `<ol>${steps.map((s) => `<li><strong>${esc(s.title)}</strong><br>${esc(s.detail)}</li>`).join('')}</ol>`;
+  const shot = (x) => (x ? `<br><img class="gshot" src="${esc(x.src)}" alt="${esc(x.alt)}" width="${x.w}" height="${x.h}" loading="lazy">` : '');
+  const ol = (steps) => `<ol>${steps.map((s) => `<li><strong>${esc(s.title)}</strong><br>${esc(s.detail)}${shot(s.shot)}</li>`).join('')}</ol>`;
   const sections = [...SECTIONS.map(([key, label]) => [key, label, g[key]]), ...(g.extra || []).map((x) => [x.id, x.title, x.steps])]
     .map(([key, label, steps]) => `<section class="gsec" id="${key}"><h2>${esc(label)}</h2>\n${ol(steps)}</section>`).join('\n');
   const jump = [...SECTIONS, ...(g.extra || []).map((x) => [x.id, x.title])];

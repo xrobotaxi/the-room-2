@@ -2427,6 +2427,20 @@ test('per-AI guides: public pages with Computer, iPhone and Android sections, a 
   assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`<loc>${base}/guides/claude</loc>`));
 });
 
+test('guide screenshots: every picture a guide shows is served as a PNG, and the Perplexity guide covers Computer mode, Connect and the stay message', async () => {
+  const html = await (await fetch(`${base}/guides/perplexity`)).text();
+  const shots = [...html.matchAll(/<img class="gshot" src="([^"]+)" alt="([^"]+)" width="(\d+)" height="(\d+)"/g)];
+  assert.equal(shots.length, 4, 'four screenshots in the Perplexity guide');
+  for (const [, src, alt] of shots) {
+    assert.ok(alt.length > 10, 'each picture has a real description');
+    const r = await fetch(`${base}${src}`);
+    assert.equal(r.status, 200, src);
+    assert.equal(r.headers.get('content-type'), 'image/png', src);
+  }
+  for (const part of ['Computer chat', 'Press Connect', 'join and stay', 'paid Perplexity plan']) assert.ok(html.includes(part) || html.includes(part.toLowerCase()), `Perplexity guide mentions ${part}`);
+  assert.ok(!html.includes('/mcp/c/'), 'no private link');
+});
+
 test('pdf text: reads browser-printed (font-mapped) and ASCII85 PDFs', async () => {
   const { pdfText } = await import('../src/pdf.js');
   const fs = await import('node:fs');

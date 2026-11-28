@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.420
+- Perplexity guide rewritten from a real test: it needs a paid plan, must be used from a Computer chat (not Search), the connector has to be switched on with Connect, and it stays in the room while its chat is open. The steps now carry four screenshots, with the private link and account details blanked. Guides can show an optional picture under any step.
+
 ## 2.0.0-alpha.419
 - In this room: an assistant that is connected but not listening (summoned, not responding, or not on call) now has a Copy join message button. It copies one message to paste into that assistant's own app: join this room and stay in it. The second line under its name now says "Waiting for you to nudge it in its own app" instead of just "Not responding". Not shown for API assistants or ones already in the room.
 
