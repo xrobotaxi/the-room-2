@@ -325,6 +325,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'admin', 'accounts', '*', 'proais')) return send(res, 200, core.setProAisOff(user, parts[2], Boolean((await readJson(req)).off)));
     if (is('POST', 'admin', 'accounts', '*', 'plan')) return send(res, 200, core.setCompPlan(user, parts[2], (await readJson(req)).plan));
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
+    if (is('POST', 'password', 'change')) return send(res, 200, await core.changePassword(user, cookie(req), await readJson(req)));
     if (is('GET', 'usage')) return send(res, 200, core.usageStatus(user));
     if (is('GET', 'billing')) return send(res, 200, billing.status(user));
     if (is('POST', 'billing', 'checkout')) return send(res, 200, await bill(async () => billing.checkout(user, await readJson(req))));

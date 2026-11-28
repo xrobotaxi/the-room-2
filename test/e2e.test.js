@@ -911,6 +911,35 @@ test('password reset: emailed one-time link, same answer for unknown emails, exp
   assert.equal((await other.post('/api/password/reset', { token, password: 'another pass 1' })).status, 400, 'a link works only once');
 });
 
+test('change password while signed in: needs the current one, keeps this sign-in, ends the others, emails a notice; not for Google or Apple accounts', async () => {
+  const ed = await newPerson('Change');
+  const email = (await ed.get('/api/me')).body.user.email;
+  assert.equal((await ed.get('/api/me')).body.user.has_password, true);
+  const phone = person(); assert.equal((await phone.post('/api/login', { email, password: 'correct horse' })).status, 200);
+  assert.equal((await person().post('/api/password/change', { current: 'correct horse', next: 'a brand new one' })).status, 401, 'signed out is refused');
+
+  const bad = await ed.post('/api/password/change', { current: 'wrong password', next: 'a brand new one' });
+  assert.deepEqual([bad.status, bad.body.error.code], [400, 'bad_password']);
+  assert.equal((await ed.post('/api/password/change', { current: 'correct horse', next: 'short' })).body.error.code, 'weak_password');
+  assert.equal((await ed.post('/api/password/change', { current: 'correct horse', next: 'correct horse' })).body.error.code, 'same_password');
+  assert.equal((await phone.get('/api/me')).body.user.email, email, 'refused changes sign nobody out');
+
+  const done = await ed.post('/api/password/change', { current: 'correct horse', next: 'a brand new one' });
+  assert.deepEqual([done.status, done.body], [200, { ok: true }]);
+  assert.equal((await ed.get('/api/me')).body.user.email, email, 'this sign-in stays');
+  assert.equal((await phone.get('/api/me')).body.user, null, 'other sign-ins end');
+  assert.equal((await person().post('/api/login', { email, password: 'correct horse' })).status, 401);
+  assert.equal((await person().post('/api/login', { email, password: 'a brand new one' })).status, 200);
+  for (let i = 0; i < 50 && !sentMail.some((m) => m.to === email && /password was changed/.test(m.subject)); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(sentMail.some((m) => m.to === email && /password was changed/.test(m.subject)), 'a notice is emailed');
+
+  // A Google or Apple account has no password to change.
+  const g = await newPerson('Gonly');
+  app.db.run('UPDATE users SET pw_set = 0 WHERE email = ?', (await g.get('/api/me')).body.user.email);
+  assert.equal((await g.get('/api/me')).body.user.has_password, false);
+  assert.equal((await g.post('/api/password/change', { current: 'x', next: 'whatever long' })).body.error.code, 'no_password');
+});
+
 test('password reset: links expire, a new request replaces nothing it should not, and requests are rate limited', async () => {
   const ed = await newPerson('Expiry');
   const email = (await ed.get('/api/me')).body.user.email;

@@ -65,7 +65,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs, trophies FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, trophies: tj, ...rest } = u; return { ...rest, prefs: prefsOf(pj), trophies: trophiesOf(tj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
+  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs, trophies, pw_set FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, trophies: tj, pw_set: pw, ...rest } = u; return { ...rest, has_password: pw !== 0, prefs: prefsOf(pj), trophies: trophiesOf(tj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
 
   function newSession(userId) {
     const token = rid('', 32);
@@ -176,6 +176,33 @@ export function createCore({ db, box, cfg }) {
     db.run('DELETE FROM sessions WHERE user_id = ?', r.user_id); // sign out everywhere
     const u = db.get('SELECT email FROM users WHERE id = ?', r.user_id);
     if (u) loginFailures.delete(u.email);
+    return { ok: true };
+  }
+
+  // Change the password while signed in. Needs the current one, so a left-open screen cannot take the account over.
+  // Google and Apple accounts have no password to change. Every other sign-in is ended; this one stays.
+  async function changePassword(user, token, { current, next } = {}) {
+    const row = db.get('SELECT email, name, pass_hash, pw_set FROM users WHERE id = ?', user.id);
+    if (!row) throw new AppError(401, 'signed_out', 'Sign in first.');
+    if (row.pw_set === 0) throw new AppError(400, 'no_password', 'You sign in with Google or Apple, so there is no password to change. To add one, use "Forgot password" on the sign-in page.');
+    const key = 'chg:' + user.id, fail = loginFailures.get(key);
+    if (fail && fail.count >= 10 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many attempts. Try again in a few minutes.');
+    if (!(await checkPassword(String(current || ''), row.pass_hash))) {
+      const f = fail && fail.until > now() ? fail : { count: 0, until: now() + 15 * 60_000 };
+      f.count += 1; loginFailures.set(key, f);
+      throw new AppError(400, 'bad_password', 'Your current password is not correct.');
+    }
+    next = String(next || '');
+    if (next.length < 8) throw new AppError(400, 'weak_password', 'Use a new password of at least 8 characters.');
+    if (next.length > 200) throw new AppError(400, 'weak_password', 'That password is too long.');
+    if (next === String(current)) throw new AppError(400, 'same_password', 'Choose a password that is different from your current one.');
+    loginFailures.delete(key);
+    db.run('UPDATE users SET pass_hash = ?, pw_set = 1 WHERE id = ?', await hashPassword(next), user.id);
+    db.run('DELETE FROM password_resets WHERE user_id = ?', user.id);
+    db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', user.id, sha(String(token || '')));
+    if (cfg.mail && row.email) Promise.resolve().then(() => cfg.mail({ to: row.email, subject: 'Your 2Bot2 password was changed',
+      text: `Hi ${row.name},\n\nThe password for your 2Bot2 account was just changed, and you were signed out on your other devices.\n\nIf this was you, nothing more to do. If it was not, reset your password right away at ${cfg.publicUrl}/ (Forgot password) and write to support@2bot2.com.\n\n2Bot2` }))
+      .catch((e) => console.error('password change email failed:', e.message));
     return { ok: true };
   }
 
@@ -2522,7 +2549,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword,
+    signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,

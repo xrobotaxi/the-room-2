@@ -770,6 +770,27 @@ function nameDialog() {
   h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
   dialog.showModal(); inp.focus(); inp.select();
 }
+function passwordDialog() {
+  const err = h('p', { class: 'error', role: 'alert' }), ok = h('p', { class: 'muted small', role: 'status' });
+  const cur = h('input', { type: 'password', id: 'pwcur', autocomplete: 'current-password', 'aria-label': 'Current password', required: true });
+  const n1 = h('input', { type: 'password', id: 'pwnew', autocomplete: 'new-password', minlength: 8, maxlength: 200, 'aria-label': 'New password', required: true });
+  const n2 = h('input', { type: 'password', id: 'pwnew2', autocomplete: 'new-password', minlength: 8, maxlength: 200, 'aria-label': 'New password again', required: true });
+  const save = h('button', { class: 'primary', type: 'submit' }, 'Change password');
+  dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = ''; ok.textContent = '';
+    if (n1.value !== n2.value) { err.textContent = 'The two new passwords do not match.'; return; }
+    save.disabled = true;
+    try { await api('POST', '/api/password/change', { current: cur.value, next: n1.value }); cur.value = n1.value = n2.value = ''; ok.textContent = 'Your password is changed. You were signed out on your other devices.'; save.textContent = 'Done'; save.type = 'button'; save.onclick = () => dialog.close(); }
+    catch (ex) { err.textContent = ex.message; }
+    save.disabled = false;
+  } }, h('h2', {}, 'Change your password'),
+  h('p', { class: 'muted small' }, 'Use at least 8 characters. Anywhere else you are signed in will be signed out; this screen stays signed in.'),
+  h('label', { for: 'pwcur' }, 'Current password'), cur,
+  h('label', { for: 'pwnew' }, 'New password'), n1,
+  h('label', { for: 'pwnew2' }, 'New password again'), n2, err, ok,
+  h('div', { class: 'row' }, save, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  dialog.showModal(); cur.focus();
+}
 function pictureRow() {
   const status = h('span', { class: 'muted small' }, state.user.avatar_v ? 'Picture set.' : 'No picture yet.');
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', 'aria-label': 'Profile picture' });
@@ -3141,6 +3162,7 @@ function accountMenu() {
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
     state.user.usage_meter ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); usageDialog(); } }, h('span', {}, 'Usage bars')) : null,
+    state.user.has_password === false ? null : h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); passwordDialog(); } }, h('span', {}, 'Change password')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); deleteAccountDialog(); } }, h('span', {}, 'Delete account')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: async () => { close(); await post('/api/logout'); state.user = null; go('/'); } }, h('span', {}, 'Sign out')));
   document.addEventListener('click', close);

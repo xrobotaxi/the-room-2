@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.418
+- Account menu: Change password, for people who sign in with email and password. It asks for the current password and the new one twice (8 characters or more), keeps this device signed in, signs every other device out, and emails a notice that the password changed. Wrong current passwords are rate limited. Not shown for accounts that only use Google or Apple. The forgot-password flow is unchanged.
+
 ## 2.0.0-alpha.417
 - Plan page: someone who already has a paid plan, Pro included, no longer sees the "Free for your first month" tag on the Plus card. Their button is "Switch in billing", which never gave a free month. Label only; billing is unchanged.
 
