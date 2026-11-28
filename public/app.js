@@ -3005,7 +3005,7 @@ function planCards(o) {
     const soon = p.id !== 'free' && (!open || (p.id === 'pro' && !b.pro_ready));
     // Free Plus months waiting: the first month and/or months earned by inviting friends.
     const freeN = b ? (b.free_months ?? (b.free_first_month ? 1 : 0)) : 1;
-    const free1 = p.firstFree && freeN > 0;
+    const free1 = p.firstFree && freeN > 0 && !subscribed; // someone already on a paid plan (Pro too) is not offered the free Plus month
     let label, disabled = Boolean(o.busy);
     if (b?.comp) { label = mine ? 'Your plan (given)' : 'Not needed'; disabled = true; }
     else if (soon) { label = 'Coming soon'; disabled = true; }

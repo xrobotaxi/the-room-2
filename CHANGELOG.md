@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.417
+- Plan page: someone who already has a paid plan, Pro included, no longer sees the "Free for your first month" tag on the Plus card. Their button is "Switch in billing", which never gave a free month. Label only; billing is unchanged.
+
 ## 2.0.0-alpha.416
 - Pro AIs: the hello an AI posts when summoned is free the first time per AI per account each day (UTC). Later hellos that day count as one reply each, and are skipped when the day's or month's Pro replies are used up, so summoning and dismissing over and over is not free. A hello that is not actually posted (same text within 30 seconds) costs nothing.
 
