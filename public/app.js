@@ -675,10 +675,27 @@ function agentDetail(a) {
   const join = (first) => [first, seen].filter(Boolean).join(', ');
   if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : '';
   if (a.state === 'summoned') return 'Waiting for it to join';
-  if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call') : '';
-  if (a.state === 'away') return join('Not responding');
+  if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call: nudge it in its own app') : '';
+  if (a.state === 'away') return join('Waiting for you to nudge it in its own app');
   if (a.state === 'awaiting_first_contact') return 'Not set up yet';
   return '';
+}
+
+// An assistant that is connected but not listening cannot be woken from here. It needs one message in its own app.
+// The same wording every time: join this room and stay in it.
+const joinMessage = (roomId) => `Join my room in 2Bot2: call rooms_join with room ${roomId}. Stay in it: keep waiting for new messages and reply to every one until I say to leave.`;
+function needsNudge(a) {
+  if (a.api || a.state === 'awaiting_first_contact' || a.state === 'in_room') return false;
+  return a.state === 'away' || a.state === 'summoned' || (a.state === 'available' && a.connected && !a.on_call);
+}
+function nudgeButton(a, roomId) {
+  if (!needsNudge(a)) return null;
+  const btn = h('button', { type: 'button', class: 'quiet small nudgebtn', title: `Copies one message. Paste it into ${a.label} in its own app.`, onclick: async () => {
+    try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in ' + a.label; }
+    catch { btn.textContent = 'Could not copy'; }
+    setTimeout(() => { btn.textContent = 'Copy join message'; }, 2600);
+  } }, 'Copy join message');
+  return btn;
 }
 
 // Readiness at a glance: four lights per assistant, always in the same order, each with its word so the state never
@@ -4205,7 +4222,7 @@ async function renderRoom(roomId, rooms, notice) {
         act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
     const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
       h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
-      readinessStrip(a), usageBars(a));
+      nudgeButton(a, roomId), readinessStrip(a), usageBars(a));
     const mine = listed();
     roomShared = view.members.length > 1;
     // Each person with their own assistants under them (you first, then the others in the order they joined).

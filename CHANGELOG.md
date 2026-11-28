@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.419
+- In this room: an assistant that is connected but not listening (summoned, not responding, or not on call) now has a Copy join message button. It copies one message to paste into that assistant's own app: join this room and stay in it. The second line under its name now says "Waiting for you to nudge it in its own app" instead of just "Not responding". Not shown for API assistants or ones already in the room.
+
 ## 2.0.0-alpha.418
 - Account menu: Change password, for people who sign in with email and password. It asks for the current password and the new one twice (8 characters or more), keeps this device signed in, signs every other device out, and emails a notice that the password changed. Wrong current passwords are rate limited. Not shown for accounts that only use Google or Apple. The forgot-password flow is unchanged.
 

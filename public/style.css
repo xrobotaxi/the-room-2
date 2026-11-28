@@ -2096,3 +2096,5 @@ body.future .roomlink:not(.cargo) .dot.here { border-color: rgba(160, 210, 255, 
 body.future .roomlink:not(.cargo) .dot.here.on { background: #5cc8ff; border-color: #5cc8ff; box-shadow: 0 0 8px #5cc8ff; }
 body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, #7dd3fc); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { body.future .roomlink:not(.cargo)::after { display: none; } }
+
+.nudgebtn { margin: 2px 0 4px 44px; align-self: flex-start; }
