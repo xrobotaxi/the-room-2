@@ -26,6 +26,7 @@ async function fakeStripe(url, { method, headers, body }) {
   if (method === 'POST' && u.pathname === '/v1/checkout/sessions' && staleCustomers.has(form.get('customer'))) return { status: 400, text: JSON.stringify({ error: { type: 'invalid_request_error', code: 'resource_missing', param: 'customer', message: "No such customer: 'x'; a similar object exists in test mode, but a live mode key was used to make this request." } }) };
   if (method === 'POST' && u.pathname === '/v1/checkout/sessions') return ok({ id: 'cs_' + calls.length, url: 'https://checkout.stripe.com/c/pay/cs_' + calls.length });
   if (method === 'POST' && u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.com/p/session/x' });
+  if (method === 'GET' && u.pathname === '/v1/checkout/sessions') return ok({ data: u.searchParams.get('payment_intent') === 'pi_old' ? [{ id: 'cs_old' }] : [] });
   const m = u.pathname.match(/^\/v1\/subscriptions\/(.+)$/);
   if (method === 'GET' && m) return subs.has(m[1]) ? ok(subs.get(m[1])) : { status: 404, text: '{"error":{"type":"invalid_request_error"}}' };
   if (method === 'POST' && m && subs.has(m[1])) { const cur = { ...subs.get(m[1]) }; if (form.get('trial_end')) { cur.trial_end = Number(form.get('trial_end')); cur.status = 'trialing'; } subs.set(m[1], cur); return ok(cur); }
@@ -156,6 +157,38 @@ test('Pro: no free month; top-up adds 500 replies once', async () => {
   assert.equal(st.plan, 'pro');
   assert.equal(st.status, 'past_due');
   assert.equal(st.cancels_at_end, true);
+});
+
+test('a refunded top-up takes its unused replies back, once; a partial refund changes nothing', async () => {
+  app.cfg.diagnosticEmails.push('tester3@example.com');
+  const t = await signup('tester3@example.com');
+  await t.post('/api/billing/checkout', { plan: 'pro', period: 'month' });
+  const customer = calls.filter((c) => c.path === '/v1/checkout/sessions').at(-1).form.get('customer');
+  await sendEvent({ id: 'evt_r1', type: 'customer.subscription.created', data: { object: sub('sub_3', customer, 'price_1UdMUzFmsuhDzzf1kE6xOWbN', 'active') } });
+  const buy = (id, session, pi) => sendEvent({ id, type: 'checkout.session.completed', data: { object: { id: session, mode: 'payment', payment_status: 'paid', payment_intent: pi, customer, client_reference_id: t.id, metadata: { kind: 'topup', user_id: t.id } } } });
+  await buy('evt_r2', 'cs_new', 'pi_new');
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 500);
+  app.db.run('UPDATE users SET topup_used = 20 WHERE id = ?', t.id);
+  // part of the money back: the replies stay
+  await sendEvent({ id: 'evt_r3', type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_new', amount: 1000, amount_refunded: 300, refunded: false } } });
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 500);
+  // all of it back: the replies go, and the used count starts over
+  await sendEvent({ id: 'evt_r4', type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_new', amount: 1000, amount_refunded: 1000, refunded: true } } });
+  let st = (await t.get('/api/billing')).body;
+  assert.equal(st.topup_replies, 0);
+  assert.equal(st.ai.topup_left, 0);
+  assert.equal(app.db.get('SELECT topup_used AS n FROM users WHERE id = ?', t.id).n, 0);
+  await sendEvent({ id: 'evt_r5', type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_new', amount: 1000, amount_refunded: 1000, refunded: true } } });
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 0, 'a repeat changes nothing');
+  // a top-up bought before the payment id was saved is found through Stripe
+  app.db.run('INSERT INTO topups (session_id, user_id, replies, at) VALUES (?, ?, 500, ?)', 'cs_old', t.id, Date.now());
+  app.db.run('UPDATE users SET topup_replies = 500 WHERE id = ?', t.id);
+  await sendEvent({ id: 'evt_r6', type: 'charge.refunded', data: { object: { id: 'ch_2', payment_intent: 'pi_old', amount: 1000, amount_refunded: 1000, refunded: true } } });
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 0);
+  // a refund for something that is not a top-up (a subscription payment) changes nothing
+  await buy('evt_r7', 'cs_keep', 'pi_keep');
+  await sendEvent({ id: 'evt_r8', type: 'charge.refunded', data: { object: { id: 'ch_3', payment_intent: 'pi_sub', amount: 1000, amount_refunded: 1000, refunded: true } } });
+  assert.equal((await t.get('/api/billing')).body.topup_replies, 500);
 });
 
 test('webhooks with a wrong, missing or old signature are refused and change nothing', async () => {

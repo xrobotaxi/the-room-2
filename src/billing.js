@@ -204,6 +204,24 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
     db.run('UPDATE users SET sub_period_start = ? WHERE id = ?', sub.current_period_start || sub.items?.data?.[0]?.current_period_start || null, userId);
   }
 
+  // Top-up replies on the account = every top-up that has not been refunded.
+  const countTopups = (userId) => db.run('UPDATE users SET topup_replies = (SELECT COALESCE(SUM(replies), 0) FROM topups WHERE user_id = ? AND refunded_at IS NULL) WHERE id = ?', userId, userId);
+
+  async function revokeTopup(paymentIntent) {
+    if (!paymentIntent) return;
+    let t = db.get('SELECT * FROM topups WHERE payment_intent = ?', paymentIntent);
+    if (!t) { // a top-up bought before the payment id was saved: ask Stripe which checkout the payment belonged to
+      const list = await stripe('GET', '/checkout/sessions', { payment_intent: paymentIntent });
+      const sid = list.data?.[0]?.id;
+      if (sid) t = db.get('SELECT * FROM topups WHERE session_id = ?', sid);
+    }
+    if (!t || t.refunded_at) return;
+    db.run('UPDATE topups SET refunded_at = ?, payment_intent = COALESCE(payment_intent, ?) WHERE session_id = ?', now(), paymentIntent, t.session_id);
+    countTopups(t.user_id);
+    // With no top-up left, the replies used from it are forgotten too, so a later top-up starts with its full 500.
+    if (!(db.get('SELECT topup_replies AS n FROM users WHERE id = ?', t.user_id)?.n > 0)) db.run('UPDATE users SET topup_used = 0 WHERE id = ?', t.user_id);
+  }
+
   async function webhook(raw, signatureHeader) {
     verify(raw, signatureHeader);
     let event;
@@ -224,11 +242,18 @@ export function createBilling({ db, cfg, diagnosticsEnabled, proUsage = () => nu
           applySubscription(sub);
         }
         if (obj.mode === 'payment' && obj.metadata?.kind === 'topup' && obj.payment_status === 'paid' && userId) {
-          db.run('INSERT OR IGNORE INTO topups (session_id, user_id, replies, at) VALUES (?, ?, ?, ?)', obj.id, userId, TOPUP_REPLIES, now());
-          db.run('UPDATE users SET topup_replies = (SELECT COALESCE(SUM(replies), 0) FROM topups WHERE user_id = ?) WHERE id = ?', userId, userId);
+          db.run('INSERT OR IGNORE INTO topups (session_id, user_id, replies, at, payment_intent) VALUES (?, ?, ?, ?, ?)', obj.id, userId, TOPUP_REPLIES, now(), obj.payment_intent || null);
+          countTopups(userId);
         }
         break;
       }
+      // A top-up that is refunded in Stripe (in full) or lost to a chargeback stops counting, so its unused replies are taken back.
+      case 'charge.refunded':
+        if (obj.refunded === true || (obj.amount && obj.amount_refunded >= obj.amount)) await revokeTopup(obj.payment_intent);
+        break;
+      case 'charge.dispute.created':
+        await revokeTopup(obj.payment_intent);
+        break;
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted':

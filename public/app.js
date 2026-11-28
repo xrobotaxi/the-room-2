@@ -92,6 +92,7 @@ async function route() {
   if (shared.on && shared.roomId !== target) sharedOff(); // leaving the room puts the guest's own look back
   if (h666.on && h666.roomId !== target) h666Stop();
   if (alexaMaze.on && alexaMaze.roomId !== target) alexaStop();
+  if (target && state.room?.id !== target && matrixOn() && !mxSeen.has(target)) matrixCover(); // entering a room in Digital Rain: the cover is up before the room shows
   if (state.room && state.room.id !== target) {
     app.querySelector('.panel.chat')?.replaceChildren(h('p', { class: 'muted loadingline', role: 'status' }, 'Loading…'));
     app.querySelector('aside.side')?.replaceChildren();
@@ -1676,10 +1677,14 @@ function matrixLive(m, el) { // the Matrix extras that react to what happens in 
   const nm = String(state.user?.name || '').trim().split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (!mine && new RegExp('@(all' + (nm ? '|' + nm : '') + ')\\b', 'i').test(txt)) { mxMention = el; mod().then((x) => x.ring(soundOn)).catch(() => {}); }
 }
-function matrixIntro() { // a plain black cover goes up at once so the room is never seen before the code; the module then takes over
+function matrixCover() { // a plain black cover goes up at once so the room is never seen before the code; the module then takes over
   if (!document.querySelector('.mxcover')) document.body.append(h('div', { class: 'mxcover', 'aria-hidden': 'true' }));
-  (matrixMod ||= import('/matrixfx.js')).then((m) => { m.start(); m.intro(); }).catch(() => document.querySelector('.mxcover')?.remove());
-  setTimeout(() => document.querySelector('.mxcover')?.remove(), 8000); // never leave the screen covered
+  (matrixMod ||= import('/matrixfx.js')); // start loading the effect now, not after the room has drawn
+  clearTimeout(matrixCover.t); matrixCover.t = setTimeout(() => document.querySelector('.mxcover')?.remove(), 8000); // never leave the screen covered
+}
+function matrixIntro() {
+  matrixCover();
+  matrixMod.then((m) => { m.start(); m.intro(); }).catch(() => document.querySelector('.mxcover')?.remove());
 }
 // Cyberpunk 2.0 extras (public/rainfx.js): visible rain and rain sound, loaded only while that theme is on.
 let rainMod = null;
@@ -2685,7 +2690,7 @@ function setPack(name) {
   applyPack();
   if (name === 'neon') neonRadio(); else if (radioStop) radioStop();
   document.dispatchEvent(new Event('future-switch'));
-  if (name === 'matrix') mxForce = true; // the rain comes down once the board is drawn, as it does after a refresh
+  if (name === 'matrix') { mxForce = true; if (matrixOn() && /^\/room\/[\w-]+$/.test(location.pathname)) matrixCover(); } // the cover goes up before the room is drawn again, so the board is never seen before the rain
   route(); // draw the page again so the buttons match
   if (name === 'horror') setTimeout(horrorConsent, 50);
 }

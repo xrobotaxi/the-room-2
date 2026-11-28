@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.423
+- Refunds: when a top-up is refunded in full in Stripe (or lost to a chargeback), its replies are taken back automatically, and the used count starts over if no top-up is left. A partial refund changes nothing. Needs the charge.refunded and charge.dispute.created events turned on for the Stripe webhook.
+- Digital Rain: the black cover now goes up the moment you switch to the theme or open a room, so the rain is already running when the room is revealed. Before, the board showed for a moment first.
+
 ## 2.0.0-alpha.422
 - Room page: the right-hand "In this room" panel now scrolls on its own, under the top bar, like the rooms list on the left. Before, scrolling it moved the whole page and the top bar with it.
 
