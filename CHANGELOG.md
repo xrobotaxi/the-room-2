@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.422
+- Room page: the right-hand "In this room" panel now scrolls on its own, under the top bar, like the rooms list on the left. Before, scrolling it moved the whole page and the top bar with it.
+
 ## 2.0.0-alpha.421
 - Digital Rain: switching to the theme while you are already in a room now plays the entrance (the rain comes down and builds the board), the same as after a refresh. Before, the entrance only ran when you opened a room or reloaded the page, so a theme switch showed the finished board at once.
 

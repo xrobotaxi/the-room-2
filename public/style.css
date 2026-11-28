@@ -190,7 +190,7 @@ body.appview .brand { font-size: 1.35rem; }
 .motto { font-size: 0.62rem; letter-spacing: 0.22em; line-height: 1.5; color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; margin-left: 6px; }
 .shell { display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 12px; padding: 12px; align-items: start; }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
-/* Only the chat messages (and a long rooms list) scroll on their own; the right panel flows with the page. */
+/* The chat messages, the rooms list and the right panel each scroll on their own, under the top bar; the page itself stays put. */
 .rooms { overflow-y: auto; position: sticky; top: 12px; max-height: calc(100vh - 90px); }
 button.wide { width: 100%; padding: 13px 14px; border-radius: 10px; background: transparent; }
 .label { font-size: 0.68rem; letter-spacing: 0.24em; color: var(--muted); margin: 18px 4px 10px; }
@@ -224,7 +224,7 @@ body.appview .composer { background: transparent; border-top: 1px solid var(--li
 body.appview .composer textarea { background: transparent; border: 0; caret-color: var(--accent); }
 button.send { width: 40px; height: 40px; border-radius: 50%; padding: 0; background: var(--accent); color: #fff; border: 0; flex: none; font-size: 1.1rem; }
 button.send:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.25); }
-body.appview .side { background: transparent; padding: 0; display: flex; flex-direction: column; gap: 12px; overflow: visible; }
+body.appview .side { background: transparent; padding: 3px; margin: -3px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; position: sticky; top: 12px; max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); overscroll-behavior: contain; }
 .whorow { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
 .whorow .st { color: var(--muted); font-size: 0.8rem; white-space: nowrap; font-weight: 400; }
 button.summon { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -236,6 +236,7 @@ body.appview input, body.appview textarea { background: var(--paper); }
 @media (max-width: 1100px) {
   .shell { grid-template-columns: 1fr; }
   .rooms { position: static; max-height: none; }
+  body.appview .side { position: static; max-height: none; overflow: visible; }
   body.appview .chat { position: static; height: auto; min-height: 60vh; }
   .motto { display: none; }
 }
