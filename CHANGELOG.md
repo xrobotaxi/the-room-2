@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.16
+
+- Heroes theme: updated idle artwork with Nightcrawler's hands fixed.
+
 ## 2.0.0-beta.15
 
 - Heroes theme: on wide screens the artwork now fills the whole window (the space beside it is a dark blurred copy of the picture that the edges fade into), instead of leaving black bars.
