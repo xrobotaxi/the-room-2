@@ -2256,11 +2256,11 @@ body.appview.heroes a.roomlink.danger .ddoor.r { right: 0; width: 30%; border-le
     linear-gradient(180deg, #b4b6bf 0%, #8a8c96 46%, #6a6c75 54%, #9a9ca6 100%); }
 /* the ring is a smooth vector (SVG) locking wheel, split across the seam: each door carries its half */
 body.appview.heroes a.roomlink.danger:hover { transform: none; }
-/* Entering the Danger Room: the doors start OPEN (grid showing, name in white) while she announces it, then slam shut and stay shut. */
-@keyframes dangerL { 0%, 6% { transform: translateX(-101%); } 88% { transform: translateX(2px); } 100% { transform: translateX(0); } }
-@keyframes dangerR { 0%, 6% { transform: translateX(101%); } 88% { transform: translateX(-2px); } 100% { transform: translateX(0); } }
-body.appview.heroes a.roomlink.danger.dopening .ddoor.l { animation: dangerL 3s cubic-bezier(.5, 0, .2, 1) calc(5.2s - var(--de, 0s)) both; }
-body.appview.heroes a.roomlink.danger.dopening .ddoor.r { animation: dangerR 3s cubic-bezier(.5, 0, .2, 1) calc(5.2s - var(--de, 0s)) both; }
+/* Entering the Danger Room: the doors start OPEN (grid showing, name in white) while she announces it, then shut heavily (speeding up, no bounce) and stay shut. */
+@keyframes dangerL { 0%, 6% { transform: translateX(-101%); } 100% { transform: translateX(0); } }
+@keyframes dangerR { 0%, 6% { transform: translateX(101%); } 100% { transform: translateX(0); } }
+body.appview.heroes a.roomlink.danger.dopening .ddoor.l { animation: dangerL 3s cubic-bezier(.45, .05, .85, .6) calc(5.2s - var(--de, 0s)) both; }
+body.appview.heroes a.roomlink.danger.dopening .ddoor.r { animation: dangerR 3s cubic-bezier(.45, .05, .85, .6) calc(5.2s - var(--de, 0s)) both; }
 /* while the doors stand open the name sits over the dark grid, so it is white; it turns dark again as they close */
 body.appview.heroes a.roomlink.danger.on { background: #050506; box-shadow: inset 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, .35); }
 body.appview.heroes a.roomlink.danger.dopening .grow, body.appview.heroes a.roomlink.danger.dopening .grow * { animation: dangerTxt 8.2s linear calc(0s - var(--de, 0s)) forwards; }
@@ -2339,16 +2339,25 @@ body.appview.heroes[data-hfx="off"] .hframe img.pw:not(.pw-wolverine).on { anima
 @keyframes fxspark { to { translate: calc(-50% + var(--dx)) calc(-50% + var(--dy)); opacity: 0; } }
 .hframe .fxb.frostglow { width: 26cqw; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, rgba(224, 249, 255, .6), rgba(88, 214, 255, .28) 40%, transparent 68%); mix-blend-mode: screen; animation: fxfrost .9s ease-out both; }
 @keyframes fxfrost { from { scale: .1; opacity: .95; } to { scale: 1.5; opacity: 0; } }
-.hframe .fxb.star { width: var(--sz, 1cqw); aspect-ratio: 1; translate: -50% -50%; background: #eaffff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); mix-blend-mode: screen; animation: fxtwinkle .8s ease-in-out both; }
-@keyframes fxtwinkle { 0% { scale: 0; rotate: 0deg; opacity: 0; } 50% { scale: 1; opacity: 1; } 100% { scale: 0; rotate: 90deg; opacity: 0; } }
-.hframe .fxb.slash { inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px #cfe8ff); animation: fxscratch 8.5s linear both; }
-.hframe .fxb.slash path { fill: none; stroke: #f2f4f8; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: fxdraw .09s ease-out forwards; }
-@keyframes fxdraw { to { stroke-dashoffset: 0; } }
-@keyframes fxscratch { 0% { opacity: 1; } 12% { opacity: .75; } 100% { opacity: 0; } }
-.hframe .fxb.glint { width: 6cqw; aspect-ratio: 1; translate: -50% -50%; background: #fff; clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%); mix-blend-mode: screen; animation: fxglint .5s ease-out both; }
-@keyframes fxglint { 0% { scale: 0; opacity: 0; } 30% { scale: 1.1; opacity: 1; } 100% { scale: .2; opacity: 0; rotate: 45deg; } }
 .hframe .fxb.ring { width: 34cqw; aspect-ratio: 3.4 / 1; translate: -50% -50%; border-radius: 50%; border: .5cqw solid rgba(235, 235, 235, .75); box-shadow: 0 0 1.5cqw rgba(255, 255, 255, .4); animation: fxring .9s ease-out both; }
 @keyframes fxring { from { scale: .05; opacity: .9; } to { scale: 1; opacity: 0; } }
 .hframe.hshake2 { animation: hshake2 .34s linear 1; }
 @keyframes hshake2 { 0%, 100% { translate: 0 0; } 15% { translate: -8px 5px; } 30% { translate: 7px -6px; } 45% { translate: -6px -3px; } 60% { translate: 5px 4px; } 80% { translate: -3px 2px; } }
 .heroesscene.hstop, .heroesscene.hstop * { animation-play-state: paused !important; }
+
+/* Heroes, layer 4: ice shards, robot arcs, Rogue's drain and the embers (canvases), and the typing charge ring. */
+.hframe .fxb.shard { width: var(--sz, 2cqw); aspect-ratio: 1; translate: -50% -50%; background: linear-gradient(135deg, #fff, #7fdcff 60%, #bdefff); clip-path: polygon(50% 0, 100% 80%, 10% 100%); animation: fxshard .9s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes fxshard { from { scale: .3; opacity: 1; } to { translate: calc(-50% + var(--dx)) calc(-50% + var(--dy)); rotate: var(--r); scale: 1; opacity: 0; } }
+.hframe .fxb.bolts { inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 8px #7ab6ff); mix-blend-mode: screen; animation: fxbolt .75s linear both; }
+.hframe .fxb.bolts path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.hframe .fxb.bolts path.w { stroke: #5f9bff; stroke-width: 12; opacity: .5; }
+.hframe .fxb.bolts path.t { stroke: #fff; stroke-width: 3.5; }
+@keyframes fxbolt { 0% { opacity: 0; } 6% { opacity: 1; } 18% { opacity: .35; } 30% { opacity: .75; } 45% { opacity: .2; } 60% { opacity: .5; } 100% { opacity: 0; } }
+@property --charge { syntax: '<number>'; inherits: true; initial-value: 0; }
+body.appview.heroes .hcharge { position: fixed; z-index: 3400; translate: -50% -50%; border-radius: 50%; pointer-events: none; opacity: 0; --charge: 0; --c: #fff; background: conic-gradient(var(--c) calc(var(--charge) * 1%), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); transition: --charge .15s linear, opacity .2s; }
+body.appview.heroes .hcharge.on { opacity: .95; }
+body.appview.heroes .hcharge.go { opacity: 1; animation: hcburst .45s ease-out both; }
+@keyframes hcburst { from { scale: 1; opacity: 1; } to { scale: 1.9; opacity: 0; } }
+.hcdot { position: fixed; z-index: 3400; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); pointer-events: none; translate: -50% -50%; animation: hcdot .55s ease-out both; }
+@keyframes hcdot { to { translate: calc(-50% + var(--dx)) calc(-50% + var(--dy)); opacity: 0; } }
+body:not(.heroes) .hcharge, body:not(.heroes) .hcdot { display: none; }

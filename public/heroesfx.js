@@ -21,6 +21,8 @@ export function start() {
   frame.style.containerType = 'inline-size';
   sparks = document.createElement('canvas'); sparks.className = 'sparks'; sparks.width = 1280; sparks.height = 720; frame.append(sparks);
   flash = document.createElement('div'); flash.className = 'muzzle'; frame.append(flash);
+  drainC = document.createElement('canvas'); drainC.className = 'sparks'; drainC.width = 1280; drainC.height = 720; frame.append(drainC);
+  embers = document.createElement('canvas'); embers.className = 'sparks'; embers.width = 1280; embers.height = 720; frame.append(embers);
   // Wolverine's claws come out of each fist: the same layer twice, each revealed outward from its own fist.
   const w = frame.querySelector('.pw-wolverine'); w.classList.add('wl'); const w2 = w.cloneNode(); w2.classList.replace('wl', 'wr'); w.after(w2);
   // Eyes (centre x, centre y, width, height, tilt in degrees, on a 2560 x 1440 picture): glow over the eyes in the art.
@@ -33,9 +35,14 @@ export function start() {
   scene.append(frame);
   for (const c of ['hhalf', 'hgrain', 'halarm']) { const d = document.createElement('div'); d.className = c; scene.append(d); } // halftone dots, film grain, alarm glow
   document.body.prepend(scene);
+  loadDrain(); emberKick(); embIv = setInterval(emberKick, 1500);
+  ring = document.createElement('div'); ring.className = 'hcharge'; ring.setAttribute('aria-hidden', 'true'); document.body.append(ring);
+  document.addEventListener('input', onType, true); document.addEventListener('keydown', onSend, true); document.addEventListener('submit', onSend, true);
 }
 export function stop() {
   timers.forEach(clearTimeout); timers = []; extra.forEach(clearTimeout); extra = [];
+  clearInterval(embIv); cancelAnimationFrame(embRaf); embRaf = 0; emb = []; embers = null; cancelAnimationFrame(drainRaf); drainRaf = 0; streams = []; drainC = null;
+  document.removeEventListener('input', onType, true); document.removeEventListener('keydown', onSend, true); document.removeEventListener('submit', onSend, true); ring?.remove(); ring = null;
   scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
 let extra = [];
@@ -51,7 +58,9 @@ function run(name, solo) {
   const i = NAMES.indexOf(name), els = [...scene.querySelectorAll('.pw-' + name)]; if (!els.length) return;
   const eyes = [...scene.querySelectorAll('.eye-' + name)];
   if (fx() !== 'off') popWord(name);
-  if (name === 'cyclops') beamHit();
+  if (name === 'cyclops') { beamHit(); later(bolts, 160); }
+  if (name === 'rogue') drain();
+  emberBurst(name);
   clearTimeout(timers[i]);
   const fire = (ms, after) => { els.forEach((el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }); timers[i] = setTimeout(() => { els.forEach((el) => el.classList.remove('on')); after?.(); }, ms); };
   if (name === 'nightcrawler') {
@@ -67,8 +76,7 @@ function run(name, solo) {
     // Eyes burn white, claws slide out slowly and then snap the rest of the way.
     eyes.forEach((e) => { e.classList.remove('glow'); void e.offsetWidth; e.classList.add('glow'); });
     fire(2400, () => eyes.forEach((e) => e.classList.remove('glow')));
-    later(slash, 1300);
-  } else { fire(solo ? 1200 : 1500); if (name === 'iceman') frost(); }
+  } else { fire(solo ? 1200 : 1500); if (name === 'iceman') { frost(); later(shatter, 650); } }
 }
 
 
@@ -82,18 +90,10 @@ function puff(x, y) {
   for (let k = 0; k < 9; k++) put(mk('smoke', `${pct(x + (rnd() - .5) * 160, y + (rnd() - .5) * 220)};--dx:${((rnd() - .5) * 6).toFixed(1)}cqw;--dy:${(-1 - rnd() * 4).toFixed(1)}cqw;--s:${(.7 + rnd() * .9).toFixed(2)};animation-delay:${Math.round(rnd() * 90)}ms`), 1300);
   for (let k = 0; k < 14; k++) { const a = rnd() * 6.283, d = 3 + rnd() * 7; put(mk('spark', `${pct(x, y)};--dx:${(Math.cos(a) * d).toFixed(1)}cqw;--dy:${(Math.sin(a) * d).toFixed(1)}cqw`), 900); }
 }
-// Iceman: frost swells out from his hands and little ice stars twinkle across the area his power covers.
+// Iceman: frost swells out from his hands, then the ice bursts into flying shards.
 function frost() {
   if (fx() === 'off') return;
   put(mk('frostglow', pct(1160, 580)), 1200);
-  for (let k = 0; k < 16; k++) put(mk('star', `${pct(1160 + rnd() * 900, 560 + rnd() * 330)};--sz:${(.8 + rnd() * 1.2).toFixed(1)}cqw;animation-delay:${Math.round(rnd() * 600)}ms`), 1500);
-}
-// Wolverine: three fast cuts with a steel glint; the scratches fade over about 8 seconds.
-function slash() {
-  if (fx() === 'off' || !scene) return;
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 2560 1440'); svg.setAttribute('class', 'fxb slash');
-  [[1700, 1010, 2330, 620], [1740, 1060, 2370, 670], [1780, 1110, 2410, 720]].forEach(([a, b, c, d], k) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${a},${b} L${c},${d}`); p.setAttribute('pathLength', '1'); p.style.animationDelay = k * 45 + 'ms'; svg.append(p); });
-  scene.querySelectorAll('.fxb.slash').forEach((o) => o.remove()); put(svg, 8700); later(() => put(mk('glint', pct(2330, 620)), 600), 120);
 }
 // Screen shake with a brief freeze of everything moving, for the big hits (Full only).
 function slam() {
@@ -108,6 +108,88 @@ function stomp() {
   for (let k = 0; k < 8; k++) put(mk('smoke dust', `${pct(1930 + (rnd() - .5) * 520, 1090 + (rnd() - .5) * 60)};--dx:${((rnd() - .5) * 4).toFixed(1)}cqw;--dy:${(-2 - rnd() * 3).toFixed(1)}cqw;--s:${(.6 + rnd() * .7).toFixed(2)};animation-delay:${Math.round(rnd() * 150)}ms`), 1400);
   slam();
 }
+
+// Iceman: shards fly off the end of the ice.
+function shatter() {
+  if (fx() === 'off' || !scene) return;
+  for (let k = 0; k < 14; k++) { const a = rnd() * 6.283, d = 4 + rnd() * 8; put(mk('shard', `${pct(1500 + rnd() * 500, 640 + rnd() * 150)};--dx:${(Math.cos(a) * d).toFixed(1)}cqw;--dy:${(Math.sin(a) * d + 2).toFixed(1)}cqw;--r:${Math.round(rnd() * 540 - 270)}deg;--sz:${(1.6 + rnd() * 2.2).toFixed(1)}cqw`), 1000); }
+}
+// Cyclops's beam lands on the robot and its wiring arcs and crackles: one bright pulse, then softer flickers (Full only).
+function bolts() {
+  if (fx() !== 'full' || !scene) return;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 2560 1440'); svg.setAttribute('class', 'fxb bolts');
+  const jag = (x1, y1, x2, y2, amp, depth) => { if (!depth) return [[x2, y2]]; const mx = (x1 + x2) / 2 + (rnd() - .5) * amp, my = (y1 + y2) / 2 + (rnd() - .5) * amp; return [...jag(x1, y1, mx, my, amp / 2, depth - 1), ...jag(mx, my, x2, y2, amp / 2, depth - 1)]; };
+  for (const [x1, y1, x2, y2] of [[1960, 300, 2330, 700], [2100, 120, 2330, 620], [1920, 620, 2330, 1000]]) {
+    const d = 'M' + x1 + ',' + y1 + jag(x1, y1, x2, y2, 90, 5).map(([x, y]) => ' L' + Math.round(x) + ',' + Math.round(y)).join('');
+    for (const cls of ['w', 't']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.append(p); }
+  }
+  scene.querySelectorAll('.fxb.bolts').forEach((o) => o.remove()); put(svg, 800);
+}
+// Rogue: golden light streams out of the ice into her fist. Start points are sampled once from the ice picture.
+let drainPts = null, drainC = null, drainRaf = 0, streams = [];
+function loadDrain() {
+  if (drainPts) return; drainPts = [];
+  const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 640, 360); const d = g.getImageData(0, 0, 640, 360).data, pts = [];
+    for (let y = 0; y < 360; y += 3) for (let x = 0; x < 640; x += 3) if (d[(y * 640 + x) * 4 + 3] > 128) pts.push([x * 2, y * 2]); drainPts = pts; };
+  im.src = '/theme/heroes/iceman.png';
+}
+function drain() {
+  if (fx() === 'off' || !drainC || !drainPts?.length) return;
+  const tx = 370, ty = 245;
+  for (let k = 0; k < 45; k++) { const [x, y] = drainPts[(rnd() * drainPts.length) | 0], mx = (x + tx) / 2, my = (y + ty) / 2, off = (rnd() - .5) * 240; streams.push({ x, y, cx: mx + off * .5, cy: my - Math.abs(off), tx, ty, delay: rnd() * .35, dur: .6 + rnd() * .4, age: 0 }); }
+  if (drainRaf) return; let last = performance.now();
+  const tick = (now) => {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; const c = drainC?.getContext('2d'); if (!c) { drainRaf = 0; return; }
+    c.clearRect(0, 0, 1280, 720); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    streams = streams.filter((q) => (q.age += dt) < q.delay + q.dur);
+    const at = (q, t) => { const u = 1 - t; return [u * u * q.x + 2 * u * t * q.cx + t * t * q.tx, u * u * q.y + 2 * u * t * q.cy + t * t * q.ty]; };
+    for (const q of streams) { const t = (q.age - q.delay) / q.dur; if (t < 0) continue; const [x, y] = at(q, t), [x0, y0] = at(q, Math.max(0, t - .12)), a = Math.sin(Math.min(1, t) * Math.PI);
+      c.strokeStyle = `rgba(255,${Math.round(190 + 40 * t)},${Math.round(40 + 120 * t)},${(.9 * a).toFixed(2)})`; c.lineWidth = 3; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x, y); c.stroke(); }
+    if (streams.length) { const g = c.createRadialGradient(tx, ty, 0, tx, ty, 46); g.addColorStop(0, 'rgba(255,230,140,.8)'); g.addColorStop(1, 'rgba(255,200,40,0)'); c.fillStyle = g; c.fillRect(tx - 46, ty - 46, 92, 92); }
+    drainRaf = streams.length ? requestAnimationFrame(tick) : 0; if (!streams.length) c.clearRect(0, 0, 1280, 720);
+  }; drainRaf = requestAnimationFrame(tick);
+}
+// Embers drift up from the rubble all the time (fewer on a phone, none in Off, paused while the tab is hidden); the hero whose turn it is also throws a few sparks.
+let embers = null, emb = [], embRaf = 0, embIv = 0;
+const HAND = { rogue: [370, 245], iceman: [580, 285], nightcrawler: [840, 150], wolverine: [860, 485] };
+const embTarget = () => { const m = fx(); return m === 'off' ? 0 : Math.round((m === 'full' ? 60 : 22) / (innerWidth < 700 ? 2 : 1)); };
+function embTick(now) {
+  embRaf = 0; const c = embers?.getContext('2d'); if (!c || document.hidden) return;
+  const dt = Math.min(.05, (now - (embTick.last || now)) / 1000); embTick.last = now;
+  const want = embTarget(), amb = emb.filter((q) => q.amb).length;
+  if (amb < want && rnd() < .4) emb.push({ amb: 1, x: rnd() * 1280, y: 600 + rnd() * 140, vx: (rnd() - .5) * 18, vy: -(18 + rnd() * 40), r: .8 + rnd() * 1.6, life: 4 + rnd() * 4, age: 0, ph: rnd() * 6.28 });
+  c.clearRect(0, 0, 1280, 720); c.globalCompositeOperation = 'lighter';
+  emb = emb.filter((q) => (q.age += dt) < q.life && !(q.amb && amb > want + 2 && rnd() < .05));
+  for (const q of emb) { q.x += (q.vx + (q.amb ? Math.sin(q.age * 1.6 + q.ph) * 12 : 0)) * dt; q.y += q.vy * dt; if (!q.amb) q.vy += 260 * dt; const f = 1 - q.age / q.life, a = q.amb ? f * (.55 + .35 * Math.sin(q.age * 7 + q.ph)) : f;
+    c.fillStyle = `rgba(255,${Math.round(120 + 90 * f)},${Math.round(40 + 40 * f)},${Math.max(0, a).toFixed(2)})`; c.beginPath(); c.arc(q.x, q.y, q.r * (q.amb ? 1 : f + .4), 0, 6.283); c.fill(); }
+  if (emb.length || want) embRaf = requestAnimationFrame(embTick);
+}
+function emberKick() { if (!embRaf && embers && !document.hidden && (embTarget() || emb.length)) { embTick.last = 0; embRaf = requestAnimationFrame(embTick); } }
+function emberBurst(name) {
+  const h = HAND[name]; if (fx() !== 'full' || !h || !embers) return;
+  for (let k = 0; k < 12; k++) { const a = rnd() * 6.283, v = 60 + rnd() * 160; emb.push({ x: h[0], y: h[1], vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, r: 1.2 + rnd() * 1.4, life: .5 + rnd() * .5, age: 0 }); }
+  emberKick();
+}
+// Typing as a power charge-up: a ring around the send button fills as you type, in the colour of the hero who goes next, and bursts when you send.
+let ring = null;
+const nextColor = () => { const st = turn % (NAMES.length + 1); return st === NAMES.length ? '#ffffff' : POP[NAMES[st]][1]; };
+function ringPlace() {
+  const b = document.querySelector('.composer .send'); if (!ring || !b) return false;
+  const r = b.getBoundingClientRect(), z = Math.max(r.width, r.height) + 16, st = ring.style;
+  st.left = r.left + r.width / 2 + 'px'; st.top = r.top + r.height / 2 + 'px'; st.width = st.height = z + 'px'; return true;
+}
+const onType = (e) => {
+  if (!ring || fx() === 'off' || !e.target.closest?.('form.composer')) return;
+  const len = (e.target.value || '').length; if (!len || !ringPlace()) { ring.classList.remove('on'); return; }
+  ring.style.setProperty('--charge', Math.min(100, len * 2)); ring.style.setProperty('--c', nextColor()); ring.classList.add('on');
+};
+const onSend = (e) => {
+  if (!ring || !ring.classList.contains('on')) return;
+  if (e.type === 'keydown' ? !(e.key === 'Enter' && !e.shiftKey && e.target.closest?.('form.composer')) : !e.target.matches?.('form.composer')) return;
+  ring.classList.remove('on'); ring.classList.add('go'); const c = ring.style.getPropertyValue('--c'), r = ring.getBoundingClientRect();
+  if (fx() === 'full') for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283 + rnd() * .4, d = 34 + rnd() * 30, i = document.createElement('i'); i.className = 'hcdot'; i.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;--c:${c};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`; document.body.append(i); setTimeout(() => i.remove(), 650); }
+  setTimeout(() => { ring?.classList.remove('go'); ring?.style.setProperty('--charge', 0); }, 480);
+};
 
 // Sound-effect word on a starburst, near the hero whose turn it is. It floats above the page (not behind the panels) and is sized from the picture.
 function popWord(name) {

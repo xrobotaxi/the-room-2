@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.24
+
+- Heroes theme, layer 4: Iceman's ice bursts into flying shards; Cyclops's beam sets the robot's wiring crackling with blue-white arcs (Full only); Rogue's drain streams golden light out of the ice into her fist; embers drift up from the rubble all the time with sparks on each hero's turn; a ring around the send button fills as you type, in the colour of the hero who goes next, and bursts when you send. Removed the ice star twinkles and Wolverine's claw slashes. The Danger Room doors now close like heavy steel: they speed up and stop dead when they meet, with no overshoot or pull-back.
+
 ## 2.0.0-beta.23
 
 - Heroes theme: the Danger Room door now starts open when you enter, plays the announcement clip, then closes and stays shut.
