@@ -2256,17 +2256,15 @@ body.appview.heroes a.roomlink.danger .ddoor.r { right: 0; width: 30%; border-le
     linear-gradient(180deg, #b4b6bf 0%, #8a8c96 46%, #6a6c75 54%, #9a9ca6 100%); }
 /* the ring is a smooth vector (SVG) locking wheel, split across the seam: each door carries its half */
 body.appview.heroes a.roomlink.danger:hover { transform: none; }
-@keyframes dangerL { 0%, 12% { transform: translateX(0); } 18% { transform: translateX(-3px); } 100% { transform: translateX(-101%); } }
-@keyframes dangerR { 0%, 12% { transform: translateX(0); } 18% { transform: translateX(3px); } 100% { transform: translateX(101%); } }
-body.appview.heroes a.roomlink.danger.dopening .ddoor.l { animation: dangerL 3s cubic-bezier(.55, 0, .25, 1) calc(5.2s - var(--de, 0s)) forwards; }
-body.appview.heroes a.roomlink.danger.dopening .ddoor.r { animation: dangerR 3s cubic-bezier(.55, 0, .25, 1) calc(5.2s - var(--de, 0s)) forwards; }
-body.appview.heroes a.roomlink.danger.dopen .ddoor.l { transform: translateX(-101%); }
-body.appview.heroes a.roomlink.danger.dopen .ddoor.r { transform: translateX(101%); }
-/* once the doors are open the name sits over the dark grid, so it turns white */
+/* Entering the Danger Room: the doors start OPEN (grid showing, name in white) while she announces it, then slam shut and stay shut. */
+@keyframes dangerL { 0%, 6% { transform: translateX(-101%); } 88% { transform: translateX(2px); } 100% { transform: translateX(0); } }
+@keyframes dangerR { 0%, 6% { transform: translateX(101%); } 88% { transform: translateX(-2px); } 100% { transform: translateX(0); } }
+body.appview.heroes a.roomlink.danger.dopening .ddoor.l { animation: dangerL 3s cubic-bezier(.5, 0, .2, 1) calc(5.2s - var(--de, 0s)) both; }
+body.appview.heroes a.roomlink.danger.dopening .ddoor.r { animation: dangerR 3s cubic-bezier(.5, 0, .2, 1) calc(5.2s - var(--de, 0s)) both; }
+/* while the doors stand open the name sits over the dark grid, so it is white; it turns dark again as they close */
 body.appview.heroes a.roomlink.danger.on { background: #050506; box-shadow: inset 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, .35); }
-body.appview.heroes a.roomlink.danger.dopen .grow, body.appview.heroes a.roomlink.danger.dopen .grow * { color: #fff !important; text-shadow: 0 1px 4px #000 !important; }
 body.appview.heroes a.roomlink.danger.dopening .grow, body.appview.heroes a.roomlink.danger.dopening .grow * { animation: dangerTxt 8.2s linear calc(0s - var(--de, 0s)) forwards; }
-@keyframes dangerTxt { 0%, 64% { color: #0a0a0c; } 72% { color: transparent; } 100% { color: #fff; } }
+@keyframes dangerTxt { 0%, 64% { color: #fff; } 76% { color: transparent; } 100% { color: #0a0a0c; } }
 
 /* Work board as the one home for the room's work: AI team rows open their task, the "for" picker on the add row, the recap history */
 .wbopen { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }

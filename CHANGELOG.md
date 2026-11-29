@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.23
+
+- Heroes theme: the Danger Room door now starts open when you enter, plays the announcement clip, then closes and stays shut.
+
 ## 2.0.0-beta.22
 
 - Heroes theme, layer 3: Nightcrawler leaves and returns in a puff of dark smoke with purple sparks; Iceman's frost swells out from his hands with twinkling ice stars; Wolverine's claws end in three fast slashes with a steel glint, and the scratches fade over about 8 seconds; the group move now ends with a robot stomp shockwave (rings and dust) and a hard screen shake with a brief freeze (Full only). Removed the breathing camera and the coloured message borders added in beta.21.
