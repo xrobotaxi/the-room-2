@@ -2296,3 +2296,24 @@ body.appview.heroes .heroesscene::before { content: ''; position: absolute; inse
 .hframe img.pw-wolverine.wr.on { animation: clawsR 1.5s linear 1 both, pwflash .5s ease-out 1; }
 @keyframes clawsL { 0% { clip-path: circle(0% at 38.3% 68.4%); } 55% { clip-path: circle(4% at 38.3% 68.4%); } 100% { clip-path: circle(20% at 38.3% 68.4%); } }
 @keyframes clawsR { 0% { clip-path: circle(0% at 68.8% 67.9%); } 55% { clip-path: circle(4% at 68.8% 67.9%); } 100% { clip-path: circle(20% at 68.8% 67.9%); } }
+
+/* Heroes, layer 1 of effects: caption-box messages, message slam, sound-effect pops, colour bloom, Cyclops's beam hit */
+body.appview.heroes .msg:not(.system) { background: rgba(236, 235, 230, .9); color: #111; border: 2px solid #000; border-radius: 0; box-shadow: 4px 4px 0 #000; padding: 9px 14px; margin: 0 6px 16px 0; rotate: -.35deg; max-width: 560px; }
+body.appview.heroes .msg:not(.system):nth-of-type(even) { rotate: .3deg; }
+body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #111; }
+body.appview.heroes .msg:not(.system) .when, body.appview.heroes .msg:not(.system) .tag { color: #444; border-color: #444; }
+body.appview.heroes .msg:not(.system) button { color: #eceef2; }
+body.appview.heroes .msg.hnew { animation: hslam .5s cubic-bezier(.2, 1.7, .35, 1) both; }
+@keyframes hslam { 0% { scale: 1.3; translate: 0 -10px; opacity: 0; filter: brightness(1.8); } 40% { opacity: 1; } 100% { scale: 1; translate: 0 0; filter: none; } }
+body.appview.heroes .hpop { position: fixed; z-index: 3500; transform: translate(-50%, -50%) rotate(var(--t)); pointer-events: none; animation: hpop 1s ease-out both; }
+.hpop i { position: absolute; left: 50%; top: 50%; width: calc(var(--w) * .15); height: calc(var(--w) * .09); translate: -50% -50%; background: var(--c); opacity: .92; }
+.hpop span { position: relative; display: block; font: 900 calc(var(--w) * .052)/1 Impact, "Arial Black", "Arial Narrow Bold", sans-serif; letter-spacing: .02em; color: #fff; -webkit-text-stroke: calc(var(--w) * .0025) #000; text-shadow: calc(var(--w) * .0045) calc(var(--w) * .0045) 0 #000; white-space: nowrap; }
+@keyframes hpop { 0% { scale: .2; opacity: 0; } 18% { scale: 1.3; opacity: 1; } 32% { scale: 1; } 80% { opacity: 1; } 100% { scale: 1.05; opacity: 0; } }
+.hframe img.pw:not(.pw-wolverine).on { animation: hbloom .6s ease-out both, pwflash .5s ease-out 1; }
+@keyframes hbloom { from { clip-path: circle(0% at var(--ox, 50%) var(--oy, 50%)); } to { clip-path: circle(80% at var(--ox, 50%) var(--oy, 50%)); } }
+.hframe canvas.sparks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.hframe .muzzle { position: absolute; left: 50.2%; top: 30.8%; width: 9%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, #fff, #ff5a4a 45%, rgba(255, 40, 30, 0) 100%); opacity: 0; mix-blend-mode: screen; pointer-events: none; }
+.hframe .muzzle.go { animation: hmuzzle .28s ease-out 1; }
+@keyframes hmuzzle { 0% { opacity: 0; scale: .3; } 25% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.5; } }
+.hframe.hshake { animation: hshake .2s linear 1; }
+@keyframes hshake { 0%, 100% { translate: 0 0; } 20% { translate: -3px 2px; } 40% { translate: 3px -2px; } 60% { translate: -2px -1px; } 80% { translate: 2px 1px; } }

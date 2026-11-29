@@ -1,7 +1,10 @@
 // Heroes (private theme): the supplied black-and-white battle picture fills the room. When someone speaks, one hero's colour power
 // (a transparent layer of the same size) fades in over it for a moment and then goes away.
 const NAMES = ['cyclops', 'rogue', 'nightcrawler', 'iceman', 'wolverine'];
-let scene = null, timers = [], turn = 0, base = null, cy = null;
+let scene = null, timers = [], turn = 0, base = null, cy = null, sparks = null, flash = null, parts = [], raf = 0, shakeT = 0;
+// word, colour, where it pops (x, y on the 2560 x 1440 picture), tilt
+const POP = { cyclops: ['ZZZAP!', '#ff3b30', 1560, 330, -8], rogue: ['SHHHK!', '#ffc928', 420, 560, -10], nightcrawler: ['BAMF!', '#b57bff', 1640, 300, 7], iceman: ['KRRRKK!', '#58d6ff', 1130, 420, -6], wolverine: ['SNIKT!', '#e8e8f0', 1330, 1130, 5] };
+const BURST = 'polygon(' + Array.from({ length: 28 }, (_, k) => { const a = (k / 28) * 6.2832, r = k % 2 ? 38 : 50; return `${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`; }).join(',') + ')';
 
 export function start() {
   if (scene) return;
@@ -10,6 +13,14 @@ export function start() {
   base = document.createElement('img'); base.src = '/theme/heroes/idle.webp'; base.alt = ''; frame.append(base);
   for (const n of NAMES) { const i = document.createElement('img'); i.className = 'pw pw-' + n; i.src = n === 'cyclops' ? '/theme/heroes/cyclops-behind.png' : `/theme/heroes/${n}.png`; i.alt = ''; frame.append(i); }
   cy = frame.querySelector('.pw-cyclops');
+  // Colour bloom: each power opens outward from where it starts (percent of the picture) instead of simply fading in.
+  const ORIGIN = { cyclops: [50.2, 30.8], iceman: [45, 38.3], nightcrawler: [65.6, 27.5], rogue: [3.75, 58.9] };
+  for (const [n, [ox, oy]] of Object.entries(ORIGIN)) { const el = frame.querySelector('.pw-' + n); el.style.setProperty('--ox', ox + '%'); el.style.setProperty('--oy', oy + '%'); }
+  { const r = frame.querySelector('.pw-rogue'), r2 = r.cloneNode(); r2.style.setProperty('--ox', '29.3%'); r2.style.setProperty('--oy', '33.8%'); r.after(r2); } // Rogue has two fists
+  // The sound-effect word that pops next to each hero, and the sparks where Cyclops's beam lands.
+  frame.style.containerType = 'inline-size';
+  sparks = document.createElement('canvas'); sparks.className = 'sparks'; sparks.width = 1280; sparks.height = 720; frame.append(sparks);
+  flash = document.createElement('div'); flash.className = 'muzzle'; frame.append(flash);
   // Wolverine's claws come out of each fist: the same layer twice, each revealed outward from its own fist.
   const w = frame.querySelector('.pw-wolverine'); w.classList.add('wl'); const w2 = w.cloneNode(); w2.classList.replace('wl', 'wr'); w.after(w2);
   // Eyes (centre x, centre y, width, height, tilt in degrees, on a 2560 x 1440 picture): glow over the eyes in the art.
@@ -23,13 +34,15 @@ export function start() {
 }
 export function stop() {
   timers.forEach(clearTimeout); timers = [];
-  scene?.remove(); scene = null; base = null; cy = null; turn = 0;
+  scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
 // Every message sets off the next hero in the loop: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then Cyclops again.
 export function speak() {
   if (!scene) return;
   const i = turn++ % NAMES.length, name = NAMES[i], els = [...scene.querySelectorAll('.pw-' + name)]; if (!els.length) return;
   const eyes = [...scene.querySelectorAll('.eye-' + name)];
+  popWord(name);
+  if (name === 'cyclops') beamHit();
   clearTimeout(timers[i]);
   const fire = (ms, after) => { els.forEach((el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }); timers[i] = setTimeout(() => { els.forEach((el) => el.classList.remove('on')); after?.(); }, ms); };
   if (name === 'nightcrawler') {
@@ -45,4 +58,31 @@ export function speak() {
     eyes.forEach((e) => { e.classList.remove('glow'); void e.offsetWidth; e.classList.add('glow'); });
     fire(2400, () => eyes.forEach((e) => e.classList.remove('glow')));
   } else fire(1200);
+}
+
+// Sound-effect word on a starburst, near the hero whose turn it is. It floats above the page (not behind the panels) and is sized from the picture.
+function popWord(name) {
+  const [word, col, x, y, tilt] = POP[name], r = scene.querySelector('.hframe').getBoundingClientRect();
+  const el = document.createElement('div'); el.className = 'hpop'; el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = `left:${r.left + r.width * x / 2560}px;top:${r.top + r.height * y / 1440}px;--c:${col};--t:${tilt}deg;--w:${r.width}px`;
+  const b = document.createElement('i'); b.style.clipPath = BURST; const t = document.createElement('span'); t.textContent = word; el.append(b, t); document.body.append(el);
+  setTimeout(() => el.remove(), 1100);
+}
+// Cyclops: a muzzle flash at the visor, a small jolt, and sparks where the beam lands.
+function beamHit() {
+  const frame = scene.querySelector('.hframe');
+  flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+  clearTimeout(shakeT); frame.classList.remove('hshake'); void frame.offsetWidth; frame.classList.add('hshake'); shakeT = setTimeout(() => frame.classList.remove('hshake'), 200);
+  setTimeout(() => {
+    if (!sparks) return;
+    for (let k = 0; k < 44; k++) { const a = Math.PI + (Math.random() - 0.5) * 2.6, v = 140 + Math.random() * 380; parts.push({ x: 1095, y: 280, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, life: 0.35 + Math.random() * 0.4, age: 0 }); }
+    if (!raf) { let last = performance.now(); const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; const c = sparks?.getContext('2d'); if (!c) { raf = 0; return; }
+      c.clearRect(0, 0, 1280, 720); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      parts = parts.filter((q) => (q.age += dt) < q.life);
+      for (const q of parts) { q.vy += 700 * dt; const x0 = q.x, y0 = q.y; q.x += q.vx * dt; q.y += q.vy * dt; const f = 1 - q.age / q.life;
+        c.strokeStyle = `rgba(255,${Math.round(90 + 150 * f)},${Math.round(60 * f)},${f})`; c.lineWidth = 2 + 2 * f; c.beginPath(); c.moveTo(x0, y0); c.lineTo(q.x, q.y); c.stroke(); }
+      raf = parts.length ? requestAnimationFrame(tick) : 0; if (!parts.length) c.clearRect(0, 0, 1280, 720);
+    }; raf = requestAnimationFrame(tick); }
+  }, 140);
 }

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.19
+
+- Heroes theme, first five effects: messages are comic caption boxes and slam in; each message pops a sound-effect word (ZZZAP, SHHHK, BAMF, KRRRKK, SNIKT) next to the hero whose turn it is; each power blooms open from where it starts instead of fading in; Cyclops's beam gets a muzzle flash, a small jolt and sparks where it lands.
+
 ## 2.0.0-beta.18
 
 - The Work box (open tasks, Super Collab badge, Open Work board button) is gone from the bottom-left panel; only Delete room is left there. The Work board still opens from the Work board button under the room name.
