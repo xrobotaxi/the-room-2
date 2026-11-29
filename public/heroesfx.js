@@ -12,6 +12,7 @@ export function start() {
   const frame = document.createElement('div'); frame.className = 'hframe';
   base = document.createElement('img'); base.src = '/theme/heroes/idle.webp'; base.alt = ''; frame.append(base);
   for (const n of NAMES) { const i = document.createElement('img'); i.className = 'pw pw-' + n; i.src = n === 'cyclops' ? '/theme/heroes/cyclops-behind.png' : `/theme/heroes/${n}.png`; i.alt = ''; frame.append(i); }
+  { const mz = document.createElement('div'); mz.className = 'hmist m1'; const mz2 = document.createElement('div'); mz2.className = 'hmist m2'; base.after(mz, mz2); } // ground mist drifting across the floor
   { const hz = document.createElement('div'); hz.className = 'fxhaze'; base.after(hz); } // heat haze over the wreckage: sits under the power layers
   cy = frame.querySelector('.pw-cyclops');
   // Colour bloom: each power opens outward from where it starts (percent of the picture) instead of simply fading in.

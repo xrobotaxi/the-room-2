@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.27
+
+- Heroes theme: the ink wobble now shakes only the black outline of the caption boxes (headings and text stay still); two layers of dark mist drift across the floor at different speeds and depths (Full only).
+
 ## 2.0.0-beta.26
 
 - Heroes theme, layer 6: sound effects made in the browser (zap and crackle, Rogue's drain, bamf, ice crack, snikt, robot stomp thump), each panned toward the side of the picture its hero stands on, with a Heroes sound box and an optional very quiet background rumble in the Themes window (the speaker button still mutes everything); "on twos" choppy motion for caption-box entrances, sound-effect words and halftone dots; heat haze over the wreckage (desktop only). All Full except sound, which also plays in Lite.

@@ -2365,7 +2365,9 @@ body:not(.heroes) .hcharge, body:not(.heroes) .hcdot { display: none; }
 /* Heroes, layer 5: speed lines, ink wobble, parallax, room-switch scan. */
 .heroesscene .hspeed { position: absolute; inset: -20%; pointer-events: none; background: repeating-conic-gradient(from var(--rot, 0deg) at 50% 50%, rgba(255, 255, 255, .55) 0 .7deg, transparent .7deg 7deg); -webkit-mask: radial-gradient(circle at 50% 50%, transparent 30%, #000 85%); mask: radial-gradient(circle at 50% 50%, transparent 30%, #000 85%); mix-blend-mode: screen; animation: hspeed .38s ease-out both; }
 @keyframes hspeed { 0% { opacity: 0; scale: 1.35; } 25% { opacity: .5; } 100% { opacity: 0; scale: 1; } }
-body.appview.heroes[data-hboil] h1, body.appview.heroes[data-hboil] h2, body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6) { filter: url(#hboil); }
+/* ink wobble: only the black outline of the newest caption boxes shakes (a copy of the border on a pseudo-element); the text inside stays still */
+body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6) { position: relative; border-color: transparent; }
+body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6)::after { content: ''; position: absolute; inset: -2px; border: 2px solid #000; pointer-events: none; filter: url(#hboil); }
 body.appview.heroes .heroesscene { --px: 0; --py: 0; }
 body.appview.heroes .heroesscene::before { translate: calc(var(--px) * 14px) calc(var(--py) * 9px); }
 body.appview.heroes .hframe { left: calc(50% + var(--px, 0) * -9px); }
@@ -2381,3 +2383,10 @@ body.appview.heroes[data-hfx="full"] .msg.hnew { animation-timing-function: step
 body.appview.heroes[data-hfx="full"] .hpop { animation-timing-function: steps(3, end); }
 body.appview.heroes[data-hfx="full"] .hhalf { animation: hhalf 1.2s steps(2) infinite; }
 @keyframes hhalf { from { background-position: 0 0; } to { background-position: 4px 4px; } }
+
+/* Heroes: dark ground mist drifting across the floor, two layers at different speeds and depths (Full only). It sits over the art because the art is one flat picture. */
+.hframe .hmist { display: none; position: absolute; left: 0; width: 100%; pointer-events: none; background: url(/theme/heroes/mist.png) 0 0 / 50% 100% repeat-x; will-change: background-position; }
+.hframe .hmist.m1 { bottom: 0; height: 34%; opacity: .75; animation: hmist 70s linear infinite; translate: calc(var(--px, 0) * -20px) 0; }
+.hframe .hmist.m2 { bottom: 4%; height: 26%; opacity: .5; background-size: 70% 100%; animation: hmist 110s linear infinite reverse; translate: calc(var(--px, 0) * -30px) 0; }
+@keyframes hmist { from { background-position: 0 0; } to { background-position: 100% 0; } }
+body.appview.heroes[data-hfx="full"] .hframe .hmist { display: block; }
