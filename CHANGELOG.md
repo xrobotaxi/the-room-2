@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.10
+
+- Heroes theme, Danger Room: the locking wheel now shows on the site (it was blocked by the page's security rules; it is a file now). The opening is slower: 1 second after you go in, a voice announces the Danger Room, then the doors slide open over 3 seconds with a door sound. The room name stays readable on the closed doors.
+
 ## 2.0.0-beta.9
 
 - Heroes theme: a room named "Danger Room" (or "The Danger Room") is a heavy steel door in the rooms list, two plated halves meeting at a smooth steel locking wheel with bolts. Going in slides the halves apart onto a dark training grid.

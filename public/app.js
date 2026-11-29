@@ -2107,12 +2107,21 @@ const nameTrophies = (n) => { if (isAlexaName(n)) unlock('hh_alexa'); if (nameIs
 // Heroes: a room named "Danger Room" (or "The Danger Room") is a heavy steel training-room door in the rooms list. When you go in, the two halves slide apart.
 // The door plays its opening once per visit; a redraw of the list while you are inside keeps it open instead of replaying it.
 const isDangerName = (n) => /^\s*(the\s+)?danger\s*room\s*$/i.test(n || '');
-let dangerOpenedFor = null;
+let dangerOpenedFor = null, dangerT0 = 0, dangerTimers = [];
+const DANGER_MS = 8200; // 1 s quiet, the voice (about 4 s), then at 5.2 s the doors open over 3 s with their sound
+function dangerSfx() {
+  dangerTimers.forEach(clearTimeout); dangerTimers = [];
+  if (!soundOn() || !heroesOn()) return;
+  const play = (f, v) => { try { const a = new Audio(f); a.volume = v; a.play().catch(() => {}); } catch {} };
+  dangerTimers.push(setTimeout(() => play('/sfx/danger-voice.mp3', 0.9), 1000), setTimeout(() => play('/sfx/door.mp3', 0.8), 5200));
+}
 function dangerClass(r, roomId) {
   if (!isDangerName(r.name)) return '';
-  if (r.id !== roomId) { if (dangerOpenedFor === r.id) dangerOpenedFor = null; return ' danger'; }
-  if (dangerOpenedFor === r.id) return ' danger dopen';
-  dangerOpenedFor = r.id; setTimeout(() => unlock('hr_danger'), 1800); // walking in through the door counts too
+  if (r.id !== roomId) { if (dangerOpenedFor === r.id) { dangerOpenedFor = null; dangerTimers.forEach(clearTimeout); dangerTimers = []; } return ' danger'; }
+  if (dangerOpenedFor !== r.id) { dangerOpenedFor = r.id; dangerT0 = Date.now(); dangerSfx(); setTimeout(() => unlock('hr_danger'), DANGER_MS); } // walking in through the door counts too
+  const el = Date.now() - dangerT0;
+  if (el >= DANGER_MS) return ' danger dopen';
+  document.body.style.setProperty('--de', (el / 1000).toFixed(2) + 's'); // a redraw of the list mid-opening carries on where it was instead of starting over
   return ' danger dopening';
 }
 function unlock(id) {
