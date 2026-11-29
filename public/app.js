@@ -2092,17 +2092,29 @@ const TROPHIES = [
   { theme: 'horror', id: 'hh_alexa', name: 'Say Her Name', hint: 'The one who haunts this place has a name.', secret: true },
   { theme: 'horror', id: 'hh_666', name: 'Number of the Beast', hint: 'The number of the beast.', secret: true },
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some rooms do not let you stay to the end.', secret: true },
+  { theme: 'heroes', id: 'hr_danger', name: 'Training Session', hint: 'So you trained mutants.', secret: true },
 ];
 const trophyVisible = (th) => !BETA_PACKS.includes(th) || Boolean(state.user?.admin); // testing themes keep their trophies hidden from everyone but the owner
 const TV = () => TROPHIES.filter((t) => trophyVisible(t.theme));
-const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours' };
+const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours', heroes: 'Heroes' };
 const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], hiphop: ['hp_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
 let stayTimer = null, stayFor = '';
 function stayWatch() { // started whenever the theme is applied: staying in one theme long enough earns its trophy
   const name = packName(); if (stayFor === name) return; stayFor = name; clearTimeout(stayTimer); stayTimer = null;
   const st = STAY_MIN[name]; if (st) stayTimer = setTimeout(() => unlock(st[0]), st[1] * 60_000);
 }
-const nameTrophies = (n) => { if (isAlexaName(n)) unlock('hh_alexa'); if (nameIs666(n)) unlock('hh_666'); }; // naming a room Alexa or 666 (in Haunted Hours)
+const nameTrophies = (n) => { if (isAlexaName(n)) unlock('hh_alexa'); if (nameIs666(n)) unlock('hh_666'); if (isDangerName(n)) unlock('hr_danger'); }; // naming a room Alexa or 666 (in Haunted Hours), or Danger Room (in Heroes)
+// Heroes: a room named "Danger Room" (or "The Danger Room") is a heavy steel training-room door in the rooms list. When you go in, the two halves slide apart.
+// The door plays its opening once per visit; a redraw of the list while you are inside keeps it open instead of replaying it.
+const isDangerName = (n) => /^\s*(the\s+)?danger\s*room\s*$/i.test(n || '');
+let dangerOpenedFor = null;
+function dangerClass(r, roomId) {
+  if (!isDangerName(r.name)) return '';
+  if (r.id !== roomId) { if (dangerOpenedFor === r.id) dangerOpenedFor = null; return ' danger'; }
+  if (dangerOpenedFor === r.id) return ' danger dopen';
+  dangerOpenedFor = r.id; setTimeout(() => unlock('hr_danger'), 1800); // walking in through the door counts too
+  return ' danger dopening';
+}
 function unlock(id) {
   if (!state.user || !(isPro() || (shared.on && state.room?.pro_room))) return; // trophies: Pro members, or anyone inside a Pro member's room using its theme
   const t = TROPHIES.find((x) => x.id === id); if (!t || t.theme !== packName()) return; // each one is earned in its own theme
@@ -3545,8 +3557,8 @@ async function renderRoom(roomId, rooms, notice) {
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
     h('div', { class: 'label' }, 'YOUR ROOMS'),
-    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : ''), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
-      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []),
+    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     mxRabbitRoom(rooms),
     notesSlot, boardSlot, tasksSlot,
