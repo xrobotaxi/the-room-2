@@ -8,6 +8,7 @@ Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first
 
 ## 2.0.0-beta.5
 
+- Voice calling: a ring. A short futuristic arpeggio loops while someone is calling you (and quietly while you are calling someone), and a phone buzzes. A browser that has not been tapped yet starts the sound on the first tap.
 - Voice calling (test rooms only), rebuilt: no box. In the list of people, hover your own logo and it turns into a phone that calls everyone (a conference call); hover someone else's and it calls just them. The caller's logo circles while it dials; on the other side the caller's logo becomes a shaking green phone with Answer and Decline. Mute and Leave appear under your name during a call.
 - Work board: typing a due date by hand now works from start to finish (it used to save and redraw after the first digit, wiping the box). The date saves when you pause or click away. The calendar icon is now clearly visible on dark themes.
 

@@ -123,3 +123,9 @@ test('ringing: you can ring one person or everyone, the other side is told, and 
   assert.equal((await R(nep, 'ping')).body.rings.length, 0, 'the caller leaving ends the ring');
   nepEars.close();
 });
+
+test('the ring sound is served', async () => {
+  const res = await fetch(base + '/sounds/ring.mp3');
+  assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /audio\/mpeg/);
+  assert.ok((await res.arrayBuffer()).byteLength > 5000);
+});

@@ -184,10 +184,24 @@ async function voiceToggleMute() {
 }
 addEventListener('pagehide', () => { if (voice.room) try { navigator.sendBeacon(`/api/rooms/${voice.room}/voice/leave`, new Blob(['{}'], { type: 'application/json' })); } catch { /* the server times it out */ } });
 
+// The ring: the arpeggio loops while someone is calling you (full volume) or while you are calling someone (quieter), and a phone buzzes.
+// Browsers keep a page silent until it has been tapped or clicked once, so a ring that is blocked starts on the next tap.
+const ringer = { el: null, level: 0 };
+function ringSet(level) {
+  ringer.level = level;
+  if (!level) { if (ringer.el) { ringer.el.pause(); ringer.el.currentTime = 0; } try { navigator.vibrate?.(0); } catch { /* no vibration */ } return; }
+  ringer.el ||= Object.assign(new Audio('/sounds/ring.mp3'), { loop: true, preload: 'auto' });
+  ringer.el.volume = level;
+  if (ringer.el.paused) ringer.el.play().catch(() => { /* blocked until the first tap: the listener below retries */ });
+  if (level === 1) try { navigator.vibrate?.([300, 200, 300, 1200, 300, 200, 300, 1200]); } catch { /* no vibration */ }
+}
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (ringer.level && ringer.el?.paused) ringer.el.play().catch(() => {}); }, { capture: true });
+
 // ---------- routing ----------
 async function route() {
   if (h666.dead) h666Stop(); // leaving (or reopening) a ruined room starts it over
   if (voice.room) voiceLeave(); // a call belongs to the room you are looking at
+  ringSet(0);
   closeStream();
   document.querySelector('.minimap')?.remove();
   if (dialog.open) dialog.close();
@@ -4434,6 +4448,7 @@ async function renderRoom(roomId, rooms, notice) {
     const liveRings = () => { if (!vv?.rings) return []; const age = Date.now() - (vv.ringsAt || Date.now()); return vv.rings.filter((r) => r.ms - age > 0); };
     const rings = liveRings();
     clearTimeout(drawSide.ringTimer); if (rings.length) drawSide.ringTimer = setTimeout(() => { if (state.room?.id === roomId) drawSide(); }, 2000);
+    ringSet(rings.some((r) => r.to === state.user.id) ? 1 : rings.some((r) => r.from === state.user.id) ? 0.35 : 0);
     const inCallIds = new Set((vv?.peers || []).map((x) => x.id));
     const callState = (id) => { const p = voice.pcs.get(id); return voice.room === roomId && id !== state.user.id && inCallIds.has(id) ? ({ connected: 'In the call', failed: 'Could not connect' }[p?.state] || 'Connecting…') : ''; };
     const PHONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="handset" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>';
