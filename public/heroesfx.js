@@ -78,7 +78,7 @@ function run(name, solo) {
     timers[i] = setTimeout(() => {
       eyes.forEach((e) => e.classList.remove('flick'));
       base.src = '/theme/heroes/idle-nc-off.webp'; cy.src = '/theme/heroes/cyclops.png'; puff(1680, 320);
-      fire(1200, () => { base.src = '/theme/heroes/idle.webp'; cy.src = '/theme/heroes/cyclops-behind.png'; puff(1680, 320); });
+      fire(1200, () => { base.src = '/theme/heroes/idle.webp'; cy.src = '/theme/heroes/cyclops-behind.png'; puff(1680, 320); sfx('nightcrawler', 1); }); // the same bamf when he comes back
     }, 600);
   } else if (name === 'wolverine') {
     // Eyes burn white, claws slide out slowly and then snap the rest of the way.
@@ -131,7 +131,7 @@ function bolts() {
     const d = 'M' + x1 + ',' + y1 + jag(x1, y1, x2, y2, 90, 5).map(([x, y]) => ' L' + Math.round(x) + ',' + Math.round(y)).join('');
     for (const cls of ['w', 't']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.append(p); }
   }
-  scene.querySelectorAll('.fxb.bolts').forEach((o) => o.remove()); put(svg, 800); crackle();
+  scene.querySelectorAll('.fxb.bolts').forEach((o) => o.remove()); put(svg, 800);
 }
 // Rogue: golden light streams out of the ice into her fist. Start points are sampled once from the ice picture.
 let drainPts = null, drainC = null, drainRaf = 0, streams = [];
@@ -238,6 +238,7 @@ const PAN = { cyclops: .6, rogue: -.7, iceman: -.15, nightcrawler: .3, wolverine
 function audioUnlock() {
   try {
     if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ac = new C(); master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination); }
+    loadSamples();
     if (ac.state !== 'running') ac.resume().then(rumbleSync).catch(() => {});
   } catch { /* no audio here */ }
 }
@@ -246,17 +247,18 @@ function voice(pan, vol) { const g = ac.createGain(); g.gain.value = vol; if (ac
 function env(g, t, dur, vol) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dur); }
 function osc(out, type, f0, f1, t, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur); env(g, t, dur, vol); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .03); }
 function nz(out, type, f0, f1, t, dur, vol, q = 1) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nbuf(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, dur, vol); s.connect(f); f.connect(g); g.connect(out); s.start(t, rnd() * .5); s.stop(t + dur + .03); }
+// Only Nightcrawler's bamf is made in the browser (it is the one that was kept). The other heroes play recorded clips from /sfx/h-<name>.mp3
+// (cyclops, rogue, iceman, wolverine, stomp); a clip that is not there yet is simply silent.
+const SAMPLES = ['cyclops', 'rogue', 'iceman', 'wolverine', 'stomp'], bufs = {};
+function loadSamples() { if (!ac) return; for (const n of SAMPLES) if (!(n in bufs)) { bufs[n] = null; fetch(`/sfx/h-${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((d) => ac.decodeAudioData(d)).then((b) => { bufs[n] = b; }).catch(() => {}); } }
+function sample(n, vol, pan) { const b = bufs[n]; if (!b) return; const src = ac.createBufferSource(); src.buffer = b; const o = voice(pan, vol); src.connect(o); src.start(ac.currentTime + .01); }
 function sfx(name, vol = 1) {
   if (!ac || ac.state !== 'running' || !sndOk()) return;
-  const t = ac.currentTime + .01, o = voice(PAN[name] ?? 0, vol);
-  if (name === 'cyclops') { osc(o, 'sawtooth', 1800, 120, t, .18, .5); nz(o, 'highpass', 4000, 4000, t, .12, .25); }
-  else if (name === 'rogue') { osc(o, 'sine', 300, 900, t, .5, .35); osc(o, 'triangle', 600, 1800, t + .05, .45, .15); nz(o, 'bandpass', 500, 2000, t, .5, .12, 3); }
-  else if (name === 'nightcrawler') { osc(o, 'sine', 95, 40, t, .28, .85); nz(o, 'bandpass', 2200, 300, t + .02, .35, .35, 1.2); }
-  else if (name === 'iceman') { for (let k = 0; k < 6; k++) nz(o, 'highpass', 5000, 5000, t + k * .05 + rnd() * .02, .03, .35); osc(o, 'sine', 2400, 2300, t + .1, .5, .15); osc(o, 'sine', 3300, 3200, t + .16, .4, .1); }
-  else if (name === 'wolverine') { nz(o, 'bandpass', 1500, 4200, t, 1.1, .12, 2); [1.15, 1.25, 1.33].forEach((d, k) => { osc(o, 'triangle', 3200 + k * 350, 3600 + k * 350, t + d, .09, .3); nz(o, 'highpass', 6000, 6000, t + d, .06, .2); }); }
+  if (name !== 'nightcrawler') { sample(name, vol, PAN[name] ?? 0); return; }
+  const t = ac.currentTime + .01, o = voice(PAN.nightcrawler, vol);
+  osc(o, 'sine', 95, 40, t, .28, .85); nz(o, 'bandpass', 2200, 300, t + .02, .35, .35, 1.2);
 }
-function crackle() { if (!ac || ac.state !== 'running' || !sndOk()) return; const t = ac.currentTime + .01, o = voice(.5, .8); for (let k = 0; k < 6; k++) nz(o, 'highpass', 3000, 3000, t + k * .07 + rnd() * .03, .05, .3); }
-function thump() { if (!ac || ac.state !== 'running' || !sndOk()) return; const t = ac.currentTime + .01, o = voice(.6, 1); osc(o, 'sine', 70, 32, t, .55, .9); nz(o, 'lowpass', 500, 90, t, .5, .5); }
+const thump = () => { if (ac && ac.state === 'running' && sndOk()) sample('stomp', 1, .6); };
 // An optional, very quiet low rumble under the scene (off unless switched on in the Themes window).
 function rumbleSync() {
   if (!ac) return; const want = ac.state === 'running' && sndOk() && lsGet('hrumble', 'off') === 'on';

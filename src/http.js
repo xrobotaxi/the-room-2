@@ -508,7 +508,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (p === '/noise.png') return serveStatic(res, 'noise.png');
       if (p === '/tess/hole.webp' || p === '/tess/lattice-a.webp' || p === '/tess/lattice-b.webp') return serveStatic(res, p.slice(1));
       if (p === '/tess/intro.mp4' || p === '/tess/intro-720.mp4') return serveStatic(res, p.slice(1), { req }); // the opening cutscene; video needs byte ranges
-      if (/^\/sfx\/(alarm|door|jump|arrive|danger-voice|nc-[a-z]+|tc-[a-z]+)\.(mp3|webp)$/.test(p)) return serveStatic(res, p.slice(1));
+      if (/^\/sfx\/(alarm|door|jump|arrive|danger-voice|h-[a-z]+|nc-[a-z]+|tc-[a-z]+)\.(mp3|webp)$/.test(p)) return serveStatic(res, p.slice(1));
       if (/^\/theme\/cargo-[a-z]+\.webp$/.test(p) || p === '/theme/danger-ring.svg') return serveStatic(res, p.slice(1));
       if (/^\/haunt\/[a-z0-9_]+\.(webp|mp3)$/.test(p)) return serveStatic(res, p.slice(1));
       if (/^\/wallpapers\/[a-z]+(-thumb)?\.(webp|mp4)$/.test(p)) return serveStatic(res, p.slice(1), { req });

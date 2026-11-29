@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.28
+
+- Heroes theme sound: Nightcrawler's bamf now plays when he reappears too; the other heroes' built-in sounds are removed. Their recorded clips (h-cyclops, h-rogue, h-iceman, h-wolverine, h-stomp in /sfx) will play once the files are added; until then they are silent.
+
 ## 2.0.0-beta.27
 
 - Heroes theme: the ink wobble now shakes only the black outline of the caption boxes (headings and text stay still); two layers of dark mist drift across the floor at different speeds and depths (Full only).
