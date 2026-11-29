@@ -4219,21 +4219,6 @@ async function renderRoom(roomId, rooms, notice) {
         : h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one team task at a time. Plus and Pro run five.' : 'Five team tasks are running. Finish or remove one to start another.'));
   };
   // Voice (testing): only shows in rooms where the server says voice is on.
-  const voicePanel = () => {
-    const v = view.room.voice; if (!v) return null;
-    const inCall = voice.room === roomId, peers = inCall ? voice.peers : (v.peers || []);
-    const stateOf = (p) => p.muted ? 'Muted' : !inCall || p.id === state.user.id ? 'In the call' : ({ connected: 'Connected', failed: 'Could not connect' }[voice.pcs.get(p.id)?.state] || 'Connecting…');
-    return h('div', { class: 'voicebox', 'aria-label': 'Voice call' },
-      peers.length ? h('div', { class: 'voicelist' }, peers.map((p) => h('div', { class: 'whorow voicerow' + (voice.levels.get(p.id)?.on ? ' talking' : ''), 'data-voice': p.id },
-        avatar(p.name, '', '', p.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, p.id === state.user.id ? p.name + ' (you)' : p.name), h('span', { class: 'st' }, h('span', { class: 'dot ' + (p.muted ? 'away' : 'in_room') }), stateOf(p)))))))
-        : h('p', { class: 'muted small' }, 'Nobody is in the call yet. Join to talk out loud with the people in this room.'),
-      inCall ? h('div', { class: 'row voicebtns' },
-          h('button', { type: 'button', class: 'grow' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
-          h('button', { type: 'button', class: 'grow', onclick: voiceLeave }, 'Leave'))
-        : h('button', { type: 'button', class: 'wide primary', disabled: voice.busy || peers.length >= (v.max || 6), onclick: () => voiceJoin(roomId) }, voice.busy ? 'Joining…' : 'Join voice'),
-      voice.err ? h('p', { class: 'small warn' }, voice.err) : null,
-      h('p', { class: 'muted small voicenote' }, 'Sound goes directly between the people in the call. The AI assistants do not hear it.'));
-  };
   // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
   let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
@@ -4351,7 +4336,6 @@ async function renderRoom(roomId, rooms, notice) {
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
   const quietSlot = h('div', { class: 'quietbar' });
-  const voiceSlot = h('div', { class: 'voicehead' }); // the voice call box, top right of the room header (owner test rooms only)
   // Sharpen my idea: a box under the message box. Ticked, one AI asks a few questions before the room answers. Remembered per room, on this device.
   const sharpKey = 'sharpen:' + roomId;
   const sharpOn = () => { try { return localStorage.getItem(sharpKey) === '1'; } catch { return false; } };
@@ -4445,7 +4429,48 @@ async function renderRoom(roomId, rooms, notice) {
     neonMap(view);
     fill(quietSlot, sharpLine(), quietLine(), themeShareLine());
     drawNeeds();
-    const person = (m) => h('div', { class: 'whorow' }, avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member'))),
+    // Calling (owner test rooms with other people in them): your own logo calls everyone, someone else's calls just them.
+    const vv = view.room.voice, canCall = Boolean(vv) && view.members.length > 1;
+    const liveRings = () => { if (!vv?.rings) return []; const age = Date.now() - (vv.ringsAt || Date.now()); return vv.rings.filter((r) => r.ms - age > 0); };
+    const rings = liveRings();
+    clearTimeout(drawSide.ringTimer); if (rings.length) drawSide.ringTimer = setTimeout(() => { if (state.room?.id === roomId) drawSide(); }, 2000);
+    const inCallIds = new Set((vv?.peers || []).map((x) => x.id));
+    const callState = (id) => { const p = voice.pcs.get(id); return voice.room === roomId && id !== state.user.id && inCallIds.has(id) ? ({ connected: 'In the call', failed: 'Could not connect' }[p?.state] || 'Connecting…') : ''; };
+    const PHONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="handset" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>';
+    const callAv = (m) => {
+      const me = m.id === state.user.id;
+      const incoming = !me && rings.some((r) => r.from === m.id && r.to === state.user.id);
+      const dialing = me ? rings.some((r) => r.from === state.user.id) : rings.some((r) => r.from === state.user.id && r.to === m.id);
+      const label = incoming ? `Answer ${m.name}'s call` : me ? 'Call everyone in this room' : `Call ${m.name}`;
+      const btn = h('button', { type: 'button', class: 'callav' + (incoming ? ' incoming' : '') + (dialing ? ' dialing' : '') + (inCallIds.has(m.id) ? ' oncall' : ''), 'aria-label': label, title: label, onclick: async () => {
+        if (incoming) return voiceJoin(roomId);
+        if (voice.room !== roomId) await voiceJoin(roomId);
+        if (voice.room !== roomId) return;
+        try { const r = await post(`/api/rooms/${roomId}/voice/ring`, { to: me ? 'all' : m.id }); if (view.room.voice) { view.room.voice.rings = r.rings; view.room.voice.ringsAt = Date.now(); view.room.voice.peers = r.peers; } } catch (ex) { if (ex.code !== 'cannot_ring') voice.err = ex.message; }
+        drawSide();
+      } }, avatar(m.name, '', '', m.id), h('span', { class: 'phonebadge', 'aria-hidden': 'true' }));
+      btn.querySelector('.phonebadge').innerHTML = PHONE;
+      return btn;
+    };
+    const personStatus = (m) => {
+      const me = m.id === state.user.id;
+      const incoming = !me && rings.some((r) => r.from === m.id && r.to === state.user.id);
+      if (incoming) return h('span', { class: 'st calling' }, 'Calling you…');
+      const ringing = !me && rings.some((r) => r.from === state.user.id && r.to === m.id);
+      if (ringing) return h('span', { class: 'st' }, h('span', { class: 'dot away' }), 'Ringing…');
+      if (inCallIds.has(m.id)) { const pe = vv.peers.find((x) => x.id === m.id); return h('span', { class: 'st' }, h('span', { class: 'dot ' + (pe?.muted ? 'away' : 'in_room') }), pe?.muted ? 'Muted' : me ? 'In the call' : callState(m.id) || 'In the call'); }
+      return h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), me ? 'Here now' : 'Member');
+    };
+    const callStrip = () => (voice.room === roomId ? h('div', { class: 'callstrip' },
+        h('button', { type: 'button', class: 'small' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
+        h('button', { type: 'button', class: 'small', onclick: voiceLeave }, 'Leave call'),
+        voice.err ? h('span', { class: 'small warn' }, voice.err) : null)
+      : voice.busy ? h('div', { class: 'callstrip' }, h('span', { class: 'muted small' }, 'Joining the call…'))
+      : voice.err ? h('div', { class: 'callstrip' }, h('span', { class: 'small warn' }, voice.err)) : null);
+    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member')),
+      canCall && m.id !== state.user.id && rings.some((r) => r.from === m.id && r.to === state.user.id) ? h('span', { class: 'callbtns' },
+        h('button', { type: 'button', class: 'primary small', onclick: () => voiceJoin(roomId) }, 'Answer'),
+        h('button', { type: 'button', class: 'quiet small', onclick: async () => { try { const r = await post(`/api/rooms/${roomId}/voice/decline`, { from: m.id }); if (view.room.voice) { view.room.voice.rings = r.rings; view.room.voice.ringsAt = Date.now(); } } catch { /* it times out anyway */ } drawSide(); } }, 'Decline')) : null),
       view.room.role === 'owner' && m.id !== state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Remove ${m.name} from this room?`,
         `${m.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`,
         'Remove', act(async () => { await post(`/api/rooms/${roomId}/members/${m.id}/remove`); dialog.close(); }), () => dialog.close()) }, 'Remove')
@@ -4464,7 +4489,7 @@ async function renderRoom(roomId, rooms, notice) {
       for (const m of ordered) {
         const mineHere = m.id === state.user.id, bots = mineHere ? mine : view.other_agents.filter((o) => o.owner_id === m.id);
         bots.forEach((b) => seenIds.add(b.id));
-        out.push(h('div', { class: 'owngroup' }, person(m), bots.length ? h('div', { class: 'ownbots' }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
+        out.push(h('div', { class: 'owngroup' }, person(m), mineHere && canCall ? callStrip() : null, bots.length ? h('div', { class: 'ownbots' }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
       }
       for (const o of view.other_agents) if (!seenIds.has(o.id)) out.push(h('div', { class: 'ownbots loose' }, agent(o, o.owner, o.owner_id)));
       return out;
@@ -4475,8 +4500,6 @@ async function renderRoom(roomId, rooms, notice) {
     fill(tasksSlot, tasksPanel());
     fill(boardSlot, boardPanel());
     voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
-    fill(voiceSlot, voicePanel());
-    voiceSlot.parentElement?.classList.toggle('hasvoice', Boolean(voiceSlot.firstChild));
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
@@ -4505,7 +4528,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('div', { class: 'titletools' }, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
           pref('tasks') ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null,
           pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
-        taglineEl, hud, heatEl, voiceSlot),
+        taglineEl, hud, heatEl),
       themeSlot,
       list,
       needSlot,
@@ -4567,7 +4590,7 @@ async function renderRoom(roomId, rooms, notice) {
     else if (event.type === 'message_deleted') removeMessage(event.id);
     else if (event.type === 'room') showRoomName(event.name);
     else if (event.type === 'removed') { if (voice.room) voiceStop(); closeStream(); go('/'); }
-    else if (event.type === 'voice') { if (view.room.voice) view.room.voice.peers = event.peers; if (voice.room === roomId) voiceSync(event.peers); drawSide(); }
+    else if (event.type === 'voice') { if (view.room.voice) { view.room.voice.peers = event.peers; view.room.voice.rings = event.rings || []; view.room.voice.ringsAt = Date.now(); } if (voice.room === roomId) voiceSync(event.peers); drawSide(); }
     else if (event.type === 'voice_signal') voiceSignal(event.from, event.data);
     else refreshSide();
   };

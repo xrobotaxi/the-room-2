@@ -2159,24 +2159,30 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 .workboard.wbdark input[type=date]::-webkit-calendar-picker-indicator { opacity: .85; cursor: pointer; }
 .workboard input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; }
 
-/* Voice call box: top right of the room header, opposite the room name */
-.chathead.hasvoice { padding-right: 310px; min-height: 150px; }
-.voicehead { position: absolute; top: 14px; right: 18px; width: 276px; z-index: 2; }
-.voicebox { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--card, #fff) 92%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
-.voicetop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.voicetop h2 { font-size: 1rem; }
-.voicebox button.wide { width: 100%; }
-.voicebox .voicenote { font-size: .72rem; line-height: 1.35; }
-.voicebox .voicelist { max-height: 140px; overflow: auto; }
-@media (max-width: 900px) { .chathead.hasvoice { padding-right: 22px; min-height: 0; } .voicehead { position: static; width: auto; margin-top: 12px; } }
 
-/* The header grows with the voice card instead of the card hanging out of it */
-.chathead.hasvoice { display: grid; grid-template-columns: minmax(0, 1fr) 276px; column-gap: 18px; padding-right: 18px; min-height: 0; align-items: start; }
-.chathead.hasvoice > * { grid-column: 1; }
-.chathead.hasvoice > .voicehead { grid-column: 2; grid-row: 1 / span 6; position: static; width: auto; margin: 0; }
-.voicebox button.wide { padding-top: 9px; padding-bottom: 9px; }
-@media (max-width: 900px) { .chathead.hasvoice { display: block; } .chathead.hasvoice > .voicehead { margin-top: 12px; } }
-
-/* Voice: no box, no title, no badge; just the text and the Join button on the right of the room header */
-.voicebox { border: 0; background: transparent; box-shadow: none; padding: 0; border-radius: 0; gap: 8px; }
-.voicebox .voicenote { font-size: .78rem; line-height: 1.4; }
+/* Calling from the roster: hover a person's logo and it turns into a phone. Your own logo calls everyone; theirs calls just them. */
+.callav { position: relative; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; flex: none; cursor: pointer; overflow: visible; }
+.callav .av { transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), opacity .2s; }
+.callav .phonebadge { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: #22a55b; color: #fff; opacity: 0; transform: scale(.3) rotate(-140deg); transition: transform .4s cubic-bezier(.3, 1.5, .5, 1), opacity .2s; box-shadow: 0 0 0 0 rgba(34, 165, 91, .5); }
+.callav .phonebadge svg { width: 20px; height: 20px; fill: currentColor; transform-origin: 50% 50%; }
+.callav:hover .av, .callav:focus-visible .av, .callav.dialing .av, .callav.incoming .av { opacity: 0; transform: scale(.5) rotate(140deg); }
+.callav:hover .phonebadge, .callav:focus-visible .phonebadge, .callav.dialing .phonebadge, .callav.incoming .phonebadge { opacity: 1; transform: scale(1) rotate(0); }
+.callav:hover .phonebadge svg, .callav:focus-visible .phonebadge svg { animation: phonewiggle .7s .25s ease-in-out 1; }
+.callav:active .phonebadge { transform: scale(.9); }
+.callav.oncall:not(.dialing):not(.incoming) { box-shadow: 0 0 0 2px #22a55b; }
+/* Dialing: a green arc circles the logo and ripples spread out while the other person is being rung */
+.callav.dialing::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 55%, #22a55b 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: callspin 1s linear infinite; }
+.callav.dialing::after, .callav.incoming::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #22a55b; animation: callripple 1.6s ease-out infinite; pointer-events: none; }
+.callav.dialing .phonebadge svg { animation: phonewiggle 1.2s ease-in-out infinite; }
+/* Incoming: the caller's logo is a green phone that shakes and ripples, so you know to pick it up */
+.callav.incoming .phonebadge { animation: phoneshake .9s ease-in-out infinite, callglow 1.6s ease-out infinite; }
+.callav.incoming::after { animation-duration: 1s; }
+.whorow .st.calling { color: #22a55b; font-weight: 600; }
+.callbtns { display: flex; gap: 8px; margin-top: 6px; }
+.callstrip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 0 6px 52px; }
+.voicerow.talking .av, .voicerow.talking .callav { box-shadow: 0 0 0 3px var(--good); border-radius: 50%; }
+@keyframes callspin { to { transform: rotate(360deg); } }
+@keyframes callripple { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes callglow { 0% { box-shadow: 0 0 0 0 rgba(34, 165, 91, .55); } 100% { box-shadow: 0 0 0 14px rgba(34, 165, 91, 0); } }
+@keyframes phonewiggle { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-18deg); } 30% { transform: rotate(16deg); } 45% { transform: rotate(-14deg); } 60% { transform: rotate(10deg); } 75% { transform: rotate(-6deg); } }
+@keyframes phoneshake { 0%, 100% { transform: translate(0, 0) rotate(0); } 10% { transform: translate(-2px, 0) rotate(-12deg); } 20% { transform: translate(2px, 0) rotate(12deg); } 30% { transform: translate(-2px, 0) rotate(-12deg); } 40% { transform: translate(2px, 0) rotate(12deg); } 50% { transform: translate(0, 0) rotate(0); } }

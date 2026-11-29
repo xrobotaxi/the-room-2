@@ -386,6 +386,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'voice', 'leave')) { await readJson(req); return send(res, 200, core.voiceLeave(user, parts[1])); }
     if (is('POST', 'rooms', '*', 'voice', 'mute')) return send(res, 200, core.voiceMute(user, parts[1], (await readJson(req)).muted));
     if (is('POST', 'rooms', '*', 'voice', 'ping')) { await readJson(req); return send(res, 200, core.voicePing(user, parts[1])); }
+    if (is('POST', 'rooms', '*', 'voice', 'ring')) return send(res, 200, core.voiceRing(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'voice', 'decline')) return send(res, 200, core.voiceDecline(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'signal')) return send(res, 200, core.voiceSignal(user, parts[1], await readJson(req)));
     if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);

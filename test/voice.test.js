@@ -99,3 +99,27 @@ test('the same person\'s other rooms stay ordinary for guests: voice follows the
   assert.ok((await ed.get(`/api/rooms/${mine.id}`)).body.room.voice, 'VOICE_TEST_EMAILS works like the owner list');
   app.cfg.voiceEmails = [];
 });
+
+test('ringing: you can ring one person or everyone, the other side is told, and joining, declining or the caller leaving ends it', async () => {
+  const ed = await newPerson('Caller'), nep = await newPerson('Callee'), pal = await newPerson('Pal'), out = await newPerson('Out');
+  app.cfg.adminEmails = [ed.email];
+  const room = (await ed.post('/api/rooms', { name: 'Ring test' })).body.room;
+  await join(ed, nep, room.id); await join(ed, pal, room.id);
+  const R = (u, a, b = {}) => u.post(`/api/rooms/${room.id}/voice/${a}`, b);
+  assert.equal((await R(ed, 'ring', { to: nep.id })).status, 409, 'join the call before ringing');
+  await R(ed, 'join');
+  const nepEars = await nep.listen(room.id);
+  const one = await R(ed, 'ring', { to: nep.id });
+  assert.equal(one.status, 200); assert.deepEqual(one.body.rings.map((r) => [r.from, r.to]), [[ed.id, nep.id]]);
+  assert.ok(await until(() => nepEars.got.some((e) => e.type === 'voice' && e.rings?.some((r) => r.to === nep.id && r.from === ed.id))), 'the callee is told');
+  assert.equal((await R(ed, 'ring', { to: out.id })).status, 409, 'not in the room');
+  const all = await R(ed, 'ring', { to: 'all' });
+  assert.deepEqual(all.body.rings.map((r) => r.to).sort(), [nep.id, pal.id].sort(), 'everyone else is rung once');
+  assert.equal((await R(pal, 'decline', { from: ed.id })).body.rings.map((r) => r.to).join(), nep.id, 'declining removes only that ring');
+  await R(nep, 'join');
+  assert.equal((await R(nep, 'ping')).body.rings.length, 0, 'joining ends the ring');
+  await R(ed, 'ring', { to: pal.id });
+  await R(ed, 'leave');
+  assert.equal((await R(nep, 'ping')).body.rings.length, 0, 'the caller leaving ends the ring');
+  nepEars.close();
+});

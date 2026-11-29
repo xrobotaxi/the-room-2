@@ -679,9 +679,19 @@ export function createCore({ db, box, cfg }) {
     if (!m.size) voiceRooms.delete(roomId);
     return [...m].map(([id, p]) => ({ id, name: p.name, muted: p.muted, sid: p.sid }));
   }
-  const voiceView = (roomId) => (voiceAllowed(roomId) ? { peers: voicePeers(roomId), ice: cfg.voiceIce || [], max: VOICE_MAX } : null);
+  // Ringing: one person calls another (or everyone). It lasts 40 seconds, or until the person joins, declines, or the caller leaves the call.
+  const voiceRingList = new Map(); // roomId -> [{ to, from, ts }]
+  const VOICE_RING_MS = 40_000;
+  function voiceRings(roomId) {
+    const list = voiceRingList.get(roomId); if (!list) return [];
+    const inCall = new Set((voiceRooms.get(roomId) ? [...voiceRooms.get(roomId).keys()] : []));
+    const keep = list.filter((r) => now() - r.ts < VOICE_RING_MS && inCall.has(r.from) && !inCall.has(r.to) && isMember(r.to, roomId));
+    if (keep.length) voiceRingList.set(roomId, keep); else voiceRingList.delete(roomId);
+    return keep.map((r) => ({ to: r.to, from: r.from, name: r.name, ms: Math.max(0, VOICE_RING_MS - (now() - r.ts)) }));
+  }
+  const voiceView = (roomId) => (voiceAllowed(roomId) ? { peers: voicePeers(roomId), rings: voiceRings(roomId), ice: cfg.voiceIce || [], max: VOICE_MAX } : null);
   function voiceRoom(user, roomId) { const room = requireMember(user, roomId); if (!voiceAllowed(room.id)) throw new AppError(404, 'not_found', 'Not found.'); return room; }
-  const voiceChanged = (roomId) => { const peers = voicePeers(roomId); bus.emit('room:' + roomId, { type: 'voice', peers }); return { peers }; };
+  const voiceChanged = (roomId) => { const peers = voicePeers(roomId), rings = voiceRings(roomId); bus.emit('room:' + roomId, { type: 'voice', peers, rings }); return { peers, rings }; };
   function voiceJoin(user, roomId) {
     const room = voiceRoom(user, roomId); voicePeers(room.id);
     const m = voiceRooms.get(room.id) || new Map();
@@ -705,9 +715,31 @@ export function createCore({ db, box, cfg }) {
   function voicePing(user, roomId) {
     const room = voiceRoom(user, roomId); const m = voiceRooms.get(room.id); const p = m?.get(user.id);
     if (p) p.seen = now();
-    const before = m ? m.size : 0; const peers = voicePeers(room.id);
-    if (peers.length !== before) bus.emit('room:' + room.id, { type: 'voice', peers });
-    return { peers, in_call: Boolean(p) };
+    const before = m ? m.size : 0, ringsBefore = (voiceRingList.get(room.id) || []).length; const peers = voicePeers(room.id), rings = voiceRings(room.id);
+    if (peers.length !== before || rings.length !== ringsBefore) bus.emit('room:' + room.id, { type: 'voice', peers, rings });
+    return { peers, rings, in_call: Boolean(p) };
+  }
+  // Ring one person ("to" is their id) or everyone else in the room ("all"). The caller has to be in the call already.
+  function voiceRing(user, roomId, { to } = {}) {
+    const room = voiceRoom(user, roomId); const m = voiceRooms.get(room.id);
+    if (!m?.has(user.id)) throw new AppError(409, 'not_in_call', 'Join the call first.');
+    const ids = to === 'all' ? db.all('SELECT user_id AS id FROM room_members WHERE room_id = ?', room.id).map((r) => r.id) : [String(to)];
+    const name = m.get(user.id).name;
+    const list = (voiceRingList.get(room.id) || []).filter((r) => !(r.from === user.id && ids.includes(r.to)));
+    let rang = 0;
+    for (const id of ids) {
+      if (id === user.id || m.has(id) || !isMember(id, room.id)) continue;
+      list.push({ to: id, from: user.id, name, ts: now() }); rang++;
+    }
+    if (!rang && to !== 'all') throw new AppError(409, 'cannot_ring', 'That person is already in the call, or is not in this room.');
+    voiceRingList.set(room.id, list);
+    return voiceChanged(room.id);
+  }
+  function voiceDecline(user, roomId, { from } = {}) {
+    const room = voiceRoom(user, roomId);
+    const list = (voiceRingList.get(room.id) || []).filter((r) => !(r.to === user.id && (!from || r.from === String(from))));
+    if (list.length) voiceRingList.set(room.id, list); else voiceRingList.delete(room.id);
+    return voiceChanged(room.id);
   }
   function voiceSignal(user, roomId, { to, data } = {}) {
     const room = voiceRoom(user, roomId); const m = voiceRooms.get(room.id);
@@ -2636,7 +2668,7 @@ export function createCore({ db, box, cfg }) {
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
-    voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal,
+    voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, setName, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,

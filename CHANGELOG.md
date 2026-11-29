@@ -8,7 +8,7 @@ Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first
 
 ## 2.0.0-beta.5
 
-- Voice call box (test rooms only): moved from the side panel to the right side of the room header, opposite the room name, with no box, title or badge around it.
+- Voice calling (test rooms only), rebuilt: no box. In the list of people, hover your own logo and it turns into a phone that calls everyone (a conference call); hover someone else's and it calls just them. The caller's logo circles while it dials; on the other side the caller's logo becomes a shaking green phone with Answer and Decline. Mute and Leave appear under your name during a call.
 - Work board: typing a due date by hand now works from start to finish (it used to save and redraw after the first digit, wiping the box). The date saves when you pause or click away. The calendar icon is now clearly visible on dark themes.
 
 ## 2.0.0-beta.4
