@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.34
+
+- Heroes theme: the beep when you send a message is gone (it was the site's new-message chime playing for your own message). The hero power sounds play for every message again, including yours.
+
 ## 2.0.0-beta.33
 
 - Heroes theme: the scene is now built from separate layers on desktop (clean background, two distant robots with lights that flicker on, a gliding ground mist, the robot's leg and foot, and each hero), and each layer shifts by its own amount for real depth. The power effects move with their hero. Nightcrawler's layer hides while he is teleported away. Phones keep the single picture.
