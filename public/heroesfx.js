@@ -21,6 +21,7 @@ export function start() {
     for (const n of ['bg', 'sl', 'sr', 'll', 'lr']) ly(n);
     { const m = document.createElement('div'); m.className = 'ly ly-mist'; stack.push(m); }
     for (const n of ['fl', 'leg', 'foot', 'cyclops', 'nc', 'rogue', 'iceman', 'wolverine']) ly(n);
+    { const m2 = document.createElement('div'); m2.className = 'ly ly-mist2'; stack.push(m2); } // a second mist in front of the heroes, along the bottom edge
     base.after(...stack); frame.classList.add('layered'); ncLy = stack.find((e) => e.classList.contains('ly-nc'));
   }
   cy = frame.querySelector('.pw-cyclops');
@@ -126,6 +127,8 @@ function stomp() {
   for (let k = 0; k < 2; k++) put(mk('ring', `${pct(1930, 1090)};animation-delay:${k * 160}ms`), 1300);
   for (let k = 0; k < 8; k++) put(mk('smoke dust', `${pct(1930 + (rnd() - .5) * 520, 1090 + (rnd() - .5) * 60)};--dx:${((rnd() - .5) * 4).toFixed(1)}cqw;--dy:${(-2 - rnd() * 3).toFixed(1)}cqw;--s:${(.6 + rnd() * .7).toFixed(2)};animation-delay:${Math.round(rnd() * 150)}ms`), 1400);
   const rc = scene.querySelector('.hreactor'); if (rc) { rc.classList.add('hot'); later(() => rc.classList.remove('hot'), 700); }
+  scene.querySelectorAll('.ly-mist, .ly-mist2').forEach((m) => { m.classList.remove('surge'); void m.offsetWidth; m.classList.add('surge'); later(() => m.classList.remove('surge'), 1700); }); // the mist surges up
+  scene.querySelectorAll('.ly-ll, .ly-lr').forEach((m) => { m.classList.remove('flare'); void m.offsetWidth; m.classList.add('flare'); later(() => m.classList.remove('flare'), 1700); }); // and the far robots' lights flare
   slam(); thump();
 }
 

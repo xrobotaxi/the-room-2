@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.35
+
+- Heroes theme (desktop layers): mist surges up and the far robots' lights flare on each stomp; far layers have a soft focus; the layers sway slowly when the mouse is still (Full); a second mist drifts in front of the heroes along the bottom edge.
+
 ## 2.0.0-beta.34
 
 - Heroes theme: the beep when you send a message is gone (it was the site's new-message chime playing for your own message). The hero power sounds play for every message again, including yours.

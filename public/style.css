@@ -2415,7 +2415,7 @@ body.appview.heroes[data-hfx="full"] .msg:not(.system):nth-last-child(-n+6):nth-
 
 /* Heroes, layer 8: the cut-out layers. Every layer moves by its own amount (--d) so the picture has depth; a power layer moves with its hero. */
 .hframe.layered > img:first-child { visibility: hidden; }
-.hframe .ly, .hframe.layered img.pw { translate: calc(var(--px, 0) * var(--d, 0) * -1cqw) calc(var(--py, 0) * var(--d, 0) * -.6cqw); }
+.hframe .ly, .hframe.layered img.pw { translate: calc((var(--px, 0) + var(--sw, 0) * .3) * var(--d, 0) * -1cqw) calc((var(--py, 0) + var(--sv, 0) * .25) * var(--d, 0) * -.6cqw); }
 .hframe .ly-bg { --d: .15; scale: 1.015; }
 .hframe .ly-sl, .hframe .ly-ll, .hframe .ly-sr, .hframe .ly-lr { --d: .3; }
 .hframe .ly-mist { --d: .5; position: absolute; inset: 0; pointer-events: none; background: url(/theme/heroes/layers/mist.webp) 0 0 / 100% 100% repeat-x; animation: lymist 29s linear infinite; }
@@ -2433,3 +2433,22 @@ body.appview.heroes[data-hfx="full"] .msg:not(.system):nth-last-child(-n+6):nth-
 .hframe.layered .hmist { display: none !important; }
 body.heroes[data-hfx="off"] .hframe .ly-mist, body.heroes[data-hfx="off"] .hframe .ly-ll, body.heroes[data-hfx="off"] .hframe .ly-lr { display: none; }
 body.heroes[data-hfx="off"] .hframe .ly, body.heroes[data-hfx="off"] .hframe.layered img.pw { translate: none; }
+
+/* Heroes, layer 9: slow idle sway, soft focus on the far layers, front mist, mist surge. */
+@property --sw { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --sv { syntax: '<number>'; inherits: true; initial-value: 0; }
+@keyframes hsway { from { --sw: -1; } to { --sw: 1; } }
+@keyframes hswayv { from { --sv: -1; } to { --sv: 1; } }
+body.appview.heroes[data-hfx="full"] .heroesscene { animation: hsway 17s ease-in-out infinite alternate, hswayv 23s ease-in-out infinite alternate; }
+.hframe .ly-bg { filter: blur(.8px); }
+.hframe .ly-sl, .hframe .ly-sr, .hframe .ly-ll, .hframe .ly-lr { filter: blur(2px); }
+body.heroes[data-hfx="off"] .hframe .ly-bg, body.heroes[data-hfx="off"] .hframe .ly-sl, body.heroes[data-hfx="off"] .hframe .ly-sr { filter: none; }
+.hframe .ly-mist, .hframe .ly-mist2 { transform-origin: 50% 100%; }
+.hframe .ly-mist2 { --d: 1.7; position: absolute; inset: 0; pointer-events: none; opacity: .5; transform: scale(-1.15, 1.15) translateY(10%);
+  background: url(/theme/heroes/layers/mist.webp) 30% 0 / 100% 100% repeat-x; animation: lymist 41s linear infinite reverse; }
+.hframe .ly-mist.surge, .hframe .ly-mist2.surge { animation: lymist 29s linear infinite, lysurge 1.6s ease-out 1; }
+.hframe .ly-mist2.surge { animation: lymist 41s linear infinite reverse, lysurge 1.6s ease-out 1; }
+@keyframes lysurge { 0% { scale: 1; } 30% { scale: 1.2; } 100% { scale: 1; } }
+.hframe .ly-ll.flare, .hframe .ly-lr.flare { animation: lyflare 1.6s ease-out 1; }
+@keyframes lyflare { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+body.heroes[data-hfx="off"] .hframe .ly-mist2 { display: none; }
