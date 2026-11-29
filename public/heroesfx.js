@@ -1,7 +1,7 @@
 // Heroes (private theme): the supplied black-and-white battle picture fills the room. When someone speaks, one hero's colour power
 // (a transparent layer of the same size) fades in over it for a moment and then goes away.
-const NAMES = ['cyclops', 'rogue', 'iceman', 'nightcrawler', 'wolverine'];
-let scene = null, timers = [], seen = new Map();
+const NAMES = ['cyclops', 'rogue', 'nightcrawler', 'iceman', 'wolverine'];
+let scene = null, timers = [], turn = 0;
 
 export function start() {
   if (scene) return;
@@ -13,13 +13,12 @@ export function start() {
 }
 export function stop() {
   timers.forEach(clearTimeout); timers = [];
-  scene?.remove(); scene = null; seen = new Map();
+  scene?.remove(); scene = null; turn = 0;
 }
-// Someone spoke: the same speaker always gets the same hero (people and assistants take turns in the order they first talk).
-export function speak(key) {
+// Every message sets off the next hero in the loop: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then Cyclops again.
+export function speak() {
   if (!scene) return;
-  if (!seen.has(key)) seen.set(key, seen.size % NAMES.length);
-  const i = seen.get(key), el = scene.querySelector('.pw-' + NAMES[i]); if (!el) return;
+  const i = turn++ % NAMES.length, el = scene.querySelector('.pw-' + NAMES[i]); if (!el) return;
   el.classList.add('on'); clearTimeout(timers[i]);
   timers[i] = setTimeout(() => el.classList.remove('on'), 1200);
 }
