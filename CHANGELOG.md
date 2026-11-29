@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.18
+
+- The Work box (open tasks, Super Collab badge, Open Work board button) is gone from the bottom-left panel; only Delete room is left there. The Work board still opens from the Work board button under the room name.
+
 ## 2.0.0-beta.17
 
 - Heroes theme: Nightcrawler's eyes flicker yellow just before he vanishes. Wolverine's eyes blaze white and his claws slide out slowly, then snap out fast.

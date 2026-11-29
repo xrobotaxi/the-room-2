@@ -4392,6 +4392,8 @@ async function renderRoom(roomId, rooms, notice) {
   // The Work box in the left panel: a small summary of the Work board (open tasks, team tasks, anything waiting on a person) and the button that opens it.
   // It replaces the old To-do list and Team board panels: the Work board is the one place for tasks, team tasks, room memory and recaps.
   const workPanel = () => {
+    return null; // removed from the left panel at the owner's request: the Work board opens from the Work board button under the room name
+    // eslint-disable-next-line no-unreachable
     if (!workShown()) return null;
     const tasks = view.room.tasks || [], b = view.room.board, today = workToday();
     const open = tasks.filter((t) => !t.done).length, late = tasks.filter((t) => t.due && !t.done && t.due < today).length;
