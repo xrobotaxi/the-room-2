@@ -28,15 +28,13 @@ const SVG = `<svg class="hsvg" viewBox="0 0 1600 900" preserveAspectRatio="xMidY
   <filter id="hglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
 </defs>
 <rect width="1600" height="900" fill="url(#hbg)"/><rect width="1600" height="900" fill="url(#hhaze)"/>
-${leg(430, 800, .62, .35)}${leg(640, 790, .5, .3)}${leg(960, 790, .5, .3)}${leg(1170, 800, .62, .35)}
-<rect y="800" width="1600" height="100" fill="#0b0b0e"/><line x1="0" y1="800" x2="1600" y2="800" stroke="#3a3b44" stroke-width="2"/>
+<image href="/theme/heroes-bg.webp" x="0" y="0" width="1600" height="900" preserveAspectRatio="xMidYMax slice"/>
 ${hero(650, 800, 'side')}${hero(770, 800, 'up')}${hero(890, 800, 'fwd')}${hero(1010, 800, 'hip')}
 <!-- the four powers: each is grey/invisible until its hero's turn, then lights up in colour -->
 <g class="pw pw0"><path d="M660 614 L-200 614" stroke="#ff2b2b" stroke-width="22" opacity=".55" filter="url(#hglow)"/><path d="M660 614 L-200 614" stroke="#ff6a5a" stroke-width="7"/><circle cx="660" cy="614" r="14" fill="#ff2b2b" filter="url(#hglow)"/></g>
 <g class="pw pw1"><path d="M808 586 L790 520 L826 480 L800 420 L840 360 L818 290 L850 220 L832 120 L860 0" stroke="#ffd23f" stroke-width="14" fill="none" opacity=".5" filter="url(#hglow)"/><path d="M808 586 L790 520 L826 480 L800 420 L840 360 L818 290 L850 220 L832 120 L860 0 M826 480 L880 450 L900 400 M818 290 L770 260 L780 200" stroke="#fff3b0" stroke-width="4" fill="none" stroke-linejoin="round"/></g>
 <g class="pw pw2"><g fill="#5ad8ff" opacity=".85"><polygon points="944,662 1060,610 1040,664"/><polygon points="944,672 1100,676 1060,708"/><polygon points="944,682 1050,740 1020,712"/><polygon points="944,652 1090,560 1076,620"/></g><g fill="#d8f6ff"><polygon points="960,664 1030,636 1022,664"/><polygon points="960,676 1060,680 1040,696"/></g><circle cx="944" cy="676" r="30" fill="#5ad8ff" opacity=".4" filter="url(#hglow)"/></g>
 <g class="pw pw3"><g fill="#b57bff"><circle cx="1010" cy="780" r="46" opacity=".5" filter="url(#hglow)"/><circle cx="984" cy="760" r="22" opacity=".7"/><circle cx="1040" cy="754" r="18" opacity=".7"/><circle cx="1014" cy="730" r="14" opacity=".8"/><circle cx="1000" cy="700" r="10" opacity=".8"/></g><g stroke="#e0c8ff" stroke-width="4" fill="none" opacity=".7"><path d="M960 800 Q1010 700 1060 800"/></g></g>
-${leg(90, 905, 2.1)}${leg(1510, 905, 2.1)}${leg(-120, 905, 2.6)}${leg(1720, 905, 2.6)}
 </svg>`;
 
 export function start() {
