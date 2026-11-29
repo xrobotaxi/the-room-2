@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.36
+
+- Fixed: Themes did nothing in the Heroes theme (a missing helper broke the dialog). Added very quiet looping background music (Heroes theme); the Themes window has a Background music box, and the speaker button and the Off effects setting silence it too.
+
 ## 2.0.0-beta.35
 
 - Heroes theme (desktop layers): mist surges up and the far robots' lights flare on each stomp; far layers have a soft focus; the layers sway slowly when the mouse is still (Full); a second mist drifts in front of the heroes along the bottom edge.

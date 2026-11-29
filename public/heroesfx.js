@@ -57,7 +57,7 @@ export function stop() {
   timers.forEach(clearTimeout); timers = []; extra.forEach(clearTimeout); extra = [];
   clearInterval(embIv); cancelAnimationFrame(embRaf); embRaf = 0; emb = []; embers = null; cancelAnimationFrame(drainRaf); drainRaf = 0; streams = []; drainC = null;
   document.removeEventListener('pointerdown', audioUnlock, true); document.removeEventListener('keydown', audioUnlock, true); try { rumble?.s.stop(); rumble?.l.stop(); } catch { /* already stopped */ } rumble = null; try { ac?.close(); } catch { /* already closed */ } ac = null; master = null;
-  clearInterval(boilIv); boilIv = 0; boilSvg?.remove(); boilSvg = null; document.body.removeAttribute('data-hboil'); document.body.removeAttribute('data-hdesk'); removeEventListener('pointermove', onMove); removeEventListener('deviceorientation', onTilt); cancelAnimationFrame(pRaf); pRaf = 0;
+  clearInterval(boilIv); boilIv = 0; boilSvg?.remove(); boilSvg = null; document.body.removeAttribute('data-hboil'); document.body.removeAttribute('data-hdesk'); removeEventListener('pointermove', onMove); removeEventListener('deviceorientation', onTilt); cancelAnimationFrame(pRaf); pRaf = 0; if (mus) { mus.pause(); mus = null; }
   document.removeEventListener('input', onType, true); document.removeEventListener('keydown', onSend, true); document.removeEventListener('submit', onSend, true); ring?.remove(); ring = null;
   scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
@@ -257,7 +257,7 @@ function audioUnlock() {
   try {
     if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ac = new C(); master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination); }
     loadSamples();
-    if (ac.state !== 'running') ac.resume().then(rumbleSync).catch(() => {});
+    if (ac.state !== 'running') ac.resume().then(rumbleSync).catch(() => {}); else rumbleSync();
   } catch { /* no audio here */ }
 }
 function nbuf() { if (!ac._nb) { const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ac._nb = b; } return ac._nb; }
@@ -278,7 +278,15 @@ function sfx(name, vol = 1) {
 }
 const thump = () => { if (ac && ac.state === 'running' && sndOk()) sample('stomp', 1, .6); };
 // An optional, very quiet low rumble under the scene (off unless switched on in the Themes window).
+// Background music: one quiet looping track. It starts once the browser has allowed audio (after your first click or key) and stops with the speaker button, the Off setting or its own box.
+let mus = null;
+function musicSync() {
+  const want = !!ac && ac.state === 'running' && sndOk() && lsGet('hmusic', 'on') !== 'off';
+  if (want) { if (!mus) { mus = new Audio('/sfx/h-music.mp3'); mus.loop = true; mus.volume = 0; } if (mus.paused) mus.play().catch(() => {}); const g = () => { if (!mus || mus.paused) return; mus.volume = Math.min(.07, mus.volume + .01); if (mus.volume < .07) setTimeout(g, 150); }; g(); }
+  else if (mus && !mus.paused) { mus.pause(); mus.volume = 0; }
+}
 function rumbleSync() {
+  musicSync();
   if (!ac) return; const want = ac.state === 'running' && sndOk() && lsGet('hrumble', 'off') === 'on';
   if (want && !rumble) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); s.buffer = nbuf(); s.loop = true; f.type = 'lowpass'; f.frequency.value = 140; g.gain.value = .0001; l.frequency.value = .15; lg.gain.value = 60; l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); g.connect(master); g.gain.setTargetAtTime(.22, ac.currentTime, 1.5); s.start(); l.start(); rumble = { s, l, g }; }
   else if (!want && rumble) { const r = rumble; rumble = null; r.g.gain.setTargetAtTime(.0001, ac.currentTime, .4); setTimeout(() => { try { r.s.stop(); r.l.stop(); } catch { /* already stopped */ } }, 1500); }

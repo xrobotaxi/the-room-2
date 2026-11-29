@@ -1305,6 +1305,7 @@ const rainOn = () => packName() === 'rain';
 const matrixOn = () => packName() === 'matrix';
 const hiphopOn = () => packName() === 'hiphop';
 const heroesOn = () => packName() === 'heroes';
+const heroesPref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }; // a Heroes setting from localStorage
 const heroesFx = () => { try { const v = localStorage.getItem('hfx'); return v === 'off' || v === 'lite' ? v : 'full'; } catch { return 'full'; } }; // Heroes effects: off, lite or full (default)
 // Neon Downpour: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
@@ -3048,7 +3049,8 @@ function themesDialog() {
     heroesOn() ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
       h('div', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: heroesFx() === v ? 'primary' : '', onclick: () => { try { localStorage.setItem('hfx', v); } catch { /* storage unavailable */ } document.body.dataset.hfx = v; themesDialog(); } }, t))),
       h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hsfx', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hsfx', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Heroes sound effects (the speaker button still mutes them)')),
-      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hrumble', 'off') === 'on', onchange: (e) => { try { localStorage.setItem('hrumble', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Quiet background rumble (off unless you turn it on)'))) : null,
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hrumble', 'off') === 'on', onchange: (e) => { try { localStorage.setItem('hrumble', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Quiet background rumble (off unless you turn it on)')),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hmusic', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hmusic', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Background music (very quiet; the speaker button and Off also silence it)'))) : null,
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }
