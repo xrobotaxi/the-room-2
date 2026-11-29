@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.21
+
+- Heroes theme, layer 2: the loop now ends with a group move where all five powers fire together with all five sound words; an Off / Lite / Full effects switch in the Themes window; halftone dots and film grain; a slowly breathing camera and a soft red alarm glow; each new message gets a rotating border in the colour of the hero it set off.
+
 ## 2.0.0-beta.20
 
 - Heroes theme: caption boxes are smaller and see-through (solid on hover) so the art shows; the Rogue, Iceman and Nightcrawler sound-effect words moved off the faces and powers.

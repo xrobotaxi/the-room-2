@@ -30,24 +30,38 @@ export function start() {
     e.style.cssText = `left:${x / 25.6}%;top:${y / 14.4}%;width:${ew / 25.6}%;height:${eh / 14.4}%;transform:translate(-50%,-50%) rotate(${r}deg)`; frame.append(e);
   }
   for (const f of ['idle-nc-off.webp', 'cyclops.png']) new Image().src = '/theme/heroes/' + f; // ready for when Nightcrawler leaves the frame
-  scene.append(frame); document.body.prepend(scene);
+  scene.append(frame);
+  for (const c of ['hhalf', 'hgrain', 'halarm']) { const d = document.createElement('div'); d.className = c; scene.append(d); } // halftone dots, film grain, alarm glow
+  document.body.prepend(scene);
 }
 export function stop() {
   timers.forEach(clearTimeout); timers = [];
   scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
-// Every message sets off the next hero in the loop: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then Cyclops again.
-export function speak() {
+const fx = () => document.body.dataset.hfx || 'full'; // the owner's effects setting: off, lite or full
+// Every message sets off the next hero in the loop: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then all five together, then Cyclops again.
+export function speak(_who, msgEl) {
   if (!scene) return;
-  const i = turn++ % NAMES.length, name = NAMES[i], els = [...scene.querySelectorAll('.pw-' + name)]; if (!els.length) return;
+  const step = turn++ % (NAMES.length + 1), all = step === NAMES.length;
+  if (msgEl && fx() !== 'off') aura(msgEl, all ? null : NAMES[step]);
+  if (all) NAMES.forEach((n) => run(n, false)); else run(NAMES[step], true);
+}
+// The message that set off a power gets a border in that hero's colour (all five colours for the group move). Only the newest few keep it.
+function aura(el, name) {
+  el.style.setProperty('--aura', name ? POP[name][1] : '#fff'); el.classList.add('haura'); el.classList.toggle('hall', !name);
+  const live = [...document.querySelectorAll('.msg.haura')]; live.slice(0, -5).forEach((m) => m.classList.remove('haura', 'hall'));
+}
+function run(name, solo) {
+  const i = NAMES.indexOf(name), els = [...scene.querySelectorAll('.pw-' + name)]; if (!els.length) return;
   const eyes = [...scene.querySelectorAll('.eye-' + name)];
-  popWord(name);
+  if (fx() !== 'off') popWord(name);
   if (name === 'cyclops') beamHit();
   clearTimeout(timers[i]);
   const fire = (ms, after) => { els.forEach((el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }); timers[i] = setTimeout(() => { els.forEach((el) => el.classList.remove('on')); after?.(); }, ms); };
   if (name === 'nightcrawler') {
-    // His eyes flicker yellow, and only then does he vanish in a puff of smoke.
+    // His eyes flicker yellow, and only then does he vanish in a puff of smoke. (In the group move he stays put so everyone is in the picture.)
     eyes.forEach((e) => { e.classList.remove('flick'); void e.offsetWidth; e.classList.add('flick'); });
+    if (!solo) { timers[i] = setTimeout(() => eyes.forEach((e) => e.classList.remove('flick')), 600); fire(1500); return; }
     timers[i] = setTimeout(() => {
       eyes.forEach((e) => e.classList.remove('flick'));
       base.src = '/theme/heroes/idle-nc-off.webp'; cy.src = '/theme/heroes/cyclops.png';
@@ -57,7 +71,7 @@ export function speak() {
     // Eyes burn white, claws slide out slowly and then snap the rest of the way.
     eyes.forEach((e) => { e.classList.remove('glow'); void e.offsetWidth; e.classList.add('glow'); });
     fire(2400, () => eyes.forEach((e) => e.classList.remove('glow')));
-  } else fire(1200);
+  } else fire(solo ? 1200 : 1500);
 }
 
 // Sound-effect word on a starburst, near the hero whose turn it is. It floats above the page (not behind the panels) and is sized from the picture.
@@ -70,12 +84,13 @@ function popWord(name) {
 }
 // Cyclops: a muzzle flash at the visor, a small jolt, and sparks where the beam lands.
 function beamHit() {
+  const m = fx(); if (m === 'off') return;
   const frame = scene.querySelector('.hframe');
-  flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
-  clearTimeout(shakeT); frame.classList.remove('hshake'); void frame.offsetWidth; frame.classList.add('hshake'); shakeT = setTimeout(() => frame.classList.remove('hshake'), 200);
+  if (m === 'full') { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); }
+  if (m === 'full') { clearTimeout(shakeT); frame.classList.remove('hshake'); void frame.offsetWidth; frame.classList.add('hshake'); shakeT = setTimeout(() => frame.classList.remove('hshake'), 200); }
   setTimeout(() => {
     if (!sparks) return;
-    for (let k = 0; k < 44; k++) { const a = Math.PI + (Math.random() - 0.5) * 2.6, v = 140 + Math.random() * 380; parts.push({ x: 1095, y: 280, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, life: 0.35 + Math.random() * 0.4, age: 0 }); }
+    for (let k = 0, n = m === 'full' ? 44 : 14; k < n; k++) { const a = Math.PI + (Math.random() - 0.5) * 2.6, v = 140 + Math.random() * 380; parts.push({ x: 1095, y: 280, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, life: 0.35 + Math.random() * 0.4, age: 0 }); }
     if (!raf) { let last = performance.now(); const tick = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; const c = sparks?.getContext('2d'); if (!c) { raf = 0; return; }
       c.clearRect(0, 0, 1280, 720); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';

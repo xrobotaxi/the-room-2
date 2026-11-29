@@ -2298,8 +2298,8 @@ body.appview.heroes .heroesscene::before { content: ''; position: absolute; inse
 @keyframes clawsR { 0% { clip-path: circle(0% at 68.8% 67.9%); } 55% { clip-path: circle(4% at 68.8% 67.9%); } 100% { clip-path: circle(20% at 68.8% 67.9%); } }
 
 /* Heroes, layer 1 of effects: caption-box messages, message slam, sound-effect pops, colour bloom, Cyclops's beam hit */
-body.appview.heroes .msg:not(.system) { background: rgba(236, 235, 230, .4); color: #000; border: 2px solid #000; border-radius: 0; box-shadow: 3px 3px 0 #000; padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
-body.appview.heroes .msg:not(.system):hover { background: rgba(236, 235, 230, .92); }
+body.appview.heroes .msg:not(.system) { --mbg: rgba(236, 235, 230, .4); background: var(--mbg); color: #000; border: 2px solid #000; border-radius: 0; box-shadow: 3px 3px 0 #000; padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
+body.appview.heroes .msg:not(.system):hover { --mbg: rgba(236, 235, 230, .92); }
 body.appview.heroes .msg:not(.system):nth-of-type(even) { rotate: .3deg; }
 body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #000; }
 body.appview.heroes .msg:not(.system) .when, body.appview.heroes .msg:not(.system) .tag { color: #444; border-color: #444; }
@@ -2318,3 +2318,25 @@ body.appview.heroes .hpop { position: fixed; z-index: 3500; transform: translate
 @keyframes hmuzzle { 0% { opacity: 0; scale: .3; } 25% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.5; } }
 .hframe.hshake { animation: hshake .2s linear 1; }
 @keyframes hshake { 0%, 100% { translate: 0 0; } 20% { translate: -3px 2px; } 40% { translate: 3px -2px; } 60% { translate: -2px -1px; } 80% { translate: 2px 1px; } }
+
+/* Heroes, layer 2: effects switch (Off / Lite / Full), halftone, film grain, breathing camera, alarm glow, hero-coloured message borders. */
+@property --aura-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.hhalf, .hgrain, .halarm { position: absolute; inset: 0; pointer-events: none; }
+.hhalf { background-image: radial-gradient(circle at center, #000 0 1.6px, transparent 2px); background-size: 9px 9px; opacity: .3; mix-blend-mode: multiply; -webkit-mask-image: radial-gradient(ellipse at 50% 55%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse at 50% 55%, transparent 35%, #000 100%); }
+.hgrain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 220px 220px; opacity: .11; mix-blend-mode: overlay; animation: hgrain .8s steps(8) infinite; }
+@keyframes hgrain { 0% { background-position: 0 0; } 12% { background-position: -40px 25px; } 25% { background-position: 30px -60px; } 37% { background-position: -70px -20px; } 50% { background-position: 55px 45px; } 62% { background-position: -25px 70px; } 75% { background-position: 80px -35px; } 87% { background-position: -55px -75px; } 100% { background-position: 0 0; } }
+.halarm { background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(210, 25, 25, .5) 100%); mix-blend-mode: screen; opacity: .2; animation: halarm 7s ease-in-out infinite; }
+@keyframes halarm { 0%, 100% { opacity: .12; } 30% { opacity: .38; } 45% { opacity: .22; } 70% { opacity: .42; } }
+body.appview.heroes .heroesscene { transform-origin: 50% 100%; animation: hbreathe 24s ease-in-out infinite; }
+@keyframes hbreathe { 0%, 100% { scale: 1; } 50% { scale: 1.05; } }
+body.appview.heroes .msg.haura { border-color: transparent; background: linear-gradient(var(--mbg), var(--mbg)) padding-box, conic-gradient(from var(--aura-angle), var(--aura), #111 25%, var(--aura) 50%, #111 75%, var(--aura)) border-box; box-shadow: 3px 3px 0 #000, 0 0 9px var(--aura); animation: haura 4s linear infinite; }
+body.appview.heroes .msg.haura.hall { background: linear-gradient(var(--mbg), var(--mbg)) padding-box, conic-gradient(from var(--aura-angle), #ff3b30, #ffc928, #b57bff, #58d6ff, #e8e8f0, #ff3b30) border-box; }
+body.appview.heroes .msg.haura.hnew { animation: hslam .5s cubic-bezier(.2, 1.7, .35, 1) both, haura 4s linear infinite; }
+@keyframes haura { to { --aura-angle: 360deg; } }
+/* the switch: Lite keeps the sound words, slam and coloured borders but drops the grain, breathing, glow and jolts; Off keeps only the art and the power colours */
+body.heroes[data-hfx="lite"] .hgrain, body.heroes[data-hfx="lite"] .halarm, body.heroes[data-hfx="off"] .hgrain, body.heroes[data-hfx="off"] .halarm, body.heroes[data-hfx="off"] .hhalf { display: none; }
+body.appview.heroes[data-hfx="lite"] .heroesscene, body.appview.heroes[data-hfx="off"] .heroesscene { animation: none; }
+body.appview.heroes[data-hfx="off"] .hpop { display: none; }
+body.appview.heroes[data-hfx="off"] .msg.hnew, body.appview.heroes[data-hfx="off"] .msg.haura, body.appview.heroes[data-hfx="off"] .msg.haura.hnew { animation: none; }
+body.appview.heroes[data-hfx="off"] .msg.haura { background: var(--mbg); border-color: #000; box-shadow: 3px 3px 0 #000; }
+body.appview.heroes[data-hfx="off"] .hframe img.pw:not(.pw-wolverine).on { animation: none; }
