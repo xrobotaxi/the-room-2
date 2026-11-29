@@ -2142,6 +2142,33 @@ test('The ChatGPT group chat alternative page is live, indexable, in the sitemap
   assert.ok((await (await fetch(`${base}/`)).text()).includes('<a href="/chatgpt-group-chat-alternative">ChatGPT group chat alternative</a>'));
 });
 
+test('The five topic pages are live, indexable, in the sitemap, linked to each other, and keep to the brief', async () => {
+  const pages = {
+    'compare-ai-models': ['Compare ChatGPT, Claude, Gemini and Grok Side by Side | 2Bot2', 'Ask every AI the same question. Compare the answers side by side.'],
+    'best-ai-for-each-task': ['Use the Best AI for Each Task in One Room | 2Bot2', 'The right AI for each job, in one conversation.'],
+    'ai-second-opinion': ['Get a Second Opinion from Another AI | 2Bot2', 'Do not trust one AI. Get a second opinion.'],
+    'all-ai-assistants-one-place': ['All Your AI Assistants in One Place | 2Bot2', 'Stop copy-pasting between tabs.'],
+    'ai-group-chat': ['Group Chat with Multiple AIs | 2Bot2', 'One room for you, your people, and all your AIs.'],
+  };
+  const sm = await (await fetch(`${base}/sitemap.xml`)).text();
+  for (const [slug, [title, h1]] of Object.entries(pages)) {
+    const r = await fetch(`${base}/${slug}`);
+    assert.equal(r.status, 200, slug);
+    assert.equal(r.headers.get('x-robots-tag'), null, slug);
+    const page = await r.text();
+    assert.ok(page.includes(`<title>${title}</title>`), slug);
+    assert.ok(page.includes(`<h1>${h1}</h1>`) && page.match(/<h1>/g).length === 1, slug);
+    assert.ok(!/noindex/.test(page) && !page.includes('\u2014') && !page.includes('\u2013') && !page.includes('{{SITE}}'), slug);
+    assert.ok(page.includes(`<link rel="canonical" href="${base}/${slug}">`), slug);
+    assert.ok(page.match(/<meta name="description" content="([^"]+)"/)[1].length < 160, slug);
+    assert.ok(page.includes('<a href="/">Create a free room</a>') && page.includes('<a href="/pricing">pricing</a>'), slug);
+    assert.ok(!/\$\d/.test(page), 'no prices on ' + slug);
+    assert.ok(!/LocalBusiness|PostalAddress/.test(page), slug);
+    for (const other of Object.keys(pages)) if (other !== slug) assert.ok(page.includes(`href="/${other}"`), `${slug} links to ${other}`);
+    assert.ok(sm.includes(`<loc>${base}/${slug}</loc>`), slug);
+  }
+});
+
 test('Shared files reach assistants as short-lived links: the link opens the file without signing in, and stops working when it expires or the file is deleted', async () => {
   const ed = await newPerson('Ed');
   const room = (await ed.post('/api/rooms', { name: 'Files' })).body.room;

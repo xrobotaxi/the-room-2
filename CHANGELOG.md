@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-alpha.N`. Newest first.
 
+## 2.0.0-alpha.426
+- Five new pages for people searching by topic instead of by name: /compare-ai-models, /best-ai-for-each-task, /ai-second-opinion, /all-ai-assistants-one-place and /ai-group-chat. Each is in the sitemap, links to the home page, pricing and the other four, and is sent to IndexNow. No existing page changed.
+
 ## 2.0.0-alpha.425
 - One-time correction on the owner's test account: 500 top-up replies left behind by a refund made before refunds were handled are removed. It runs once and touches only that account.
 
