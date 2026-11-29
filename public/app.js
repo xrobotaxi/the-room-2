@@ -4235,6 +4235,62 @@ async function renderRoom(roomId, rooms, notice) {
       voice.err ? h('p', { class: 'small warn' }, voice.err) : null,
       h('p', { class: 'muted small' }, 'Sound goes directly between the people in the call. The AI assistants do not hear it.'));
   };
+  // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
+  // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
+  let workOpen = false;
+  const workToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
+  function drawWork() {
+    const can = isPro(), today = workToday();
+    const tasks = (view.room.tasks || []).map((t) => ({ ...t, late: Boolean(t.due && !t.done && t.due < today) }));
+    const b = view.room.board, kidsOf = (id) => (b ? b.tasks.filter((t) => t.parent === id) : []);
+    // Team-task parts count as work too: verified is done, being checked is nearly there, claimed is under way.
+    const partPct = (t) => (t.status === 'verified' ? 100 : t.status === 'review' ? 80 : t.status === 'claimed' ? 40 : 0);
+    const team = b ? b.tasks.filter((t) => !t.parent).map((r) => { const kids = kidsOf(r.id); const pct = r.status === 'verified' ? 100 : kids.length ? Math.round(kids.reduce((n, k) => n + partPct(k), 0) / kids.length) : partPct(r); return { ...r, kids, pct }; }) : [];
+    const units = [...tasks.map((t) => ({ owner: t.owner, pct: t.pct, status: t.status, late: t.late })),
+      ...team.flatMap((r) => (r.kids.length ? r.kids : [r]).map((k) => ({ owner: k.owner || k.lead || null, pct: partPct(k), status: k.status === 'verified' ? 'done' : k.status === 'open' ? 'todo' : 'doing', late: false })))];
+    const n = units.length, count = (f) => units.filter(f).length;
+    const overall = n ? Math.round(units.reduce((s, u) => s + u.pct, 0) / n) : 0;
+    const tile = (num, label, cls = '') => h('div', { class: 'wbtile ' + cls }, h('b', {}, String(num)), h('span', {}, label));
+    const who = new Map();
+    for (const u of units) { const k = u.owner || 'Nobody yet'; const w = who.get(k) || { open: 0, done: 0, sum: 0, n: 0 }; w.n++; w.sum += u.pct; if (u.status === 'done') w.done++; else w.open++; who.set(k, w); }
+    const save = async (id, patch) => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${id}/update`, patch)).tasks; } catch (ex) { msg.textContent = ex.message; } drawSide(); };
+    const msg = h('p', { class: 'error', role: 'alert' });
+    const names = [...new Set([...view.members.map((m) => m.name), ...[...(view.my_agents || []), ...(view.other_agents || [])].map((a) => a.label)])];
+    const ownerPick = (t) => h('select', { 'aria-label': 'Owner of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { owner: e.target.value }) },
+      h('option', { value: '' }, 'Nobody yet'), [...new Set([...names, ...(t.owner ? [t.owner] : [])])].map((x) => h('option', { value: x, ...(x === t.owner ? { selected: true } : {}) }, x)));
+    const statusPick = (t) => h('select', { class: 'wbstatus ' + t.status, 'aria-label': 'Status of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { status: e.target.value }) },
+      [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']].map(([v, l]) => h('option', { value: v, ...(v === t.status ? { selected: true } : {}) }, l)));
+    const pctPick = (t) => h('select', { 'aria-label': 'Progress of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { pct: Number(e.target.value) }) },
+      [...new Set([0, 25, 50, 75, 100, t.pct])].sort((x, y) => x - y).map((v) => h('option', { value: v, ...(v === t.pct ? { selected: true } : {}) }, v + '%')));
+    const duePick = (t) => h('input', { type: 'date', value: t.due || '', 'aria-label': 'Due date of ' + t.text, class: t.late ? 'late' : '', ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { due: e.target.value }) });
+    const row = (t) => h('div', { class: 'wbrow' + (t.done ? ' done' : '') + (t.late ? ' late' : '') },
+      h('div', { class: 'wbname' }, h('span', {}, t.text), t.late ? h('span', { class: 'bchip bneed' }, 'Late') : null), ownerPick(t), statusPick(t),
+      h('div', { class: 'wbprog' }, workBar(t.pct, t.done ? 'ok' : t.late ? 'bad' : ''), pctPick(t)), duePick(t),
+      can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove ' + t.text, title: 'Remove', onclick: async () => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)).tasks; } catch { /* already gone */ } drawSide(); } }, '×') : h('span', {}));
+    const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
+    const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text })).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); document.querySelector('.workboard .taskadd input')?.focus(); } }, input, h('button', { class: 'primary' }, 'Add'));
+    const teamRow = (t, kid) => { const [label, cls] = boardState(t); return h('div', { class: 'wbrow team' + (kid ? ' kid' : '') + (t.status === 'verified' ? ' done' : '') },
+      h('div', { class: 'wbname' }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
+      h('div', { class: 'wbprog' }, workBar(kid ? partPct(t) : t.pct, t.status === 'verified' ? 'ok' : ''), h('span', { class: 'muted small' }, (kid ? partPct(t) : t.pct) + '%')), h('span', {}), h('span', {})); };
+    dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard' },
+      h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')),
+      h('div', { class: 'wbtiles' }, tile(n, n === 1 ? 'Task' : 'Tasks'), tile(count((u) => u.status === 'done'), 'Done', 'ok'), tile(count((u) => u.status === 'doing'), 'In progress'), tile(count((u) => u.status === 'todo'), 'To do'), tile(count((u) => u.late), 'Late', count((u) => u.late) ? 'bad' : '')),
+      h('div', { class: 'wbtotal' }, h('div', { class: 'row spread' }, h('strong', {}, 'Overall progress'), h('strong', {}, overall + '%')), workBar(overall, overall === 100 && n ? 'ok' : '')),
+      who.size ? h('div', { class: 'stack' }, h('h3', {}, 'Who is doing what'), h('div', { class: 'wbwho' }, [...who].sort((x, y) => y[1].open - x[1].open).map(([name, w]) => h('div', { class: 'wbwhorow' },
+        h('span', { class: 'wbwhoname' }, name), h('span', { class: 'muted small' }, `${w.open} open · ${w.done} done`), workBar(Math.round(w.sum / w.n), w.open ? '' : 'ok'))))) : null,
+      h('div', { class: 'stack' }, h('h3', {}, 'Tasks'),
+        tasks.length ? h('div', { class: 'wbtable' }, h('div', { class: 'wbrow head' }, h('span', {}, 'Task'), h('span', {}, 'Owner'), h('span', {}, 'Status'), h('span', {}, 'Progress'), h('span', {}, 'Due'), h('span', {})), tasks.map(row))
+          : h('p', { class: 'muted small' }, can ? 'No tasks yet. Add the first one below, or ask an AI assistant to add the things you agree on.' : 'No tasks yet.'),
+        can ? add : h('p', { class: 'muted small' }, 'Adding and changing tasks is part of the Pro plan.'), msg),
+      team.length ? h('div', { class: 'stack' }, h('h3', {}, 'Team tasks your AIs are running'), h('div', { class: 'wbtable' }, team.flatMap((r) => [teamRow(r, false), ...r.kids.map((k) => teamRow(k, true))])),
+        h('p', { class: 'muted small' }, 'The AIs move these along themselves. Open one from the Team board in the room to step in.')) : null));
+  }
+  function workDialog() {
+    workOpen = true; drawWork();
+    if (!dialog.open) { dialog.addEventListener('close', () => { workOpen = false; }, { once: true }); dialog.showModal(); }
+  }
   // Pro: the room's to-do list. People and assistants (a line starting "TASK:") add to it; anyone can check items off.
   const tasksPanel = () => {
     const tasks = view.room.tasks || [], can = isPro();
@@ -4341,6 +4397,8 @@ async function renderRoom(roomId, rooms, notice) {
   }
 
   function drawSide() {
+    // The work board follows the room live, but never while someone is typing or picking in it.
+    if (workOpen && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
     drawTyping();
     neonMap(view);
     fill(quietSlot, sharpLine(), quietLine(), themeShareLine());
@@ -4401,6 +4459,7 @@ async function renderRoom(roomId, rooms, notice) {
       matrixOn() ? h('div', { class: 'mxlogo', 'aria-hidden': 'true' }, h('b', {}, 'PanaSync'), h('i', {}, '/Pro'), h('span', {}, 'P70')) : null, // the monitor's badge on the bezel
       h('div', { class: 'chathead' }, h('div', { class: 'label' }, 'YOUR AI ROOM'),
         h('div', { class: 'titlerow' }, titleEl, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
+          pref('tasks') ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null,
           pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
         taglineEl, hud, heatEl),
       themeSlot,

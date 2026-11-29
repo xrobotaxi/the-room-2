@@ -368,6 +368,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'sharpen')) return send(res, 200, core.sharpenAct(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks')) return send(res, 200, core.addTask(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks', '*', 'toggle')) { await readJson(req); return send(res, 200, core.toggleTask(user, parts[1], parts[3])); }
+    if (is('POST', 'rooms', '*', 'tasks', '*', 'update')) return send(res, 200, core.updateTask(user, parts[1], parts[3], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks', '*', 'delete')) { await readJson(req); return send(res, 200, core.removeTask(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'recap')) { await readJson(req); return send(res, 200, await core.recapRoom(user, parts[1])); }
     if (is('POST', 'search')) { const b = await readJson(req); return send(res, 200, core.searchRooms(user, b.q, b.rooms)); }

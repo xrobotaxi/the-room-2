@@ -2106,3 +2106,35 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 .voicerow.talking { box-shadow: inset 0 0 0 2px var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
 .voicebtns { gap: 8px; }
 .voicebox .warn { color: var(--bad); }
+
+/* Work board: the pop-up dashboard of a room's tasks. */
+.workboard h3 { font-size: .95rem; margin: 6px 0 0; }
+.wbtiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.wbtile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.wbtile b { font-size: 1.7rem; line-height: 1.1; } .wbtile span { color: var(--muted); font-size: .82rem; }
+.wbtile.ok b { color: var(--good); } .wbtile.bad b { color: var(--bad); }
+.wbtotal { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.wbtotal .wbbar { flex: none; height: 10px; }
+.wbbar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; min-width: 60px; flex: 1; }
+.wbbar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .25s; }
+.wbbar.ok i { background: var(--good); } .wbbar.bad i { background: var(--bad); }
+.wbwho { display: flex; flex-direction: column; gap: 8px; }
+.wbwhorow { display: grid; grid-template-columns: minmax(90px, 1.2fr) minmax(110px, 1fr) 2fr; gap: 12px; align-items: center; }
+.wbwhoname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wbtable { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.wbrow { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1.2fr) 28px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+.wbrow:first-child { border-top: 0; }
+.wbrow.head { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.wbrow select, .wbrow input[type=date] { width: 100%; min-width: 0; padding: 5px 6px; font-size: .86rem; }
+.wbrow.done .wbname > span:first-child { text-decoration: line-through; opacity: .6; }
+.wbrow.team.kid .wbname { padding-left: 18px; }
+.wbname { display: flex; gap: 8px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.wbprog { display: flex; gap: 8px; align-items: center; } .wbprog select { width: 76px; flex: none; }
+.wbowner { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wbrow input.late { color: var(--bad); border-color: var(--bad); }
+.wbstatus.done { color: var(--good); } .wbstatus.doing { color: var(--accent-text, var(--accent)); }
+@media (max-width: 760px) {
+  .wbtiles { grid-template-columns: repeat(3, 1fr); }
+  .wbrow { grid-template-columns: 1fr 1fr; } .wbrow.head { display: none; } .wbrow .wbname { grid-column: 1 / -1; font-weight: 600; } .wbrow .wbprog { grid-column: 1 / -1; }
+  .wbwhorow { grid-template-columns: 1fr 1fr; } .wbwhorow .wbbar { grid-column: 1 / -1; }
+}

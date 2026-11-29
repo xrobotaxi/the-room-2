@@ -374,7 +374,9 @@ export function createCore({ db, box, cfg }) {
   const roomOwnerId = (roomId) => db.get(`SELECT user_id FROM room_members WHERE room_id = ? AND role = 'owner'`, roomId)?.user_id;
   const proRoom = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && isPro(o)); };
   const TASKS_MAX = 100;
-  const taskOut = (t) => ({ id: t.id, text: t.text, owner: t.owner || null, done: Boolean(t.done), by: t.by_name || null });
+  // A task is done, being worked on, or not started. Done always reads 100%; anything else reads what was last set (never 100).
+  const taskOut = (t) => { const done = Boolean(t.done), pct = done ? 100 : Math.max(0, Math.min(95, Number(t.pct) || 0));
+    return { id: t.id, text: t.text, owner: t.owner || null, done, by: t.by_name || null, status: done ? 'done' : (t.status === 'doing' || pct > 0 ? 'doing' : 'todo'), pct, due: t.due || null }; };
   const listTasks = (roomId) => db.all('SELECT * FROM tasks WHERE room_id = ? ORDER BY done, created', roomId).map(taskOut);
   function insertTask(roomId, text, owner, byName) {
     text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200); owner = String(owner || '').replace(/\s+/g, ' ').trim().slice(0, 60) || null;
@@ -392,7 +394,35 @@ export function createCore({ db, box, cfg }) {
   }
   function toggleTask(user, roomId, id) {
     const room = requireMember(user, roomId); requirePro(user);
-    db.run('UPDATE tasks SET done = 1 - done WHERE id = ? AND room_id = ?', String(id), room.id);
+    db.run("UPDATE tasks SET done = 1 - done, status = CASE WHEN done = 0 THEN 'done' ELSE 'todo' END, pct = CASE WHEN done = 0 THEN 100 ELSE 0 END WHERE id = ? AND room_id = ?", String(id), room.id);
+    bus.emit('room:' + room.id, { type: 'tasks' });
+    return { tasks: listTasks(room.id) };
+  }
+  // Work board: change who has a task, how far along it is, or when it is due. Status and percent always agree with each other.
+  function updateTask(user, roomId, id, body = {}) {
+    const room = requireMember(user, roomId); requirePro(user);
+    const t = db.get('SELECT * FROM tasks WHERE id = ? AND room_id = ?', String(id), room.id);
+    if (!t) throw new AppError(404, 'no_task', 'That task is no longer on the list.');
+    const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    let { text, owner, due } = t, done = Boolean(t.done), pct = done ? 100 : Math.max(0, Math.min(95, Number(t.pct) || 0)), status = done ? 'done' : (t.status === 'doing' || pct > 0 ? 'doing' : 'todo');
+    if ('text' in body) { text = clean(body.text, 200); if (!text) throw new AppError(400, 'bad_task', 'A task needs some words.'); }
+    if ('owner' in body) owner = clean(body.owner, 60) || null;
+    if ('due' in body) {
+      const d = clean(body.due, 10);
+      if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + 'T00:00:00Z')))) throw new AppError(400, 'bad_date', 'Pick a date for when it is due.');
+      due = d || null;
+    }
+    if ('status' in body) {
+      if (!['todo', 'doing', 'done'].includes(body.status)) throw new AppError(400, 'bad_status', 'Status is To do, In progress or Done.');
+      status = body.status; pct = status === 'done' ? 100 : status === 'todo' ? 0 : (pct > 0 && pct < 100 ? pct : 50);
+    }
+    if ('pct' in body) {
+      const n = Math.round(Number(body.pct) / 5) * 5;
+      if (!Number.isFinite(n) || n < 0 || n > 100) throw new AppError(400, 'bad_pct', 'Progress is a number from 0 to 100.');
+      pct = n; status = n >= 100 ? 'done' : n > 0 ? 'doing' : (status === 'done' ? 'todo' : status === 'doing' && !('status' in body) ? 'todo' : status);
+    }
+    done = status === 'done';
+    db.run('UPDATE tasks SET text = ?, owner = ?, due = ?, status = ?, pct = ?, done = ? WHERE id = ?', text, owner, due, status, done ? 100 : Math.min(pct, 95), done ? 1 : 0, t.id);
     bus.emit('room:' + room.id, { type: 'tasks' });
     return { tasks: listTasks(room.id) };
   }
@@ -2604,7 +2634,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,

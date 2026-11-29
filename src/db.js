@@ -207,6 +207,10 @@ export function openDb(dataDir) {
            CREATE INDEX IF NOT EXISTS tasks_room ON tasks (room_id, created);
            CREATE TABLE IF NOT EXISTS handoffs (room_id TEXT PRIMARY KEY, requester_id TEXT NOT NULL, requester_name TEXT NOT NULL, steps TEXT NOT NULL, idx INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);`);
   // Super Collab: the room's team board (see collab.js). One row per team task or part; parent_id links a part to what it was split from.
+  // Work board: how far along a task is and when it is due. status is 'todo' | 'doing' | 'done'; pct is 0 to 100; due is YYYY-MM-DD.
+  addCol('tasks', 'status', 'TEXT');
+  addCol('tasks', 'pct', 'INTEGER');
+  addCol('tasks', 'due', 'TEXT');
   db.exec(`CREATE TABLE IF NOT EXISTS team_tasks (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, parent_id TEXT, title TEXT NOT NULL, done_when TEXT, plan TEXT,
              status TEXT NOT NULL, owner_id TEXT, owner_name TEXT, verifier_id TEXT, verifier_name TEXT, result TEXT, notes TEXT, rejects INTEGER NOT NULL DEFAULT 0,
              nudges INTEGER NOT NULL DEFAULT 0, nudged INTEGER, by_name TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);

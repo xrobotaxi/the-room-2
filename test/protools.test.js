@@ -136,3 +136,26 @@ test('owner can switch Pro AIs and recap off for one Pro account, everything els
   await boss.post(`/api/admin/accounts/${fid}/proais`, { off: false });
   assert.equal((await friend.get('/api/pro-ais')).body.off, false);
 });
+
+test('Work board: a task carries an owner, a status, a percent and a due date, and they always agree with each other', async () => {
+  const ed = await newPerson('Ed', true), guest = await newPerson('Guest');
+  const room = (await ed.post('/api/rooms', { name: 'Board' })).body.room;
+  let tasks = (await ed.post(`/api/rooms/${room.id}/tasks`, { text: 'Write the plan' })).body.tasks;
+  const id = tasks[0].id; const up = async (b) => ed.post(`/api/rooms/${room.id}/tasks/${id}/update`, b);
+  assert.deepEqual([tasks[0].status, tasks[0].pct, tasks[0].due], ['todo', 0, null]);
+  let t = (await up({ owner: 'Claude', pct: 50, due: '2026-12-05' })).body.tasks[0];
+  assert.deepEqual([t.owner, t.status, t.pct, t.due, t.done], ['Claude', 'doing', 50, '2026-12-05', false]);
+  t = (await up({ status: 'done' })).body.tasks[0];
+  assert.deepEqual([t.status, t.pct, t.done], ['done', 100, true]);
+  t = (await up({ pct: 25 })).body.tasks[0];
+  assert.deepEqual([t.status, t.pct, t.done], ['doing', 25, false], 'lowering the percent reopens it');
+  t = (await up({ pct: 100 })).body.tasks[0]; assert.equal(t.done, true, '100 percent means done');
+  t = (await ed.post(`/api/rooms/${room.id}/tasks/${id}/toggle`)).body.tasks[0];
+  assert.deepEqual([t.status, t.pct, t.done], ['todo', 0, false], 'unticking starts it over');
+  t = (await up({ status: 'doing' })).body.tasks[0]; assert.deepEqual([t.status, t.pct], ['doing', 50]);
+  t = (await up({ due: '', owner: '' })).body.tasks[0]; assert.deepEqual([t.due, t.owner], [null, null]);
+  for (const bad of [{ due: 'tomorrow' }, { status: 'maybe' }, { pct: 140 }, { text: '   ' }]) assert.equal((await up(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await ed.post(`/api/rooms/${room.id}/tasks/nope/update`, { pct: 10 })).status, 404);
+  assert.notEqual((await guest.post(`/api/rooms/${room.id}/tasks/${id}/update`, { pct: 10 })).status, 200, 'not a member');
+  assert.equal((await ed.get(`/api/rooms/${room.id}`)).body.room.tasks[0].status, 'doing', 'the room view carries the board fields');
+});
