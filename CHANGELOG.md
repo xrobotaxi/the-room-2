@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.9
+
+- Heroes theme: a room named "Danger Room" (or "The Danger Room") is a heavy steel door in the rooms list, two plated halves meeting at a smooth steel locking wheel with bolts. Going in slides the halves apart onto a dark training grid.
+- Heroes theme: new hidden trophy, Training Session (hint: "So you trained mutants."), earned by naming or entering the Danger Room. The Heroes trophies show in the Trophies list for the owner only, like the theme.
+
 ## 2.0.0-beta.8
 
 - Heroes theme: all room rows are brushed steel; the open room is brighter silver.
