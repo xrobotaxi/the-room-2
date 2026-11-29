@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.33
+
+- Heroes theme: the scene is now built from separate layers on desktop (clean background, two distant robots with lights that flicker on, a gliding ground mist, the robot's leg and foot, and each hero), and each layer shifts by its own amount for real depth. The power effects move with their hero. Nightcrawler's layer hides while he is teleported away. Phones keep the single picture.
+
 ## 2.0.0-beta.32
 
 - Heroes theme: no hero sound when you send your own message (the picture's effects still play); other people's and the AIs' messages still make sound.

@@ -15,6 +15,14 @@ export function start() {
   { const mz = document.createElement('div'); mz.className = 'hmist m1'; const mz2 = document.createElement('div'); mz2.className = 'hmist m2'; base.after(mz, mz2); } // ground mist drifting across the floor
   { const hz = document.createElement('div'); hz.className = 'fxhaze'; base.after(hz); } // heat haze over the wreckage: sits under the power layers
   { const rc = document.createElement('div'); rc.className = 'hreactor'; rc.style.cssText = pct(1990, 448); frame.append(rc); } // the robot's glowing joint
+  // Separate cut-out layers (desktop only: a phone would run out of memory holding fourteen full-size pictures). Each moves by its own amount for depth.
+  if (matchMedia('(hover: hover)').matches) {
+    const stack = [], ly = (n) => { const i = document.createElement('img'); i.className = 'ly ly-' + n; i.src = `/theme/heroes/layers/${n}.webp`; i.alt = ''; i.decoding = 'async'; stack.push(i); return i; };
+    for (const n of ['bg', 'sl', 'sr', 'll', 'lr']) ly(n);
+    { const m = document.createElement('div'); m.className = 'ly ly-mist'; stack.push(m); }
+    for (const n of ['fl', 'leg', 'foot', 'cyclops', 'nc', 'rogue', 'iceman', 'wolverine']) ly(n);
+    base.after(...stack); frame.classList.add('layered'); ncLy = stack.find((e) => e.classList.contains('ly-nc'));
+  }
   cy = frame.querySelector('.pw-cyclops');
   // Colour bloom: each power opens outward from where it starts (percent of the picture) instead of simply fading in.
   const ORIGIN = { cyclops: [50.2, 30.8], iceman: [45, 38.3], nightcrawler: [65.6, 27.5], rogue: [3.75, 58.9] };
@@ -80,8 +88,9 @@ function run(name, solo) {
     if (!solo) { timers[i] = setTimeout(() => eyes.forEach((e) => e.classList.remove('flick')), 600); fire(1500); return; }
     timers[i] = setTimeout(() => {
       eyes.forEach((e) => e.classList.remove('flick'));
+      if (ncLy) ncLy.style.visibility = 'hidden';
       base.src = '/theme/heroes/idle-nc-off.webp'; cy.src = '/theme/heroes/cyclops.png'; puff(1680, 320);
-      fire(1200, () => { base.src = '/theme/heroes/idle.webp'; cy.src = '/theme/heroes/cyclops-behind.png'; puff(1680, 320); sfx('nightcrawler', 1); }); // the same bamf when he comes back
+      fire(1200, () => { if (ncLy) ncLy.style.visibility = ''; base.src = '/theme/heroes/idle.webp'; cy.src = '/theme/heroes/cyclops-behind.png'; puff(1680, 320); sfx('nightcrawler', 1); }); // the same bamf when he comes back
     }, 600);
   } else if (name === 'wolverine') {
     // Eyes burn white, claws slide out slowly and then snap the rest of the way.
@@ -94,6 +103,7 @@ function run(name, solo) {
 // Layer 3 effects. Each is a short-lived element inside the picture, sized in the picture's own units, and gone when it ends. Off skips them all.
 const rnd = Math.random, pct = (x, y) => `left:${(x / 25.6).toFixed(2)}%;top:${(y / 14.4).toFixed(2)}%`;
 function mk(cls, css) { const d = document.createElement('div'); d.className = 'fxb ' + cls; if (css) d.style.cssText = css; return d; }
+let ncLy = null; // Nightcrawler's cut-out, hidden while his power has him gone
 function put(el, ms) { const f = scene?.querySelector('.hframe'); if (!f) return; f.append(el); later(() => el.remove(), ms); }
 // Nightcrawler: a cloud of dark smoke with purple sparks, where he leaves and where he comes back.
 function puff(x, y) {
