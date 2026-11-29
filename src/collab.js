@@ -215,7 +215,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         const keep = ai && task.confirmed && (!dw || dw === task.done_when);
         task = touch(task, { ...(dw ? { done_when: dw } : {}), ...(plan ? { plan } : {}), ...(!task.parent_id ? { confirmed: ai && !keep ? 0 : 1 } : {}) });
         if (!task.parent_id && ai && keep) tell(roomId, `${who} updated the plan for ${T(task)}.`);
-        else if (!task.parent_id && ai) tell(roomId, `${who} wrote the plan for ${T(task)}. Nothing starts until a person confirms it: ${dw ? `done when: ${dw}. ` : ''}Press Confirm plan (above the message box, or on the team board) or say what to change.`);
+        else if (!task.parent_id && ai) tell(roomId, `${who} wrote the plan for ${T(task)}. Nothing starts until a person confirms it: ${dw ? `done when: ${dw}. ` : ''}Press Confirm plan (above the message box, or on the Work board) or say what to change.`);
         else { tell(roomId, `${who} wrote the plan for ${T(task)}.`); if (!root0.parent_id && !ai) dispatch(roomId); }
         break;
       }

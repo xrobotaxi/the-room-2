@@ -370,6 +370,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'tasks', '*', 'toggle')) { await readJson(req); return send(res, 200, core.toggleTask(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'tasks', '*', 'update')) return send(res, 200, core.updateTask(user, parts[1], parts[3], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks', '*', 'delete')) { await readJson(req); return send(res, 200, core.removeTask(user, parts[1], parts[3])); }
+    if (is('GET', 'rooms', '*', 'recaps')) return send(res, 200, core.listRecaps(user, parts[1]));
     if (is('POST', 'rooms', '*', 'recap')) { await readJson(req); return send(res, 200, await core.recapRoom(user, parts[1])); }
     if (is('POST', 'search')) { const b = await readJson(req); return send(res, 200, core.searchRooms(user, b.q, b.rooms)); }
     if (is('PUT', 'rooms', '*', 'notes')) return send(res, 200, core.setNotes(user, parts[1], (await readJson(req)).text));
@@ -507,8 +508,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (p === '/noise.png') return serveStatic(res, 'noise.png');
       if (p === '/tess/hole.webp' || p === '/tess/lattice-a.webp' || p === '/tess/lattice-b.webp') return serveStatic(res, p.slice(1));
       if (p === '/tess/intro.mp4' || p === '/tess/intro-720.mp4') return serveStatic(res, p.slice(1), { req }); // the opening cutscene; video needs byte ranges
-      if (/^\/sfx\/(alarm|door|jump|arrive|nc-[a-z]+|tc-[a-z]+)\.(mp3|webp)$/.test(p)) return serveStatic(res, p.slice(1));
-      if (/^\/theme\/cargo-[a-z]+\.webp$/.test(p)) return serveStatic(res, p.slice(1));
+      if (/^\/sfx\/(alarm|door|jump|arrive|danger-voice|nc-[a-z]+|tc-[a-z]+)\.(mp3|webp)$/.test(p)) return serveStatic(res, p.slice(1));
+      if (/^\/theme\/cargo-[a-z]+\.webp$/.test(p) || p === '/theme/danger-ring.svg') return serveStatic(res, p.slice(1));
       if (/^\/haunt\/[a-z0-9_]+\.(webp|mp3)$/.test(p)) return serveStatic(res, p.slice(1));
       if (/^\/wallpapers\/[a-z]+(-thumb)?\.(webp|mp4)$/.test(p)) return serveStatic(res, p.slice(1), { req });
       if (/^\/logos\/[a-z]+\.png$/.test(p) || p === '/sounds/miami.mp3' || p === '/sounds/ring.mp3') return serveStatic(res, p.slice(1));

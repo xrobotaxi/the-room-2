@@ -63,7 +63,7 @@ test('assistants add tasks and notes with TASK: and NOTE: lines, hand-offs run i
   const prompts = [];
   let calls = 0;
   const say = (text) => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content: text } }], content: [{ type: 'text', text }] }) });
-  app.cfg.apiFetch = async (url, o) => { calls++; prompts.push(String(o?.body || '')); return say(calls === 1 ? 'Here is a draft.\nTASK: Send the draft to Sam | Sam\nNOTE: Launch is on Friday' : calls === 2 ? 'Looks good to me.' : 'Summary\nThey drafted and reviewed a post.\nDecisions\n- None\nTo-dos\n- Send the draft to Sam'); };
+  app.cfg.apiFetch = async (url, o) => { calls++; prompts.push(String(o?.body || '')); return say(calls === 1 ? 'Here is a draft.\nTASK: Send the draft to Sam | Sam\nNOTE: Launch is on Friday' : calls === 2 ? 'Looks good to me.' : 'Summary\nThey drafted and reviewed a post.\nDecisions\n- None\nTo-dos\n- Send the draft to Sam\n- Book the launch call (Ed)'); };
   await ed.post('/api/pro-ais', { vendors: ['openai', 'anthropic'] });
   const ais = (await ed.get('/api/connections')).body.agents.filter((a) => a.api?.supplied);
   const room = (await ed.post('/api/rooms', { name: 'Handoff' })).body.room;
@@ -99,6 +99,13 @@ test('assistants add tasks and notes with TASK: and NOTE: lines, hand-offs run i
   assert.equal(rc.status, 200, JSON.stringify(rc.body)); assert.match(rc.body.recap, /Summary/);
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM supplied_replies').n, before + 1);
   assert.match(prompts.at(-1), /Open tasks/);
+  // The recap is kept in the room's recap history, and its to-dos land on the Work board (one already there is not added twice).
+  assert.equal(rc.body.tasks_added, 1);
+  const tasksNow = (await ed.get(`/api/rooms/${room.id}`)).body.room.tasks.map((t) => [t.text, t.owner]);
+  assert.deepEqual(tasksNow, [['Send the draft to Sam', 'Sam'], ['Book the launch call', 'Ed']]);
+  const hist = (await ed.get(`/api/rooms/${room.id}/recaps`)).body.recaps;
+  assert.equal(hist.length, 1); assert.equal(hist[0].kind, 'recap'); assert.match(hist[0].text, /Summary/);
+  assert.equal((await stranger.get(`/api/rooms/${room.id}/recaps`)).status, 404, 'only members see the recaps');
   assert.equal((await ed.post(`/api/rooms/${room2.id}/recap`)).status, 400, 'too little to summarize');
   app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });

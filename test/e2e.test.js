@@ -651,6 +651,8 @@ test('until the task is completed: no idle limit, rooms_complete ends the meetin
   assert.equal(done.data.assistants_released, 2);
   const view = (await ed.get(`/api/rooms/${room.id}`)).body;
   assert.ok(view.messages.some((m) => /Task complete\. Plan agreed/.test(m.text)));
+  const hist = (await ed.get(`/api/rooms/${room.id}/recaps`)).body.recaps;
+  assert.equal(hist[0].kind, 'complete'); assert.equal(hist[0].text, 'Plan agreed. Budget still open.', 'the AI\'s end-of-task summary is kept in the recap history');
   const end = await b.bot.tool('rooms_wait', { room: room.id, after_id: 0, timeout_s: 1 });
   assert.equal(end.data.ended, true);
   assert.equal(end.data.reason, 'complete');
