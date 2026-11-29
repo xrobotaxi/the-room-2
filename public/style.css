@@ -2298,9 +2298,10 @@ body.appview.heroes .heroesscene::before { content: ''; position: absolute; inse
 @keyframes clawsR { 0% { clip-path: circle(0% at 68.8% 67.9%); } 55% { clip-path: circle(4% at 68.8% 67.9%); } 100% { clip-path: circle(20% at 68.8% 67.9%); } }
 
 /* Heroes, layer 1 of effects: caption-box messages, message slam, sound-effect pops, colour bloom, Cyclops's beam hit */
-body.appview.heroes .msg:not(.system) { background: rgba(236, 235, 230, .9); color: #111; border: 2px solid #000; border-radius: 0; box-shadow: 4px 4px 0 #000; padding: 9px 14px; margin: 0 6px 16px 0; rotate: -.35deg; max-width: 560px; }
+body.appview.heroes .msg:not(.system) { background: rgba(236, 235, 230, .4); color: #000; border: 2px solid #000; border-radius: 0; box-shadow: 3px 3px 0 #000; padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
+body.appview.heroes .msg:not(.system):hover { background: rgba(236, 235, 230, .92); }
 body.appview.heroes .msg:not(.system):nth-of-type(even) { rotate: .3deg; }
-body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #111; }
+body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #000; }
 body.appview.heroes .msg:not(.system) .when, body.appview.heroes .msg:not(.system) .tag { color: #444; border-color: #444; }
 body.appview.heroes .msg:not(.system) button { color: #eceef2; }
 body.appview.heroes .msg.hnew { animation: hslam .5s cubic-bezier(.2, 1.7, .35, 1) both; }

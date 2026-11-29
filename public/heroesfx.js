@@ -3,7 +3,7 @@
 const NAMES = ['cyclops', 'rogue', 'nightcrawler', 'iceman', 'wolverine'];
 let scene = null, timers = [], turn = 0, base = null, cy = null, sparks = null, flash = null, parts = [], raf = 0, shakeT = 0;
 // word, colour, where it pops (x, y on the 2560 x 1440 picture), tilt
-const POP = { cyclops: ['ZZZAP!', '#ff3b30', 1560, 330, -8], rogue: ['SHHHK!', '#ffc928', 420, 560, -10], nightcrawler: ['BAMF!', '#b57bff', 1640, 300, 7], iceman: ['KRRRKK!', '#58d6ff', 1130, 420, -6], wolverine: ['SNIKT!', '#e8e8f0', 1330, 1130, 5] };
+const POP = { cyclops: ['ZZZAP!', '#ff3b30', 1560, 330, -8], rogue: ['SHHHK!', '#ffc928', 400, 140, -10], nightcrawler: ['BAMF!', '#b57bff', 2080, 120, 7], iceman: ['KRRRKK!', '#58d6ff', 1020, 130, -6], wolverine: ['SNIKT!', '#e8e8f0', 1330, 1130, 5] };
 const BURST = 'polygon(' + Array.from({ length: 28 }, (_, k) => { const a = (k / 28) * 6.2832, r = k % 2 ? 38 : 50; return `${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`; }).join(',') + ')';
 
 export function start() {

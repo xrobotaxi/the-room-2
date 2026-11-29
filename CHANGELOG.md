@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.20
+
+- Heroes theme: caption boxes are smaller and see-through (solid on hover) so the art shows; the Rogue, Iceman and Nightcrawler sound-effect words moved off the faces and powers.
+
 ## 2.0.0-beta.19
 
 - Heroes theme, first five effects: messages are comic caption boxes and slam in; each message pops a sound-effect word (ZZZAP, SHHHK, BAMF, KRRRKK, SNIKT) next to the hero whose turn it is; each power blooms open from where it starts instead of fading in; Cyclops's beam gets a muzzle flash, a small jolt and sparks where it lands.
