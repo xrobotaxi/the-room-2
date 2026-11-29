@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.4
+
+- Work board: the Add button now sits clear of the task box, and a mic button inside the box dictates a task by voice (where the browser supports speech recognition).
+
 ## 2.0.0-beta.3
 - Work board: a short "How the Work board works" explainer at the bottom, with five steps and an example. It is open while the board is empty and folds away once there are tasks.
 

@@ -2142,3 +2142,10 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 .wbhelp summary { cursor: pointer; font-weight: 600; }
 .wbhelp ol { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); } .wbhelp ol strong { color: var(--ink); }
 .wbexample { margin: 10px 0 0; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; }
+
+/* Work board: the Add button sits clear of the task box, and a mic button dictates into the box */
+.wbadd { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: 14px; }
+.wbfield { position: relative; width: 100%; }
+.wbfield input { width: 100%; box-sizing: border-box; padding-right: 48px; }
+.wbmic { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; min-width: 32px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: transparent; }
+.wbmic[aria-pressed="true"] { background: rgba(194, 29, 45, 0.12); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.2); }

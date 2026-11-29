@@ -4237,7 +4237,7 @@ async function renderRoom(roomId, rooms, notice) {
   };
   // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
-  let workOpen = false, workHelp = null; // workHelp: whether the explainer is open; null means "open while the board is empty"
+  let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
   const workToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
@@ -4270,7 +4270,23 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'wbprog' }, workBar(t.pct, t.done ? 'ok' : t.late ? 'bad' : ''), pctPick(t)), duePick(t),
       can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove ' + t.text, title: 'Remove', onclick: async () => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)).tasks; } catch { /* already gone */ } drawSide(); drawWork(); } }, '×') : h('span', {}));
     const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
-    const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text })).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); drawWork(); document.querySelector('.workboard .taskadd input')?.focus(); } }, input, h('button', { class: 'primary' }, 'Add'));
+    // Dictation for the task box, using the browser's own speech recognition where it has it.
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let dictBtn = null;
+    if (Speech) {
+      let rec = null, base = '';
+      dictBtn = h('button', { type: 'button', class: 'wbmic', 'aria-label': 'Dictate a task', 'aria-pressed': 'false', title: 'Dictate', onclick: () => {
+        if (rec) return rec.stop();
+        rec = new Speech(); rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
+        base = input.value ? input.value.replace(/\s*$/, ' ') : '';
+        rec.onresult = (e) => { let text = ''; for (let k = 0; k < e.results.length; k++) text += e.results[k][0].transcript; input.value = (base + text).slice(0, 200); };
+        rec.onerror = (e) => { msg.textContent = e.error === 'not-allowed' ? 'Microphone access was blocked. Allow it in your browser to dictate.' : e.error === 'no-speech' ? '' : 'Dictation stopped: ' + e.error; };
+        rec.onend = () => { rec = null; workDictating = false; dictBtn.setAttribute('aria-pressed', 'false'); input.focus(); };
+        msg.textContent = ''; workDictating = true; dictBtn.setAttribute('aria-pressed', 'true'); rec.start();
+      } });
+      dictBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+    }
+    const add = h('form', { class: 'taskadd wbadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text })).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); drawWork(); document.querySelector('.workboard .taskadd input')?.focus(); } }, h('div', { class: 'wbfield' }, input, dictBtn), h('button', { class: 'primary' }, 'Add'));
     const teamRow = (t, kid) => { const [label, cls] = boardState(t); return h('div', { class: 'wbrow team' + (kid ? ' kid' : '') + (t.status === 'verified' ? ' done' : '') },
       h('div', { class: 'wbname' }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
       h('div', { class: 'wbprog' }, workBar(kid ? partPct(t) : t.pct, t.status === 'verified' ? 'ok' : ''), h('span', { class: 'muted small' }, (kid ? partPct(t) : t.pct) + '%')), h('span', {}), h('span', {})); };
@@ -4408,7 +4424,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   function drawSide() {
     // The work board follows the room live, but never while someone is typing or picking in it.
-    if (workOpen && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
+    if (workOpen && !workDictating && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
     drawTyping();
     neonMap(view);
     fill(quietSlot, sharpLine(), quietLine(), themeShareLine());
