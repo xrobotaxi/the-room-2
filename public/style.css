@@ -2220,3 +2220,14 @@ body.appview.heroes .titletools button { background: transparent; clip-path: non
 body.appview.heroes .titletools button:hover { transform: skewX(-8deg); border-bottom-color: #fff; filter: brightness(1.4); }
 body.appview.heroes .primary, body.appview.heroes button.primary { background: linear-gradient(180deg, #f1f2f5, #b9bbc4 50%, #8e909a 52%, #c4c6ce); color: #0a0a0c; text-shadow: none; box-shadow: inset 0 0 0 1px #fff, inset 0 -3px 0 rgba(0, 0, 0, .35); }
 body.appview.heroes button:disabled { opacity: .55; }
+/* Heroes: room list rows and other tappable panels get the same steel look */
+body.appview.heroes a.roomlink, body.appview.heroes .themecard, body.appview.heroes .person, body.appview.heroes select, body.appview.heroes input[type=text], body.appview.heroes textarea {
+  border-radius: 0; }
+body.appview.heroes a.roomlink { background: linear-gradient(180deg, rgba(74, 76, 86, .55), rgba(26, 27, 32, .75)); border: 1px solid #0a0a0c; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), inset 0 -2px 0 rgba(0, 0, 0, .6); margin-bottom: 6px; }
+body.appview.heroes a.roomlink strong, body.appview.heroes a.roomlink .rname { font-family: Impact, "Arial Narrow Bold", "Arial Black", sans-serif; text-transform: uppercase; letter-spacing: .06em; font-weight: 400; }
+body.appview.heroes a.roomlink:hover { filter: brightness(1.35); transform: skewX(-3deg); }
+body.appview.heroes a.roomlink.on { background: linear-gradient(180deg, #f1f2f5, #b9bbc4 50%, #8e909a 52%, #c4c6ce); color: #0a0a0c; }
+body.appview.heroes a.roomlink.on, body.appview.heroes a.roomlink.on * { color: #0a0a0c !important; text-shadow: none !important; }
+/* on a phone (tall screen) the picture is shown as a wide strip along the bottom so the heroes stay small and never cover the text */
+@media (max-aspect-ratio: 1/1) { .hsvg { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; opacity: .55; } }

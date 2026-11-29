@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.7
+
+- Heroes theme: rooms list rows get the steel-panel look; on phones the heroes are small along the bottom instead of covering the text.
+
 ## 2.0.0-beta.6
 
 - Heroes theme: new darker robot-legs background.
