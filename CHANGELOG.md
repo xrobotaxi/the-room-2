@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.6
+
+- Heroes theme: new darker robot-legs background.
+
 ## 2.0.0-beta.5
 
 - Heroes theme: every button gets a comic-book steel look (angled corners, riveted edge, bold caps) that jumps on hover.
