@@ -12,6 +12,7 @@ export function start() {
   const frame = document.createElement('div'); frame.className = 'hframe';
   base = document.createElement('img'); base.src = '/theme/heroes/idle.webp'; base.alt = ''; frame.append(base);
   for (const n of NAMES) { const i = document.createElement('img'); i.className = 'pw pw-' + n; i.src = n === 'cyclops' ? '/theme/heroes/cyclops-behind.png' : `/theme/heroes/${n}.png`; i.alt = ''; frame.append(i); }
+  { const hz = document.createElement('div'); hz.className = 'fxhaze'; base.after(hz); } // heat haze over the wreckage: sits under the power layers
   cy = frame.querySelector('.pw-cyclops');
   // Colour bloom: each power opens outward from where it starts (percent of the picture) instead of simply fading in.
   const ORIGIN = { cyclops: [50.2, 30.8], iceman: [45, 38.3], nightcrawler: [65.6, 27.5], rogue: [3.75, 58.9] };
@@ -36,14 +37,16 @@ export function start() {
   for (const c of ['hhalf', 'hgrain', 'halarm']) { const d = document.createElement('div'); d.className = c; scene.append(d); } // halftone dots, film grain, alarm glow
   document.body.prepend(scene);
   boilStart(); addEventListener('pointermove', onMove, { passive: true }); if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') addEventListener('deviceorientation', onTilt, { passive: true });
-  loadDrain(); emberKick(); embIv = setInterval(emberKick, 1500);
+  document.addEventListener('pointerdown', audioUnlock, true); document.addEventListener('keydown', audioUnlock, true);
+  loadDrain(); emberKick(); embIv = setInterval(() => { emberKick(); rumbleSync(); }, 1500);
   ring = document.createElement('div'); ring.className = 'hcharge'; ring.setAttribute('aria-hidden', 'true'); document.body.append(ring);
   document.addEventListener('input', onType, true); document.addEventListener('keydown', onSend, true); document.addEventListener('submit', onSend, true);
 }
 export function stop() {
   timers.forEach(clearTimeout); timers = []; extra.forEach(clearTimeout); extra = [];
   clearInterval(embIv); cancelAnimationFrame(embRaf); embRaf = 0; emb = []; embers = null; cancelAnimationFrame(drainRaf); drainRaf = 0; streams = []; drainC = null;
-  clearInterval(boilIv); boilIv = 0; boilSvg?.remove(); boilSvg = null; document.body.removeAttribute('data-hboil'); removeEventListener('pointermove', onMove); removeEventListener('deviceorientation', onTilt); cancelAnimationFrame(pRaf); pRaf = 0;
+  document.removeEventListener('pointerdown', audioUnlock, true); document.removeEventListener('keydown', audioUnlock, true); try { rumble?.s.stop(); rumble?.l.stop(); } catch { /* already stopped */ } rumble = null; try { ac?.close(); } catch { /* already closed */ } ac = null; master = null;
+  clearInterval(boilIv); boilIv = 0; boilSvg?.remove(); boilSvg = null; document.body.removeAttribute('data-hboil'); document.body.removeAttribute('data-hdesk'); removeEventListener('pointermove', onMove); removeEventListener('deviceorientation', onTilt); cancelAnimationFrame(pRaf); pRaf = 0;
   document.removeEventListener('input', onType, true); document.removeEventListener('keydown', onSend, true); document.removeEventListener('submit', onSend, true); ring?.remove(); ring = null;
   scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
@@ -64,6 +67,7 @@ function run(name, solo) {
   if (name === 'cyclops') { beamHit(); later(bolts, 160); }
   if (name === 'rogue') drain();
   emberBurst(name);
+  if (name !== 'nightcrawler' || !solo) sfx(name, solo ? 1 : .45); else later(() => sfx(name, 1), 600);
   clearTimeout(timers[i]);
   const fire = (ms, after) => { els.forEach((el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }); timers[i] = setTimeout(() => { els.forEach((el) => el.classList.remove('on')); after?.(); }, ms); };
   if (name === 'nightcrawler') {
@@ -109,7 +113,7 @@ function stomp() {
   if (fx() === 'off' || !scene) return;
   for (let k = 0; k < 2; k++) put(mk('ring', `${pct(1930, 1090)};animation-delay:${k * 160}ms`), 1300);
   for (let k = 0; k < 8; k++) put(mk('smoke dust', `${pct(1930 + (rnd() - .5) * 520, 1090 + (rnd() - .5) * 60)};--dx:${((rnd() - .5) * 4).toFixed(1)}cqw;--dy:${(-2 - rnd() * 3).toFixed(1)}cqw;--s:${(.6 + rnd() * .7).toFixed(2)};animation-delay:${Math.round(rnd() * 150)}ms`), 1400);
-  slam();
+  slam(); thump();
 }
 
 // Iceman: shards fly off the end of the ice.
@@ -126,7 +130,7 @@ function bolts() {
     const d = 'M' + x1 + ',' + y1 + jag(x1, y1, x2, y2, 90, 5).map(([x, y]) => ' L' + Math.round(x) + ',' + Math.round(y)).join('');
     for (const cls of ['w', 't']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); svg.append(p); }
   }
-  scene.querySelectorAll('.fxb.bolts').forEach((o) => o.remove()); put(svg, 800);
+  scene.querySelectorAll('.fxb.bolts').forEach((o) => o.remove()); put(svg, 800); crackle();
 }
 // Rogue: golden light streams out of the ice into her fist. Start points are sampled once from the ice picture.
 let drainPts = null, drainC = null, drainRaf = 0, streams = [];
@@ -205,8 +209,8 @@ let boilSvg = null, boilIv = 0, boilSeed = 1;
 function boilStart() {
   if (boilSvg || !matchMedia('(hover: hover)').matches) return;
   boilSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); boilSvg.setAttribute('width', '0'); boilSvg.setAttribute('height', '0'); boilSvg.setAttribute('aria-hidden', 'true'); boilSvg.style.position = 'absolute';
-  boilSvg.innerHTML = '<filter id="hboil" x="-2%" y="-5%" width="104%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="1"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>';
-  document.body.append(boilSvg); const t = boilSvg.querySelector('feTurbulence');
+  boilSvg.innerHTML = '<filter id="hhaze"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="1" seed="3" result="t"><animate attributeName="baseFrequency" dur="7s" values="0.012 0.03;0.012 0.05;0.012 0.03" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" in2="t" scale="7"/></filter><filter id="hboil" x="-2%" y="-5%" width="104%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="1"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>';
+  document.body.append(boilSvg); document.body.dataset.hdesk = '1'; const t = boilSvg.querySelector('feTurbulence');
   boilIv = setInterval(() => { if (document.hidden || fx() !== 'full') { document.body.removeAttribute('data-hboil'); return; } document.body.dataset.hboil = '1'; boilSeed = boilSeed % 6 + 1; t.setAttribute('seed', boilSeed); }, 125);
 }
 // Parallax: the blurred backdrop, the picture and the embers shift by different amounts as the mouse moves (or a phone tilts, where it needs no permission). Full only.
@@ -223,6 +227,40 @@ const onTilt = (e) => { if (e.gamma == null) return; pTX = Math.max(-1, Math.min
 export function scan() {
   if (fx() !== 'full') return;
   const d = document.createElement('div'); d.className = 'hscan'; d.setAttribute('aria-hidden', 'true'); document.body.append(d); setTimeout(() => d.remove(), 900);
+}
+
+// Layer 6: sound, all made on the spot with the browser's audio (no files). Browsers keep audio locked until you click or press a key, so the first one unlocks it.
+let ac = null, master = null, rumble = null;
+const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const sndOk = () => fx() !== 'off' && lsGet('muted', '0') !== '1' && lsGet('hsfx', 'on') !== 'off'; // the speaker button, the Off setting and the Heroes sound box all silence it
+const PAN = { cyclops: .6, rogue: -.7, iceman: -.15, nightcrawler: .3, wolverine: .35 }; // each hero's sound comes from the side of the picture they stand on
+function audioUnlock() {
+  try {
+    if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ac = new C(); master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination); }
+    if (ac.state !== 'running') ac.resume().then(rumbleSync).catch(() => {});
+  } catch { /* no audio here */ }
+}
+function nbuf() { if (!ac._nb) { const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ac._nb = b; } return ac._nb; }
+function voice(pan, vol) { const g = ac.createGain(); g.gain.value = vol; if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(master); } else g.connect(master); return g; }
+function env(g, t, dur, vol) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dur); }
+function osc(out, type, f0, f1, t, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur); env(g, t, dur, vol); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .03); }
+function nz(out, type, f0, f1, t, dur, vol, q = 1) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nbuf(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, dur, vol); s.connect(f); f.connect(g); g.connect(out); s.start(t, rnd() * .5); s.stop(t + dur + .03); }
+function sfx(name, vol = 1) {
+  if (!ac || ac.state !== 'running' || !sndOk()) return;
+  const t = ac.currentTime + .01, o = voice(PAN[name] ?? 0, vol);
+  if (name === 'cyclops') { osc(o, 'sawtooth', 1800, 120, t, .18, .5); nz(o, 'highpass', 4000, 4000, t, .12, .25); }
+  else if (name === 'rogue') { osc(o, 'sine', 300, 900, t, .5, .35); osc(o, 'triangle', 600, 1800, t + .05, .45, .15); nz(o, 'bandpass', 500, 2000, t, .5, .12, 3); }
+  else if (name === 'nightcrawler') { osc(o, 'sine', 95, 40, t, .28, .85); nz(o, 'bandpass', 2200, 300, t + .02, .35, .35, 1.2); }
+  else if (name === 'iceman') { for (let k = 0; k < 6; k++) nz(o, 'highpass', 5000, 5000, t + k * .05 + rnd() * .02, .03, .35); osc(o, 'sine', 2400, 2300, t + .1, .5, .15); osc(o, 'sine', 3300, 3200, t + .16, .4, .1); }
+  else if (name === 'wolverine') { nz(o, 'bandpass', 1500, 4200, t, 1.1, .12, 2); [1.15, 1.25, 1.33].forEach((d, k) => { osc(o, 'triangle', 3200 + k * 350, 3600 + k * 350, t + d, .09, .3); nz(o, 'highpass', 6000, 6000, t + d, .06, .2); }); }
+}
+function crackle() { if (!ac || ac.state !== 'running' || !sndOk()) return; const t = ac.currentTime + .01, o = voice(.5, .8); for (let k = 0; k < 6; k++) nz(o, 'highpass', 3000, 3000, t + k * .07 + rnd() * .03, .05, .3); }
+function thump() { if (!ac || ac.state !== 'running' || !sndOk()) return; const t = ac.currentTime + .01, o = voice(.6, 1); osc(o, 'sine', 70, 32, t, .55, .9); nz(o, 'lowpass', 500, 90, t, .5, .5); }
+// An optional, very quiet low rumble under the scene (off unless switched on in the Themes window).
+function rumbleSync() {
+  if (!ac) return; const want = ac.state === 'running' && sndOk() && lsGet('hrumble', 'off') === 'on';
+  if (want && !rumble) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); s.buffer = nbuf(); s.loop = true; f.type = 'lowpass'; f.frequency.value = 140; g.gain.value = .0001; l.frequency.value = .15; lg.gain.value = 60; l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); g.connect(master); g.gain.setTargetAtTime(.22, ac.currentTime, 1.5); s.start(); l.start(); rumble = { s, l, g }; }
+  else if (!want && rumble) { const r = rumble; rumble = null; r.g.gain.setTargetAtTime(.0001, ac.currentTime, .4); setTimeout(() => { try { r.s.stop(); r.l.stop(); } catch { /* already stopped */ } }, 1500); }
 }
 
 // Sound-effect word on a starburst, near the hero whose turn it is. It floats above the page (not behind the panels) and is sized from the picture.

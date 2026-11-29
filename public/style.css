@@ -2373,3 +2373,11 @@ body.appview.heroes .hframe { left: calc(50% + var(--px, 0) * -9px); }
 .hscan { position: fixed; inset: 0; z-index: 3600; pointer-events: none; background: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, .1) 70%, rgba(255, 255, 255, .75) 98%, transparent 100%), repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, rgba(255, 255, 255, .22) 0 1px, transparent 1px 22px); -webkit-mask: linear-gradient(90deg, transparent 0, #000 70%, #000 98%, transparent 100%); mask: linear-gradient(90deg, transparent 0, #000 70%, #000 98%, transparent 100%); animation: hscan .75s cubic-bezier(.5, 0, .3, 1) both; }
 @keyframes hscan { from { translate: -100% 0; } to { translate: 100% 0; } }
 body:not(.heroes) .hscan { display: none; }
+
+/* Heroes, layer 6: heat haze over the wreckage (desktop, Full) and "on twos" choppy motion (Full). */
+.hframe .fxhaze { display: none; position: absolute; left: 74.2%; top: 43.05%; width: 21.9%; height: 29.2%; background: url(/theme/heroes/idle.webp) 95% 60.78% / 457.14% 342.86% no-repeat; filter: url(#hhaze); -webkit-mask-image: radial-gradient(ellipse, #000 40%, transparent 72%); mask-image: radial-gradient(ellipse, #000 40%, transparent 72%); pointer-events: none; }
+body[data-hdesk][data-hfx="full"] .hframe .fxhaze { display: block; }
+body.appview.heroes[data-hfx="full"] .msg.hnew { animation-timing-function: steps(5, end); }
+body.appview.heroes[data-hfx="full"] .hpop { animation-timing-function: steps(3, end); }
+body.appview.heroes[data-hfx="full"] .hhalf { animation: hhalf 1.2s steps(2) infinite; }
+@keyframes hhalf { from { background-position: 0 0; } to { background-position: 4px 4px; } }

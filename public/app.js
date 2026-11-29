@@ -3046,7 +3046,9 @@ function themesDialog() {
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
         jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null)] : []),
     heroesOn() ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
-      h('div', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: heroesFx() === v ? 'primary' : '', onclick: () => { try { localStorage.setItem('hfx', v); } catch { /* storage unavailable */ } document.body.dataset.hfx = v; themesDialog(); } }, t)))) : null,
+      h('div', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: heroesFx() === v ? 'primary' : '', onclick: () => { try { localStorage.setItem('hfx', v); } catch { /* storage unavailable */ } document.body.dataset.hfx = v; themesDialog(); } }, t))),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hsfx', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hsfx', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Heroes sound effects (the speaker button still mutes them)')),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hrumble', 'off') === 'on', onchange: (e) => { try { localStorage.setItem('hrumble', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Quiet background rumble (off unless you turn it on)'))) : null,
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
 }

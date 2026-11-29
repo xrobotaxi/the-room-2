@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.26
+
+- Heroes theme, layer 6: sound effects made in the browser (zap and crackle, Rogue's drain, bamf, ice crack, snikt, robot stomp thump), each panned toward the side of the picture its hero stands on, with a Heroes sound box and an optional very quiet background rumble in the Themes window (the speaker button still mutes everything); "on twos" choppy motion for caption-box entrances, sound-effect words and halftone dots; heat haze over the wreckage (desktop only). All Full except sound, which also plays in Lite.
+
 ## 2.0.0-beta.25
 
 - Heroes theme, layer 5 (Full only): speed lines burst from the middle of the picture when a message lands; headings and the newest caption boxes get a hand-inked wobble (desktop only); the backdrop, picture and embers shift at different depths as the mouse moves; switching rooms sweeps a band of glowing grid lines across the screen.
