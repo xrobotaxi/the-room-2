@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.14
+
+- Heroes theme: updated artwork. Rogue's fists, Wolverine's claws come out only with his power, and Nightcrawler leaves the picture while his power runs.
+
 ## 2.0.0-beta.13
 
 - Heroes theme: the powers now go in a loop. Each message sets off the next hero: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then Cyclops again.
