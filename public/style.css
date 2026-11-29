@@ -2158,3 +2158,14 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 .workboard.wbdark input[type=date], .workboard.wbdark select { color-scheme: dark; }
 .workboard.wbdark input[type=date]::-webkit-calendar-picker-indicator { opacity: .85; cursor: pointer; }
 .workboard input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; }
+
+/* Voice call box: top right of the room header, opposite the room name */
+.chathead.hasvoice { padding-right: 310px; min-height: 150px; }
+.voicehead { position: absolute; top: 14px; right: 18px; width: 276px; z-index: 2; }
+.voicebox { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--card, #fff) 92%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
+.voicetop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.voicetop h2 { font-size: 1rem; }
+.voicebox button.wide { width: 100%; }
+.voicebox .voicenote { font-size: .72rem; line-height: 1.35; }
+.voicebox .voicelist { max-height: 140px; overflow: auto; }
+@media (max-width: 900px) { .chathead.hasvoice { padding-right: 22px; min-height: 0; } .voicehead { position: static; width: auto; margin-top: 12px; } }
