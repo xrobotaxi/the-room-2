@@ -8,6 +8,7 @@ Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first
 
 ## 2.0.0-beta.4
 
+- Room header: removed the "Your AI room" line; the room name now comes first, with Rename, Work board and Recap right under it.
 - Work board: the Add button now sits clear of the task box, and a mic button inside the box dictates a task by voice (where the browser supports speech recognition).
 
 ## 2.0.0-beta.3

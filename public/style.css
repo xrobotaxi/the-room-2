@@ -2149,3 +2149,7 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 .wbfield input { width: 100%; box-sizing: border-box; padding-right: 48px; }
 .wbmic { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; min-width: 32px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: transparent; }
 .wbmic[aria-pressed="true"] { background: rgba(194, 29, 45, 0.12); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194, 29, 45, 0.2); }
+
+/* Room header: the name first, then Rename / Work board / Recap right under it, then the people and time line */
+.titletools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
+.chathead .titletools:empty { display: none; }
