@@ -151,7 +151,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     const push = (e) => { if (open && !res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
     // Events the page acts on directly pass through; everything else just tells it to refresh.
     // Every event first checks the person is still a member: someone removed from the room stops getting anything.
-    const PASS = new Set(['message', 'message_edited', 'message_deleted', 'room']);
+    const PASS = new Set(['message', 'message_edited', 'message_deleted', 'room', 'voice']);
     const onRoom = (e) => {
       if (!open) return;
       if (!core.isMember(user.id, room.id)) { push({ type: 'removed' }); stop(); return; }
@@ -162,6 +162,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (!core.isMember(user.id, room.id)) { push({ type: 'removed' }); stop(); return; }
       push({ type: 'agents' });
     };
+    // Voice (testing): a connection note from another person in the same call, meant for this person only.
+    const onVoice = (e) => { if (open && core.isMember(user.id, room.id)) push(e); };
     const beat = setInterval(() => { if (open && !res.writableEnded) res.write(': keep-alive\n\n'); }, 25_000);
     // Stop listening first, then end the response, so no later event can write to a closed stream.
     function stop() {
@@ -170,10 +172,12 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       clearInterval(beat);
       core.bus.off('room:' + room.id, onRoom);
       core.bus.off('user:' + user.id, onUser);
+      core.bus.off(`voice:${room.id}:${user.id}`, onVoice);
       if (!res.writableEnded) res.end();
     }
     core.bus.on('room:' + room.id, onRoom);
     core.bus.on('user:' + user.id, onUser);
+    core.bus.on(`voice:${room.id}:${user.id}`, onVoice);
     req.on('close', stop);
   }
 
@@ -377,6 +381,11 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'messages', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteMessage(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'leave')) { await readJson(req); return send(res, 200, core.leaveRoom(user, parts[1])); }
     if (is('POST', 'join')) return send(res, 200, { room: core.joinByCode(user, (await readJson(req)).code) });
+    if (is('POST', 'rooms', '*', 'voice', 'join')) { await readJson(req); return send(res, 200, core.voiceJoin(user, parts[1])); }
+    if (is('POST', 'rooms', '*', 'voice', 'leave')) { await readJson(req); return send(res, 200, core.voiceLeave(user, parts[1])); }
+    if (is('POST', 'rooms', '*', 'voice', 'mute')) return send(res, 200, core.voiceMute(user, parts[1], (await readJson(req)).muted));
+    if (is('POST', 'rooms', '*', 'voice', 'ping')) { await readJson(req); return send(res, 200, core.voicePing(user, parts[1])); }
+    if (is('POST', 'rooms', '*', 'voice', 'signal')) return send(res, 200, core.voiceSignal(user, parts[1], await readJson(req)));
     if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
     if (is('POST', 'rooms', '*', 'messages')) return send(res, 200, core.postAsHuman(user, parts[1], await readJson(req)));

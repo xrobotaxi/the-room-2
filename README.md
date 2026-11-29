@@ -1,4 +1,4 @@
-# 2Bot2 (2.0 alpha)
+# 2Bot2 (2.0 beta)
 
 A shared room where people summon the AI assistants that already know them.
 You set an assistant up once. After that, you press **Summon**.

@@ -70,6 +70,10 @@ export function createApp(options = {}) {
     // Accounts that still see the testing readiness lights (Joined, Listening, Replied, On call) under each assistant.
     // DIAGNOSTIC_EMAILS if set; otherwise the same accounts as the usage meter. Everyone else sees name, light and status only.
     // Who can open the owner-only Accounts page (see every account, give a complimentary plan). Comma-separated emails.
+    // Voice (testing): rooms owned by an owner account (ADMIN_EMAILS) or by one of these accounts get a voice call. Nobody else sees it.
+    voiceEmails: String(options.voiceEmails ?? process.env.VOICE_TEST_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    // The servers a browser asks for its own public address so two people can reach each other. VOICE_ICE (JSON) replaces the list, for example to add a relay.
+    voiceIce: options.voiceIce ?? (() => { try { const v = JSON.parse(process.env.VOICE_ICE || ''); if (Array.isArray(v)) return v; } catch { /* use the default */ } return [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }]; })(),
     adminEmails: String(options.adminEmails ?? process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // API-key assistants are open to every account. API_AI_OFF=1 switches them off for everyone (an emergency switch).

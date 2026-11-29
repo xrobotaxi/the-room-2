@@ -4,7 +4,11 @@ Every merged change gets a new version in `package.json` and a line here. The ve
 footer, and under the rooms list) and on `/healthz`. To go back to a version, redeploy its tag or commit in Render, or
 open a revert pull request in GitHub.
 
-Format: `2.0.0-alpha.N`. Newest first.
+Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
+
+## 2.0.0-beta.1
+- 2Bot2 is now in beta. The version shown on the site changes from alpha to beta; nothing else changes for anyone because of the new name.
+- Voice (testing, hidden): in rooms owned by the site owner's account, the people in the room can join a voice call from a new Voice panel, with Mute and Leave, a light around whoever is talking, and up to 6 people. The sound goes straight from browser to browser and nothing is recorded or stored; the server only passes the short connection notes between two people who are both in the call. The AI assistants do not hear it. Every other room has no Voice panel and the server refuses voice for it. `VOICE_TEST_EMAILS` can switch it on for more owners, and `VOICE_ICE` can add a relay later.
 
 ## 2.0.0-alpha.426
 - Five new pages for people searching by topic instead of by name: /compare-ai-models, /best-ai-for-each-task, /ai-second-opinion, /all-ai-assistants-one-place and /ai-group-chat. Each is in the sitemap, links to the home page, pricing and the other four, and is sent to IndexNow. No existing page changed.

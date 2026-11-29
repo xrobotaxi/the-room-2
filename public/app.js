@@ -77,9 +77,117 @@ const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k 
 
 function closeStream() { if (state.stream) { state.stream.close(); state.stream = null; } }
 
+// ---------- voice (testing) ----------
+// People in a room talk out loud to each other. Only rooms whose owner has voice switched on get it (the server leaves
+// `room.voice` out for every other room, so nothing shows). Sound goes straight from browser to browser; the server only
+// passes the short connection notes. The AI assistants do not hear it.
+const voice = { room: null, sid: '', mic: null, muted: false, peers: [], ice: [], pcs: new Map(), timer: null, meter: null, ctx: null, levels: new Map(), err: '', busy: false, early: [], redraw: () => {} };
+const voiceSend = (to, data) => post(`/api/rooms/${voice.room}/voice/signal`, { to, data }).catch(() => {});
+function voiceListen(id, stream) {
+  try {
+    voice.ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const an = voice.ctx.createAnalyser(); an.fftSize = 512;
+    voice.ctx.createMediaStreamSource(stream).connect(an);
+    voice.levels.set(id, { an, buf: new Uint8Array(an.fftSize), on: false });
+  } catch { /* no level meter in this browser: the call still works */ }
+}
+function voiceClosePeer(id) {
+  const p = voice.pcs.get(id); if (!p) return;
+  try { p.pc.close(); } catch { /* already closed */ }
+  p.audio?.remove(); voice.pcs.delete(id); voice.levels.delete(id);
+}
+function voicePeer(peer, start) {
+  const pc = new RTCPeerConnection({ iceServers: voice.ice });
+  const p = { pc, sid: peer.sid, audio: null, wait: [], state: 'connecting' };
+  voice.pcs.set(peer.id, p);
+  voice.mic.getTracks().forEach((t) => pc.addTrack(t, voice.mic));
+  pc.onicecandidate = (e) => { if (e.candidate) voiceSend(peer.id, { candidate: e.candidate.toJSON() }); };
+  pc.ontrack = (e) => {
+    if (!p.audio) { p.audio = document.createElement('audio'); p.audio.autoplay = true; p.audio.setAttribute('playsinline', ''); p.audio.hidden = true; document.body.append(p.audio); voiceListen(peer.id, e.streams[0]); }
+    p.audio.srcObject = e.streams[0]; p.audio.play?.().catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    p.state = pc.connectionState === 'connected' ? 'connected' : pc.connectionState === 'failed' ? 'failed' : pc.connectionState === 'disconnected' ? 'connecting' : p.state;
+    if (pc.connectionState === 'failed' && start) { try { pc.restartIce(); pc.createOffer({ iceRestart: true }).then((o) => pc.setLocalDescription(o)).then(() => voiceSend(peer.id, { sdp: pc.localDescription.toJSON() })).catch(() => {}); } catch { /* stays failed */ } }
+    voice.redraw();
+  };
+  if (start) pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => voiceSend(peer.id, { sdp: pc.localDescription.toJSON() })).catch(() => { p.state = 'failed'; voice.redraw(); });
+  return p;
+}
+// Bring the connections in line with who the server says is in the call. Of any two people, the one whose id sorts first calls the other.
+function voiceSync(peers) {
+  voice.peers = peers || [];
+  if (!voice.room) return;
+  const me = state.user.id;
+  if (!voice.peers.some((x) => x.id === me && x.sid === voice.sid)) { voiceStop('You left the call.'); return; }
+  for (const [id, p] of voice.pcs) { const now = voice.peers.find((x) => x.id === id); if (!now || (p.sid && now.sid !== p.sid)) voiceClosePeer(id); else p.sid = now.sid; }
+  for (const peer of voice.peers) if (peer.id !== me && !voice.pcs.has(peer.id) && me < peer.id) voicePeer(peer, true);
+}
+async function voiceSignal(from, data) {
+  if (voice.busy && !voice.room) { voice.early.push([from, data]); return; } // a note that arrived while we were still joining
+  if (!voice.room || !data) return;
+  const peer = voice.peers.find((x) => x.id === from) || { id: from, sid: '' };
+  let p = voice.pcs.get(from);
+  if (!p) p = voicePeer(peer, false);
+  try {
+    if (data.sdp) {
+      await p.pc.setRemoteDescription(data.sdp);
+      for (const c of p.wait.splice(0)) await p.pc.addIceCandidate(c).catch(() => {});
+      if (data.sdp.type === 'offer') { await p.pc.setLocalDescription(await p.pc.createAnswer()); voiceSend(from, { sdp: p.pc.localDescription.toJSON() }); }
+    } else if (data.candidate) {
+      if (p.pc.remoteDescription) await p.pc.addIceCandidate(data.candidate); else p.wait.push(data.candidate);
+    }
+  } catch { /* a late or repeated note: ignore it */ }
+}
+function voiceStop(note = '') {
+  for (const id of [...voice.pcs.keys()]) voiceClosePeer(id);
+  voice.mic?.getTracks().forEach((t) => t.stop());
+  clearInterval(voice.timer); clearInterval(voice.meter);
+  try { voice.ctx?.close(); } catch { /* already closed */ }
+  Object.assign(voice, { room: null, sid: '', mic: null, muted: false, timer: null, meter: null, ctx: null, err: note, busy: false, early: [] });
+  voice.levels.clear(); voice.redraw();
+}
+async function voiceLeave() {
+  const room = voice.room; if (!room) return;
+  voiceStop();
+  try { await post(`/api/rooms/${room}/voice/leave`); } catch { /* the server drops a silent person by itself */ }
+}
+async function voiceJoin(roomId) {
+  if (voice.busy || voice.room) return;
+  voice.busy = true; voice.err = ''; voice.redraw();
+  if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) { voice.busy = false; voice.err = 'This browser cannot join a voice call.'; voice.redraw(); return; }
+  let mic;
+  try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (ex) { voice.busy = false; voice.err = ex.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it in your browser, then press Join voice again.' : 'No microphone was found.'; voice.redraw(); return; }
+  try {
+    const r = await post(`/api/rooms/${roomId}/voice/join`);
+    Object.assign(voice, { room: roomId, sid: r.sid, mic, muted: false, ice: r.ice || [], busy: false });
+    voiceListen(state.user.id, mic);
+    voice.timer = setInterval(async () => { try { const s = await post(`/api/rooms/${roomId}/voice/ping`); if (voice.room === roomId) { if (!s.in_call) voiceStop('The call dropped. Press Join voice to come back.'); else { voiceSync(s.peers); voice.redraw(); } } } catch { /* try again on the next beat */ } }, 10_000);
+    // Who is talking: light the name while their sound is above a low level.
+    voice.meter = setInterval(() => {
+      for (const [id, l] of voice.levels) {
+        l.an.getByteTimeDomainData(l.buf); let sum = 0; for (const v of l.buf) sum += (v - 128) * (v - 128);
+        const on = Math.sqrt(sum / l.buf.length) > 6 && !(id === state.user.id && voice.muted);
+        if (on !== l.on) { l.on = on; document.querySelectorAll(`[data-voice="${id}"]`).forEach((e) => e.classList.toggle('talking', on)); }
+      }
+    }, 160);
+    voiceSync(r.peers); voice.redraw();
+    for (const [from, data] of voice.early.splice(0)) await voiceSignal(from, data);
+  } catch (ex) { mic.getTracks().forEach((t) => t.stop()); voice.busy = false; voice.err = ex.message; voice.redraw(); }
+}
+async function voiceToggleMute() {
+  if (!voice.room) return;
+  voice.muted = !voice.muted; voice.mic.getAudioTracks().forEach((t) => { t.enabled = !voice.muted; });
+  voice.redraw();
+  try { await post(`/api/rooms/${voice.room}/voice/mute`, { muted: voice.muted }); } catch { /* the mic is already off locally, which is what matters */ }
+}
+addEventListener('pagehide', () => { if (voice.room) try { navigator.sendBeacon(`/api/rooms/${voice.room}/voice/leave`, new Blob(['{}'], { type: 'application/json' })); } catch { /* the server times it out */ } });
+
 // ---------- routing ----------
 async function route() {
   if (h666.dead) h666Stop(); // leaving (or reopening) a ruined room starts it over
+  if (voice.room) voiceLeave(); // a call belongs to the room you are looking at
   closeStream();
   document.querySelector('.minimap')?.remove();
   if (dialog.open) dialog.close();
@@ -4110,6 +4218,23 @@ async function renderRoom(roomId, rooms, notice) {
       going < b.limits.team_tasks ? h('button', { type: 'button', class: 'wide', onclick: teamTaskDialog }, '+   New team task')
         : h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one team task at a time. Plus and Pro run five.' : 'Five team tasks are running. Finish or remove one to start another.'));
   };
+  // Voice (testing): only shows in rooms where the server says voice is on.
+  const voicePanel = () => {
+    const v = view.room.voice; if (!v) return null;
+    const inCall = voice.room === roomId, peers = inCall ? voice.peers : (v.peers || []);
+    const stateOf = (p) => p.muted ? 'Muted' : !inCall || p.id === state.user.id ? 'In the call' : ({ connected: 'Connected', failed: 'Could not connect' }[voice.pcs.get(p.id)?.state] || 'Connecting…');
+    return h('div', { class: 'panel stack voicebox' },
+      h('div', { class: 'row spread' }, h('h2', {}, 'Voice'), h('span', { class: 'badge' }, 'Testing')),
+      peers.length ? h('div', { class: 'voicelist' }, peers.map((p) => h('div', { class: 'whorow voicerow' + (voice.levels.get(p.id)?.on ? ' talking' : ''), 'data-voice': p.id },
+        avatar(p.name, '', '', p.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, p.id === state.user.id ? p.name + ' (you)' : p.name), h('span', { class: 'st' }, h('span', { class: 'dot ' + (p.muted ? 'away' : 'in_room') }), stateOf(p)))))))
+        : h('p', { class: 'muted small' }, 'Nobody is in the call. Join to talk out loud with the people in this room.'),
+      inCall ? h('div', { class: 'row voicebtns' },
+          h('button', { type: 'button', class: 'grow' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
+          h('button', { type: 'button', class: 'grow', onclick: voiceLeave }, 'Leave'))
+        : h('button', { type: 'button', class: 'wide primary', disabled: voice.busy || peers.length >= (v.max || 6), onclick: () => voiceJoin(roomId) }, voice.busy ? 'Joining…' : 'Join voice'),
+      voice.err ? h('p', { class: 'small warn' }, voice.err) : null,
+      h('p', { class: 'muted small' }, 'Sound goes directly between the people in the call. The AI assistants do not hear it.'));
+  };
   // Pro: the room's to-do list. People and assistants (a line starting "TASK:") add to it; anyone can check items off.
   const tasksPanel = () => {
     const tasks = view.room.tasks || [], can = isPro();
@@ -4249,7 +4374,9 @@ async function renderRoom(roomId, rooms, notice) {
     fill(notesSlot, notesPanel());
     fill(tasksSlot, tasksPanel());
     fill(boardSlot, boardPanel());
+    voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
     fill(side,
+      voicePanel(),
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
@@ -4336,7 +4463,9 @@ async function renderRoom(roomId, rooms, notice) {
     } else if (event.type === 'message_edited') showMessage(event.message);
     else if (event.type === 'message_deleted') removeMessage(event.id);
     else if (event.type === 'room') showRoomName(event.name);
-    else if (event.type === 'removed') { closeStream(); go('/'); }
+    else if (event.type === 'removed') { if (voice.room) voiceStop(); closeStream(); go('/'); }
+    else if (event.type === 'voice') { if (view.room.voice) view.room.voice.peers = event.peers; if (voice.room === roomId) voiceSync(event.peers); drawSide(); }
+    else if (event.type === 'voice_signal') voiceSignal(event.from, event.data);
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.

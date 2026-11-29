@@ -2099,3 +2099,10 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 @media (prefers-reduced-motion: reduce) { body.future .roomlink:not(.cargo)::after { display: none; } }
 
 .nudgebtn { margin: 2px 0 4px 44px; align-self: flex-start; }
+
+/* Voice (testing): the call panel in a room. */
+.voicebox .voicelist { display: flex; flex-direction: column; gap: 6px; }
+.voicerow { border-radius: 10px; padding: 4px 6px; transition: box-shadow .12s, background .12s; }
+.voicerow.talking { box-shadow: inset 0 0 0 2px var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+.voicebtns { gap: 8px; }
+.voicebox .warn { color: var(--bad); }

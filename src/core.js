@@ -633,6 +633,60 @@ export function createCore({ db, box, cfg }) {
   }
   const isMember = (userId, roomId) => Boolean(db.get('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?', roomId, userId));
 
+  // ---- Voice (testing): the people in a room can talk out loud to each other. Only rooms owned by an owner account
+  // (ADMIN_EMAILS) or a VOICE_TEST_EMAILS account have it; for every other room it does not exist (404, and nothing in the room view).
+  // Nothing is stored: who is in a call is kept in memory only, and the sound goes from browser to browser. The server only
+  // passes the short connection notes between two people who are both in the same call.
+  const voiceRooms = new Map(); // roomId -> Map(userId -> { name, muted, sid, seen })
+  const VOICE_STALE_MS = 35_000, VOICE_MAX = 6, VOICE_NOTE_MAX = 16_000;
+  const voiceAllowed = (roomId) => {
+    const e = String(db.get('SELECT u.email FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = ?', roomId)?.email || '').toLowerCase();
+    return Boolean(e) && ((cfg.adminEmails || []).includes(e) || (cfg.voiceEmails || []).includes(e));
+  };
+  function voicePeers(roomId) {
+    const m = voiceRooms.get(roomId); if (!m) return [];
+    for (const [id, p] of m) if (now() - p.seen > VOICE_STALE_MS || !isMember(id, roomId)) m.delete(id);
+    if (!m.size) voiceRooms.delete(roomId);
+    return [...m].map(([id, p]) => ({ id, name: p.name, muted: p.muted, sid: p.sid }));
+  }
+  const voiceView = (roomId) => (voiceAllowed(roomId) ? { peers: voicePeers(roomId), ice: cfg.voiceIce || [], max: VOICE_MAX } : null);
+  function voiceRoom(user, roomId) { const room = requireMember(user, roomId); if (!voiceAllowed(room.id)) throw new AppError(404, 'not_found', 'Not found.'); return room; }
+  const voiceChanged = (roomId) => { const peers = voicePeers(roomId); bus.emit('room:' + roomId, { type: 'voice', peers }); return { peers }; };
+  function voiceJoin(user, roomId) {
+    const room = voiceRoom(user, roomId); voicePeers(room.id);
+    const m = voiceRooms.get(room.id) || new Map();
+    if (!m.has(user.id) && m.size >= VOICE_MAX) throw new AppError(409, 'voice_full', `This call is full (${VOICE_MAX} people).`);
+    m.set(user.id, { name: db.get('SELECT name FROM users WHERE id = ?', user.id)?.name || 'Someone', muted: false, sid: rid('vs_'), seen: now() });
+    voiceRooms.set(room.id, m);
+    return { ...voiceChanged(room.id), ice: cfg.voiceIce || [], sid: m.get(user.id).sid };
+  }
+  function voiceLeave(user, roomId) {
+    const room = requireMember(user, roomId); const m = voiceRooms.get(room.id);
+    if (m?.delete(user.id)) return voiceChanged(room.id);
+    return { peers: voicePeers(room.id) };
+  }
+  function voiceMute(user, roomId, muted) {
+    const room = voiceRoom(user, roomId); const p = voiceRooms.get(room.id)?.get(user.id);
+    if (!p) throw new AppError(409, 'not_in_call', 'You are not in the call.');
+    p.muted = Boolean(muted); p.seen = now();
+    return voiceChanged(room.id);
+  }
+  // A small "still here" from each person in the call. Someone whose page closed without leaving drops out after a short while.
+  function voicePing(user, roomId) {
+    const room = voiceRoom(user, roomId); const m = voiceRooms.get(room.id); const p = m?.get(user.id);
+    if (p) p.seen = now();
+    const before = m ? m.size : 0; const peers = voicePeers(room.id);
+    if (peers.length !== before) bus.emit('room:' + room.id, { type: 'voice', peers });
+    return { peers, in_call: Boolean(p) };
+  }
+  function voiceSignal(user, roomId, { to, data } = {}) {
+    const room = voiceRoom(user, roomId); const m = voiceRooms.get(room.id);
+    if (!m?.has(user.id) || !m.has(String(to)) || String(to) === user.id) throw new AppError(409, 'not_in_call', 'That person is not in the call.');
+    if (!data || typeof data !== 'object' || JSON.stringify(data).length > VOICE_NOTE_MAX) throw new AppError(400, 'bad_signal', 'That connection note is not valid.');
+    bus.emit(`voice:${room.id}:${to}`, { type: 'voice_signal', from: user.id, data });
+    return { ok: true };
+  }
+
   // What deleting the account would do, shown before the person confirms. A room they made that other people are in blocks it:
   // the person must delete that room (or have the others leave) first, so nobody's conversation disappears by surprise.
   function deleteCheck(user) {
@@ -1575,7 +1629,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -2552,6 +2606,7 @@ export function createCore({ db, box, cfg }) {
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
+    voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, setName, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
