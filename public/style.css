@@ -2153,3 +2153,8 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 /* Room header: the name first, then Rename / Work board / Recap right under it, then the people and time line */
 .titletools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
 .chathead .titletools:empty { display: none; }
+
+/* Work board: on a dark theme the date box and its calendar icon use the dark scheme, so the icon is light and easy to see */
+.workboard.wbdark input[type=date], .workboard.wbdark select { color-scheme: dark; }
+.workboard.wbdark input[type=date]::-webkit-calendar-picker-indicator { opacity: .85; cursor: pointer; }
+.workboard input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; }

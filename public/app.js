@@ -4258,13 +4258,22 @@ async function renderRoom(roomId, rooms, notice) {
     const save = async (id, patch) => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${id}/update`, patch)).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); drawWork(); };
     const msg = h('p', { class: 'error', role: 'alert' });
     const names = [...new Set([...view.members.map((m) => m.name), ...[...(view.my_agents || []), ...(view.other_agents || [])].map((a) => a.label)])];
+    // A date typed by hand becomes valid after the first digit, so saving at once would redraw the board and wipe the box mid-typing.
+    // Wait until typing pauses or the box loses focus, then save.
+    let dueTimer = null;
+    const dueSave = (id, el) => {
+      clearTimeout(dueTimer);
+      const go = () => { clearTimeout(dueTimer); el.removeEventListener('blur', go); save(id, { due: el.value }); };
+      el.addEventListener('blur', go, { once: true });
+      dueTimer = setTimeout(go, 2500);
+    };
     const ownerPick = (t) => h('select', { 'aria-label': 'Owner of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { owner: e.target.value }) },
       h('option', { value: '' }, 'Nobody yet'), [...new Set([...names, ...(t.owner ? [t.owner] : [])])].map((x) => h('option', { value: x, ...(x === t.owner ? { selected: true } : {}) }, x)));
     const statusPick = (t) => h('select', { class: 'wbstatus ' + t.status, 'aria-label': 'Status of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { status: e.target.value }) },
       [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']].map(([v, l]) => h('option', { value: v, ...(v === t.status ? { selected: true } : {}) }, l)));
     const pctPick = (t) => h('select', { 'aria-label': 'Progress of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { pct: Number(e.target.value) }) },
       [...new Set([0, 25, 50, 75, 100, t.pct])].sort((x, y) => x - y).map((v) => h('option', { value: v, ...(v === t.pct ? { selected: true } : {}) }, v + '%')));
-    const duePick = (t) => h('input', { type: 'date', value: t.due || '', 'aria-label': 'Due date of ' + t.text, class: t.late ? 'late' : '', ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { due: e.target.value }) });
+    const duePick = (t) => h('input', { type: 'date', value: t.due || '', 'aria-label': 'Due date of ' + t.text, class: t.late ? 'late' : '', ...(can ? {} : { disabled: true }), onchange: (e) => dueSave(t.id, e.target) });
     const row = (t) => h('div', { class: 'wbrow' + (t.done ? ' done' : '') + (t.late ? ' late' : '') },
       h('div', { class: 'wbname' }, h('span', {}, t.text), t.late ? h('span', { class: 'bchip bneed' }, 'Late') : null), ownerPick(t), statusPick(t),
       h('div', { class: 'wbprog' }, workBar(t.pct, t.done ? 'ok' : t.late ? 'bad' : ''), pctPick(t)), duePick(t),
@@ -4312,7 +4321,14 @@ async function renderRoom(roomId, rooms, notice) {
           h('li', {}, h('strong', {}, 'Update it as the work moves. '), 'Set the status or the percent. 100% means Done, and ticking a task in the To-do list does the same. The AIs can add tasks, but for now a person sets the percent.'),
           h('li', {}, h('strong', {}, 'Watch the top of the board. '), 'The counters and bars add everything up for you. A task that is past its due date and not done is marked Late.')),
         h('p', { class: 'wbexample' }, h('span', { class: 'muted' }, 'Example: '), 'Write the launch post · Claude · In progress · 50% · due Dec 2'))));
+    markWorkDark();
   }
+  const markWorkDark = () => {
+    const el = document.querySelector('.workboard'); if (!el) return;
+    let m = null;
+    for (let n = el; n && !m; n = n.parentElement) { const c = (getComputedStyle(n).backgroundColor.match(/[\d.]+/g) || []).map(Number); if (c.length >= 3 && (c.length < 4 || c[3] > 0.5)) m = c; }
+    el.classList.toggle('wbdark', !!m && (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 128);
+  };
   function workDialog() {
     workOpen = true; drawWork();
     if (!dialog.open) { dialog.addEventListener('close', () => { workOpen = false; }, { once: true }); dialog.showModal(); }
