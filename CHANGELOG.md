@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.12
+
+- Heroes theme: the final mutant artwork (five heroes, giant robots) replaces the placeholder; each hero's colour power lights up when someone speaks.
+
 ## 2.0.0-beta.11
 
 - The Work board is now the one home for a room's work. The left panel's To-do list and Team board are replaced by one small Work box (open tasks, AI team tasks running, anything waiting on you, and an Open Work board button).

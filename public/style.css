@@ -2190,7 +2190,8 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 /* ===== Heroes (private theme, owner only): everything drained of colour; only the heroes' powers light up when someone speaks ===== */
 .heroesscene { display: none; }
 body.appview.heroes .heroesscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #08080a; }
-.hsvg { width: 100%; height: 100%; display: block; }
+.hframe { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; }
+.hframe img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 body.appview.heroes, body.appview.heroes.light {
   --paper: #09090b; --card: rgba(18, 18, 21, .72); --ink: #e8e8ec; --muted: #9a9aa4; --line: rgba(232, 232, 236, .16);
   --accent: #b9b9c2; --accent-text: #d8d8de; --accent-ink: #0b0b0d; --good: #b9b9c2; --warn: #b9b9c2; --bad: #d0d0d6; --radius: 3px;
@@ -2230,7 +2231,7 @@ body.appview.heroes a.roomlink:hover { filter: brightness(1.35); transform: skew
 body.appview.heroes a.roomlink.on { background: linear-gradient(180deg, #f1f2f5, #b9bbc4 50%, #8e909a 52%, #c4c6ce); color: #0a0a0c; }
 body.appview.heroes a.roomlink.on, body.appview.heroes a.roomlink.on * { color: #0a0a0c !important; text-shadow: none !important; }
 /* on a phone (tall screen) the picture is shown as a wide strip along the bottom so the heroes stay small and never cover the text */
-@media (max-aspect-ratio: 1/1) { .hsvg { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; opacity: .55; } }
+@media (max-aspect-ratio: 1/1) { .hframe { opacity: .8; } }
 /* Heroes: every room row is brushed steel (light), the open room is brighter silver with a white edge */
 body.appview.heroes a.roomlink { background: linear-gradient(180deg, #a9abb4 0%, #7d7f89 48%, #5c5e67 52%, #8a8c96 100%); color: #0a0a0c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), inset 0 -3px 0 rgba(0, 0, 0, .35); }
 body.appview.heroes a.roomlink, body.appview.heroes a.roomlink * { color: #0a0a0c !important; text-shadow: none !important; }
