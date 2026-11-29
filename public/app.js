@@ -4224,16 +4224,15 @@ async function renderRoom(roomId, rooms, notice) {
     const inCall = voice.room === roomId, peers = inCall ? voice.peers : (v.peers || []);
     const stateOf = (p) => p.muted ? 'Muted' : !inCall || p.id === state.user.id ? 'In the call' : ({ connected: 'Connected', failed: 'Could not connect' }[voice.pcs.get(p.id)?.state] || 'Connecting…');
     return h('div', { class: 'voicebox', 'aria-label': 'Voice call' },
-      h('div', { class: 'voicetop' }, h('h2', {}, 'Voice'), h('span', { class: 'badge' }, 'Testing')),
       peers.length ? h('div', { class: 'voicelist' }, peers.map((p) => h('div', { class: 'whorow voicerow' + (voice.levels.get(p.id)?.on ? ' talking' : ''), 'data-voice': p.id },
         avatar(p.name, '', '', p.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, p.id === state.user.id ? p.name + ' (you)' : p.name), h('span', { class: 'st' }, h('span', { class: 'dot ' + (p.muted ? 'away' : 'in_room') }), stateOf(p)))))))
-        : h('p', { class: 'muted small' }, 'Nobody is in the call yet.'),
+        : h('p', { class: 'muted small' }, 'Nobody is in the call yet. Join to talk out loud with the people in this room.'),
       inCall ? h('div', { class: 'row voicebtns' },
           h('button', { type: 'button', class: 'grow' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
           h('button', { type: 'button', class: 'grow', onclick: voiceLeave }, 'Leave'))
         : h('button', { type: 'button', class: 'wide primary', disabled: voice.busy || peers.length >= (v.max || 6), onclick: () => voiceJoin(roomId) }, voice.busy ? 'Joining…' : 'Join voice'),
       voice.err ? h('p', { class: 'small warn' }, voice.err) : null,
-      h('p', { class: 'muted small voicenote' }, 'Sound goes straight between people in the call. The AIs do not hear it.'));
+      h('p', { class: 'muted small voicenote' }, 'Sound goes directly between the people in the call. The AI assistants do not hear it.'));
   };
   // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.

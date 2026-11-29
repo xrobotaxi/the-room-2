@@ -2169,3 +2169,14 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 .voicebox .voicenote { font-size: .72rem; line-height: 1.35; }
 .voicebox .voicelist { max-height: 140px; overflow: auto; }
 @media (max-width: 900px) { .chathead.hasvoice { padding-right: 22px; min-height: 0; } .voicehead { position: static; width: auto; margin-top: 12px; } }
+
+/* The header grows with the voice card instead of the card hanging out of it */
+.chathead.hasvoice { display: grid; grid-template-columns: minmax(0, 1fr) 276px; column-gap: 18px; padding-right: 18px; min-height: 0; align-items: start; }
+.chathead.hasvoice > * { grid-column: 1; }
+.chathead.hasvoice > .voicehead { grid-column: 2; grid-row: 1 / span 6; position: static; width: auto; margin: 0; }
+.voicebox button.wide { padding-top: 9px; padding-bottom: 9px; }
+@media (max-width: 900px) { .chathead.hasvoice { display: block; } .chathead.hasvoice > .voicehead { margin-top: 12px; } }
+
+/* Voice: no box, no title, no badge; just the text and the Join button on the right of the room header */
+.voicebox { border: 0; background: transparent; box-shadow: none; padding: 0; border-radius: 0; gap: 8px; }
+.voicebox .voicenote { font-size: .78rem; line-height: 1.4; }
