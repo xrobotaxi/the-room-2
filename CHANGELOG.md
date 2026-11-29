@@ -6,6 +6,9 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.3
+- Work board: a short "How the Work board works" explainer at the bottom, with five steps and an example. It is open while the board is empty and folds away once there are tasks.
+
 ## 2.0.0-beta.2
 - Work board (new): a Work board button next to the room's name opens a pop-up dashboard of the room's work. It shows how many tasks there are, how many are done, in progress, not started and late, one overall progress bar, who is doing what, and every task with its owner, status, percent done and due date. It updates live while it is open, and it includes the team tasks the AIs run when Super Collab is on. Everyone in the room can open it; adding and changing tasks is a Pro tool, like the to-do list.
 - A task now carries a status (To do, In progress, Done), a percent and a due date. Ticking a task in the to-do list still works and sets it to Done and 100%.

@@ -4237,7 +4237,7 @@ async function renderRoom(roomId, rooms, notice) {
   };
   // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
-  let workOpen = false;
+  let workOpen = false, workHelp = null; // workHelp: whether the explainer is open; null means "open while the board is empty"
   const workToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
@@ -4255,7 +4255,7 @@ async function renderRoom(roomId, rooms, notice) {
     const tile = (num, label, cls = '') => h('div', { class: 'wbtile ' + cls }, h('b', {}, String(num)), h('span', {}, label));
     const who = new Map();
     for (const u of units) { const k = u.owner || 'Nobody yet'; const w = who.get(k) || { open: 0, done: 0, sum: 0, n: 0 }; w.n++; w.sum += u.pct; if (u.status === 'done') w.done++; else w.open++; who.set(k, w); }
-    const save = async (id, patch) => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${id}/update`, patch)).tasks; } catch (ex) { msg.textContent = ex.message; } drawSide(); };
+    const save = async (id, patch) => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${id}/update`, patch)).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); drawWork(); };
     const msg = h('p', { class: 'error', role: 'alert' });
     const names = [...new Set([...view.members.map((m) => m.name), ...[...(view.my_agents || []), ...(view.other_agents || [])].map((a) => a.label)])];
     const ownerPick = (t) => h('select', { 'aria-label': 'Owner of ' + t.text, ...(can ? {} : { disabled: true }), onchange: (e) => save(t.id, { owner: e.target.value }) },
@@ -4268,9 +4268,9 @@ async function renderRoom(roomId, rooms, notice) {
     const row = (t) => h('div', { class: 'wbrow' + (t.done ? ' done' : '') + (t.late ? ' late' : '') },
       h('div', { class: 'wbname' }, h('span', {}, t.text), t.late ? h('span', { class: 'bchip bneed' }, 'Late') : null), ownerPick(t), statusPick(t),
       h('div', { class: 'wbprog' }, workBar(t.pct, t.done ? 'ok' : t.late ? 'bad' : ''), pctPick(t)), duePick(t),
-      can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove ' + t.text, title: 'Remove', onclick: async () => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)).tasks; } catch { /* already gone */ } drawSide(); } }, '×') : h('span', {}));
+      can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove ' + t.text, title: 'Remove', onclick: async () => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)).tasks; } catch { /* already gone */ } drawSide(); drawWork(); } }, '×') : h('span', {}));
     const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
-    const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text })).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); document.querySelector('.workboard .taskadd input')?.focus(); } }, input, h('button', { class: 'primary' }, 'Add'));
+    const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text })).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); drawWork(); document.querySelector('.workboard .taskadd input')?.focus(); } }, input, h('button', { class: 'primary' }, 'Add'));
     const teamRow = (t, kid) => { const [label, cls] = boardState(t); return h('div', { class: 'wbrow team' + (kid ? ' kid' : '') + (t.status === 'verified' ? ' done' : '') },
       h('div', { class: 'wbname' }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
       h('div', { class: 'wbprog' }, workBar(kid ? partPct(t) : t.pct, t.status === 'verified' ? 'ok' : ''), h('span', { class: 'muted small' }, (kid ? partPct(t) : t.pct) + '%')), h('span', {}), h('span', {})); };
@@ -4285,7 +4285,17 @@ async function renderRoom(roomId, rooms, notice) {
           : h('p', { class: 'muted small' }, can ? 'No tasks yet. Add the first one below, or ask an AI assistant to add the things you agree on.' : 'No tasks yet.'),
         can ? add : h('p', { class: 'muted small' }, 'Adding and changing tasks is part of the Pro plan.'), msg),
       team.length ? h('div', { class: 'stack' }, h('h3', {}, 'Team tasks your AIs are running'), h('div', { class: 'wbtable' }, team.flatMap((r) => [teamRow(r, false), ...r.kids.map((k) => teamRow(k, true))])),
-        h('p', { class: 'muted small' }, 'The AIs move these along themselves. Open one from the Team board in the room to step in.')) : null));
+        h('p', { class: 'muted small' }, 'The AIs move these along themselves. Open one from the Team board in the room to step in.')) : null,
+      // A short explainer at the bottom: open while the board is empty, folded away once there are tasks.
+      h('details', { class: 'wbhelp', ...((workHelp ?? !tasks.length) ? { open: true } : {}) },
+        h('summary', { onclick: (e) => { workHelp = !e.currentTarget.parentElement.open; } }, 'How the Work board works'),
+        h('ol', {},
+          h('li', {}, h('strong', {}, 'Add a task. '), 'Type what needs doing and press Add. That is all you have to do to start. Everything else is optional.'),
+          h('li', {}, h('strong', {}, 'Or ask an AI to add it. '), 'In the chat, say something like ', h('em', {}, '"@Claude add that as a task for Gemini."'), ' The task shows up here with its owner. This works in rooms whose owner is on Pro.'),
+          h('li', {}, h('strong', {}, 'Fill in the rest when you know it. '), 'Pick an owner (a person or an AI in the room), and a due date if there is one.'),
+          h('li', {}, h('strong', {}, 'Update it as the work moves. '), 'Set the status or the percent. 100% means Done, and ticking a task in the To-do list does the same. The AIs can add tasks, but for now a person sets the percent.'),
+          h('li', {}, h('strong', {}, 'Watch the top of the board. '), 'The counters and bars add everything up for you. A task that is past its due date and not done is marked Late.')),
+        h('p', { class: 'wbexample' }, h('span', { class: 'muted' }, 'Example: '), 'Write the launch post · Claude · In progress · 50% · due Dec 2'))));
   }
   function workDialog() {
     workOpen = true; drawWork();

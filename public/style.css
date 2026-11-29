@@ -2138,3 +2138,7 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
   .wbrow { grid-template-columns: 1fr 1fr; } .wbrow.head { display: none; } .wbrow .wbname { grid-column: 1 / -1; font-weight: 600; } .wbrow .wbprog { grid-column: 1 / -1; }
   .wbwhorow { grid-template-columns: 1fr 1fr; } .wbwhorow .wbbar { grid-column: 1 / -1; }
 }
+.wbhelp { border-top: 1px solid var(--line); padding-top: 12px; font-size: .9rem; }
+.wbhelp summary { cursor: pointer; font-weight: 600; }
+.wbhelp ol { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); } .wbhelp ol strong { color: var(--ink); }
+.wbexample { margin: 10px 0 0; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; }
