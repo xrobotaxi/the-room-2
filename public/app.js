@@ -2853,9 +2853,9 @@ function upsell(what, kind = 'tool') {
   if (!dialog.open) dialog.showModal();
 }
 const PRO_TOOLS = [
-  ['recap', 'Room recap', 'A Recap button that has an AI summarize the room: decisions and to-dos.'],
+  ['recap', 'Room recap', 'A Recap button on the Work board that has an AI summarize the room. Its to-dos are added to the Work board as tasks.'],
   ['search', 'Search all rooms', 'Find old messages across every room you are in.'],
-  ['tasks', 'Task list', 'A to-do list in each room. AI assistants can add to it with a line that starts "TASK:". Hidden in rooms that use the Super Collab team board.'],
+  ['tasks', 'Task list', 'The Work board: one place for the room\'s tasks, team tasks and recaps. AI assistants can add a task with a line that starts "TASK:".'],
   ['notes', 'AI assistants can add to the room notes', 'AI assistants can add a line to the shared notes with a line that starts "NOTE:".'],
   ['handoffs', 'Hand-offs', 'Name AI assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
   ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an AI assistant writes in a ```mermaid block as a picture.'],
@@ -2872,7 +2872,7 @@ function settingsDialog() {
   const collabCb = h('input', { type: 'checkbox', ...(pref('collab') ? { checked: true } : {}), 'aria-label': 'Super Collab',
     onchange: async () => { try { const r = await post('/api/prefs', { collab: collabCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { collabCb.checked = !collabCb.checked; } } });
   const collabRow = h('label', { class: 'setrow collabset' }, collabCb, h('span', { class: 'grow' }, h('strong', {}, 'Super Collab'),
-    h('span', { class: 'muted small' }, 'A team board and a shared memory in the rooms you own. One AI assistant leads a task and splits it up, the others claim parts, and a different one checks each result. Facts and decisions saved to the room memory are given to every AI assistant that joins.'),
+    h('span', { class: 'muted small' }, 'Team tasks on the Work board and a shared memory in the rooms you own. One AI assistant leads a task and splits it up, the others claim parts, and a different one checks each result. Facts and decisions saved to the room memory are given to every AI assistant that joins.'),
     h('span', { class: 'muted small' }, 'Free: one team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.')));
   // The web page reader is free on every plan and starts on.
   const webCb = h('input', { type: 'checkbox', ...(pref('web') ? { checked: true } : {}), 'aria-label': 'Web page reader',
@@ -2887,15 +2887,18 @@ function settingsDialog() {
       h('button', { type: 'button', onclick: () => { dialog.close(); if (changed) route(); } }, 'Done'))));
   if (!dialog.open) dialog.showModal();
 }
-function recapDialog(roomId, addToNotes) {
+function recapDialog(roomId, addToNotes, onDone) {
   if (!isPro()) return upsell('Room recap');
   const body = h('div', { class: 'recaptext' }, h('p', { class: 'muted' }, 'Writing the recap…'));
   const msg = h('p', { class: 'error', role: 'alert' });
   const btns = h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room recap'), body, msg, btns));
   if (!dialog.open) dialog.showModal();
-  post(`/api/rooms/${roomId}/recap`).then(({ recap }) => {
+  post(`/api/rooms/${roomId}/recap`).then(({ recap, tasks_added: added, tasks }) => {
     body.textContent = recap;
+    onDone?.(tasks);
+    if (added) body.after(h('p', { class: 'small' }, `Added ${added === 1 ? '1 to-do' : added + ' to-dos'} to the Work board. The recap is saved in the Work board's recap history.`));
+    else body.after(h('p', { class: 'muted small' }, 'Saved in the Work board\'s recap history.'));
     btns.prepend(h('button', { type: 'button', class: 'primary', onclick: async (e) => { e.target.disabled = true; try { await addToNotes(recap); dialog.close(); } catch (ex) { msg.textContent = ex.message; e.target.disabled = false; } } }, 'Add to room notes'),
       h('button', { type: 'button', onclick: (e) => { navigator.clipboard?.writeText(recap).then(() => { e.target.textContent = 'Copied'; }).catch(() => {}); } }, 'Copy'));
   }).catch((ex) => { body.textContent = ''; msg.textContent = ex.message; });
@@ -4224,7 +4227,7 @@ async function renderRoom(roomId, rooms, notice) {
         !t.parent && (t.result || t.plan) ? h('button', { type: 'button', onclick: () => { const parts = view.room.board.tasks.filter((x) => x.id !== t.id && x.result); dialog.close();
           printDoc(t.title, [['Done when', t.done_when], ['Plan', t.plan], ['Result', t.result], ...parts.map((x) => [`${x.id}  ${x.title} (${x.owner || ''}${x.verifier ? ', checked by ' + x.verifier : ''})`, x.result])]); } }, 'Download as PDF') : null,
         t.status !== 'verified' && t.status !== 'review' && aisHere().length ? give : null,
-        h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Remove ${t.id} from the team board?`, `"${t.title}"${t.parent ? '' : ' and all its parts'} will be removed.`, 'Remove', async () => { await boardDo({ action: 'remove', task: t.id }); }) }, 'Remove'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Remove ${t.id} from the Work board?`, `"${t.title}"${t.parent ? '' : ' and all its parts'} will be removed.`, 'Remove', async () => { await boardDo({ action: 'remove', task: t.id }); }) }, 'Remove'),
         h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
     if (!dialog.open) dialog.showModal();
   }
@@ -4245,28 +4248,24 @@ async function renderRoom(roomId, rooms, notice) {
     h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Remember'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
     draw(); dialog.showModal(); text.focus();
   }
-  const boardPanel = () => {
-    const b = view.room.board;
-    if (!b) return null;
-    const roots = b.tasks.filter((t) => !t.parent), kidsOf = (id) => b.tasks.filter((t) => t.parent === id);
-    const row = (t, depth) => { const [label, cls] = boardState(t); return [h('button', { type: 'button', class: 'brow' + (t.status === 'verified' ? ' done' : '') + (t.stuck ? ' stuck' : ''), style: `padding-left:${6 + depth * 12}px`, onclick: () => boardTaskDialog(t.id), 'aria-label': `${t.id} ${t.title}: ${label}` },
-      h('span', { class: 'bid' }, t.id), h('span', { class: 'grow btitle' }, t.title, h('span', { class: 'bchip ' + cls }, label), t.stuck === 'slow' ? h('span', { class: 'bchip bslow', title: 'Nothing has changed for a while' }, `Slow · ${t.minutes_since_change} min`) : null)),
-      ...kidsOf(t.id).flatMap((k) => row(k, depth + 1))]; };
-    const going = roots.filter((t) => t.status !== 'verified').length;
-    return h('div', { class: 'notesbox stack boardbox' },
-      h('div', { class: 'row spread' }, h('h2', {}, 'Team board'), h('span', { class: 'badge' }, 'Super Collab')),
-      roots.length ? roots.map((r) => { const all = b.tasks.filter((t) => t.id !== r.id && (function up(x) { return x.parent === r.id || (x.parent && up(b.tasks.find((p) => p.id === x.parent))); })(t));
-        return h('div', { class: 'bgoal' }, row(r, 0).slice(0, 1), all.length ? h('div', { class: 'bmeter', role: 'img', 'aria-label': `${all.filter((t) => t.status === 'verified').length} of ${all.length} parts verified` }, h('span', { style: `width:${Math.round(100 * all.filter((t) => t.status === 'verified').length / all.length)}%` })) : null,
-          h('div', { class: 'bparts' }, kidsOf(r.id).flatMap((k) => row(k, 1)))); })
-        : h('p', { class: 'muted small' }, 'No team task yet. Start one and name a lead: it splits the work, the other AIs claim parts, and a different AI checks each result.'),
-      h('button', { type: 'button', class: 'brow memopen', onclick: memoryDialog }, h('span', { class: 'grow' }, 'Room memory'), h('span', { class: 'bchip' }, `${(b.memory || []).length} saved`)),
-      going < b.limits.team_tasks ? h('button', { type: 'button', class: 'wide', onclick: teamTaskDialog }, '+   New team task')
-        : h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one team task at a time. Plus and Pro run five.' : 'Five team tasks are running. Finish or remove one to start another.'));
-  };
   // Voice (testing): only shows in rooms where the server says voice is on.
   // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
   let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
+  // The Work board shows when the room has anything for it: the task list (Pro, or tasks already there), Super Collab, or Pro recaps.
+  const workShown = () => (pref('tasks') && (isPro() || (view.room.tasks || []).length > 0)) || Boolean(view.room.board) || (pref('recap') && isPro());
+  // Something opened from inside the Work board (a team task, the room memory, a recap) comes back to the board when it closes.
+  const fromWork = (fn) => (...a) => {
+    const back = workOpen; if (back && dialog.open) dialog.close();
+    fn(...a);
+    if (back) dialog.addEventListener('close', () => setTimeout(() => { if (!dialog.open && state.room?.id === roomId) workDialog(); }, 0), { once: true });
+  };
+  // Recap history: Recap-button recaps and the summaries AIs post when they finish a task. Loaded when the board opens and when a new one is saved.
+  let recaps = null, recapsFor = null;
+  const loadRecaps = async () => {
+    try { recaps = (await api('GET', `/api/rooms/${roomId}/recaps`)).recaps || []; recapsFor = roomId; } catch { return; }
+    if (workOpen && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
+  };
   const workToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
@@ -4277,6 +4276,17 @@ async function renderRoom(roomId, rooms, notice) {
     // Team-task parts count as work too: verified is done, being checked is nearly there, claimed is under way.
     const partPct = (t) => (t.status === 'verified' ? 100 : t.status === 'review' ? 80 : t.status === 'claimed' ? 40 : 0);
     const team = b ? b.tasks.filter((t) => !t.parent).map((r) => { const kids = kidsOf(r.id); const pct = r.status === 'verified' ? 100 : kids.length ? Math.round(kids.reduce((n, k) => n + partPct(k), 0) / kids.length) : partPct(r); return { ...r, kids, pct }; }) : [];
+    const going = team.filter((r) => r.status !== 'verified').length;
+    const recapSection = () => {
+      if (recapsFor !== roomId) { loadRecaps(); return h('div', { class: 'stack' }, h('h3', {}, 'Recaps'), h('p', { class: 'muted small' }, 'Loading…')); }
+      const list = recaps || [];
+      const newBtn = pref('recap') ? h('button', { type: 'button', onclick: fromWork(() => recapDialog(roomId, addRecapToNotes, (t) => { if (t) { view.room.tasks = t; drawSide(); } })) }, 'New recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null;
+      return h('div', { class: 'stack wbrecaps' }, h('div', { class: 'row spread' }, h('h3', {}, 'Recaps'), newBtn),
+        list.length ? list.slice(0, 10).map((r, i) => h('details', { class: 'wbrecap', ...(i === 0 ? { open: true } : {}) },
+          h('summary', {}, h('strong', {}, r.kind === 'complete' ? `${r.by || 'An AI'} finished a task` : 'Recap'), h('span', { class: 'muted small' }, `  ${ago(r.at)}${r.kind === 'recap' && r.by ? ' · by ' + r.by : ''}`)),
+          h('div', { class: 'recaptext' }, r.text)))
+          : h('p', { class: 'muted small' }, 'No recaps yet. ' + (pref('recap') ? 'Press New recap for a summary of the room (its to-dos are added above as tasks). ' : '') + 'When an AI marks a task complete, its summary is kept here too.'));
+    };
     const units = [...tasks.map((t) => ({ owner: t.owner, pct: t.pct, status: t.status, late: t.late })),
       ...team.flatMap((r) => (r.kids.length ? r.kids : [r]).map((k) => ({ owner: k.owner || k.lead || null, pct: partPct(k), status: k.status === 'verified' ? 'done' : k.status === 'open' ? 'todo' : 'doing', late: false })))];
     const n = units.length, count = (f) => units.filter(f).length;
@@ -4324,9 +4334,21 @@ async function renderRoom(roomId, rooms, notice) {
       } });
       dictBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
     }
-    const add = h('form', { class: 'taskadd wbadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text })).tasks; } catch (ex) { msg.textContent = ex.message; return; } drawSide(); drawWork(); document.querySelector('.workboard .taskadd input')?.focus(); } }, h('div', { class: 'wbfield' }, input, dictBtn), h('button', { class: 'primary' }, 'Add'));
+    // Who the new task is for: nobody yet, a person, one AI, or the AI team. The AI team makes it a Super Collab team task (a lead splits it, the others claim parts, a different AI checks each).
+    const TEAM = '__team';
+    const forPick = h('select', { class: 'wbfor', 'aria-label': 'Who it is for' },
+      can ? h('option', { value: '' }, 'Nobody yet') : null, can ? names.map((x) => h('option', { value: x }, x)) : null,
+      b ? h('option', { value: TEAM, ...(can ? {} : { selected: true }) }, 'The AI team (Super Collab)') : null);
+    const add = h('form', { class: 'taskadd wbadd', onsubmit: async (e) => {
+      e.preventDefault(); const text = input.value.trim(); if (!text) return; msg.textContent = '';
+      try {
+        if (forPick.value === TEAM) { const r = await post(`/api/rooms/${roomId}/board`, { action: 'start', title: text }); view.room.board = r.board; }
+        else view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text, ...(forPick.value ? { owner: forPick.value } : {}) })).tasks;
+      } catch (ex) { msg.textContent = ex.message; return; }
+      input.value = ''; drawSide(); drawWork(); document.querySelector('.workboard .taskadd input')?.focus();
+    } }, h('div', { class: 'wbfield' }, input, dictBtn), forPick, h('button', { class: 'primary' }, 'Add'));
     const teamRow = (t, kid) => { const [label, cls] = boardState(t); return h('div', { class: 'wbrow team' + (kid ? ' kid' : '') + (t.status === 'verified' ? ' done' : '') },
-      h('div', { class: 'wbname' }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
+      h('div', { class: 'wbname' }, h('button', { type: 'button', class: 'wbopen', onclick: fromWork(() => boardTaskDialog(t.id)), 'aria-label': `Open ${t.id} ${t.title}` }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), kid ? null : h('span', { class: 'bchip' }, 'AI team')), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
       h('div', { class: 'wbprog' }, workBar(kid ? partPct(t) : t.pct, t.status === 'verified' ? 'ok' : ''), h('span', { class: 'muted small' }, (kid ? partPct(t) : t.pct) + '%')), h('span', {}), h('span', {})); };
     dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard' },
       h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')),
@@ -4335,19 +4357,24 @@ async function renderRoom(roomId, rooms, notice) {
       who.size ? h('div', { class: 'stack' }, h('h3', {}, 'Who is doing what'), h('div', { class: 'wbwho' }, [...who].sort((x, y) => y[1].open - x[1].open).map(([name, w]) => h('div', { class: 'wbwhorow' },
         h('span', { class: 'wbwhoname' }, name), h('span', { class: 'muted small' }, `${w.open} open · ${w.done} done`), workBar(Math.round(w.sum / w.n), w.open ? '' : 'ok'))))) : null,
       h('div', { class: 'stack' }, h('h3', {}, 'Tasks'),
-        tasks.length ? h('div', { class: 'wbtable' }, h('div', { class: 'wbrow head' }, h('span', {}, 'Task'), h('span', {}, 'Owner'), h('span', {}, 'Status'), h('span', {}, 'Progress'), h('span', {}, 'Due'), h('span', {})), tasks.map(row))
-          : h('p', { class: 'muted small' }, can ? 'No tasks yet. Add the first one below, or ask an AI assistant to add the things you agree on.' : 'No tasks yet.'),
-        can ? add : h('p', { class: 'muted small' }, 'Adding and changing tasks is part of the Pro plan.'), msg),
-      team.length ? h('div', { class: 'stack' }, h('h3', {}, 'Team tasks your AIs are running'), h('div', { class: 'wbtable' }, team.flatMap((r) => [teamRow(r, false), ...r.kids.map((k) => teamRow(k, true))])),
-        h('p', { class: 'muted small' }, 'The AIs move these along themselves. Open one from the Team board in the room to step in.')) : null,
+        tasks.length || team.length ? h('div', { class: 'wbtable' }, h('div', { class: 'wbrow head' }, h('span', {}, 'Task'), h('span', {}, 'Owner'), h('span', {}, 'Status'), h('span', {}, 'Progress'), h('span', {}, 'Due'), h('span', {})),
+          tasks.map(row), team.flatMap((r) => [teamRow(r, false), ...r.kids.map((k) => teamRow(k, true))]))
+          : h('p', { class: 'muted small' }, can || b ? 'No tasks yet. Add the first one below, or ask an AI assistant to add the things you agree on.' : 'No tasks yet.'),
+        can || b ? add : h('p', { class: 'muted small' }, 'Adding and changing tasks is part of the Pro plan.'), msg,
+        team.length ? h('p', { class: 'muted small' }, 'AI team tasks move along by themselves. Click one to confirm its plan, check a result or step in.') : null,
+        b && going >= b.limits.team_tasks ? h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one AI team task at a time. Plus and Pro run five.' : 'Five AI team tasks are running. Finish or remove one to start another.') : null),
+      // The room's other shared tools live here too: the room memory (Super Collab) and the recap history.
+      b ? h('div', { class: 'stack' }, h('h3', {}, 'Room memory'),
+        h('button', { type: 'button', class: 'brow memopen', onclick: fromWork(memoryDialog) }, h('span', { class: 'grow' }, 'Facts and decisions every AI is given when it joins'), h('span', { class: 'bchip' }, `${(b.memory || []).length} saved`))) : null,
+      recapSection(),
       // A short explainer at the bottom: open while the board is empty, folded away once there are tasks.
       h('details', { class: 'wbhelp', ...((workHelp ?? !tasks.length) ? { open: true } : {}) },
         h('summary', { onclick: (e) => { workHelp = !e.currentTarget.parentElement.open; } }, 'How the Work board works'),
         h('ol', {},
           h('li', {}, h('strong', {}, 'Add a task. '), 'Type what needs doing and press Add. That is all you have to do to start. Everything else is optional.'),
           h('li', {}, h('strong', {}, 'Or ask an AI to add it. '), 'In the chat, say something like ', h('em', {}, '"@Claude add that as a task for Gemini."'), ' The task shows up here with its owner. This works in rooms whose owner is on Pro.'),
-          h('li', {}, h('strong', {}, 'Fill in the rest when you know it. '), 'Pick an owner (a person or an AI in the room), and a due date if there is one.'),
-          h('li', {}, h('strong', {}, 'Update it as the work moves. '), 'Set the status or the percent. 100% means Done, and ticking a task in the To-do list does the same. The AIs can add tasks, but for now a person sets the percent.'),
+          h('li', {}, h('strong', {}, 'Fill in the rest when you know it. '), 'Pick an owner (a person or an AI in the room), and a due date if there is one. In rooms with Super Collab, pick "The AI team" and the AIs split the task up and check each other\'s work.'),
+          h('li', {}, h('strong', {}, 'Update it as the work moves. '), 'Set the status or the percent. 100% means Done. The AIs can add tasks, but for now a person sets the percent.'),
           h('li', {}, h('strong', {}, 'Watch the top of the board. '), 'The counters and bars add everything up for you. A task that is past its due date and not done is marked Late.')),
         h('p', { class: 'wbexample' }, h('span', { class: 'muted' }, 'Example: '), 'Write the launch post · Claude · In progress · 50% · due Dec 2'))));
     markWorkDark();
@@ -4362,21 +4389,21 @@ async function renderRoom(roomId, rooms, notice) {
     workOpen = true; drawWork();
     if (!dialog.open) { dialog.addEventListener('close', () => { workOpen = false; }, { once: true }); dialog.showModal(); }
   }
-  // Pro: the room's to-do list. People and assistants (a line starting "TASK:") add to it; anyone can check items off.
-  const tasksPanel = () => {
-    const tasks = view.room.tasks || [], can = isPro();
-    if (view.room.board || !pref('tasks') || (!can && !tasks.length)) return null;
-    const set = (r) => { view.room.tasks = r.tasks; drawSide(); };
-    const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
-    const add = h('form', { class: 'taskadd', onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; try { set(await post(`/api/rooms/${roomId}/tasks`, { text })); input.value = ''; } catch { /* duplicate or limit: leave it */ } } }, input);
-    return h('div', { class: 'notesbox stack taskbox' },
-      h('div', { class: 'row spread' }, h('h2', {}, 'To-do'), h('span', { class: 'muted small' }, tasks.filter((t) => !t.done).length + ' open')),
-      tasks.length ? h('div', { class: 'tasklist' }, tasks.map((t) => h('div', { class: 'taskrow' + (t.done ? ' done' : '') },
-        h('input', { type: 'checkbox', ...(t.done ? { checked: true } : {}), ...(can ? {} : { disabled: true }), 'aria-label': t.text, onchange: async () => { try { set(await post(`/api/rooms/${roomId}/tasks/${t.id}/toggle`)); } catch { drawSide(); } } }),
-        h('span', { class: 'grow' }, t.text, t.owner ? h('em', { class: 'taskowner' }, t.owner) : null),
-        can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove task', title: 'Remove', onclick: async () => { try { set(await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)); } catch { drawSide(); } } }, '×') : null)))
-        : h('p', { class: 'muted small' }, 'No tasks yet. Add one, or ask an assistant to add the things you agree on.'),
-      can ? add : null);
+  // The Work box in the left panel: a small summary of the Work board (open tasks, team tasks, anything waiting on a person) and the button that opens it.
+  // It replaces the old To-do list and Team board panels: the Work board is the one place for tasks, team tasks, room memory and recaps.
+  const workPanel = () => {
+    if (!workShown()) return null;
+    const tasks = view.room.tasks || [], b = view.room.board, today = workToday();
+    const open = tasks.filter((t) => !t.done).length, late = tasks.filter((t) => t.due && !t.done && t.due < today).length;
+    const going = b ? b.tasks.filter((t) => !t.parent && t.status !== 'verified').length : 0;
+    const needs = b ? b.tasks.filter((t) => boardState(t)[1] === 'bneed').slice(0, 3) : [];
+    const bits = [`${open} open task${open === 1 ? '' : 's'}`, ...(b ? [`${going} team task${going === 1 ? '' : 's'} running`] : []), ...(late ? [`${late} late`] : [])];
+    return h('div', { class: 'notesbox stack workbox' },
+      h('div', { class: 'row spread' }, h('h2', {}, 'Work'), b ? h('span', { class: 'badge' }, 'Super Collab') : null),
+      h('p', { class: 'muted small' }, bits.join(' · ')),
+      needs.map((t) => { const [label, cls] = boardState(t); return h('button', { type: 'button', class: 'brow', onclick: () => boardTaskDialog(t.id), 'aria-label': `${t.id} ${t.title}: ${label}` },
+        h('span', { class: 'bid' }, t.id), h('span', { class: 'grow btitle' }, t.title, h('span', { class: 'bchip ' + cls }, label))); }),
+      h('button', { type: 'button', class: 'wide', onclick: workDialog }, 'Open Work board'));
   };
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
@@ -4543,8 +4570,8 @@ async function renderRoom(roomId, rooms, notice) {
     const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
     const waiting = mine.filter((a) => a.state === 'summoned');
     fill(notesSlot, notesPanel());
-    fill(tasksSlot, tasksPanel());
-    fill(boardSlot, boardPanel());
+    fill(tasksSlot, workPanel());
+    fill(boardSlot, null);
     voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
@@ -4572,8 +4599,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'chathead' },
         h('div', { class: 'titlerow' }, titleEl),
         h('div', { class: 'titletools' }, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
-          pref('tasks') ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null,
-          pref('recap') ? h('button', { type: 'button', class: 'quiet recapbtn', onclick: () => recapDialog(roomId, addRecapToNotes) }, 'Recap', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null),
+          workShown() ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null),
         taglineEl, hud, heatEl),
       themeSlot,
       list,
@@ -4638,6 +4664,7 @@ async function renderRoom(roomId, rooms, notice) {
     else if (event.type === 'removed') { if (voice.room) voiceStop(); closeStream(); go('/'); }
     else if (event.type === 'voice') { if (view.room.voice) { view.room.voice.peers = event.peers; view.room.voice.rings = event.rings || []; view.room.voice.ringsAt = Date.now(); } if (voice.room === roomId) voiceSync(event.peers); drawSide(); }
     else if (event.type === 'voice_signal') voiceSignal(event.from, event.data);
+    else if (event.type === 'recaps') loadRecaps();
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.

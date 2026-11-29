@@ -229,6 +229,9 @@ export function openDb(dataDir) {
            CREATE INDEX IF NOT EXISTS room_memory_room ON room_memory (room_id, num);
            CREATE TABLE IF NOT EXISTS notes_history (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, text TEXT, by_name TEXT, created INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS notes_history_room ON notes_history (room_id, id);`);
+  // Added later: one recap history per room. kind 'recap' = the Recap button, 'complete' = an AI's end-of-task summary.
+  db.exec(`CREATE TABLE IF NOT EXISTS recaps (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT, created INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS recaps_room ON recaps (room_id, id);`);
   // Added later: when a person edited their own message (null = never edited).
   addCol('messages', 'edited', 'INTEGER');
   // Added later (@mention routing): who a message is addressed to (JSON list of connection ids); null = everyone.

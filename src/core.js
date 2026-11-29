@@ -529,7 +529,40 @@ export function createCore({ db, box, cfg }) {
     if (!text) throw new AppError(502, 'no_recap', 'The AI could not write a recap just now. Try again in a minute.');
     db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, NULL, ?, 1, ?)', user.id, now(), useTopup ? 1 : 0);
     if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', user.id);
-    return { recap: text };
+    saveRecap(room.id, 'recap', text, user.name);
+    // The recap's to-dos become real tasks on the Work board (a to-do already open on the board is not added twice).
+    const added = recapTodos(text).filter((t) => insertTask(room.id, t.text, t.owner, 'Recap')).length;
+    if (added) bus.emit('room:' + room.id, { type: 'tasks' });
+    return { recap: text, tasks_added: added, tasks: listTasks(room.id) };
+  }
+  // One recap history per room: Recap-button recaps and the summaries AIs post when they mark a task complete.
+  const RECAPS_KEEP = 50;
+  function saveRecap(roomId, kind, text, byName) {
+    db.run('INSERT INTO recaps (room_id, kind, text, by_name, created) VALUES (?, ?, ?, ?, ?)', roomId, kind, String(text).slice(0, 8000), byName || null, now());
+    db.run('DELETE FROM recaps WHERE room_id = ? AND id NOT IN (SELECT id FROM recaps WHERE room_id = ? ORDER BY id DESC LIMIT ?)', roomId, roomId, RECAPS_KEEP);
+    bus.emit('room:' + roomId, { type: 'recaps' });
+  }
+  function listRecaps(user, roomId) {
+    const room = requireMember(user, roomId);
+    return { recaps: db.all('SELECT id, kind, text, by_name, created FROM recaps WHERE room_id = ? ORDER BY id DESC', room.id).map((r) => ({ id: r.id, kind: r.kind, text: r.text, by: r.by_name, at: new Date(r.created).toISOString() })) };
+  }
+  // The "- " bullets under the To-dos heading. "- Write the post (Claude)" gives owner Claude; "- None" gives nothing.
+  function recapTodos(text) {
+    const out = []; let inTodos = false;
+    for (const raw of String(text).split('\n')) {
+      const line = raw.replace(/[*#_]/g, '').trim();
+      if (/^to-?dos?\s*:?$/i.test(line)) { inTodos = true; continue; }
+      if (/^(summary|decisions)\s*:?$/i.test(line)) { inTodos = false; continue; }
+      if (!inTodos) continue;
+      const b = /^[-•]\s*(.+)$/.exec(line); if (!b) continue;
+      let item = b[1].trim(); if (/^none\.?$/i.test(item)) continue;
+      let owner = null; const o = /\s*[(\[]([^()\[\]]{1,60})[)\]]\s*$/.exec(item);
+      if (o) { owner = o[1].replace(/^(owner|for|by)\s*:?\s*/i, '').trim(); item = item.slice(0, o.index).trim(); }
+      else { const d = /\s+[—–-]\s+([^—–-]{1,40})$/.exec(item); if (d) { owner = d[1].trim(); item = item.slice(0, d.index).trim(); } }
+      if (item) out.push({ text: item, owner });
+      if (out.length >= 10) break;
+    }
+    return out;
   }
 
   // ---------- room notes and quiet room ----------
@@ -2618,6 +2651,7 @@ export function createCore({ db, box, cfg }) {
     if (!text) throw new ToolError('Include a short summary of what was decided and what is still open.');
     if (text.length > 4000) throw new ToolError('Keep the summary under 4000 characters.');
     addMessage({ roomId, kind: 'agent', senderId: conn.id, senderName: conn.label, body: `Task complete. ${text}` });
+    saveRecap(roomId, 'complete', text, conn.label);
     systemMessage(roomId, `${conn.label} marked the task complete. The meeting is over.`);
     let ended = 0;
     for (const p of db.all('SELECT connection_id FROM presence WHERE room_id = ? AND left_at IS NULL', roomId)) {
@@ -2666,7 +2700,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,

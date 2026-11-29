@@ -6,6 +6,12 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.11
+
+- The Work board is now the one home for a room's work. The left panel's To-do list and Team board are replaced by one small Work box (open tasks, AI team tasks running, anything waiting on you, and an Open Work board button).
+- Adding a task on the Work board: pick who it is for (nobody yet, a person, one AI, or "The AI team"). The AI team turns it into a Super Collab team task; there is no separate New team task button any more. AI team tasks sit in the same Tasks table and open with a click. Room memory moved onto the Work board too.
+- One recap history per room, on the Work board: the Recap button (now "New recap" on the board) and the summaries AIs post when they mark a task complete are both kept there (the last 50). A recap's to-dos are added to the Work board as real tasks, with the owner when the recap names one.
+
 ## 2.0.0-beta.10
 
 - Heroes theme, Danger Room: the locking wheel now shows on the site (it was blocked by the page's security rules; it is a file now). The opening is slower: 1 second after you go in, a voice announces the Danger Room, then the doors slide open over 3 seconds with a door sound. The room name stays readable on the closed doors.

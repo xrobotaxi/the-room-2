@@ -2266,3 +2266,13 @@ body.appview.heroes a.roomlink.danger.on { background: #050506; box-shadow: inse
 body.appview.heroes a.roomlink.danger.dopen .grow, body.appview.heroes a.roomlink.danger.dopen .grow * { color: #fff !important; text-shadow: 0 1px 4px #000 !important; }
 body.appview.heroes a.roomlink.danger.dopening .grow, body.appview.heroes a.roomlink.danger.dopening .grow * { animation: dangerTxt 8.2s linear calc(0s - var(--de, 0s)) forwards; }
 @keyframes dangerTxt { 0%, 64% { color: #0a0a0c; } 72% { color: transparent; } 100% { color: #fff; } }
+
+/* Work board as the one home for the room's work: AI team rows open their task, the "for" picker on the add row, the recap history */
+.wbopen { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.wbopen:hover, .wbopen:focus-visible { text-decoration-color: currentColor; }
+.wbopen:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.wbfor { max-width: 100%; }
+.wbrecaps .wbrecap { border: 1px solid rgba(127, 127, 127, .3); border-radius: 8px; padding: 8px 12px; }
+.wbrecaps .wbrecap summary { cursor: pointer; }
+.wbrecaps .recaptext { white-space: pre-wrap; margin-top: 8px; font-size: .9rem; }
+.workbox .brow { width: 100%; }
