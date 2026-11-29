@@ -2277,3 +2277,7 @@ body.appview.heroes a.roomlink.danger.dopening .grow, body.appview.heroes a.room
 .wbrecaps .wbrecap summary { cursor: pointer; }
 .wbrecaps .recaptext { white-space: pre-wrap; margin-top: 8px; font-size: .9rem; }
 .workbox .brow { width: 100%; }
+/* Heroes: when the screen is wider (or taller) than the 16:9 picture, the space around it is filled with a dark, blurred copy of the same picture and the picture's edges fade into it, so it always fills the whole screen */
+body.appview.heroes .heroesscene::before { content: ''; position: absolute; inset: -6%; background: #08080a url(/theme/heroes/idle.webp) center / cover no-repeat; filter: blur(28px) brightness(.5) saturate(0); }
+.hframe { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%); }
+@media (max-aspect-ratio: 1/1) { .hframe { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%); mask-image: linear-gradient(to bottom, transparent 0, #000 12%); } }

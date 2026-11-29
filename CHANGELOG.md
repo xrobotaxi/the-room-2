@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.15
+
+- Heroes theme: on wide screens the artwork now fills the whole window (the space beside it is a dark blurred copy of the picture that the edges fade into), instead of leaving black bars.
+
 ## 2.0.0-beta.14
 
 - Heroes theme: updated artwork. Rogue's fists, Wolverine's claws come out only with his power, and Nightcrawler leaves the picture while his power runs.
