@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.25
+
+- Heroes theme, layer 5 (Full only): speed lines burst from the middle of the picture when a message lands; headings and the newest caption boxes get a hand-inked wobble (desktop only); the backdrop, picture and embers shift at different depths as the mouse moves; switching rooms sweeps a band of glowing grid lines across the screen.
+
 ## 2.0.0-beta.24
 
 - Heroes theme, layer 4: Iceman's ice bursts into flying shards; Cyclops's beam sets the robot's wiring crackling with blue-white arcs (Full only); Rogue's drain streams golden light out of the ice into her fist; embers drift up from the rubble all the time with sparks on each hero's turn; a ring around the send button fills as you type, in the colour of the hero who goes next, and bursts when you send. Removed the ice star twinkles and Wolverine's claw slashes. The Danger Room doors now close like heavy steel: they speed up and stop dead when they meet, with no overshoot or pull-back.

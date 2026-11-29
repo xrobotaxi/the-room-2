@@ -22,7 +22,7 @@ export function start() {
   sparks = document.createElement('canvas'); sparks.className = 'sparks'; sparks.width = 1280; sparks.height = 720; frame.append(sparks);
   flash = document.createElement('div'); flash.className = 'muzzle'; frame.append(flash);
   drainC = document.createElement('canvas'); drainC.className = 'sparks'; drainC.width = 1280; drainC.height = 720; frame.append(drainC);
-  embers = document.createElement('canvas'); embers.className = 'sparks'; embers.width = 1280; embers.height = 720; frame.append(embers);
+  embers = document.createElement('canvas'); embers.className = 'sparks embers'; embers.width = 1280; embers.height = 720; frame.append(embers);
   // Wolverine's claws come out of each fist: the same layer twice, each revealed outward from its own fist.
   const w = frame.querySelector('.pw-wolverine'); w.classList.add('wl'); const w2 = w.cloneNode(); w2.classList.replace('wl', 'wr'); w.after(w2);
   // Eyes (centre x, centre y, width, height, tilt in degrees, on a 2560 x 1440 picture): glow over the eyes in the art.
@@ -35,6 +35,7 @@ export function start() {
   scene.append(frame);
   for (const c of ['hhalf', 'hgrain', 'halarm']) { const d = document.createElement('div'); d.className = c; scene.append(d); } // halftone dots, film grain, alarm glow
   document.body.prepend(scene);
+  boilStart(); addEventListener('pointermove', onMove, { passive: true }); if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') addEventListener('deviceorientation', onTilt, { passive: true });
   loadDrain(); emberKick(); embIv = setInterval(emberKick, 1500);
   ring = document.createElement('div'); ring.className = 'hcharge'; ring.setAttribute('aria-hidden', 'true'); document.body.append(ring);
   document.addEventListener('input', onType, true); document.addEventListener('keydown', onSend, true); document.addEventListener('submit', onSend, true);
@@ -42,6 +43,7 @@ export function start() {
 export function stop() {
   timers.forEach(clearTimeout); timers = []; extra.forEach(clearTimeout); extra = [];
   clearInterval(embIv); cancelAnimationFrame(embRaf); embRaf = 0; emb = []; embers = null; cancelAnimationFrame(drainRaf); drainRaf = 0; streams = []; drainC = null;
+  clearInterval(boilIv); boilIv = 0; boilSvg?.remove(); boilSvg = null; document.body.removeAttribute('data-hboil'); removeEventListener('pointermove', onMove); removeEventListener('deviceorientation', onTilt); cancelAnimationFrame(pRaf); pRaf = 0;
   document.removeEventListener('input', onType, true); document.removeEventListener('keydown', onSend, true); document.removeEventListener('submit', onSend, true); ring?.remove(); ring = null;
   scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
@@ -52,6 +54,7 @@ const fx = () => document.body.dataset.hfx || 'full'; // the owner's effects set
 export function speak() {
   if (!scene) return;
   const step = turn++ % (NAMES.length + 1), all = step === NAMES.length;
+  speedLines();
   if (all) { NAMES.forEach((n) => run(n, false)); later(stomp, 250); } else run(NAMES[step], true);
 }
 function run(name, solo) {
@@ -190,6 +193,37 @@ const onSend = (e) => {
   if (fx() === 'full') for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283 + rnd() * .4, d = 34 + rnd() * 30, i = document.createElement('i'); i.className = 'hcdot'; i.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;--c:${c};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`; document.body.append(i); setTimeout(() => i.remove(), 650); }
   setTimeout(() => { ring?.classList.remove('go'); ring?.style.setProperty('--charge', 0); }, 480);
 };
+
+// Layer 5. Speed lines radiate from the middle of the picture when a message lands (Full only).
+function speedLines() {
+  if (fx() !== 'full' || !scene) return;
+  const d = document.createElement('div'); d.className = 'hspeed'; d.style.setProperty('--rot', Math.round(rnd() * 60) + 'deg'); scene.append(d); later(() => d.remove(), 500);
+}
+// Ink wobble: headings and the newest caption boxes shimmer like hand-inked lines. One shared SVG filter whose noise pattern changes ~8 times a second.
+// Desktop only (hover-capable screens): Safari on phones is unreliable with animated SVG filters, and it pauses while the tab is hidden.
+let boilSvg = null, boilIv = 0, boilSeed = 1;
+function boilStart() {
+  if (boilSvg || !matchMedia('(hover: hover)').matches) return;
+  boilSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); boilSvg.setAttribute('width', '0'); boilSvg.setAttribute('height', '0'); boilSvg.setAttribute('aria-hidden', 'true'); boilSvg.style.position = 'absolute';
+  boilSvg.innerHTML = '<filter id="hboil" x="-2%" y="-5%" width="104%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="1"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>';
+  document.body.append(boilSvg); const t = boilSvg.querySelector('feTurbulence');
+  boilIv = setInterval(() => { if (document.hidden || fx() !== 'full') { document.body.removeAttribute('data-hboil'); return; } document.body.dataset.hboil = '1'; boilSeed = boilSeed % 6 + 1; t.setAttribute('seed', boilSeed); }, 125);
+}
+// Parallax: the blurred backdrop, the picture and the embers shift by different amounts as the mouse moves (or a phone tilts, where it needs no permission). Full only.
+let pTX = 0, pTY = 0, pX = 0, pY = 0, pRaf = 0;
+function pTick() {
+  pRaf = 0; if (!scene) return; const on = fx() === 'full', tx = on ? pTX : 0, ty = on ? pTY : 0;
+  pX += (tx - pX) * .08; pY += (ty - pY) * .08; scene.style.setProperty('--px', pX.toFixed(3)); scene.style.setProperty('--py', pY.toFixed(3));
+  if (Math.abs(tx - pX) > .002 || Math.abs(ty - pY) > .002) pRaf = requestAnimationFrame(pTick);
+}
+const pKick = () => { if (!pRaf) pRaf = requestAnimationFrame(pTick); };
+const onMove = (e) => { pTX = (e.clientX / innerWidth - .5) * 2; pTY = (e.clientY / innerHeight - .5) * 2; pKick(); };
+const onTilt = (e) => { if (e.gamma == null) return; pTX = Math.max(-1, Math.min(1, e.gamma / 25)); pTY = Math.max(-1, Math.min(1, (e.beta - 45) / 25)); pKick(); };
+// Danger Room scan: switching rooms sweeps a band of glowing grid lines across the screen (Full only).
+export function scan() {
+  if (fx() !== 'full') return;
+  const d = document.createElement('div'); d.className = 'hscan'; d.setAttribute('aria-hidden', 'true'); document.body.append(d); setTimeout(() => d.remove(), 900);
+}
 
 // Sound-effect word on a starburst, near the hero whose turn it is. It floats above the page (not behind the panels) and is sized from the picture.
 function popWord(name) {

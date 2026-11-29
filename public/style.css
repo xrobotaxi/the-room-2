@@ -2361,3 +2361,15 @@ body.appview.heroes .hcharge.go { opacity: 1; animation: hcburst .45s ease-out b
 .hcdot { position: fixed; z-index: 3400; width: 5px; height: 5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); pointer-events: none; translate: -50% -50%; animation: hcdot .55s ease-out both; }
 @keyframes hcdot { to { translate: calc(-50% + var(--dx)) calc(-50% + var(--dy)); opacity: 0; } }
 body:not(.heroes) .hcharge, body:not(.heroes) .hcdot { display: none; }
+
+/* Heroes, layer 5: speed lines, ink wobble, parallax, room-switch scan. */
+.heroesscene .hspeed { position: absolute; inset: -20%; pointer-events: none; background: repeating-conic-gradient(from var(--rot, 0deg) at 50% 50%, rgba(255, 255, 255, .55) 0 .7deg, transparent .7deg 7deg); -webkit-mask: radial-gradient(circle at 50% 50%, transparent 30%, #000 85%); mask: radial-gradient(circle at 50% 50%, transparent 30%, #000 85%); mix-blend-mode: screen; animation: hspeed .38s ease-out both; }
+@keyframes hspeed { 0% { opacity: 0; scale: 1.35; } 25% { opacity: .5; } 100% { opacity: 0; scale: 1; } }
+body.appview.heroes[data-hboil] h1, body.appview.heroes[data-hboil] h2, body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6) { filter: url(#hboil); }
+body.appview.heroes .heroesscene { --px: 0; --py: 0; }
+body.appview.heroes .heroesscene::before { translate: calc(var(--px) * 14px) calc(var(--py) * 9px); }
+body.appview.heroes .hframe { left: calc(50% + var(--px, 0) * -9px); }
+.hframe canvas.embers { translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * -9px); }
+.hscan { position: fixed; inset: 0; z-index: 3600; pointer-events: none; background: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, .1) 70%, rgba(255, 255, 255, .75) 98%, transparent 100%), repeating-linear-gradient(0deg, rgba(255, 255, 255, .22) 0 1px, transparent 1px 22px), repeating-linear-gradient(90deg, rgba(255, 255, 255, .22) 0 1px, transparent 1px 22px); -webkit-mask: linear-gradient(90deg, transparent 0, #000 70%, #000 98%, transparent 100%); mask: linear-gradient(90deg, transparent 0, #000 70%, #000 98%, transparent 100%); animation: hscan .75s cubic-bezier(.5, 0, .3, 1) both; }
+@keyframes hscan { from { translate: -100% 0; } to { translate: 100% 0; } }
+body:not(.heroes) .hscan { display: none; }

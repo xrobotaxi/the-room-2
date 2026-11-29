@@ -35,6 +35,7 @@ const post = (url, body = {}) => api('POST', url, body);
 
 function go(path) {
   history.pushState(null, '', path);
+  if (/^\/room\//.test(path) && heroesOn()) heroesMod?.then((m) => m.scan()).catch(() => {}); // Heroes: a scan sweeps across when you change rooms
   // Future: moving between rooms is a short warp (View Transitions API, where the browser has it).
   if (document.body.classList.contains('future') && document.startViewTransition && /^\/room\//.test(path)) {
     document.documentElement.classList.add('warping');
