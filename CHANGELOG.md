@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.17
+
+- Heroes theme: Nightcrawler's eyes flicker yellow just before he vanishes. Wolverine's eyes blaze white and his claws slide out slowly, then snap out fast.
+
 ## 2.0.0-beta.16
 
 - Heroes theme: updated idle artwork with Nightcrawler's hands fixed.

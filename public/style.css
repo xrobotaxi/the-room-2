@@ -2281,3 +2281,18 @@ body.appview.heroes a.roomlink.danger.dopening .grow, body.appview.heroes a.room
 body.appview.heroes .heroesscene::before { content: ''; position: absolute; inset: -6%; background: #08080a url(/theme/heroes/idle.webp) center / cover no-repeat; filter: blur(28px) brightness(.5) saturate(0); }
 .hframe { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%); }
 @media (max-aspect-ratio: 1/1) { .hframe { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%); mask-image: linear-gradient(to bottom, transparent 0, #000 12%); } }
+
+/* Heroes: eyes and Wolverine's claws */
+.hframe .eye { position: absolute; border-radius: 50%; opacity: 0; pointer-events: none; mix-blend-mode: screen; }
+.eye-nightcrawler { background: radial-gradient(closest-side, #fffbd0 0%, #ffd400 45%, rgba(255, 200, 0, 0) 100%); }
+.eye-wolverine { background: radial-gradient(closest-side, #fff 0%, #fff 40%, rgba(255, 255, 255, 0) 100%); }
+.eye-nightcrawler.flick { animation: eyeflick .6s steps(1, end) 1; }
+@keyframes eyeflick { 0% { opacity: 0; } 12% { opacity: 1; } 24% { opacity: .1; } 38% { opacity: 1; } 52% { opacity: 0; } 66% { opacity: 1; } 100% { opacity: 1; } }
+.eye-wolverine.glow { animation: eyeglow 2.4s ease-out 1; }
+@keyframes eyeglow { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(0deg) scale(.6); } 25% { opacity: 1; } 60% { opacity: 1; filter: blur(1px) brightness(1.6); } 100% { opacity: 0; } }
+.hframe img.pw-wolverine { transition: opacity .25s ease-out; }
+.hframe img.pw-wolverine.on { opacity: 1; }
+.hframe img.pw-wolverine.wl.on { animation: clawsL 1.5s linear 1 both, pwflash .5s ease-out 1; }
+.hframe img.pw-wolverine.wr.on { animation: clawsR 1.5s linear 1 both, pwflash .5s ease-out 1; }
+@keyframes clawsL { 0% { clip-path: circle(0% at 38.3% 68.4%); } 55% { clip-path: circle(4% at 38.3% 68.4%); } 100% { clip-path: circle(20% at 38.3% 68.4%); } }
+@keyframes clawsR { 0% { clip-path: circle(0% at 68.8% 67.9%); } 55% { clip-path: circle(4% at 68.8% 67.9%); } 100% { clip-path: circle(20% at 68.8% 67.9%); } }
