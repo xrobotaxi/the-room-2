@@ -1293,8 +1293,8 @@ const stars = (() => {
 })();
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
-const BETA_PACKS = ['tokyo', 'rain', 'hiphop']; // still in testing: only the owner picks these; guests see them inside the owner's room
-const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop'];
+const BETA_PACKS = ['tokyo', 'rain', 'hiphop', 'heroes']; // still in testing: only the owner picks these; guests see them inside the owner's room
+const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop', 'heroes'];
 const onPhone = () => Boolean(window.matchMedia?.('(max-width: 700px), (pointer: coarse) and (max-width: 950px)').matches); // Digital Rain is left off phones
 const packName = () => { if (shared.on) return PACKS.includes(shared.name) && !(shared.name === 'matrix' && onPhone()) ? shared.name : ''; if (!state.user || !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && !(v === 'matrix' && onPhone()) && (!BETA_PACKS.includes(v) || state.user.admin) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
@@ -1303,6 +1303,7 @@ const horrorOn = () => packName() === 'horror';
 const rainOn = () => packName() === 'rain';
 const matrixOn = () => packName() === 'matrix';
 const hiphopOn = () => packName() === 'hiphop';
+const heroesOn = () => packName() === 'heroes';
 // Neon Downpour: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
 const rainImg = () => '/theme/cyberpunk-rain-' + (matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide') + '.svg';
@@ -1772,6 +1773,12 @@ let hhMod = null;
 function hiphopSync(restart) {
   if (!hiphopOn()) { hhMod?.then((m) => m.stop()).catch(() => {}); return; }
   (hhMod ||= import('/hiphopfx.js')).then((m) => { if (restart) m.stop(); m.start({ soundOn }); }).catch(() => {});
+}
+// Heroes (public/heroesfx.js, owner only): a colourless room where a power lights up in colour when someone speaks.
+let heroesMod = null;
+function heroesSync() {
+  if (!heroesOn()) { heroesMod?.then((m) => m.stop()).catch(() => {}); return; }
+  (heroesMod ||= import('/heroesfx.js')).then((m) => m.start()).catch(() => {});
 }
 function matrixSync(restart) {
   if (!matrixOn()) { matrixMod?.then((m) => m.stop()).catch(() => {}); return; }
@@ -2668,6 +2675,7 @@ function applyPack() {
   document.body.classList.toggle('rain', rainOn());
   document.body.classList.toggle('matrix', matrixOn());
   document.body.classList.toggle('hiphop', hiphopOn());
+  document.body.classList.toggle('heroes', heroesOn());
   { const ms = document.querySelector('.matrixscene'); if (matrixOn() && !ms) document.body.prepend(h('div', { class: 'matrixscene', 'aria-hidden': 'true' })); if (!matrixOn() && ms) ms.remove(); }
   const rs = document.querySelector('.rainscene');
   if (rainOn() && !rs) document.body.prepend(rainScene());
@@ -2682,7 +2690,7 @@ function applyPack() {
   document.body.classList.toggle('horror', horrorOn());
   document.body.classList.toggle('horrorcalm', horrorOn() && horrorFx() !== 'on');
   stayWatch();
-  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0); setTimeout(matrixSync, 0); setTimeout(hiphopSync, 0);
+  setTimeout(hauntSync, 0); setTimeout(tokyoSync, 0); setTimeout(driftSync, 0); setTimeout(rainSync, 0); setTimeout(matrixSync, 0); setTimeout(hiphopSync, 0); setTimeout(heroesSync, 0);
   const hpic = document.querySelector('.hcpic .hcimg'); if (hpic) { const want = horrorImg(document.body.classList.contains('horrorcalm')); if (hpic.getAttribute('href') !== want) hpic.setAttribute('href', want); }
   const hs = document.querySelector('.horrorscene');
   if (horrorOn() && !hs) document.body.prepend(horrorScene());
@@ -3001,6 +3009,7 @@ function themesDialog() {
     !state.user?.admin ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
     !state.user?.admin ? null : card('rain', 'Neon Downpour', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
     onPhone() ? null : card('matrix', 'Digital Rain', 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
+    !state.user?.admin ? null : card('heroes', 'Heroes (private)', 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', 'sw-heroes', () => setPack('heroes'), !isPro()),
     !state.user?.admin ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
@@ -3644,6 +3653,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && tokyoOn() && m.kind === 'human') tkMod?.then((x) => x.egg(m.text)).catch(() => {});
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (liveNow && m.kind !== 'system') { try { h666Msg(); } catch {} }
+    if (liveNow && m.kind !== 'system' && heroesOn()) heroesMod?.then((x) => x.speak(m.kind + ':' + (m.sender_id ?? m.from))).catch(() => {});
     if (liveNow && m.kind !== 'system' && matrixOn()) { const tx = el.querySelector('.text'); if (tx && tx.textContent.trim() && !tx.querySelector('svg,img,canvas,pre,video')) { tx.classList.add('mxhide'); (matrixMod ||= import('/matrixfx.js')).then((x) => x.type(el)).catch(() => tx.classList.remove('mxhide')); } }
     if (liveNow && matrixOn()) { try { matrixLive(m, el); } catch {} }
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }

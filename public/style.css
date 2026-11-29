@@ -2186,3 +2186,23 @@ body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, 
 @keyframes callglow { 0% { box-shadow: 0 0 0 0 rgba(34, 165, 91, .55); } 100% { box-shadow: 0 0 0 14px rgba(34, 165, 91, 0); } }
 @keyframes phonewiggle { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-18deg); } 30% { transform: rotate(16deg); } 45% { transform: rotate(-14deg); } 60% { transform: rotate(10deg); } 75% { transform: rotate(-6deg); } }
 @keyframes phoneshake { 0%, 100% { transform: translate(0, 0) rotate(0); } 10% { transform: translate(-2px, 0) rotate(-12deg); } 20% { transform: translate(2px, 0) rotate(12deg); } 30% { transform: translate(-2px, 0) rotate(-12deg); } 40% { transform: translate(2px, 0) rotate(12deg); } 50% { transform: translate(0, 0) rotate(0); } }
+
+/* ===== Heroes (private theme, owner only): everything drained of colour; only the heroes' powers light up when someone speaks ===== */
+.heroesscene { display: none; }
+body.appview.heroes .heroesscene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #08080a; }
+.hsvg { width: 100%; height: 100%; display: block; }
+body.appview.heroes, body.appview.heroes.light {
+  --paper: #09090b; --card: rgba(18, 18, 21, .72); --ink: #e8e8ec; --muted: #9a9aa4; --line: rgba(232, 232, 236, .16);
+  --accent: #b9b9c2; --accent-text: #d8d8de; --accent-ink: #0b0b0d; --good: #b9b9c2; --warn: #b9b9c2; --bad: #d0d0d6; --radius: 3px;
+  --c0: #e8e8ec; --c1: #c4c4cc; --c2: #a4a4ae; --c3: #d8d8de; --c4: #8e8e98; --c5: #b4b4bc;
+  background: #09090b; color: var(--ink); }
+body.appview.heroes #app { position: relative; z-index: 1; filter: grayscale(1) contrast(1.06); }
+body.appview.heroes dialog { filter: grayscale(1); }
+body.appview.heroes .panel { background: rgba(14, 14, 17, .6); border: 1px solid rgba(232, 232, 236, .16); box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+body.appview.heroes .topbar { background: rgba(8, 8, 10, .7); border-bottom: 1px solid rgba(232, 232, 236, .14); }
+body.appview.heroes::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4000; background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, .55) 100%); }
+body.appview.heroes .chathead h1, body.appview.heroes h2 { letter-spacing: .04em; text-transform: uppercase; font-weight: 800; }
+.pw { opacity: 0; transition: opacity .35s ease-out; }
+.pw.on { opacity: 1; transition: opacity .08s ease-in; animation: pwflash .5s ease-out 1; }
+@keyframes pwflash { 0% { filter: brightness(2.2); } 100% { filter: brightness(1); } }
+.sw-heroes { background: linear-gradient(180deg, #1b1c22, #08080a), linear-gradient(90deg, transparent 40%, #ff2b2b 40% 44%, transparent 44%); background-blend-mode: normal; box-shadow: inset 0 -10px 0 #0b0b0e, inset 0 0 0 2px #8e8e98; }
