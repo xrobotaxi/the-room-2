@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.32
+
+- Heroes theme: no hero sound when you send your own message (the picture's effects still play); other people's and the AIs' messages still make sound.
+
 ## 2.0.0-beta.31
 
 - Heroes theme sound: Rogue, Iceman and the robot stomp now have their recorded clips, so every hero has sound.

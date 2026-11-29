@@ -3685,7 +3685,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (liveNow && m.kind !== 'system') { try { h666Msg(); } catch {} }
     if (liveNow && m.kind !== 'system' && heroesOn()) { el.classList.add('hnew'); setTimeout(() => el.classList.remove('hnew'), 700); } // the message slams in
-    if (liveNow && m.kind !== 'system' && heroesOn()) heroesMod?.then((x) => x.speak(m.kind + ':' + (m.sender_id ?? m.from))).catch(() => {});
+    if (liveNow && m.kind !== 'system' && heroesOn()) heroesMod?.then((x) => x.speak(m.kind + ':' + (m.sender_id ?? m.from), m.kind === 'human' && m.sender_id === state.user?.id)).catch(() => {});
     if (liveNow && m.kind !== 'system' && matrixOn()) { const tx = el.querySelector('.text'); if (tx && tx.textContent.trim() && !tx.querySelector('svg,img,canvas,pre,video')) { tx.classList.add('mxhide'); (matrixMod ||= import('/matrixfx.js')).then((x) => x.type(el)).catch(() => tx.classList.remove('mxhide')); } }
     if (liveNow && matrixOn()) { try { matrixLive(m, el); } catch {} }
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }

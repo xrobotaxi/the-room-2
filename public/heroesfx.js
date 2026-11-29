@@ -56,8 +56,10 @@ let extra = [];
 const later = (fn, ms) => { const t = setTimeout(fn, ms); extra.push(t); return t; };
 const fx = () => document.body.dataset.hfx || 'full'; // the owner's effects setting: off, lite or full
 // Every message sets off the next hero in the loop: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then all five together, then Cyclops again.
-export function speak() {
+let quietUntil = 0; // your own messages play the picture's effects but no sound
+export function speak(key, mine) {
   if (!scene) return;
+  if (mine) quietUntil = performance.now() + 3500;
   const step = turn++ % (NAMES.length + 1), all = step === NAMES.length;
   speedLines();
   if (all) { NAMES.forEach((n) => run(n, false)); later(stomp, 250); } else run(NAMES[step], true);
@@ -258,12 +260,12 @@ const SAMPLES = ['cyclops', 'rogue', 'iceman', 'wolverine', 'stomp'], bufs = {};
 function loadSamples() { if (!ac) return; for (const n of SAMPLES) if (!(n in bufs)) { bufs[n] = null; fetch(`/sfx/h-${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((d) => ac.decodeAudioData(d)).then((b) => { bufs[n] = b; }).catch(() => {}); } }
 function sample(n, vol, pan) { const b = bufs[n]; if (!b) return; const src = ac.createBufferSource(); src.buffer = b; const o = voice(pan, vol); src.connect(o); src.start(ac.currentTime + .01); }
 function sfx(name, vol = 1) {
-  if (!ac || ac.state !== 'running' || !sndOk()) return;
+  if (!ac || ac.state !== 'running' || !sndOk() || performance.now() < quietUntil) return;
   if (name !== 'nightcrawler') { sample(name, vol, PAN[name] ?? 0); return; }
   const t = ac.currentTime + .01, o = voice(PAN.nightcrawler, vol);
   osc(o, 'sine', 95, 40, t, .28, .85); nz(o, 'bandpass', 2200, 300, t + .02, .35, .35, 1.2);
 }
-const thump = () => { if (ac && ac.state === 'running' && sndOk()) sample('stomp', 1, .6); };
+const thump = () => { if (ac && ac.state === 'running' && sndOk() && performance.now() >= quietUntil) sample('stomp', 1, .6); };
 // An optional, very quiet low rumble under the scene (off unless switched on in the Themes window).
 function rumbleSync() {
   if (!ac) return; const want = ac.state === 'running' && sndOk() && lsGet('hrumble', 'off') === 'on';
