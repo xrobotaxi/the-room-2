@@ -2319,24 +2319,38 @@ body.appview.heroes .hpop { position: fixed; z-index: 3500; transform: translate
 .hframe.hshake { animation: hshake .2s linear 1; }
 @keyframes hshake { 0%, 100% { translate: 0 0; } 20% { translate: -3px 2px; } 40% { translate: 3px -2px; } 60% { translate: -2px -1px; } 80% { translate: 2px 1px; } }
 
-/* Heroes, layer 2: effects switch (Off / Lite / Full), halftone, film grain, breathing camera, alarm glow, hero-coloured message borders. */
-@property --aura-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+/* Heroes, layer 2: effects switch (Off / Lite / Full), halftone, film grain, alarm glow. */
 .hhalf, .hgrain, .halarm { position: absolute; inset: 0; pointer-events: none; }
 .hhalf { background-image: radial-gradient(circle at center, #000 0 1.6px, transparent 2px); background-size: 9px 9px; opacity: .3; mix-blend-mode: multiply; -webkit-mask-image: radial-gradient(ellipse at 50% 55%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse at 50% 55%, transparent 35%, #000 100%); }
-.hgrain { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 220px 220px; opacity: .11; mix-blend-mode: overlay; animation: hgrain .8s steps(8) infinite; }
+.hgrain { background-image: url(/theme/heroes/grain.png); background-size: 220px 220px; opacity: .11; mix-blend-mode: overlay; animation: hgrain .8s steps(8) infinite; }
 @keyframes hgrain { 0% { background-position: 0 0; } 12% { background-position: -40px 25px; } 25% { background-position: 30px -60px; } 37% { background-position: -70px -20px; } 50% { background-position: 55px 45px; } 62% { background-position: -25px 70px; } 75% { background-position: 80px -35px; } 87% { background-position: -55px -75px; } 100% { background-position: 0 0; } }
 .halarm { background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(210, 25, 25, .5) 100%); mix-blend-mode: screen; opacity: .2; animation: halarm 7s ease-in-out infinite; }
 @keyframes halarm { 0%, 100% { opacity: .12; } 30% { opacity: .38; } 45% { opacity: .22; } 70% { opacity: .42; } }
-body.appview.heroes .heroesscene { transform-origin: 50% 100%; animation: hbreathe 24s ease-in-out infinite; }
-@keyframes hbreathe { 0%, 100% { scale: 1; } 50% { scale: 1.05; } }
-body.appview.heroes .msg.haura { border-color: transparent; background: linear-gradient(var(--mbg), var(--mbg)) padding-box, conic-gradient(from var(--aura-angle), var(--aura), #111 25%, var(--aura) 50%, #111 75%, var(--aura)) border-box; box-shadow: 3px 3px 0 #000, 0 0 9px var(--aura); animation: haura 4s linear infinite; }
-body.appview.heroes .msg.haura.hall { background: linear-gradient(var(--mbg), var(--mbg)) padding-box, conic-gradient(from var(--aura-angle), #ff3b30, #ffc928, #b57bff, #58d6ff, #e8e8f0, #ff3b30) border-box; }
-body.appview.heroes .msg.haura.hnew { animation: hslam .5s cubic-bezier(.2, 1.7, .35, 1) both, haura 4s linear infinite; }
-@keyframes haura { to { --aura-angle: 360deg; } }
-/* the switch: Lite keeps the sound words, slam and coloured borders but drops the grain, breathing, glow and jolts; Off keeps only the art and the power colours */
+/* the switch: Lite keeps the sound words, slam and power effects but drops the grain, glow and jolts; Off keeps only the art and the power colours */
 body.heroes[data-hfx="lite"] .hgrain, body.heroes[data-hfx="lite"] .halarm, body.heroes[data-hfx="off"] .hgrain, body.heroes[data-hfx="off"] .halarm, body.heroes[data-hfx="off"] .hhalf { display: none; }
-body.appview.heroes[data-hfx="lite"] .heroesscene, body.appview.heroes[data-hfx="off"] .heroesscene { animation: none; }
 body.appview.heroes[data-hfx="off"] .hpop { display: none; }
-body.appview.heroes[data-hfx="off"] .msg.hnew, body.appview.heroes[data-hfx="off"] .msg.haura, body.appview.heroes[data-hfx="off"] .msg.haura.hnew { animation: none; }
-body.appview.heroes[data-hfx="off"] .msg.haura { background: var(--mbg); border-color: #000; box-shadow: 3px 3px 0 #000; }
+body.appview.heroes[data-hfx="off"] .msg.hnew { animation: none; }
 body.appview.heroes[data-hfx="off"] .hframe img.pw:not(.pw-wolverine).on { animation: none; }
+
+/* Heroes, layer 3: Nightcrawler's smoke puff, Iceman's frost spread, Wolverine's claw slash, screen shake with hit-stop, robot stomp shockwave. All sized in the picture's own units (cqw). */
+.hframe .fxb { position: absolute; pointer-events: none; }
+.hframe .fxb.smoke { width: 12cqw; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: radial-gradient(circle, rgba(14, 8, 24, .94) 0, rgba(72, 30, 112, .55) 45%, transparent 70%); animation: fxsmoke 1s ease-out both; }
+.hframe .fxb.smoke.dust { width: 8cqw; background: radial-gradient(circle, rgba(170, 170, 170, .55), rgba(100, 100, 100, .28) 45%, transparent 70%); animation-duration: 1.1s; }
+@keyframes fxsmoke { 0% { scale: .3; opacity: 0; } 22% { scale: calc(var(--s, 1) * .8); opacity: 1; } 100% { scale: calc(var(--s, 1) * 1.5); opacity: 0; translate: calc(-50% + var(--dx, 0cqw)) calc(-50% + var(--dy, -3cqw)); } }
+.hframe .fxb.spark { width: .7cqw; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: #d3adff; box-shadow: 0 0 .9cqw #b57bff; mix-blend-mode: screen; animation: fxspark .7s ease-out both; }
+@keyframes fxspark { to { translate: calc(-50% + var(--dx)) calc(-50% + var(--dy)); opacity: 0; } }
+.hframe .fxb.frostglow { width: 26cqw; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, rgba(224, 249, 255, .6), rgba(88, 214, 255, .28) 40%, transparent 68%); mix-blend-mode: screen; animation: fxfrost .9s ease-out both; }
+@keyframes fxfrost { from { scale: .1; opacity: .95; } to { scale: 1.5; opacity: 0; } }
+.hframe .fxb.star { width: var(--sz, 1cqw); aspect-ratio: 1; translate: -50% -50%; background: #eaffff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); mix-blend-mode: screen; animation: fxtwinkle .8s ease-in-out both; }
+@keyframes fxtwinkle { 0% { scale: 0; rotate: 0deg; opacity: 0; } 50% { scale: 1; opacity: 1; } 100% { scale: 0; rotate: 90deg; opacity: 0; } }
+.hframe .fxb.slash { inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px #cfe8ff); animation: fxscratch 8.5s linear both; }
+.hframe .fxb.slash path { fill: none; stroke: #f2f4f8; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: fxdraw .09s ease-out forwards; }
+@keyframes fxdraw { to { stroke-dashoffset: 0; } }
+@keyframes fxscratch { 0% { opacity: 1; } 12% { opacity: .75; } 100% { opacity: 0; } }
+.hframe .fxb.glint { width: 6cqw; aspect-ratio: 1; translate: -50% -50%; background: #fff; clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%); mix-blend-mode: screen; animation: fxglint .5s ease-out both; }
+@keyframes fxglint { 0% { scale: 0; opacity: 0; } 30% { scale: 1.1; opacity: 1; } 100% { scale: .2; opacity: 0; rotate: 45deg; } }
+.hframe .fxb.ring { width: 34cqw; aspect-ratio: 3.4 / 1; translate: -50% -50%; border-radius: 50%; border: .5cqw solid rgba(235, 235, 235, .75); box-shadow: 0 0 1.5cqw rgba(255, 255, 255, .4); animation: fxring .9s ease-out both; }
+@keyframes fxring { from { scale: .05; opacity: .9; } to { scale: 1; opacity: 0; } }
+.hframe.hshake2 { animation: hshake2 .34s linear 1; }
+@keyframes hshake2 { 0%, 100% { translate: 0 0; } 15% { translate: -8px 5px; } 30% { translate: 7px -6px; } 45% { translate: -6px -3px; } 60% { translate: 5px 4px; } 80% { translate: -3px 2px; } }
+.heroesscene.hstop, .heroesscene.hstop * { animation-play-state: paused !important; }

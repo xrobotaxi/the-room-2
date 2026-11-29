@@ -3044,7 +3044,7 @@ function themesDialog() {
         h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } hauntSync(true); } }), h('span', {}, label))),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
         jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null)] : []),
-    heroesOn() ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, breathing camera, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
+    heroesOn() ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
       h('div', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: heroesFx() === v ? 'primary' : '', onclick: () => { try { localStorage.setItem('hfx', v); } catch { /* storage unavailable */ } document.body.dataset.hfx = v; themesDialog(); } }, t)))) : null,
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
@@ -3682,7 +3682,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (liveNow && m.kind === 'agent' && horrorOn() && horrorFx() === 'on') hauntMod?.then((x) => x.replySound()).catch(() => {});
     if (liveNow && m.kind !== 'system') { try { h666Msg(); } catch {} }
     if (liveNow && m.kind !== 'system' && heroesOn()) { el.classList.add('hnew'); setTimeout(() => el.classList.remove('hnew'), 700); } // the message slams in
-    if (liveNow && m.kind !== 'system' && heroesOn()) heroesMod?.then((x) => x.speak(m.kind + ':' + (m.sender_id ?? m.from), el)).catch(() => {});
+    if (liveNow && m.kind !== 'system' && heroesOn()) heroesMod?.then((x) => x.speak(m.kind + ':' + (m.sender_id ?? m.from))).catch(() => {});
     if (liveNow && m.kind !== 'system' && matrixOn()) { const tx = el.querySelector('.text'); if (tx && tx.textContent.trim() && !tx.querySelector('svg,img,canvas,pre,video')) { tx.classList.add('mxhide'); (matrixMod ||= import('/matrixfx.js')).then((x) => x.type(el)).catch(() => tx.classList.remove('mxhide')); } }
     if (liveNow && matrixOn()) { try { matrixLive(m, el); } catch {} }
     if (m.kind === 'system') { setTimeout(() => el.classList.add('sysfade'), 2000); setTimeout(() => el.remove(), 2700); }

@@ -35,21 +35,17 @@ export function start() {
   document.body.prepend(scene);
 }
 export function stop() {
-  timers.forEach(clearTimeout); timers = [];
+  timers.forEach(clearTimeout); timers = []; extra.forEach(clearTimeout); extra = [];
   scene?.remove(); scene = null; base = null; cy = null; sparks = null; flash = null; parts = []; cancelAnimationFrame(raf); turn = 0;
 }
+let extra = [];
+const later = (fn, ms) => { const t = setTimeout(fn, ms); extra.push(t); return t; };
 const fx = () => document.body.dataset.hfx || 'full'; // the owner's effects setting: off, lite or full
 // Every message sets off the next hero in the loop: Cyclops, Rogue, Nightcrawler, Iceman, Wolverine, then all five together, then Cyclops again.
-export function speak(_who, msgEl) {
+export function speak() {
   if (!scene) return;
   const step = turn++ % (NAMES.length + 1), all = step === NAMES.length;
-  if (msgEl && fx() !== 'off') aura(msgEl, all ? null : NAMES[step]);
-  if (all) NAMES.forEach((n) => run(n, false)); else run(NAMES[step], true);
-}
-// The message that set off a power gets a border in that hero's colour (all five colours for the group move). Only the newest few keep it.
-function aura(el, name) {
-  el.style.setProperty('--aura', name ? POP[name][1] : '#fff'); el.classList.add('haura'); el.classList.toggle('hall', !name);
-  const live = [...document.querySelectorAll('.msg.haura')]; live.slice(0, -5).forEach((m) => m.classList.remove('haura', 'hall'));
+  if (all) { NAMES.forEach((n) => run(n, false)); later(stomp, 250); } else run(NAMES[step], true);
 }
 function run(name, solo) {
   const i = NAMES.indexOf(name), els = [...scene.querySelectorAll('.pw-' + name)]; if (!els.length) return;
@@ -64,14 +60,53 @@ function run(name, solo) {
     if (!solo) { timers[i] = setTimeout(() => eyes.forEach((e) => e.classList.remove('flick')), 600); fire(1500); return; }
     timers[i] = setTimeout(() => {
       eyes.forEach((e) => e.classList.remove('flick'));
-      base.src = '/theme/heroes/idle-nc-off.webp'; cy.src = '/theme/heroes/cyclops.png';
-      fire(1200, () => { base.src = '/theme/heroes/idle.webp'; cy.src = '/theme/heroes/cyclops-behind.png'; });
+      base.src = '/theme/heroes/idle-nc-off.webp'; cy.src = '/theme/heroes/cyclops.png'; puff(1680, 320);
+      fire(1200, () => { base.src = '/theme/heroes/idle.webp'; cy.src = '/theme/heroes/cyclops-behind.png'; puff(1680, 320); });
     }, 600);
   } else if (name === 'wolverine') {
     // Eyes burn white, claws slide out slowly and then snap the rest of the way.
     eyes.forEach((e) => { e.classList.remove('glow'); void e.offsetWidth; e.classList.add('glow'); });
     fire(2400, () => eyes.forEach((e) => e.classList.remove('glow')));
-  } else fire(solo ? 1200 : 1500);
+    later(slash, 1300);
+  } else { fire(solo ? 1200 : 1500); if (name === 'iceman') frost(); }
+}
+
+
+// Layer 3 effects. Each is a short-lived element inside the picture, sized in the picture's own units, and gone when it ends. Off skips them all.
+const rnd = Math.random, pct = (x, y) => `left:${(x / 25.6).toFixed(2)}%;top:${(y / 14.4).toFixed(2)}%`;
+function mk(cls, css) { const d = document.createElement('div'); d.className = 'fxb ' + cls; if (css) d.style.cssText = css; return d; }
+function put(el, ms) { const f = scene?.querySelector('.hframe'); if (!f) return; f.append(el); later(() => el.remove(), ms); }
+// Nightcrawler: a cloud of dark smoke with purple sparks, where he leaves and where he comes back.
+function puff(x, y) {
+  if (fx() === 'off') return;
+  for (let k = 0; k < 9; k++) put(mk('smoke', `${pct(x + (rnd() - .5) * 160, y + (rnd() - .5) * 220)};--dx:${((rnd() - .5) * 6).toFixed(1)}cqw;--dy:${(-1 - rnd() * 4).toFixed(1)}cqw;--s:${(.7 + rnd() * .9).toFixed(2)};animation-delay:${Math.round(rnd() * 90)}ms`), 1300);
+  for (let k = 0; k < 14; k++) { const a = rnd() * 6.283, d = 3 + rnd() * 7; put(mk('spark', `${pct(x, y)};--dx:${(Math.cos(a) * d).toFixed(1)}cqw;--dy:${(Math.sin(a) * d).toFixed(1)}cqw`), 900); }
+}
+// Iceman: frost swells out from his hands and little ice stars twinkle across the area his power covers.
+function frost() {
+  if (fx() === 'off') return;
+  put(mk('frostglow', pct(1160, 580)), 1200);
+  for (let k = 0; k < 16; k++) put(mk('star', `${pct(1160 + rnd() * 900, 560 + rnd() * 330)};--sz:${(.8 + rnd() * 1.2).toFixed(1)}cqw;animation-delay:${Math.round(rnd() * 600)}ms`), 1500);
+}
+// Wolverine: three fast cuts with a steel glint; the scratches fade over about 8 seconds.
+function slash() {
+  if (fx() === 'off' || !scene) return;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 2560 1440'); svg.setAttribute('class', 'fxb slash');
+  [[1700, 1010, 2330, 620], [1740, 1060, 2370, 670], [1780, 1110, 2410, 720]].forEach(([a, b, c, d], k) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${a},${b} L${c},${d}`); p.setAttribute('pathLength', '1'); p.style.animationDelay = k * 45 + 'ms'; svg.append(p); });
+  scene.querySelectorAll('.fxb.slash').forEach((o) => o.remove()); put(svg, 8700); later(() => put(mk('glint', pct(2330, 620)), 600), 120);
+}
+// Screen shake with a brief freeze of everything moving, for the big hits (Full only).
+function slam() {
+  if (fx() !== 'full' || !scene) return;
+  const f = scene.querySelector('.hframe'); f.classList.remove('hshake', 'hshake2'); void f.offsetWidth; f.classList.add('hshake2');
+  later(() => f.classList.remove('hshake2'), 360); later(() => { scene.classList.add('hstop'); later(() => scene?.classList.remove('hstop'), 90); }, 110);
+}
+// The robot's stomp: two rings ripple out along the ground with dust, and the screen jolts. Part of the group move.
+function stomp() {
+  if (fx() === 'off' || !scene) return;
+  for (let k = 0; k < 2; k++) put(mk('ring', `${pct(1930, 1090)};animation-delay:${k * 160}ms`), 1300);
+  for (let k = 0; k < 8; k++) put(mk('smoke dust', `${pct(1930 + (rnd() - .5) * 520, 1090 + (rnd() - .5) * 60)};--dx:${((rnd() - .5) * 4).toFixed(1)}cqw;--dy:${(-2 - rnd() * 3).toFixed(1)}cqw;--s:${(.6 + rnd() * .7).toFixed(2)};animation-delay:${Math.round(rnd() * 150)}ms`), 1400);
+  slam();
 }
 
 // Sound-effect word on a starburst, near the hero whose turn it is. It floats above the page (not behind the panels) and is sized from the picture.
