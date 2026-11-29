@@ -2390,3 +2390,25 @@ body.appview.heroes[data-hfx="full"] .hhalf { animation: hhalf 1.2s steps(2) inf
 .hframe .hmist.m2 { bottom: 4%; height: 26%; opacity: .5; background-size: 70% 100%; animation: hmist 110s linear infinite reverse; translate: calc(var(--px, 0) * -30px) 0; }
 @keyframes hmist { from { background-position: 0 0; } to { background-position: 100% 0; } }
 body.appview.heroes[data-hfx="full"] .hframe .hmist { display: block; }
+
+/* Heroes, layer 7: the robot's glowing joint, a halftone ring behind each power, the typing row charging up, a scan beam in the Danger Room, and slightly tilted newest messages. */
+.hframe .hreactor { position: absolute; width: 7cqw; height: 7cqw; translate: -50% -50%; border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 120, 60, .75) 0, rgba(255, 60, 30, .35) 35%, transparent 70%); animation: hreact 2.6s ease-in-out infinite; }
+.hframe .hreactor.hot { animation: hreactHot .7s ease-out 1; }
+@keyframes hreact { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: .75; transform: scale(1.1); } }
+@keyframes hreactHot { 0% { opacity: 1; transform: scale(2); } 100% { opacity: .3; transform: scale(.9); } }
+body:not(.heroes) .hreactor, body.heroes[data-hfx="off"] .hreactor { display: none; }
+.hframe .hring { position: absolute; width: 4cqw; height: 4cqw; translate: -50% -50%; border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle, var(--c) 1.6px, transparent 2.2px) 0 0 / 9px 9px; -webkit-mask: radial-gradient(circle, transparent 40%, #000 62%, #000 100%); mask: radial-gradient(circle, transparent 40%, #000 62%, #000 100%);
+  animation: hring .8s ease-out both; }
+@keyframes hring { from { transform: scale(.3); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+body.appview.heroes .typingrow { position: relative; overflow: hidden; }
+body.appview.heroes .typingrow::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: linear-gradient(90deg, transparent, #ff3b30, #ffc928, #58d6ff, #b57bff, transparent);
+  transform-origin: left; animation: hcharge2 2.2s ease-in-out infinite; }
+@keyframes hcharge2 { 0% { transform: scaleX(0); opacity: 1; } 80% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+body.appview.heroes a.roomlink.danger .dlight::after { content: ''; position: absolute; left: 0; right: 0; height: 28%; top: -30%; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, .22), transparent); animation: hsweep 3.4s linear infinite; }
+@keyframes hsweep { to { top: 110%; } }
+body.appview.heroes[data-hfx="full"] .msg:not(.system):nth-last-child(-n+6):nth-child(odd):not(:hover) { rotate: -.35deg; }
+body.appview.heroes[data-hfx="full"] .msg:not(.system):nth-last-child(-n+6):nth-child(even):not(:hover) { rotate: .3deg; }
+@media (prefers-reduced-motion: reduce) { .hframe .hreactor { animation: none; opacity: .5; } }

@@ -14,6 +14,7 @@ export function start() {
   for (const n of NAMES) { const i = document.createElement('img'); i.className = 'pw pw-' + n; i.src = n === 'cyclops' ? '/theme/heroes/cyclops-behind.png' : `/theme/heroes/${n}.png`; i.alt = ''; frame.append(i); }
   { const mz = document.createElement('div'); mz.className = 'hmist m1'; const mz2 = document.createElement('div'); mz2.className = 'hmist m2'; base.after(mz, mz2); } // ground mist drifting across the floor
   { const hz = document.createElement('div'); hz.className = 'fxhaze'; base.after(hz); } // heat haze over the wreckage: sits under the power layers
+  { const rc = document.createElement('div'); rc.className = 'hreactor'; rc.style.cssText = pct(1990, 448); frame.append(rc); } // the robot's glowing joint
   cy = frame.querySelector('.pw-cyclops');
   // Colour bloom: each power opens outward from where it starts (percent of the picture) instead of simply fading in.
   const ORIGIN = { cyclops: [50.2, 30.8], iceman: [45, 38.3], nightcrawler: [65.6, 27.5], rogue: [3.75, 58.9] };
@@ -64,7 +65,7 @@ export function speak() {
 function run(name, solo) {
   const i = NAMES.indexOf(name), els = [...scene.querySelectorAll('.pw-' + name)]; if (!els.length) return;
   const eyes = [...scene.querySelectorAll('.eye-' + name)];
-  if (fx() !== 'off') popWord(name);
+  if (fx() !== 'off') { popWord(name); burstRing(name); }
   if (name === 'cyclops') { beamHit(); later(bolts, 160); }
   if (name === 'rogue') drain();
   emberBurst(name);
@@ -114,9 +115,13 @@ function stomp() {
   if (fx() === 'off' || !scene) return;
   for (let k = 0; k < 2; k++) put(mk('ring', `${pct(1930, 1090)};animation-delay:${k * 160}ms`), 1300);
   for (let k = 0; k < 8; k++) put(mk('smoke dust', `${pct(1930 + (rnd() - .5) * 520, 1090 + (rnd() - .5) * 60)};--dx:${((rnd() - .5) * 4).toFixed(1)}cqw;--dy:${(-2 - rnd() * 3).toFixed(1)}cqw;--s:${(.6 + rnd() * .7).toFixed(2)};animation-delay:${Math.round(rnd() * 150)}ms`), 1400);
+  const rc = scene.querySelector('.hreactor'); if (rc) { rc.classList.add('hot'); later(() => rc.classList.remove('hot'), 700); }
   slam(); thump();
 }
 
+// A ring of comic halftone dots swells out from the hero's power (Lite and Full).
+const RING = { cyclops: [1560, 330, '#ff3b30'], rogue: [400, 140, '#ffc928'], nightcrawler: [1680, 320, '#b57bff'], iceman: [1160, 580, '#58d6ff'], wolverine: [1330, 1130, '#e8e8f0'] };
+function burstRing(name) { const r = RING[name]; if (!r || !scene) return; put(mk('hring', `${pct(r[0], r[1])};--c:${r[2]}`), 900); }
 // Iceman: shards fly off the end of the ice.
 function shatter() {
   if (fx() === 'off' || !scene) return;

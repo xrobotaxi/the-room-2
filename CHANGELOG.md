@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.29
+
+- Heroes theme, layer 7: the robot's joint glows and flares on the stomp; a halftone ring swells out from each hero's power; the typing row charges with a rainbow bar; a scan beam sweeps the Danger Room; the newest messages tilt slightly (Full).
+
 ## 2.0.0-beta.28
 
 - Heroes theme sound: Nightcrawler's bamf now plays when he reappears too; the other heroes' built-in sounds are removed. Their recorded clips (h-cyclops, h-rogue, h-iceman, h-wolverine, h-stomp in /sfx) will play once the files are added; until then they are silent.
