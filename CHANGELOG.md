@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.31
+
+- Heroes theme sound: Rogue, Iceman and the robot stomp now have their recorded clips, so every hero has sound.
+
 ## 2.0.0-beta.30
 
 - Heroes theme sound: Cyclops's laser and Wolverine's claws are now recorded clips. Rogue, Iceman and the robot stomp stay silent until their clips are added.
