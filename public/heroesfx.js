@@ -19,6 +19,7 @@ export function start() {
   if (matchMedia('(hover: hover)').matches) {
     const stack = [], ly = (n) => { const i = document.createElement('img'); i.className = 'ly ly-' + n; i.src = `/theme/heroes/layers/${n}.webp`; i.alt = ''; i.decoding = 'async'; stack.push(i); return i; };
     for (const n of ['bg', 'sl', 'sr', 'll', 'lr']) ly(n);
+    { const a = document.createElement('div'); a.className = 'ly ly-ash'; for (let k = 0; k < 26; k++) { const d = document.createElement('i'); d.style.cssText = `left:${(rnd() * 100).toFixed(1)}%;top:${(20 + rnd() * 75).toFixed(1)}%;--s:${(.25 + rnd() * .45).toFixed(2)}cqw;--t:${(14 + rnd() * 16).toFixed(1)}s;--dx:${(rnd() * 8 - 2).toFixed(1)}cqw;--dy:${(-6 - rnd() * 8).toFixed(1)}cqw;animation-delay:${(-rnd() * 28).toFixed(1)}s;opacity:0`; a.append(d); } stack.push(a); } // floating ash, behind the heroes
     { const m = document.createElement('div'); m.className = 'ly ly-mist'; stack.push(m); }
     for (const n of ['fl', 'leg', 'foot', 'cyclops', 'nc', 'rogue', 'iceman', 'wolverine']) ly(n);
     { const m2 = document.createElement('div'); m2.className = 'ly ly-mist2'; stack.push(m2); } // a second mist in front of the heroes, along the bottom edge

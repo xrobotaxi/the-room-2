@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.37
+
+- Heroes theme: message boxes are inverted (white outline, dark fill, white lettering); floating ash drifts up behind the heroes (Full, desktop).
+
 ## 2.0.0-beta.36
 
 - Fixed: Themes did nothing in the Heroes theme (a missing helper broke the dialog). Added very quiet looping background music (Heroes theme); the Themes window has a Background music box, and the speaker button and the Off effects setting silence it too.

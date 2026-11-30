@@ -2296,11 +2296,11 @@ body.appview.heroes .heroesscene::before { content: ''; position: absolute; inse
 @keyframes clawsR { 0% { clip-path: circle(0% at 68.8% 67.9%); } 55% { clip-path: circle(4% at 68.8% 67.9%); } 100% { clip-path: circle(20% at 68.8% 67.9%); } }
 
 /* Heroes, layer 1 of effects: caption-box messages, message slam, sound-effect pops, colour bloom, Cyclops's beam hit */
-body.appview.heroes .msg:not(.system) { --mbg: rgba(236, 235, 230, .4); background: var(--mbg); color: #000; border: 2px solid #000; border-radius: 0; box-shadow: 3px 3px 0 #000; padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
-body.appview.heroes .msg:not(.system):hover { --mbg: rgba(236, 235, 230, .92); }
+body.appview.heroes .msg:not(.system) { --mbg: rgba(10, 10, 12, .6); background: var(--mbg); color: #fff; border: 2px solid #fff; border-radius: 0; box-shadow: 3px 3px 0 rgba(255, 255, 255, .3); padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
+body.appview.heroes .msg:not(.system):hover { --mbg: rgba(10, 10, 12, .94); }
 body.appview.heroes .msg:not(.system):nth-of-type(even) { rotate: .3deg; }
-body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #000; }
-body.appview.heroes .msg:not(.system) .when, body.appview.heroes .msg:not(.system) .tag { color: #444; border-color: #444; }
+body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #fff; }
+body.appview.heroes .msg:not(.system) .when, body.appview.heroes .msg:not(.system) .tag { color: #bbb; border-color: #bbb; }
 body.appview.heroes .msg:not(.system) button { color: #eceef2; }
 body.appview.heroes .msg.hnew { animation: hslam .5s cubic-bezier(.2, 1.7, .35, 1) both; }
 @keyframes hslam { 0% { scale: 1.3; translate: 0 -10px; opacity: 0; filter: brightness(1.8); } 40% { opacity: 1; } 100% { scale: 1; translate: 0 0; filter: none; } }
@@ -2367,7 +2367,7 @@ body:not(.heroes) .hcharge, body:not(.heroes) .hcdot { display: none; }
 @keyframes hspeed { 0% { opacity: 0; scale: 1.35; } 25% { opacity: .5; } 100% { opacity: 0; scale: 1; } }
 /* ink wobble: only the black outline of the newest caption boxes shakes (a copy of the border on a pseudo-element); the text inside stays still */
 body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6) { position: relative; border-color: transparent; }
-body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6)::after { content: ''; position: absolute; inset: -2px; border: 2px solid #000; pointer-events: none; filter: url(#hboil); }
+body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6)::after { content: ''; position: absolute; inset: -2px; border: 2px solid #fff; pointer-events: none; filter: url(#hboil); }
 body.appview.heroes .heroesscene { --px: 0; --py: 0; }
 body.appview.heroes .heroesscene::before { translate: calc(var(--px) * 14px) calc(var(--py) * 9px); }
 body.appview.heroes .hframe { left: calc(50% + var(--px, 0) * -9px); }
@@ -2452,3 +2452,9 @@ body.heroes[data-hfx="off"] .hframe .ly-bg, body.heroes[data-hfx="off"] .hframe 
 .hframe .ly-ll.flare, .hframe .ly-lr.flare { animation: lyflare 1.6s ease-out 1; }
 @keyframes lyflare { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
 body.heroes[data-hfx="off"] .hframe .ly-mist2 { display: none; }
+
+/* Heroes, layer 10: floating ash drifting up across the far layers (Full only). */
+.hframe .ly-ash { --d: .8; position: absolute; inset: 0; pointer-events: none; display: none; }
+body.heroes[data-hfx="full"] .hframe .ly-ash { display: block; }
+.hframe .ly-ash i { position: absolute; width: var(--s); aspect-ratio: 1; border-radius: 50%; background: rgba(215, 215, 220, .7); animation: hash var(--t) linear infinite; }
+@keyframes hash { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: .7; } 85% { opacity: .5; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
