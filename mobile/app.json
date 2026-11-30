@@ -4,10 +4,10 @@
     "slug": "2bot2",
     "scheme": "twobot2",
     "version": "0.1.0",
-    "orientation": "default",
+    "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
-    "backgroundColor": "#0d1015",
+    "backgroundColor": "#0e0f13",
     "ios": {
       "bundleIdentifier": "com.twobot2.app",
       "supportsTablet": false,
@@ -19,11 +19,14 @@
     "plugins": [
       "expo-router",
       "expo-apple-authentication",
-      "expo-secure-store",
-      "expo-audio"
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
     }
   }
 }

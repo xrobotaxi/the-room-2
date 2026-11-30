@@ -1,31 +1,90 @@
 import { useCallback, useState } from 'react';
-import { View, Text, FlatList, Pressable, TextInput, RefreshControl } from 'react-native';
-import { useRouter, useFocusEffect, Stack } from 'expo-router';
+import { View, Text, SectionList, Pressable, TextInput, RefreshControl, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post } from '../../lib/api';
+import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
+import { summarize, when } from '../../lib/rooms';
+import { Avatar, Button, Glow, Label, ErrorText } from '../../components/ui';
+
+// The colored square beside each room: its first letter, in one of the room colors.
+const Tile = ({ name, i }) => {
+  const col = C.who[i % C.who.length];
+  return <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: col + '2b', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: col, fontWeight: '700', fontSize: 17 }}>{(name || '?').trim().charAt(0).toUpperCase()}</Text></View>;
+};
 
 export default function Rooms() {
-  const router = useRouter();
-  const [rooms, setRooms] = useState([]); const [busy, setBusy] = useState(false); const [name, setName] = useState(''); const [err, setErr] = useState('');
-  const load = useCallback(async () => { setBusy(true); try { setRooms((await get('/rooms')).rooms || []); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, []);
+  const router = useRouter(); const { user } = useSession(); const pad = useSafeAreaInsets();
+  const [rooms, setRooms] = useState([]); const [info, setInfo] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [q, setQ] = useState(''); const [adding, setAdding] = useState(false); const [name, setName] = useState('');
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const list = (await get('/rooms')).rooms || []; setRooms(list); setErr('');
+      // Fill in each room's latest line and who is there. The list shows at once; these arrive a moment later.
+      list.slice(0, 15).forEach(async (r) => { try { const s = await summarize(await get(`/rooms/${r.id}`), user?.id); setInfo((old) => ({ ...old, [r.id]: s })); } catch { /* the row just stays plain */ } });
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }, [user?.id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
-  const create = async () => { if (!name.trim()) return; try { const r = await post('/rooms', { name: name.trim() }); setName(''); router.push(`/room/${r.room.id}`); } catch (e) { setErr(e.message); } };
+  const create = async () => { const n = name.trim(); if (!n) return; try { const r = await post('/rooms', { name: n }); setName(''); setAdding(false); router.push(`/room/${r.room.id}`); } catch (e) { setErr(e.message); setAdding(false); } };
+
+  const shown = rooms.map((r, i) => ({ ...r, i })).filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const sections = [{ title: 'Your rooms', data: shown.filter((r) => r.role === 'owner') }, { title: 'Shared with you', data: shown.filter((r) => r.role !== 'owner') }].filter((s) => s.data.length);
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Stack.Screen options={{ headerRight: () => <Pressable onPress={() => router.push('/settings')}><Text style={{ color: C.accent, fontSize: 16 }}>Settings</Text></Pressable> }} />
-      <View style={{ flexDirection: 'row', gap: 8, padding: 14 }}>
-        <TextInput style={{ flex: 1, backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 10, color: C.text, padding: 12 }} placeholder="New room name" placeholderTextColor={C.mute} value={name} onChangeText={setName} onSubmitEditing={create} />
-        <Pressable onPress={create} style={{ backgroundColor: C.accent, borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '600' }}>Create</Text></Pressable>
+      <Glow />
+      <View style={{ paddingTop: pad.top + 14, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.6 }}>Rooms</Text>
+        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Your account and settings"
+          style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: C.text, fontWeight: '600', fontSize: 16 }}>{(user?.name || '?').trim().charAt(0).toUpperCase()}</Text>
+        </Pressable>
       </View>
-      {!!err && <Text style={{ color: C.danger, paddingHorizontal: 14 }}>{err}</Text>}
-      <FlatList data={rooms} keyExtractor={(r) => r.id} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.accent} />}
-        ListEmptyComponent={!busy && <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40 }}>No rooms yet. Create one above.</Text>}
-        renderItem={({ item }) => (
-          <Pressable onPress={() => router.push(`/room/${item.id}`)} style={{ marginHorizontal: 14, marginBottom: 10, padding: 16, backgroundColor: C.card, borderRadius: 12, borderColor: C.line, borderWidth: 1 }}>
-            <Text style={{ color: C.text, fontSize: 17, fontWeight: '600' }}>{item.name}</Text>
-            {!!item.role && <Text style={{ color: C.mute, marginTop: 4 }}>{item.role === 'owner' ? 'Your room' : 'Shared with you'}</Text>}
-          </Pressable>
-        )} />
+      <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 8 }}>
+        <TextInput accessibilityLabel="Search rooms" style={{ height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 14 }} placeholder="Search rooms" placeholderTextColor="#7d818d" value={q} onChangeText={setQ} autoCorrect={false} />
+        <ErrorText>{err}</ErrorText>
+      </View>
+      <SectionList sections={sections} keyExtractor={(r) => r.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}
+        refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.accent} />}
+        ListEmptyComponent={!busy && <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15 }}>{rooms.length ? 'No room has that name.' : 'No rooms yet. Tap New room to make your first one.'}</Text>}
+        renderSectionHeader={({ section }) => <Label style={{ marginBottom: 2 }}>{section.title}</Label>}
+        renderItem={({ item: r }) => { const s = info[r.id]; return (
+          <Pressable onPress={() => router.push(`/room/${r.id}`)} accessibilityRole="button" accessibilityLabel={`${r.name}${s?.unread ? `, ${s.unread} new` : ''}`}
+            style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: s?.live ? '#3b6fe0' : C.line }}>
+            <Tile name={r.name} i={r.i} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text numberOfLines={1} style={{ color: C.text, fontSize: 16, fontWeight: '600', flexShrink: 1 }}>{r.name}</Text>
+                {s?.live ? <View accessibilityLabel="Open now" style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: 'rgba(77,141,255,0.2)', alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#4d8dff' }} /></View> : null}
+              </View>
+              <Text numberOfLines={1} style={{ color: C.mute, fontSize: 14, marginTop: 2 }}>{s?.last ? `${s.last.who}: ${s.last.text}` : r.role === 'owner' ? 'Nothing said yet' : `${r.owner_name}'s room`}</Text>
+              {s?.ais.length ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                  {s.ais.slice(0, 5).map((a, k) => <View key={a.id} style={{ marginLeft: k ? -6 : 0 }}><Avatar name={a.name} provider={a.provider} size={22} /></View>)}
+                  <Text style={{ color: C.mute, fontSize: 12, marginLeft: 8 }}>{s.ais.length} {s.ais.length === 1 ? 'AI' : 'AIs'} · {s.people > 1 ? `${s.people} people` : 'just you'}</Text>
+                </View>) : null}
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 8, alignSelf: 'flex-start' }}>
+              {s?.last ? <Text style={{ color: C.mute, fontSize: 12 }}>{when(s.last.at)}</Text> : null}
+              {s?.unread ? <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.onAccent, fontSize: 12, fontWeight: '700' }}>{s.unread > 99 ? '99+' : s.unread}</Text></View> : null}
+            </View>
+          </Pressable>); }} />
+      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: pad.bottom + 12, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bar }}>
+        <Button title="New room" icon="plus" onPress={() => setAdding(true)} />
+      </View>
+      <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, padding: 20, gap: 14 }}>
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700' }}>New room</Text>
+            <TextInput accessibilityLabel="Room name" autoFocus style={{ height: 50, borderRadius: 14, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.bg, color: C.text, fontSize: 16, paddingHorizontal: 16 }} placeholder="What is this room for?" placeholderTextColor="#7d818d" value={name} onChangeText={setName} onSubmitEditing={create} returnKeyType="done" />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Cancel" kind="plain" onPress={() => { setAdding(false); setName(''); }} style={{ flex: 1 }} />
+              <Button title="Create" onPress={create} disabled={!name.trim()} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }

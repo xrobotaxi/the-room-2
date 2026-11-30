@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, ScrollView, Pressable, TextInput, Modal, KeyboardAvoidingView, Platform, RefreshControl } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { get, post } from '../../../lib/api';
+import { C } from '../../../lib/theme';
+import { IconButton, Icon, Button, Glow, ErrorText } from '../../../components/ui';
+
+const STATUS = { todo: ['To do', '#2a2c36', '#d5d8e0'], doing: ['In progress', '#1b2a4d', '#9dbcff'], done: ['Done', '#173524', '#7fdca6'] };
+const statusOf = (t) => (t.done ? 'done' : t.status === 'doing' || t.pct > 0 ? 'doing' : 'todo');
+const pctOf = (t) => (t.done ? 100 : Math.max(0, Math.min(100, Number(t.pct) || 0)));
+const today = () => new Date().toISOString().slice(0, 10);
+const dueText = (d) => (d ? 'due ' + new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'no due date');
+
+const Bar = ({ pct, color, tall }) => (
+  <View style={{ height: tall ? 8 : 6, borderRadius: 4, backgroundColor: C.line, overflow: 'hidden', marginTop: 6 }}><View style={{ width: `${pct}%`, height: '100%', backgroundColor: color }} /></View>
+);
+const Tile = ({ n, label, color }) => (
+  <View style={{ flex: 1, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 8 }}>
+    <Text style={{ color: color || C.text, fontSize: 24, fontWeight: '700' }}>{n}</Text>
+    <Text style={{ color: C.mute, fontSize: 11.5, marginTop: 2 }}>{label}</Text>
+  </View>
+);
+
+export default function Board() {
+  const { id } = useLocalSearchParams(); const router = useRouter(); const pad = useSafeAreaInsets();
+  const [room, setRoom] = useState(null); const [tasks, setTasks] = useState([]); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false); const [text, setText] = useState('');
+  const load = useCallback(async () => { setBusy(true); try { const v = await get(`/rooms/${id}`); setRoom(v.room); setTasks(v.room.tasks || []); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, [id]);
+  useEffect(() => { load(); }, [load]);
+  const add = async () => { const t = text.trim(); if (!t) return; try { setTasks((await post(`/rooms/${id}/tasks`, { text: t })).tasks); setText(''); setAdding(false); setErr(''); } catch (e) { setErr(e.message); setAdding(false); } };
+  const toggle = async (t) => { try { setTasks((await post(`/rooms/${id}/tasks/${t.id}/toggle`)).tasks); setErr(''); } catch (e) { setErr(e.message); } };
+
+  const done = tasks.filter((t) => statusOf(t) === 'done').length; const doing = tasks.filter((t) => statusOf(t) === 'doing').length;
+  const late = tasks.filter((t) => !t.done && t.due && t.due < today()).length;
+  const overall = tasks.length ? Math.round(tasks.reduce((s, t) => s + pctOf(t), 0) / tasks.length) : 0;
+  const owners = [...new Set(tasks.map((t) => t.owner || 'Nobody yet'))].map((o) => { const own = tasks.filter((t) => (t.owner || 'Nobody yet') === o); const d = own.filter((t) => t.done).length;
+    return { name: o, open: own.length - d, done: d, pct: Math.round(own.reduce((s, t) => s + pctOf(t), 0) / own.length) }; });
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Glow />
+      <View style={{ paddingTop: pad.top + 8, paddingHorizontal: 14, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+        <IconButton icon="back" label="Back to the room" color="none" onPress={() => (router.canGoBack() ? router.back() : router.replace(`/room/${id}`))} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text accessibilityRole="header" style={{ color: C.text, fontSize: 17, fontWeight: '600' }}>Work board</Text>
+          <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{room?.name || ' '}</Text>
+        </View>
+        <Button title="Add task" onPress={() => setAdding(true)} style={{ minHeight: 44, borderRadius: 12 }} />
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad.bottom + 24, gap: 10 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.accent} />}>
+        <ErrorText>{err}</ErrorText>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Tile n={tasks.length} label="Tasks" /><Tile n={done} label="Done" color="#56d38f" /><Tile n={doing} label="In progress" /><Tile n={late} label="Late" color={late ? C.danger : undefined} />
+        </View>
+        <View style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>Overall progress</Text><Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{overall}%</Text></View>
+          <Bar pct={overall} color={overall === 100 ? C.good : C.accent} tall />
+        </View>
+        {owners.length ? <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>Who is doing what</Text> : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 12 }}>
+          {owners.map((o) => (
+            <View key={o.name} style={{ width: '47%', flexGrow: 1 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text numberOfLines={1} style={{ color: C.text, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{o.name}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{o.open ? `${o.open} open` : `${o.done} done`}</Text></View>
+              <Bar pct={o.pct} color={o.open ? C.accent : C.good} />
+            </View>))}
+        </View>
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>Tasks</Text>
+        {!tasks.length && !busy ? <Text style={{ color: C.mute, fontSize: 15, lineHeight: 22 }}>No tasks yet. Tap Add task, or ask an AI in the room to put one on the board.</Text> : null}
+        {tasks.map((t) => { const s = statusOf(t); const [label, bg, ink] = STATUS[s]; return (
+          <View key={t.id} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <Pressable onPress={() => toggle(t)} accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(t.done) }} accessibilityLabel={`${t.text}, done`} hitSlop={8}
+              style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: t.done ? C.good : '#4a4d59', backgroundColor: t.done ? C.good : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {t.done ? <Icon name="check" size={16} color="#06240f" /> : null}
+            </Pressable>
+            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <Text style={{ color: C.text, fontSize: 15, fontWeight: '600', flex: 1 }}>{t.text}</Text>
+                <Text style={{ fontSize: 12, fontWeight: '600', borderRadius: 8, paddingVertical: 2, paddingHorizontal: 8, overflow: 'hidden', backgroundColor: bg, color: ink }}>{label}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13, flexShrink: 1 }}>{t.owner || 'Nobody yet'} · {t.done ? 'finished' : dueText(t.due)}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{pctOf(t)}%</Text></View>
+            </View>
+          </View>); })}
+      </ScrollView>
+      <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, padding: 20, gap: 14 }}>
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700' }}>Add a task</Text>
+            <TextInput accessibilityLabel="Task" autoFocus style={{ height: 50, borderRadius: 14, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.bg, color: C.text, fontSize: 16, paddingHorizontal: 16 }} placeholder="What needs doing?" placeholderTextColor="#7d818d" value={text} onChangeText={setText} onSubmitEditing={add} returnKeyType="done" maxLength={200} />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Cancel" kind="plain" onPress={() => { setAdding(false); setText(''); }} style={{ flex: 1 }} />
+              <Button title="Add" onPress={add} disabled={!text.trim()} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
+  );
+}
