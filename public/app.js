@@ -4004,7 +4004,7 @@ async function renderRoom(roomId, rooms, notice) {
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
   const STAYS = [['10', '10 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['task', 'Until the task is completed']];
   // The choice is remembered in this browser, so it is still there after a reload.
-  let stay = '30';
+  let stay = '10';
   try { const kept = localStorage.getItem('stay'); if (STAYS.some(([v]) => v === kept)) stay = kept; } catch { /* storage is off */ }
   const staySaved = h('span', { class: 'muted small', role: 'status' });
   const stayPicker = () => h('label', { class: 'stack small' }, h('span', { class: 'row spread' }, h('span', { class: 'muted' }, 'Stay in the room'), staySaved),
