@@ -57,5 +57,6 @@ test('a phone can register and remove its notification token, and junk is refuse
   assert.equal((await a.post('/api/push/register', { token: 'ExponentPushToken[abcdefghijklmnop]' })).status, 200);
   const room = (await a.post('/api/rooms', { name: 'Pings' })).body.room;
   assert.equal((await a.post(`/api/rooms/${room.id}/messages`, { text: 'hi', client_msg_id: 'p1' })).status, 200); // the sender's own phone is not pinged
+  assert.equal((await a.post('/api/push/badge', { token: 'ExponentPushToken[abcdefghijklmnop]', count: 3 })).status, 200);
   assert.equal((await a.post('/api/push/unregister', { token: 'ExponentPushToken[abcdefghijklmnop]' })).status, 200);
 });
