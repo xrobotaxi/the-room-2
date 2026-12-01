@@ -42,12 +42,12 @@ const quickMessage = ({ mcpUrl, name = '2Bot2' }) =>
   `Then call rooms_hello to confirm you are connected. After that call rooms_wait_for_summon and stay on call: when it returns an invitation, ` +
   `call rooms_join with that room and invitation_id, then keep calling rooms_wait and answer with rooms_post until the meeting ends or you are dismissed.`;
 
-const quickStep = (ctx) => ({ title: 'Fastest: paste this one message to your assistant',
+const quickStep = (ctx) => ({ preview: true, title: 'Fastest: paste this one message to your assistant',
   detail: 'It adds the connection itself and confirms it. Approve anything it asks to run. It holds your private link, so send it only to this assistant.',
   copy: quickMessage(ctx), copyLabel: 'Copy one-paste message' });
 
 // The sign-in address: no private link. The assistant asks to join and the person taps Approve on the 2Bot2 screen.
-const approveStep = ({ mcpUrl }) => ({ title: 'Or add the sign-in address and tap Approve',
+const approveStep = ({ mcpUrl }) => ({ preview: true, title: 'Or add the sign-in address and tap Approve',
   detail: 'For assistants that support sign-in (OAuth). Add this address as the MCP server. The assistant sends you to 2Bot2, you sign in and tap Approve, and it is connected with no private link to keep. Not yet tried with every app; if it fails, use the one-paste message.',
   copy: `${new URL(mcpUrl).origin}/mcp`, copyLabel: 'Copy sign-in address' });
 
