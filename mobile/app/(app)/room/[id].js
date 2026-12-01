@@ -64,6 +64,9 @@ export default function Room() {
   const colorOf = (m) => (m.kind === 'human' && m.sender_id === user?.id ? C.me : colors.get(m.kind + ':' + (m.sender_id ?? m.from)) || C.text);
 
   // Pictures, videos and files wait above the message bar until Send, like on the website.
+  // Join, leave and dismiss notices are only shown for a few seconds. A clock tick makes them go away on their own.
+  const [tick, setTick] = useState(0); useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 2000); return () => clearInterval(t); }, []);
+  const fresh = (m) => Date.now() - Date.parse(m.at) < 12000;
   const [staged, setStaged] = useState([]); const [sending, setSending] = useState(false);
   const addStaged = (list) => setStaged((s) => [...s, ...list].slice(0, 10));
   const pickMedia = async () => {
@@ -131,7 +134,7 @@ export default function Room() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View onLayout={(e) => setHeadH(e.nativeEvent.layout.height)} style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, paddingTop: Math.max(pad.top - 14, 10), paddingHorizontal: 14, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.bg + 'ee' }}>
+      <View onLayout={(e) => setHeadH(e.nativeEvent.layout.height)} style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, paddingTop: Math.max(pad.top - 14, 10), paddingHorizontal: 14, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.bg + 'f8' }}>
         <IconButton icon="back" label="Back to rooms" color="none" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text accessibilityRole="header" numberOfLines={1} style={{ color: C.text, fontSize: 17, fontWeight: '600' }}>{view?.room?.name || ' '}</Text>
@@ -148,10 +151,10 @@ export default function Room() {
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} onContentSizeChange={() => { if (settling.current) list.current?.scrollToEnd({ animated: false }); }} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (settling.current) list.current?.scrollToEnd({ animated: false }); }} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
-          if (m.kind === 'system') return <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text>;
+          if (m.kind === 'system') return fresh(m) ? <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text> : null;
           const col = colorOf(m); const ai = m.kind === 'agent';
           return (
             <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line }}>

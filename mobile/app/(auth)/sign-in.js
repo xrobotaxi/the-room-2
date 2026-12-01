@@ -6,7 +6,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { post, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
-import { Button, ErrorText, Avatar } from '../../components/ui';
+import { Button, ErrorText, Avatar, Icon } from '../../components/ui';
 
 // The real 2Bot2 mark: a rounded square holding a turned square (diamond) with a dot in the middle.
 function Mark({ size = 64, color = C.text }) {
@@ -65,7 +65,7 @@ function Stage({ progress }) {
 export default function SignIn() {
   const { setUser } = useSession(); const pad = useSafeAreaInsets();
   const [signup, setSignup] = useState(false);
-  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
 
   const submit = async () => {
@@ -103,7 +103,7 @@ export default function SignIn() {
             </View>)}
           {signup && <View><Text style={label}>Your name</Text><TextInput accessibilityLabel="Your name" style={input} placeholder="First and last name" placeholderTextColor="#7d818d" autoComplete="name" value={name} onChangeText={setName} /></View>}
           <View><Text style={label}>Email address</Text><TextInput accessibilityLabel="Email address" style={input} placeholder="you@example.com" placeholderTextColor="#7d818d" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} /></View>
-          <View><Text style={label}>Password</Text><TextInput accessibilityLabel="Password" style={input} placeholder={signup ? 'At least 8 characters' : 'Your password'} placeholderTextColor="#7d818d" secureTextEntry autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} onSubmitEditing={submit} /></View>
+          <View><Text style={label}>Password</Text><View><TextInput accessibilityLabel="Password" style={[input, { paddingRight: 52 }]} placeholder={signup ? 'At least 8 characters' : 'Your password'} placeholderTextColor="#7d818d" secureTextEntry={!showPw} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} onSubmitEditing={submit} /><Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' }}><Icon name={showPw ? 'eyeoff' : 'eye'} color={C.mute} size={22} /></Pressable></View></View>
           <ErrorText>{err}</ErrorText>
           {busy ? <View style={{ height: 52, justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <Button title={signup ? 'Create my account' : 'Sign in'} onPress={submit} />}
         </View>

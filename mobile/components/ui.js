@@ -7,6 +7,8 @@ import { useState } from 'react';
 import { LOGO_PATHS, LOGO_IMAGES, logoKey } from '../lib/logos';
 
 const ICONS = {
+  eye: (c) => <><Path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" stroke={c} strokeWidth={1.8} /><Circle cx={12} cy={12} r={3} stroke={c} strokeWidth={1.8} /></>,
+  eyeoff: (c) => <><Path d="M2 12s3.6-6.5 10-6.5c2 0 3.700.5 5.200 1.300M22 12s-3.600 6.500-10 6.500c-2 0-3.700-.5-5.200-1.300" stroke={c} strokeWidth={1.8} /><Circle cx={12} cy={12} r={3} stroke={c} strokeWidth={1.8} /><Path d="M4 4l16 16" stroke={c} strokeWidth={1.8} /></>,
   back: (c) => <Path d="M15 5l-7 7 7 7" stroke={c} strokeWidth={2} />,
   people: (c) => <><Circle cx={9} cy={8} r={3.2} stroke={c} strokeWidth={1.8} /><Path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 5.5a3 3 0 010 5.8M18 14.5c1.900 .8 3 2.900 3 5.500" stroke={c} strokeWidth={1.8} /></>,
   board: (c) => <><Rect x={4} y={4} width={6} height={16} rx={1.5} stroke={c} strokeWidth={1.8} /><Rect x={14} y={4} width={6} height={10} rx={1.5} stroke={c} strokeWidth={1.8} /></>,
