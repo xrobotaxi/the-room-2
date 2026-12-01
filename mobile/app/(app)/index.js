@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, SectionList, Pressable, TextInput, RefreshControl, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, SectionList, Pressable, TextInput, RefreshControl, Modal, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post } from '../../lib/api';
@@ -38,6 +38,18 @@ export default function Rooms() {
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }, [user?.id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  // Hold a room to leave it (rooms shared with you) or delete it (rooms you made; the site asks for the name, so does this).
+  const manage = (r) => {
+    const reload = async () => { try { setRooms((await get('/rooms')).rooms || []); setErr(''); } catch (e) { setErr(e.message); } };
+    if (r.role !== 'owner') {
+      Alert.alert(`Leave "${r.name}"?`, 'You will no longer see it. The owner can invite you back.', [{ text: 'Cancel', style: 'cancel' },
+        { text: 'Leave room', style: 'destructive', onPress: async () => { try { await post(`/rooms/${r.id}/leave`, {}); await reload(); } catch (e) { setErr(e.message); } } }]);
+      return;
+    }
+    Alert.prompt(`Delete "${r.name}"?`, 'This erases the room and all its messages for everyone, and cannot be undone. Type the room name to confirm.',
+      [{ text: 'Cancel', style: 'cancel' },
+       { text: 'Delete room', style: 'destructive', onPress: async (typed) => { try { await post(`/rooms/${r.id}/delete`, { name: typed || '' }); await reload(); } catch (e) { setErr(e.message); } } }], 'plain-text', '', 'default');
+  };
   const create = async () => { const n = name.trim(); if (!n) return; try { const r = await post('/rooms', { name: n }); setName(''); setAdding(false); router.push(`/room/${r.room.id}`); } catch (e) { setErr(e.message); setAdding(false); } };
 
   // Typing 2 or more letters also looks inside the messages of every room you are in, like the website does.
@@ -71,7 +83,7 @@ export default function Rooms() {
         ListEmptyComponent={!busy && <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15 }}>{rooms.length ? 'No room or message matches that.' : 'No rooms yet. Tap New room to make your first one.'}</Text>}
         renderSectionHeader={({ section }) => <Label style={{ marginBottom: 2 }}>{section.title}</Label>}
         renderItem={({ item: r }) => { if (r.hit) return <Hit h={r} q={q.trim()} onPress={() => router.push(`/room/${r.room_id}?m=${r.id}`)} />; const s = info[r.id]; return (
-          <Pressable onPress={() => router.push(`/room/${r.id}`)} accessibilityRole="button" accessibilityLabel={`${r.name}${s?.unread ? `, ${s.unread} new` : ''}`}
+          <Pressable onPress={() => router.push(`/room/${r.id}`)} onLongPress={() => manage(r)} delayLongPress={450} accessibilityHint="Hold to leave or delete this room" accessibilityRole="button" accessibilityLabel={`${r.name}${s?.unread ? `, ${s.unread} new` : ''}`}
             style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: s?.live ? '#3b6fe0' : C.line }}>
             <Tile name={r.name} i={r.i} />
             <View style={{ flex: 1, minWidth: 0 }}>
