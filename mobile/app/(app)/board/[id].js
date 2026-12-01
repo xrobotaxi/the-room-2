@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable, TextInput, Modal, KeyboardAvoidingView, Platform, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, Alert, Pressable, TextInput, Modal, KeyboardAvoidingView, Platform, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post } from '../../../lib/api';
 import { C } from '../../../lib/theme';
 import { IconButton, Icon, Button, Glow, ErrorText } from '../../../components/ui';
+import { allAgents } from '../../../lib/rooms';
 
 const STATUS = { todo: ['To do', '#2a2c36', '#d5d8e0'], doing: ['In progress', '#1b2a4d', '#9dbcff'], done: ['Done', '#173524', '#7fdca6'] };
 const statusOf = (t) => (t.done ? 'done' : t.status === 'doing' || t.pct > 0 ? 'doing' : 'todo');
@@ -26,10 +27,25 @@ export default function Board() {
   const { id } = useLocalSearchParams(); const router = useRouter(); const pad = useSafeAreaInsets();
   const [room, setRoom] = useState(null); const [tasks, setTasks] = useState([]); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false); const [text, setText] = useState('');
-  const load = useCallback(async () => { setBusy(true); try { const v = await get(`/rooms/${id}`); setRoom(v.room); setTasks(v.room.tasks || []); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, [id]);
+  const [members, setMembers] = useState([]); const [ais, setAis] = useState([]);
+  const [ed, setEd] = useState(null); // the task being edited: { id, text, owner, due, status, pct }
+  const [saving, setSaving] = useState(false);
+  const load = useCallback(async () => { setBusy(true); try { const v = await get(`/rooms/${id}`); setRoom(v.room); setTasks(v.room.tasks || []); setMembers((v.members || []).map((p) => p.name)); setAis([...new Set(allAgents(v).map((a) => a.label))]); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, [id]);
   useEffect(() => { load(); }, [load]);
   const add = async () => { const t = text.trim(); if (!t) return; try { setTasks((await post(`/rooms/${id}/tasks`, { text: t })).tasks); setText(''); setAdding(false); setErr(''); } catch (e) { setErr(e.message); setAdding(false); } };
   const toggle = async (t) => { try { setTasks((await post(`/rooms/${id}/tasks/${t.id}/toggle`)).tasks); setErr(''); } catch (e) { setErr(e.message); } };
+
+  const open = (t) => setEd({ id: t.id, text: t.text, owner: t.owner || '', due: t.due || '', status: statusOf(t), pct: pctOf(t) });
+  const save = async () => {
+    if (!ed || !ed.text.trim()) return; setSaving(true);
+    try {
+      const body = { text: ed.text.trim(), owner: ed.owner, due: ed.due, status: ed.status };
+      if (ed.status === 'doing') body.pct = ed.pct > 0 && ed.pct < 100 ? ed.pct : 50;
+      setTasks((await post(`/rooms/${id}/tasks/${ed.id}/update`, body)).tasks); setEd(null); setErr('');
+    } catch (e) { setErr(e.message); setEd(null); } finally { setSaving(false); }
+  };
+  const remove = () => Alert.alert('Delete this task?', 'It comes off the board for everyone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: async () => { try { setTasks((await post(`/rooms/${id}/tasks/${ed.id}/delete`)).tasks); setEd(null); } catch (e) { setErr(e.message); setEd(null); } } }]);
+  const shiftDue = (days) => { const d = new Date((ed.due || today()) + 'T12:00:00'); d.setDate(d.getDate() + days); setEd({ ...ed, due: d.toISOString().slice(0, 10) }); };
 
   const done = tasks.filter((t) => statusOf(t) === 'done').length; const doing = tasks.filter((t) => statusOf(t) === 'doing').length;
   const late = tasks.filter((t) => !t.done && t.due && t.due < today()).length;
@@ -72,13 +88,13 @@ export default function Board() {
               style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: t.done ? C.good : '#4a4d59', backgroundColor: t.done ? C.good : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {t.done ? <Icon name="check" size={16} color="#06240f" /> : null}
             </Pressable>
-            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+            <Pressable onPress={() => open(t)} accessibilityRole="button" accessibilityLabel={`Edit task: ${t.text}`} style={{ flex: 1, minWidth: 0, gap: 6 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <Text style={{ color: C.text, fontSize: 15, fontWeight: '600', flex: 1 }}>{t.text}</Text>
                 <Text style={{ fontSize: 12, fontWeight: '600', borderRadius: 8, paddingVertical: 2, paddingHorizontal: 8, overflow: 'hidden', backgroundColor: bg, color: ink }}>{label}</Text>
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13, flexShrink: 1 }}>{t.owner || 'Nobody yet'} · {t.done ? 'finished' : dueText(t.due)}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{pctOf(t)}%</Text></View>
-            </View>
+            </Pressable>
           </View>); })}
       </ScrollView>
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
@@ -90,6 +106,55 @@ export default function Board() {
               <Button title="Cancel" kind="plain" onPress={() => { setAdding(false); setText(''); }} style={{ flex: 1 }} />
               <Button title="Add" onPress={add} disabled={!text.trim()} style={{ flex: 1 }} />
             </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+      <Modal visible={!!ed} transparent animationType="slide" onRequestClose={() => setEd(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: C.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: C.line, padding: 20, paddingBottom: pad.bottom + 16, gap: 12, maxHeight: '90%' }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+              <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700' }}>Edit task</Text>
+              <TextInput accessibilityLabel="Task" value={ed?.text} onChangeText={(v) => setEd({ ...ed, text: v })} style={{ minHeight: 50, borderRadius: 14, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.bg, color: C.text, fontSize: 16, paddingHorizontal: 16, paddingVertical: 12 }} multiline />
+              <Text style={{ color: C.mute, fontSize: 13 }}>Assigned to</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {['', ...members, ...ais.filter((n) => !members.includes(n))].map((n) => { const on = (ed?.owner || '') === n; return (
+                  <Pressable key={n || 'nobody'} onPress={() => setEd({ ...ed, owner: n })} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ paddingHorizontal: 14, height: 38, borderRadius: 19, borderWidth: 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '33' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: on ? C.text : C.mute, fontSize: 14, fontWeight: on ? '600' : '400' }}>{n || 'Nobody'}</Text>
+                  </Pressable>); })}
+              </View>
+              <Text style={{ color: C.mute, fontSize: 13 }}>Status</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {Object.entries(STATUS).map(([k, [label]]) => { const on = ed?.status === k; return (
+                  <Pressable key={k} onPress={() => setEd({ ...ed, status: k, pct: k === 'done' ? 100 : k === 'todo' ? 0 : (ed.pct > 0 && ed.pct < 100 ? ed.pct : 50) })} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flex: 1, height: 42, borderRadius: 12, borderWidth: 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '33' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: on ? C.text : C.mute, fontSize: 14, fontWeight: on ? '600' : '400' }}>{label}</Text>
+                  </Pressable>); })}
+              </View>
+              {ed?.status === 'doing' ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={{ color: C.mute, fontSize: 13 }}>Progress: {ed.pct}%</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <Pressable onPress={() => setEd({ ...ed, pct: Math.max(5, ed.pct - 10) })} accessibilityLabel="Less progress" style={{ width: 44, height: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.text, fontSize: 20 }}>−</Text></Pressable>
+                    <View style={{ flex: 1 }}><Bar pct={ed.pct} color={C.accent} tall /></View>
+                    <Pressable onPress={() => setEd({ ...ed, pct: Math.min(95, ed.pct + 10) })} accessibilityLabel="More progress" style={{ width: 44, height: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.text, fontSize: 20 }}>+</Text></Pressable>
+                  </View>
+                </View>) : null}
+              <Text style={{ color: C.mute, fontSize: 13 }}>Due date</Text>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Pressable onPress={() => shiftDue(-1)} accessibilityLabel="One day earlier" style={{ width: 44, height: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.text, fontSize: 20 }}>−</Text></Pressable>
+                <Text style={{ flex: 1, textAlign: 'center', color: C.text, fontSize: 15 }}>{ed?.due ? new Date(ed.due + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : 'No due date'}</Text>
+                <Pressable onPress={() => shiftDue(1)} accessibilityLabel="One day later" style={{ width: 44, height: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.text, fontSize: 20 }}>+</Text></Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable onPress={() => setEd({ ...ed, due: today() })} style={{ flex: 1, height: 38, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.mute, fontSize: 13 }}>Today</Text></Pressable>
+                <Pressable onPress={() => shiftDue(7)} style={{ flex: 1, height: 38, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.mute, fontSize: 13 }}>+1 week</Text></Pressable>
+                <Pressable onPress={() => setEd({ ...ed, due: '' })} style={{ flex: 1, height: 38, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.mute, fontSize: 13 }}>Clear</Text></Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                <Button title="Cancel" kind="plain" onPress={() => setEd(null)} style={{ flex: 1 }} />
+                <Button title="Save" onPress={save} disabled={saving || !ed?.text?.trim()} style={{ flex: 1 }} />
+              </View>
+              <Pressable onPress={remove} accessibilityRole="button" style={{ height: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.danger, fontSize: 15, fontWeight: '600' }}>Delete task</Text></Pressable>
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </Modal>
