@@ -1065,6 +1065,19 @@ export function createCore({ db, box, cfg }) {
   const messagesAfter = (roomId, afterId = 0, limit = 200) => db.all(
     'SELECT * FROM messages WHERE room_id = ? AND id > ? ORDER BY id LIMIT ?', roomId, Number(afterId) || 0, limit).map(fmt);
 
+  // The messages around one message, so a search result can open the room right at that spot even when it is old.
+  function messagesAround(user, roomId, messageId) {
+    const room = requireMember(user, roomId);
+    const id = Number(messageId) || 0;
+    if (!db.get('SELECT 1 FROM messages WHERE room_id = ? AND id = ?', room.id, id)) throw new AppError(404, 'not_found', 'That message is no longer there.');
+    const before = db.all('SELECT * FROM messages WHERE room_id = ? AND id <= ? ORDER BY id DESC LIMIT 40', room.id, id).reverse();
+    const after = db.all('SELECT * FROM messages WHERE room_id = ? AND id > ? ORDER BY id LIMIT 100', room.id, id);
+    let messages = [...before, ...after].map(fmt);
+    const ownerId = db.get('SELECT owner_id FROM rooms WHERE id = ?', room.id)?.owner_id;
+    if (ownerId && onFree(ownerId)) { const cut = now() - FREE.historyDays * 86_400_000; messages = messages.filter((m) => Date.parse(m.at) >= cut); }
+    return { messages, has_more_after: after.length === 100 };
+  }
+
   const recentMessages = (roomId, limit = 100) => db.all(
     'SELECT * FROM (SELECT * FROM messages WHERE room_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id', roomId, limit).map(fmt);
 
@@ -2700,7 +2713,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    createRoom, listRooms, requireMember, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, messagesAround, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,
