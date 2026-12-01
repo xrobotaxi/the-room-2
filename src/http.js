@@ -373,6 +373,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'prefs')) return send(res, 200, core.setPrefs(user, await readJson(req)));
     if (is('GET', 'rooms', '*', 'notes', 'history')) return send(res, 200, core.notesHistory(user, parts[1]));
     if (is('POST', 'push', 'register')) return send(res, 200, core.registerPush(user, (await readJson(req)).token));
+    if (is('POST', 'push', 'badge')) { const b = await readJson(req); return send(res, 200, core.setBadge(user, b.token, b.count)); }
     if (is('POST', 'push', 'unregister')) return send(res, 200, core.unregisterPush(user, (await readJson(req)).token));
     if (is('POST', 'rooms', '*', 'board')) return send(res, 200, core.boardAct(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'sharpen')) return send(res, 200, core.sharpenAct(user, parts[1], await readJson(req)));
