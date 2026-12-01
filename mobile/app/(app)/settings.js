@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { signOut, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C, THEMES, PRO_THEMES } from '../../lib/theme';
-import { IconButton, Button, Glow, Label } from '../../components/ui';
+import { Avatar, IconButton, Button, Glow, Label } from '../../components/ui';
 
 const PLAN = { free: 'FREE', plus: 'PLUS', pro: 'PRO' };
 
@@ -31,7 +31,7 @@ export default function Settings() {
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: pad.bottom + 24, gap: 10 }}>
         <View style={[card, { paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
-          <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#3a3d48', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '600', fontSize: 18 }}>{(user?.name || '?').trim().charAt(0).toUpperCase()}</Text></View>
+          <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={46} />
           <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={{ color: C.text, fontSize: 16, fontWeight: '600' }}>{user?.name}</Text><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13 }}>{user?.email}</Text></View>
           <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.7, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 9, overflow: 'hidden', backgroundColor: pro ? C.blue : C.line, color: '#fff' }}>{PLAN[user?.plan] || 'FREE'}</Text>
         </View>

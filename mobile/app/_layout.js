@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { Stack, useRouter, useSegments, ThemeProvider, DarkTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { Session } from '../lib/session';
+import { registerForPush } from '../lib/push';
 import { get, loadCookie } from '../lib/api';
 import { C, loadTheme, saveTheme, PRO_THEMES } from '../lib/theme';
 
@@ -13,6 +15,14 @@ export default function Root() {
   const router = useRouter(); const seg = useSegments();
   useEffect(() => { (async () => { setThemeName(await loadTheme()); try { await loadCookie(); setUser((await get('/me')).user || null); } catch { setUser(null); } })(); }, []);
   // Themes come with Pro. Someone who is no longer on Pro goes back to the standard look.
+  // Signed in: register this phone for notifications. Tapping an alert opens that room.
+  useEffect(() => { if (user) registerForPush(); }, [user?.id]);
+  useEffect(() => {
+    const open = (r) => { const id = r?.notification?.request?.content?.data?.room; if (id) router.push(`/room/${id}`); };
+    Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, []);
   useEffect(() => { if (user && user.plan !== 'pro' && PRO_THEMES.includes(theme)) setTheme('standard'); }, [user, theme]);
   useEffect(() => {
     if (user === undefined || !theme) return;
