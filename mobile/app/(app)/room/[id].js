@@ -38,11 +38,21 @@ function Who({ name, provider, state, note, action, userId, v }) {
 }
 
 export default function Room() {
-  const { id } = useLocalSearchParams();
+  const { id, m: jumpId } = useLocalSearchParams();
   const { user } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
   const [view, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
   const list = useRef(null); const lastCount = useRef(0); const settling = useRef(false);
+  // Coming from a search result: show the messages around that one, scroll to it and light it up for a moment.
+  const [jump, setJump] = useState(null); const [hl, setHl] = useState(null); const jumpOn = useRef(false);
+  useEffect(() => {
+    if (!jumpId) return; let live = true; jumpOn.current = true;
+    (async () => { try { const r = await get(`/rooms/${id}/around/${jumpId}`); if (live) { setJump(r.messages); setHl(Number(jumpId)); setTimeout(() => setHl(null), 4000); } } catch (e) { jumpOn.current = false; } })();
+    return () => { live = false; };
+  }, [id, jumpId]);
+  const shownMsgs = jump || view?.messages || [];
+  useEffect(() => { if (!jump) return; const i = jump.findIndex((x) => x.id === Number(jumpId)); if (i >= 0) setTimeout(() => list.current?.scrollToIndex({ index: i, viewPosition: 0.25, animated: false }), 120); }, [jump]);
+  const backToLatest = () => { jumpOn.current = false; setJump(null); setHl(null); setTimeout(() => list.current?.scrollToEnd({ animated: true }), 80); };
   // The top bar floats over the chat, so words scroll up behind it and fade out. headH is its measured height.
   const [headH, setHeadH] = useState(120); const [kb, setKb] = useState(false);
   useEffect(() => {
@@ -53,7 +63,7 @@ export default function Room() {
   const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView(v); setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
   // New messages arrive by asking the server every few seconds while the room is open.
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { const n = view?.messages?.length || 0; if (n !== lastCount.current) { const firstLoad = lastCount.current === 0; lastCount.current = n; if (firstLoad) { settling.current = true; setTimeout(() => { settling.current = false; }, 1500); } setTimeout(() => list.current?.scrollToEnd({ animated: !firstLoad }), 50); } }, [view]);
+  useEffect(() => { const n = view?.messages?.length || 0; if (jumpOn.current) { lastCount.current = n; return; } if (n !== lastCount.current) { const firstLoad = lastCount.current === 0; lastCount.current = n; if (firstLoad) { settling.current = true; setTimeout(() => { settling.current = false; }, 1500); } setTimeout(() => list.current?.scrollToEnd({ animated: !firstLoad }), 50); } }, [view]);
 
   // Each person and AI gets a color the first time they speak, the same way the website does it. Your own words use the theme's own color.
   const colors = useMemo(() => {
@@ -104,6 +114,7 @@ export default function Room() {
     } catch (e) { setErr('That file did not open. ' + (e.message || '')); }
   };
   const send = async () => {
+    if (jumpOn.current) backToLatest();
     if (staged.length) {
       if (sending) return; setSending(true); setErr('');
       const t = text.trim(); setText(''); let left = [...staged], note = t;
@@ -148,16 +159,17 @@ export default function Room() {
         <IconButton icon="board" label="Work board" onPress={() => router.push(`/board/${id}`)} />
         <IconButton icon="people" label="People and AIs in this room" filled onPress={() => setPanel(true)} />
       </View>
+      {jump ? <Pressable accessibilityRole="button" accessibilityLabel="Back to the latest messages" onPress={backToLatest} style={{ position: 'absolute', alignSelf: 'center', bottom: 130, zIndex: 3, paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.onAccent, fontWeight: '700', fontSize: 14 }}>Back to latest</Text></Pressable> : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (settling.current) list.current?.scrollToEnd({ animated: false }); }} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (settling.current) list.current?.scrollToEnd({ animated: false }); }} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
           if (m.kind === 'system') return fresh(m) ? <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text> : null;
           const col = colorOf(m); const ai = m.kind === 'agent';
           return (
-            <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line }}>
+            <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line, backgroundColor: m.id === hl ? C.accent + '33' : 'transparent', borderRadius: m.id === hl ? 12 : 0, marginHorizontal: m.id === hl ? -8 : 0, paddingHorizontal: m.id === hl ? 8 : 0 }}>
               <Avatar name={m.from} provider={ai ? m.provider || 'ai' : null} userId={m.kind === 'human' ? m.sender_id : null} v={m.kind === 'human' ? (m.sender_id === user?.id ? user?.avatar_v : (view?.members || []).find((p) => p.id === m.sender_id)?.avatar_v) : null} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>

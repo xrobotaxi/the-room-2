@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, SectionList, Pressable, TextInput, RefreshControl, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,16 @@ import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
 import { summarize, when } from '../../lib/rooms';
 import { Avatar, Button, Glow, Label, ErrorText } from '../../components/ui';
+
+// One matching message from the search: room, who said it, when, and the words around the match with the match in bold.
+const Hit = ({ h, q, onPress }) => {
+  const i = h.snippet.toLowerCase().indexOf(q.toLowerCase());
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${h.room}, ${h.from} said: ${h.snippet}`} style={{ padding: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, gap: 4 }}>
+      <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}><Text style={{ color: C.text, fontWeight: '700' }}>{h.room}</Text> · {h.from} · {when(h.at)}</Text>
+      <Text numberOfLines={3} style={{ color: C.mute, fontSize: 14, lineHeight: 20 }}>{i < 0 ? h.snippet : <>{h.snippet.slice(0, i)}<Text style={{ color: C.text, fontWeight: '700' }}>{h.snippet.slice(i, i + q.length)}</Text>{h.snippet.slice(i + q.length)}</>}</Text>
+    </Pressable>);
+};
 
 // The colored square beside each room: its first letter, in one of the room colors.
 const Tile = ({ name, i }) => {
@@ -29,8 +39,17 @@ export default function Rooms() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
   const create = async () => { const n = name.trim(); if (!n) return; try { const r = await post('/rooms', { name: n }); setName(''); setAdding(false); router.push(`/room/${r.room.id}`); } catch (e) { setErr(e.message); setAdding(false); } };
 
+  // Typing 2 or more letters also looks inside the messages of every room you are in, like the website does.
+  const [hits, setHits] = useState([]); const [hitNote, setHitNote] = useState('');
+  useEffect(() => {
+    const term = q.trim(); setHitNote('');
+    if (term.length < 2) { setHits([]); return; }
+    let live = true;
+    const t = setTimeout(async () => { try { const r = await post('/search', { q: term }); if (live) setHits(r.results || []); } catch (e) { if (live) { setHits([]); setHitNote(/pro|plan|plus/i.test(e.message || '') ? 'Searching inside messages comes with Pro.' : ''); } } }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [q]);
   const shown = rooms.map((r, i) => ({ ...r, i })).filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const sections = [{ title: 'Your rooms', data: shown.filter((r) => r.role === 'owner') }, { title: 'Shared with you', data: shown.filter((r) => r.role !== 'owner') }].filter((s) => s.data.length);
+  const sections = [{ title: 'Your rooms', data: shown.filter((r) => r.role === 'owner') }, { title: 'Shared with you', data: shown.filter((r) => r.role !== 'owner') }].concat([{ title: 'In messages', data: hits.map((h) => ({ ...h, hit: true })) }]).filter((s) => s.data.length);
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
@@ -42,14 +61,15 @@ export default function Rooms() {
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 8 }}>
-        <TextInput accessibilityLabel="Search rooms" style={{ height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 14 }} placeholder="Search rooms" placeholderTextColor="#7d818d" value={q} onChangeText={setQ} autoCorrect={false} />
+        <TextInput accessibilityLabel="Search rooms and messages" style={{ height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 14 }} placeholder="Search rooms and messages" placeholderTextColor="#7d818d" value={q} onChangeText={setQ} autoCorrect={false} />
         <ErrorText>{err}</ErrorText>
+        {hitNote ? <Text style={{ color: C.mute, fontSize: 13 }}>{hitNote}</Text> : null}
       </View>
-      <SectionList sections={sections} keyExtractor={(r) => r.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}
+      <SectionList sections={sections} keyExtractor={(r) => (r.hit ? 'm' + r.id : r.id)} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); try { await load(); } finally { setPulling(false); } }} tintColor={C.accent} />}
-        ListEmptyComponent={!busy && <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15 }}>{rooms.length ? 'No room has that name.' : 'No rooms yet. Tap New room to make your first one.'}</Text>}
+        ListEmptyComponent={!busy && <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15 }}>{rooms.length ? 'No room or message matches that.' : 'No rooms yet. Tap New room to make your first one.'}</Text>}
         renderSectionHeader={({ section }) => <Label style={{ marginBottom: 2 }}>{section.title}</Label>}
-        renderItem={({ item: r }) => { const s = info[r.id]; return (
+        renderItem={({ item: r }) => { if (r.hit) return <Hit h={r} q={q.trim()} onPress={() => router.push(`/room/${r.room_id}?m=${r.id}`)} />; const s = info[r.id]; return (
           <Pressable onPress={() => router.push(`/room/${r.id}`)} accessibilityRole="button" accessibilityLabel={`${r.name}${s?.unread ? `, ${s.unread} new` : ''}`}
             style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: s?.live ? '#3b6fe0' : C.line }}>
             <Tile name={r.name} i={r.i} />
