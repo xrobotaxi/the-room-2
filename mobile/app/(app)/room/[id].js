@@ -10,7 +10,7 @@ import { get, post, SITE, BASE, uploadFile, authHeaders } from '../../../lib/api
 import { useSession } from '../../../lib/session';
 import { C } from '../../../lib/theme';
 import { allAgents, inRoom, markSeen, clock } from '../../../lib/rooms';
-import { Avatar, IconButton, Button, Glow, ErrorText } from '../../../components/ui';
+import { Avatar, IconButton, Button, Glow, ErrorText, Icon } from '../../../components/ui';
 
 const STAYS = [['10', '10 min'], ['30', '30 min'], ['60', '1 hour'], ['task', 'Until done']];
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -25,12 +25,12 @@ function Chip({ title, on, onPress }) {
   );
 }
 
-function Who({ name, provider, state, note, action }) {
+function Who({ name, provider, state, note, action, userId, v }) {
   const [label, tone] = state ? STATE[state] || ['Away', 'off'] : ['Here now', 'good'];
   const dot = tone === 'good' ? C.good : tone === 'ready' ? '#6f9bff' : tone === 'wait' ? '#ffb347' : '#6b6f7b';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
-      <Avatar name={name} provider={provider} size={36} />
+      <Avatar name={name} provider={provider} size={36} userId={userId} v={v} />
       <Text numberOfLines={1} style={{ color: C.text, fontSize: 16, fontWeight: '500', flex: 1 }}>{name}{note ? <Text style={{ color: C.mute, fontWeight: '400' }}> {note}</Text> : null}</Text>
       {action || <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /><Text style={{ color: C.mute, fontSize: 13 }}>{label}</Text></View>}
     </View>
@@ -41,8 +41,8 @@ export default function Room() {
   const { id } = useLocalSearchParams();
   const { user } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
   const [view, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
-  const [panel, setPanel] = useState(false); const [stay, setStay] = useState('30'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
-  const list = useRef(null); const lastCount = useRef(0);
+  const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
+  const list = useRef(null); const lastCount = useRef(0); const settling = useRef(false);
   // The top bar floats over the chat, so words scroll up behind it and fade out. headH is its measured height.
   const [headH, setHeadH] = useState(120); const [kb, setKb] = useState(false);
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function Room() {
   const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView(v); setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
   // New messages arrive by asking the server every few seconds while the room is open.
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { const n = view?.messages?.length || 0; if (n !== lastCount.current) { lastCount.current = n; setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50); } }, [view]);
+  useEffect(() => { const n = view?.messages?.length || 0; if (n !== lastCount.current) { const firstLoad = lastCount.current === 0; lastCount.current = n; if (firstLoad) { settling.current = true; setTimeout(() => { settling.current = false; }, 1500); } setTimeout(() => list.current?.scrollToEnd({ animated: !firstLoad }), 50); } }, [view]);
 
   // Each person and AI gets a color the first time they speak, the same way the website does it. Your own words use the theme's own color.
   const colors = useMemo(() => {
@@ -148,14 +148,14 @@ export default function Room() {
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} onContentSizeChange={() => { if (settling.current) list.current?.scrollToEnd({ animated: false }); }} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
           if (m.kind === 'system') return <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text>;
           const col = colorOf(m); const ai = m.kind === 'agent';
           return (
             <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line }}>
-              <Avatar name={m.from} provider={ai ? m.provider || 'ai' : null} />
+              <Avatar name={m.from} provider={ai ? m.provider || 'ai' : null} userId={m.kind === 'human' ? m.sender_id : null} v={m.kind === 'human' ? (m.sender_id === user?.id ? user?.avatar_v : (view?.members || []).find((p) => p.id === m.sender_id)?.avatar_v) : null} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                   <Text style={{ color: col, fontSize: 14, fontWeight: '600' }}>{m.from}</Text>
@@ -185,8 +185,10 @@ export default function Room() {
               </View>))}
           </ScrollView>) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-          <IconButton icon="plus" label="Add a photo, video or file" onPress={plusMenu} />
-          <TextInput accessibilityLabel="Message this room" style={{ flex: 1, minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} multiline />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Add a photo, video or file" onPress={plusMenu} hitSlop={6} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" color={C.mute} size={22} /></Pressable>
+            <TextInput accessibilityLabel="Message this room" style={{ flex: 1, minHeight: 44, maxHeight: 118, color: C.text, fontSize: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} multiline />
+          </View>
           <IconButton icon="send" label="Send" filled round onPress={send} />
         </View>
       </View>
@@ -205,7 +207,7 @@ export default function Room() {
                 const own = p.id === user?.id ? mine : others.filter((a) => a.owner_id === p.id);
                 return (
                   <View key={p.id}>
-                    <Who name={p.name} note={p.id === user?.id ? '(you)' : null} />
+                    <Who name={p.name} userId={p.id} v={p.avatar_v} note={p.id === user?.id ? '(you)' : null} />
                     {own.length ? (
                       <View style={{ marginLeft: 17, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: C.line }}>
                         {own.map((a) => <Who key={a.id} name={a.label} provider={a.provider} state={a.state}

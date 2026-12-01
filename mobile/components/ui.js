@@ -2,6 +2,8 @@
 import { View, Text, Pressable, Image } from 'react-native';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { C } from '../lib/theme';
+import { BASE, authHeaders } from '../lib/api';
+import { useState } from 'react';
 import { LOGO_PATHS, LOGO_IMAGES, logoKey } from '../lib/logos';
 
 const ICONS = {
@@ -20,11 +22,13 @@ export function Icon({ name, size = 22, color = C.text }) {
 }
 
 // A person shows their first letter; an AI shows its company's mark on black, like the website.
-export function Avatar({ name, provider, size = 34 }) {
+export function Avatar({ name, provider, size = 34, userId, v }) {
+  const [bad, setBad] = useState(false);
   const key = provider ? logoKey(provider) : null; const ai = Boolean(provider);
   const box = { width: size, height: size, borderRadius: size / 2, backgroundColor: ai ? '#000' : '#3a3d48', borderWidth: 1, borderColor: '#3a3c47', alignItems: 'center', justifyContent: 'center' };
   if (key && LOGO_PATHS[key]) return <View style={box}><Svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24"><Path d={LOGO_PATHS[key]} fill="#fff" fillRule="evenodd" /></Svg></View>;
   if (key && LOGO_IMAGES[key]) return <View style={box}><Image source={LOGO_IMAGES[key]} style={{ width: size * 0.58, height: size * 0.58, tintColor: '#fff' }} resizeMode="contain" /></View>;
+  if (userId && v && !bad && !provider) return <Image source={{ uri: `${BASE}/api/avatars/${userId}?v=${v}`, headers: authHeaders() }} onError={() => setBad(true)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#3a3d48' }} />;
   return <View style={box}><Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.4 }}>{(name || '?').trim().charAt(0).toUpperCase()}</Text></View>;
 }
 
