@@ -25,7 +25,7 @@ export default function Settings() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View style={{ paddingTop: pad.top + 8, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ paddingTop: Math.max(pad.top - 14, 10), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <IconButton icon="back" label="Back to rooms" color="none" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.4 }}>Settings</Text>
       </View>

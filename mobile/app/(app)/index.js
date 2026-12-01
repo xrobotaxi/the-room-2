@@ -34,7 +34,7 @@ export default function Rooms() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View style={{ paddingTop: pad.top + 14, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View style={{ paddingTop: Math.max(pad.top - 6, 10), paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.6 }}>Rooms</Text>
         <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Your account and settings"
           style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>

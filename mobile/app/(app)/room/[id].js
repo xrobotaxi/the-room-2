@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, Modal, ScrollView, Share, Linking } from 'react-native';
+import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, Modal, ScrollView, Share, Linking, Keyboard, Image, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { get, post, SITE } from '../../../lib/api';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { File as FSFile, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { get, post, SITE, BASE, uploadFile, authHeaders } from '../../../lib/api';
 import { useSession } from '../../../lib/session';
 import { C } from '../../../lib/theme';
 import { allAgents, inRoom, markSeen, clock } from '../../../lib/rooms';
@@ -39,6 +43,13 @@ export default function Room() {
   const [view, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('30'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
   const list = useRef(null); const lastCount = useRef(0);
+  // The top bar floats over the chat, so words scroll up behind it and fade out. headH is its measured height.
+  const [headH, setHeadH] = useState(120); const [kb, setKb] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView(v); setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
   // New messages arrive by asking the server every few seconds while the room is open.
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
@@ -52,7 +63,54 @@ export default function Room() {
   }, [view?.messages, user?.id]);
   const colorOf = (m) => (m.kind === 'human' && m.sender_id === user?.id ? C.me : colors.get(m.kind + ':' + (m.sender_id ?? m.from)) || C.text);
 
+  // Pictures, videos and files wait above the message bar until Send, like on the website.
+  const [staged, setStaged] = useState([]); const [sending, setSending] = useState(false);
+  const addStaged = (list) => setStaged((s) => [...s, ...list].slice(0, 10));
+  const pickMedia = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { setErr('Allow photo access in Settings to share pictures and videos.'); return; }
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, quality: 0.8, selectionLimit: 10 });
+      if (r.canceled) return;
+      addStaged(r.assets.map((a, i) => ({ uri: a.uri, size: a.fileSize, type: a.mimeType || (a.type === 'video' ? 'video/mp4' : 'image/jpeg'), name: a.fileName || `${a.type === 'video' ? 'video' : 'photo'}-${Date.now()}-${i}.${a.type === 'video' ? 'mp4' : 'jpg'}`, image: a.type !== 'video' })));
+    } catch (e) { setErr(e.message); }
+  };
+  const pickCamera = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) { setErr('Allow camera access in Settings to take a picture.'); return; }
+      const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images', 'videos'], quality: 0.8 });
+      if (r.canceled) return;
+      addStaged(r.assets.map((a) => ({ uri: a.uri, size: a.fileSize, type: a.mimeType || (a.type === 'video' ? 'video/mp4' : 'image/jpeg'), name: a.fileName || `${a.type === 'video' ? 'video' : 'photo'}-${Date.now()}.${a.type === 'video' ? 'mp4' : 'jpg'}`, image: a.type !== 'video' })));
+    } catch (e) { setErr(e.message); }
+  };
+  const pickFile = async () => {
+    try {
+      const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+      if (r.canceled) return;
+      addStaged(r.assets.map((a) => ({ uri: a.uri, size: a.size, type: a.mimeType, name: a.name, image: /^image\//.test(a.mimeType || '') })));
+    } catch (e) { setErr(e.message); }
+  };
+  const plusMenu = () => { Keyboard.dismiss(); Alert.alert('Add to this room', undefined, [
+    { text: 'Photo or video', onPress: pickMedia }, { text: 'Take a photo', onPress: pickCamera }, { text: 'File', onPress: pickFile }, { text: 'Cancel', style: 'cancel' }]); };
+  const openAttachment = async (a) => {
+    try {
+      const dest = new FSFile(Paths.cache, `${Date.now()}-${a.name}`);
+      const f = await FSFile.downloadFileAsync(BASE + a.url, dest, { headers: authHeaders() });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri); else setErr('This file cannot be opened on this phone.');
+    } catch (e) { setErr('That file did not open. ' + (e.message || '')); }
+  };
   const send = async () => {
+    if (staged.length) {
+      if (sending) return; setSending(true); setErr('');
+      const t = text.trim(); setText(''); let left = [...staged], note = t;
+      try {
+        while (left.length) { await uploadFile(id, left[0], note); left.shift(); note = ''; setStaged([...left]); }
+        load();
+      } catch (e) { setErr(e.message); if (note) setText(note); setStaged(left.slice(1 - 1)); }
+      finally { setSending(false); }
+      return;
+    }
     const t = text.trim(); if (!t) return; setText('');
     try { await post(`/rooms/${id}/messages`, { text: t, client_msg_id: rid(), ...(sharp && !view?.room?.sharpen ? { sharpen: true } : {}) }); load(); } catch (e) { setErr(e.message); setText(t); }
   };
@@ -73,13 +131,13 @@ export default function Room() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View style={{ paddingTop: pad.top + 8, paddingHorizontal: 14, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+      <View onLayout={(e) => setHeadH(e.nativeEvent.layout.height)} style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, paddingTop: Math.max(pad.top - 14, 10), paddingHorizontal: 14, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.bg + 'ee' }}>
         <IconButton icon="back" label="Back to rooms" color="none" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text accessibilityRole="header" numberOfLines={1} style={{ color: C.text, fontSize: 17, fontWeight: '600' }}>{view?.room?.name || ' '}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             {here ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.good }} /> : null}
-            <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{view ? `${here ? `${here} ${here === 1 ? 'AI' : 'AIs'} and ` : ''}${people} ${people === 1 ? 'person' : 'people'} here` : ' '}</Text>
+            <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{view ? `${here ? `${here} ${here === 1 ? 'AI' : 'AIs'} · ` : ''}${people} ${people === 1 ? 'person' : 'people'}` : ' '}</Text>
           </View>
         </View>
         {/* Voice calling is a test feature: the server only sends `voice` for rooms that have it, so the button only shows there. For now it opens the room in Safari, where the call runs. */}
@@ -87,7 +145,10 @@ export default function Room() {
         <IconButton icon="board" label="Work board" onPress={() => router.push(`/board/${id}`)} />
         <IconButton icon="people" label="People and AIs in this room" filled onPress={() => setPanel(true)} />
       </View>
-      <FlatList ref={list} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 4 }}
+      <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
+        {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
+      </View>
+      <FlatList ref={list} data={view?.messages || []} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
           if (m.kind === 'system') return <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text>;
@@ -101,18 +162,30 @@ export default function Room() {
                   {ai ? <Text style={{ color: col, fontSize: 10, fontWeight: '600', borderWidth: 1, borderColor: col, borderRadius: 8, paddingHorizontal: 5, overflow: 'hidden' }}>AI</Text> : null}
                   <Text style={{ color: C.mute, fontSize: 12 }}>{clock(m.at)}{ai && people > 1 && m.owner ? ` · ${m.owner}` : ''}{m.to?.length ? ` · to ${m.to.join(', ')}` : ''}</Text>
                 </View>
-                <Text selectable style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text>
+                {m.text ? <Text selectable style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text> : null}
+                {(m.attachments || []).map((a) => a.image
+                  ? <Pressable key={a.id} onPress={() => openAttachment(a)} style={{ marginTop: 6 }}><Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 220, height: 220, borderRadius: 14, backgroundColor: C.card }} resizeMode="cover" accessibilityLabel={a.name} /></Pressable>
+                  : <Pressable key={a.id} onPress={() => openAttachment(a)} style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 10, backgroundColor: C.card }}><Text style={{ color: C.text, fontSize: 14, flexShrink: 1 }} numberOfLines={1}>{a.name}</Text><Text style={{ color: C.mute, fontSize: 12 }}>{a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB'}</Text></Pressable>)}
               </View>
             </View>);
         }} />
       {busyAi ? <Text style={{ color: C.mute, fontSize: 13, paddingHorizontal: 16, paddingBottom: 6 }}>{busyAi.label} is working on a reply…</Text> : null}
-      <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: pad.bottom + 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg, gap: 10 }}>
+      <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: kb ? 6 : pad.bottom + 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg, gap: 8 }}>
         <ErrorText>{err}</ErrorText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Chip title="Sharpen my idea" on={sharp} onPress={() => setSharp(!sharp)} />
           {owner ? <Chip title="Quiet room" on={Boolean(view?.room?.quiet)} onPress={quiet} /> : null}
         </View>
+        {staged.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+            {staged.map((f, i) => (
+              <View key={f.uri + i} style={{ width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                {f.image ? <Image source={{ uri: f.uri }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={2} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{/^video\//.test(f.type || '') ? '▶ ' : ''}{f.name}</Text>}
+                <Pressable accessibilityLabel={`Remove ${f.name}`} onPress={() => setStaged((s) => s.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 12, lineHeight: 14 }}>✕</Text></Pressable>
+              </View>))}
+          </ScrollView>) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+          <IconButton icon="plus" label="Add a photo, video or file" onPress={plusMenu} />
           <TextInput accessibilityLabel="Message this room" style={{ flex: 1, minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} multiline />
           <IconButton icon="send" label="Send" filled round onPress={send} />
         </View>

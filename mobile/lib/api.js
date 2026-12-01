@@ -29,3 +29,20 @@ export async function api(method, path, body) {
 export const get = (p) => api('GET', p);
 export const post = (p, b = {}) => api('POST', p, b);
 export const signOut = async () => { try { await post('/logout'); } catch { /* already out */ } await keep(null); };
+
+export const authHeaders = () => (cookie ? { cookie } : {});
+export const MAX_FILE = 10 * 1024 * 1024;
+// Sends one picture, video or file to a room, the same way the website does (the raw file as the body, its name and note in headers).
+export async function uploadFile(roomId, f, caption = '') {
+  if (f.size && f.size > MAX_FILE) throw new Error(`${f.name} is over 10 MB, so it was skipped.`);
+  const blob = await (await fetch(f.uri)).blob();
+  if (blob.size > MAX_FILE) throw new Error(`${f.name} is over 10 MB, so it was skipped.`);
+  const res = await fetch(`${BASE}/api/rooms/${roomId}/files`, {
+    method: 'POST', credentials: web ? 'include' : 'omit',
+    headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-caption': encodeURIComponent(caption), ...(cookie ? { cookie } : {}) },
+    body: blob,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'The upload did not work.');
+  return data;
+}

@@ -19,7 +19,15 @@
     "plugins": [
       "expo-router",
       "expo-apple-authentication",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "2Bot2 uses your photos and videos so you can share them in a room.",
+          "cameraPermission": "2Bot2 uses your camera so you can take a picture or video and share it in a room.",
+          "microphonePermission": "2Bot2 uses your microphone when you record a video to share in a room."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

@@ -39,7 +39,7 @@ export default function Board() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View style={{ paddingTop: pad.top + 8, paddingHorizontal: 14, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+      <View style={{ paddingTop: Math.max(pad.top - 14, 10), paddingHorizontal: 14, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
         <IconButton icon="back" label="Back to the room" color="none" onPress={() => (router.canGoBack() ? router.back() : router.replace(`/room/${id}`))} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text accessibilityRole="header" style={{ color: C.text, fontSize: 17, fontWeight: '600' }}>Work board</Text>
