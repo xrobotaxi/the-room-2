@@ -82,6 +82,8 @@ export default function Room() {
             <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{view ? `${here ? `${here} ${here === 1 ? 'AI' : 'AIs'} and ` : ''}${people} ${people === 1 ? 'person' : 'people'} here` : ' '}</Text>
           </View>
         </View>
+        {/* Voice calling is a test feature: the server only sends `voice` for rooms that have it, so the button only shows there. For now it opens the room in Safari, where the call runs. */}
+        {view?.room?.voice ? <IconButton icon="phone" label={view.room.voice.peers?.length ? 'Call in progress. Open the call' : 'Call this room'} filled={Boolean(view.room.voice.peers?.length)} onPress={() => Linking.openURL(`${SITE}/room/${id}`)} /> : null}
         <IconButton icon="board" label="Work board" onPress={() => router.push(`/board/${id}`)} />
         <IconButton icon="people" label="People and AIs in this room" filled onPress={() => setPanel(true)} />
       </View>

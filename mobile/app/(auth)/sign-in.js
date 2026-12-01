@@ -1,11 +1,65 @@
-import { useState } from 'react';
-import { View, Text, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, ScrollView } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, ScrollView, Animated, Easing, AccessibilityInfo } from 'react-native';
+import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { post, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
-import { Icon, Button, ErrorText } from '../../components/ui';
+import { Button, ErrorText, Avatar } from '../../components/ui';
+
+// The real 2Bot2 mark: a rounded square holding a turned square (diamond) with a dot in the middle.
+function Mark({ size = 64, color = C.text }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 34 34" fill="none">
+      <Rect x={1.5} y={1.5} width={31} height={31} rx={8.5} stroke={color} strokeWidth={2} />
+      <Path d="M17 7.5L26.500 17L17 26.500L7.500 17Z" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+      <Circle cx={17} cy={17} r={2.2} fill={color} />
+    </Svg>
+  );
+}
+
+// Five AIs circle the mark. As you type they drift in and gather around it; when you clear the boxes they drift back out.
+const AIS = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Meta', 'meta_muse'], ['Gemini', 'gemini_spark']];
+function Stage({ progress }) {
+  const still = useRef(false);
+  const pulse = useRef(new Animated.Value(0)).current;
+  const spin = useRef(new Animated.Value(0)).current;
+  const gather = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let loops = [];
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      still.current = reduce; if (reduce) return;
+      loops = [
+        Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 2400, easing: Easing.out(Easing.quad), useNativeDriver: true })),
+        Animated.loop(Animated.timing(spin, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true })),
+      ];
+      loops.forEach((l) => l.start());
+    });
+    return () => loops.forEach((l) => l.stop());
+  }, [pulse, spin]);
+  useEffect(() => { Animated.timing(gather, { toValue: progress, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [progress, gather]);
+  const ring = { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent };
+  const rot = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const back = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-360deg'] });
+  const radius = gather.interpolate({ inputRange: [0, 1], outputRange: [118, 64] });
+  const shrink = gather.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] });
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 280, height: 280, alignItems: 'center', justifyContent: 'center' }}>
+      {[0, 0.5].map((d) => (
+        <Animated.View key={d} style={[ring, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: d ? [0.3, 0] : [0.5, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: d ? [1.25, 2.2] : [1, 1.9] }) }] }]} />
+      ))}
+      <View style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Mark size={46} /></View>
+      <Animated.View style={{ position: 'absolute', width: 280, height: 280, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: rot }] }}>
+        {AIS.map(([name, key], i) => (
+          <Animated.View key={key} style={{ position: 'absolute', transform: [{ rotate: `${i * 72}deg` }, { translateX: radius }, { rotate: `${-i * 72}deg` }] }}>
+            <Animated.View style={{ transform: [{ rotate: back }, { scale: shrink }] }}><Avatar name={name} provider={key} size={44} /></Animated.View>
+          </Animated.View>
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
 
 export default function SignIn() {
   const { setUser } = useSession(); const pad = useSafeAreaInsets();
@@ -28,21 +82,15 @@ export default function SignIn() {
       setUser(r.user);
     } catch (e) { if (e.code !== 'ERR_REQUEST_CANCELED') setErr(e.message || 'Apple sign-in failed.'); } finally { setBusy(false); }
   };
+  // How full the form is: 0 when empty, 1 once an email and a password are in. It drives how close the AIs gather.
+  const progress = Math.min(1, (Math.min(email.length, 14) + Math.min(password.length, 8) + (signup ? Math.min(name.length, 6) : 0)) / (signup ? 28 : 22));
   const input = { backgroundColor: C.card, borderColor: '#33353f', borderWidth: 1, borderRadius: 14, color: C.text, paddingHorizontal: 16, height: 50, fontSize: 16 };
   const label = { color: C.mute, fontSize: 13, marginBottom: 6 };
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingTop: pad.top + 44, paddingBottom: pad.bottom + 24, paddingHorizontal: 28 }}>
-        {/* The 2Bot2 mark: the red ring from the home page. */}
-        <View style={{ width: 168, height: 168, borderRadius: 84, backgroundColor: 'rgba(224,38,58,0.05)', alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: 144, height: 144, borderRadius: 72, backgroundColor: 'rgba(224,38,58,0.10)', alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 124, height: 124, borderRadius: 62, borderWidth: 2, borderColor: '#e0263a', backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              <Icon name="bot" size={34} />
-              <Text style={{ color: C.text, fontSize: 15, fontWeight: '700' }}>2Bot2</Text>
-            </View>
-          </View>
-        </View>
-        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 32, fontWeight: '700', textAlign: 'center', marginTop: 22, letterSpacing: -0.5 }}>Your AIs. One room.</Text>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingTop: pad.top + 8, paddingBottom: pad.bottom + 24, paddingHorizontal: 28 }}>
+        <Stage progress={progress} />
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 32, fontWeight: '700', textAlign: 'center', marginTop: 4, letterSpacing: -0.5 }}>Your AIs. One room.</Text>
         <Text style={{ color: C.mute, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 12, maxWidth: 290 }}>Bring the AIs you already use, and your team, into one conversation.</Text>
         <View style={{ flexGrow: 1, minHeight: 28 }} />
         <View style={{ alignSelf: 'stretch', gap: 12 }}>

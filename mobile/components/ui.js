@@ -12,6 +12,7 @@ const ICONS = {
   bell: (c) => <Path d="M4 18h16M6 18a6 6 0 0112 0M12 5v3M5 8l2 2M19 8l-2 2" stroke={c} strokeWidth={1.8} />,
   plus: (c) => <Path d="M12 5v14M5 12h14" stroke={c} strokeWidth={2} />,
   check: (c) => <Path d="M5 12.5l4.500 4.500L19 7.500" stroke={c} strokeWidth={2.2} />,
+  phone: (c) => <Path d="M5 4h4l2 5-2.500 1.500a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" stroke={c} strokeWidth={1.8} />,
   bot: (c) => <><Rect x={4} y={7} width={16} height={12} rx={3} stroke={c} strokeWidth={1.6} /><Path d="M12 7V4" stroke={c} strokeWidth={1.6} /><Circle cx={12} cy={3} r={1} stroke={c} strokeWidth={1.6} /><Circle cx={9} cy={13} r={1.2} stroke={c} strokeWidth={1.6} /><Circle cx={15} cy={13} r={1.2} stroke={c} strokeWidth={1.6} /></>,
 };
 export function Icon({ name, size = 22, color = C.text }) {
