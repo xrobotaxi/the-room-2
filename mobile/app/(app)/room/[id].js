@@ -40,7 +40,10 @@ function Who({ name, provider, state, note, action, userId, v }) {
 export default function Room() {
   const { id, m: jumpId } = useLocalSearchParams();
   const { user } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
-  const [view, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
+  const [viewRaw, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
+  // Never show another room's messages: if this screen is being reused for a different room, show nothing until the right one loads.
+  const view = viewRaw && String(viewRaw.room?.id) === String(id) ? viewRaw : null;
+  useEffect(() => { setView(null); setJump(null); setHl(null); setStaged([]); lastCount.current = 0; }, [id]);
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
   const list = useRef(null); const lastCount = useRef(0); const settling = useRef(false);
   // Coming from a search result: show the messages around that one, scroll to it and light it up for a moment.
