@@ -977,9 +977,39 @@ export function createCore({ db, box, cfg }) {
       roomId, kind, senderId, senderName, body, clientMsgId, now(), replyTo, to ? JSON.stringify(to) : null);
     const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
     if (!noEmit) bus.emit('room:' + roomId, { type: 'message', message });
+    if (kind !== 'system') notifyPhones(roomId, senderId, senderName, body);
     if (handoff) systemMessage(roomId, 'Hand-off: ' + handoff.steps.map((s) => s.label).join(', then ') + '.');
     if (kind === 'agent') { harvestAgent(roomId, senderName, body, senderId); collab.harvest(roomId, { kind: 'agent', id: senderId, name: senderName }, body); advanceHandoff(roomId, senderId); }
     return { message, duplicate: false };
+  }
+
+  // ---------- phone notifications (the iPhone app) ----------
+  // Each phone registers an Expo push token. When someone writes in a room, every other member's phones get a short alert.
+  // At most one alert per person per room every 20 seconds, so a busy AI conversation does not buzz a phone nonstop.
+  const lastPing = new Map();
+  function registerPush(user, token) {
+    token = String(token || '').trim();
+    if (!/^(Expo|Exponent)PushToken\[[^\]]{10,200}\]$/.test(token)) throw new AppError(400, 'bad_token', 'That is not a phone notification token.');
+    db.run('DELETE FROM push_tokens WHERE token = ?', token);
+    db.run('INSERT INTO push_tokens (token, user_id, created) VALUES (?, ?, ?)', token, user.id, now());
+    return { ok: true };
+  }
+  function unregisterPush(user, token) { db.run('DELETE FROM push_tokens WHERE user_id = ? AND token = ?', user.id, String(token || '')); return { ok: true }; }
+  function notifyPhones(roomId, senderId, senderName, body) {
+    try {
+      const room = db.get('SELECT name FROM rooms WHERE id = ?', roomId); if (!room) return;
+      const rows = db.all('SELECT t.token, t.user_id FROM push_tokens t JOIN room_members m ON m.user_id = t.user_id WHERE m.room_id = ? AND t.user_id != ?', roomId, senderId || '');
+      const t0 = now(); const msgs = [];
+      for (const r of rows) {
+        const k = r.user_id + '|' + roomId; if (t0 - (lastPing.get(k) || 0) < 20_000) continue; lastPing.set(k, t0);
+        msgs.push({ to: r.token, title: room.name, subtitle: senderName, body: String(body).replace(/\s+/g, ' ').slice(0, 140), sound: 'default', data: { room: roomId } });
+      }
+      if (!msgs.length || cfg.noPush) return;
+      fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) })
+        .then((res) => res.json()).then((j) => { // a phone that has removed the app is forgotten
+          (j.data || []).forEach((x, i) => { if (x?.details?.error === 'DeviceNotRegistered') db.run('DELETE FROM push_tokens WHERE token = ?', msgs[i].to); }); })
+        .catch(() => {});
+    } catch { /* a notification problem must never stop a message */ }
   }
 
   // A person can change or remove their own messages. Assistants are not sent an edit again; a removed message is simply gone.
@@ -2713,7 +2743,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    createRoom, listRooms, requireMember, messagesAround, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,

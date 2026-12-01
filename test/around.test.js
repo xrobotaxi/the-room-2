@@ -50,3 +50,12 @@ test('opening a room around an old message returns the messages near it, and onl
   }
   assert.equal((await a.get(`/api/rooms/${room.id}/around/999999999`)).status, 404);
 });
+
+test('a phone can register and remove its notification token, and junk is refused', async () => {
+  const a = await newPerson('Pat');
+  assert.equal((await a.post('/api/push/register', { token: 'nope' })).status, 400);
+  assert.equal((await a.post('/api/push/register', { token: 'ExponentPushToken[abcdefghijklmnop]' })).status, 200);
+  const room = (await a.post('/api/rooms', { name: 'Pings' })).body.room;
+  assert.equal((await a.post(`/api/rooms/${room.id}/messages`, { text: 'hi', client_msg_id: 'p1' })).status, 200); // the sender's own phone is not pinged
+  assert.equal((await a.post('/api/push/unregister', { token: 'ExponentPushToken[abcdefghijklmnop]' })).status, 200);
+});
