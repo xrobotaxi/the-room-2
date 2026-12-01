@@ -16,7 +16,7 @@ const Tile = ({ name, i }) => {
 
 export default function Rooms() {
   const router = useRouter(); const { user } = useSession(); const pad = useSafeAreaInsets();
-  const [rooms, setRooms] = useState([]); const [info, setInfo] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [rooms, setRooms] = useState([]); const [info, setInfo] = useState({}); const [busy, setBusy] = useState(false); const [pulling, setPulling] = useState(false); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [adding, setAdding] = useState(false); const [name, setName] = useState('');
   const load = useCallback(async () => {
     setBusy(true);
@@ -38,7 +38,7 @@ export default function Rooms() {
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.6 }}>Rooms</Text>
         <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Your account and settings"
           style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: C.text, fontWeight: '600', fontSize: 16 }}>{(user?.name || '?').trim().charAt(0).toUpperCase()}</Text>
+          <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={42} />
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 8 }}>
@@ -46,7 +46,7 @@ export default function Rooms() {
         <ErrorText>{err}</ErrorText>
       </View>
       <SectionList sections={sections} keyExtractor={(r) => r.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.accent} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); try { await load(); } finally { setPulling(false); } }} tintColor={C.accent} />}
         ListEmptyComponent={!busy && <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15 }}>{rooms.length ? 'No room has that name.' : 'No rooms yet. Tap New room to make your first one.'}</Text>}
         renderSectionHeader={({ section }) => <Label style={{ marginBottom: 2 }}>{section.title}</Label>}
         renderItem={({ item: r }) => { const s = info[r.id]; return (
