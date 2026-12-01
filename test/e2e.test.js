@@ -2450,7 +2450,8 @@ test('per-AI guides: public pages with Computer, iPhone and Android sections, a 
     assert.match(p.guide.checked, /^\d{4}-\d{2}-\d{2}$/);
     const made = await ed.post('/api/connections', { provider: id, label: word + ' guide' });
     assert.equal(made.status, 200);
-    assert.ok(made.body.setup[0].copy.includes('/mcp') && made.body.setup[0].link.href === `/guides/${slug}`, id + ' setup links to its guide and carries the private link');
+    const gstep = made.body.setup.find((x) => x.link); // the guide step; Cursor and Kimi lead with the one-paste message before it
+    assert.ok(gstep.copy.includes('/mcp') && gstep.link.href === `/guides/${slug}`, id + ' setup links to its guide and carries the private link');
   }
   assert.equal((await fetch(`${base}/guides/nope`)).status, 404);
   assert.ok((await (await fetch(`${base}/sitemap.xml`)).text()).includes(`<loc>${base}/guides/claude</loc>`));
