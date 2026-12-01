@@ -6,6 +6,7 @@ import { get, post } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
 import { summarize, when } from '../../lib/rooms';
+import { setBadge } from '../../lib/push';
 import { Avatar, Button, Glow, Label, ErrorText } from '../../components/ui';
 
 // One matching message from the search: room, who said it, when, and the words around the match with the match in bold.
@@ -33,7 +34,7 @@ export default function Rooms() {
     try {
       const list = (await get('/rooms')).rooms || []; setRooms(list); setErr('');
       // Fill in each room's latest line and who is there. The list shows at once; these arrive a moment later.
-      list.slice(0, 15).forEach(async (r) => { try { const s = await summarize(await get(`/rooms/${r.id}`), user?.id); setInfo((old) => ({ ...old, [r.id]: s })); } catch { /* the row just stays plain */ } });
+      list.slice(0, 15).forEach(async (r) => { try { const s = await summarize(await get(`/rooms/${r.id}`), user?.id); setInfo((old) => { const n = { ...old, [r.id]: s }; setBadge(Object.values(n).reduce((t, x) => t + (x?.unread || 0), 0)); return n; }); } catch { /* the row just stays plain */ } });
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }, [user?.id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));

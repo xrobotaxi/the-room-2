@@ -994,15 +994,20 @@ export function createCore({ db, box, cfg }) {
     db.run('INSERT INTO push_tokens (token, user_id, created) VALUES (?, ?, ?)', token, user.id, now());
     return { ok: true };
   }
+  // The app tells the server how many unread messages the phone now has, so the icon count stays right while the app is closed.
+  function setBadge(user, token, count) { db.run('UPDATE push_tokens SET badge = ? WHERE user_id = ? AND token = ?', Math.max(0, Math.min(9999, Number(count) || 0)), user.id, String(token || '')); return { ok: true }; }
   function unregisterPush(user, token) { db.run('DELETE FROM push_tokens WHERE user_id = ? AND token = ?', user.id, String(token || '')); return { ok: true }; }
   function notifyPhones(roomId, senderId, senderName, body) {
     try {
       const room = db.get('SELECT name FROM rooms WHERE id = ?', roomId); if (!room) return;
-      const rows = db.all('SELECT t.token, t.user_id FROM push_tokens t JOIN room_members m ON m.user_id = t.user_id WHERE m.room_id = ? AND t.user_id != ?', roomId, senderId || '');
+      const rows = db.all('SELECT t.token, t.user_id, t.badge FROM push_tokens t JOIN room_members m ON m.user_id = t.user_id WHERE m.room_id = ? AND t.user_id != ?', roomId, senderId || '');
       const t0 = now(); const msgs = [];
       for (const r of rows) {
-        const k = r.user_id + '|' + roomId; if (t0 - (lastPing.get(k) || 0) < 20_000) continue; lastPing.set(k, t0);
-        msgs.push({ to: r.token, title: room.name, subtitle: senderName, body: String(body).replace(/\s+/g, ' ').slice(0, 140), sound: 'default', data: { room: roomId } });
+        const badge = (r.badge || 0) + 1; db.run('UPDATE push_tokens SET badge = ? WHERE token = ?', badge, r.token);
+        const k = r.user_id + '|' + roomId;
+        if (t0 - (lastPing.get(k) || 0) < 20_000) { msgs.push({ to: r.token, badge }); continue; } // no new alert, but the icon count still goes up
+        lastPing.set(k, t0);
+        msgs.push({ to: r.token, title: room.name, subtitle: senderName, body: String(body).replace(/\s+/g, ' ').slice(0, 140), sound: 'default', badge, data: { room: roomId } });
       }
       if (!msgs.length || cfg.noPush) return;
       fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) })
@@ -2743,7 +2748,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,

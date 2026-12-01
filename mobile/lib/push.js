@@ -4,8 +4,13 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { post } from './api';
 
-Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
+Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }) });
 
+let myToken = null;
+// Show the number of unread messages on the app icon, and tell the server so it stays right while the app is closed.
+export async function setBadge(count) {
+  try { await Notifications.setBadgeCountAsync(count); if (myToken) await post('/push/badge', { token: myToken, count }); } catch { /* the icon count is a nicety */ }
+}
 export async function registerForPush() {
   try {
     if (!Device.isDevice) return null;
@@ -14,6 +19,7 @@ export async function registerForPush() {
     if (status !== 'granted') return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    myToken = token;
     await post('/push/register', { token });
     return token;
   } catch { return null; } // notifications are a convenience; never break sign-in over them

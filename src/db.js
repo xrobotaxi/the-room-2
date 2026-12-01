@@ -183,6 +183,7 @@ export function openDb(dataDir) {
   addCol('users', 'last_active', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS push_tokens (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS push_tokens_user ON push_tokens (user_id);`);
+  addCol('push_tokens', 'badge', 'INTEGER DEFAULT 0');
   db.exec(`CREATE TABLE IF NOT EXISTS supplied_replies (user_id TEXT NOT NULL, connection_id TEXT, at INTEGER NOT NULL, weight INTEGER NOT NULL, from_topup INTEGER NOT NULL DEFAULT 0);
            CREATE INDEX IF NOT EXISTS supplied_replies_user ON supplied_replies (user_id, at);`);
   // The first hello a Pro AI posts on joining is free once per AI per account per UTC day; later ones that day count as one reply.
