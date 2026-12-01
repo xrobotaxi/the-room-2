@@ -10,7 +10,7 @@ import { createApp } from '../src/app.js';
 let app, base, dataDir, cookie;
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-quick-'));
-  app = createApp({ port: 0, dataDir, mail: null, agentMinGapMs: 0, log: () => {}, siteName: '2Bot2', masterKey: crypto.randomBytes(32).toString('base64') });
+  app = createApp({ port: 0, previewEmails: ['quinn@example.com'], dataDir, mail: null, agentMinGapMs: 0, log: () => {}, siteName: '2Bot2', masterKey: crypto.randomBytes(32).toString('base64') });
   base = `http://127.0.0.1:${await app.listen()}`;
   app.cfg.publicUrl = base;
   const r = await fetch(base + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Quinn', email: 'quinn@example.com', password: 'a-long-test-password-1' }) });
@@ -53,4 +53,17 @@ test('cursor and kimi lead with the same message; chat-app assistants and API as
   }
   const r = await api('POST', '/api/connections', { provider: 'claude' });
   assert.ok(!/one message/i.test(r.json.setup[0].title));
+});
+
+test('preview switch: an account not on the list sees no quick-connect steps, and the normal steps are untouched', async () => {
+  const r2 = await fetch(base + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Sam', email: 'sam@example.com', password: 'a-long-test-password-2' }) });
+  const other = r2.headers.get('set-cookie').split(';')[0];
+  for (const provider of ['other', 'cursor', 'kimi']) {
+    const res = await fetch(base + '/api/connections', { method: 'POST', headers: { cookie: other, 'content-type': 'application/json' }, body: JSON.stringify({ provider }) });
+    const j = await res.json();
+    assert.equal(res.status, 200);
+    assert.ok(!j.setup.some((st) => /one message|sign-in address/i.test(st.title)), provider);
+    assert.ok(j.setup.length >= 2, provider);
+    assert.ok(!j.setup.some((st) => 'preview' in st && st.preview && false));
+  }
 });

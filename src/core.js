@@ -1179,6 +1179,9 @@ export function createCore({ db, box, cfg }) {
 
   // ---------- assistant connections ----------
   const mcpUrl = (token) => `${cfg.publicUrl}/mcp/c/${token}`;
+  // Preview switch: steps marked `preview` in providers.js are shown only to the accounts listed in PREVIEW_EMAILS.
+  const previewOn = (user) => Boolean(user?.email) && cfg.previewEmails.includes(String(user.email).toLowerCase());
+  const setupFor = (user, p, ctx) => p.setup(ctx).filter((st) => !st.preview || previewOn(user));
 
   function ownConnection(user, id) {
     const c = db.get('SELECT * FROM connections WHERE id = ? AND user_id = ? AND revoked IS NULL', String(id), user.id);
@@ -1201,7 +1204,7 @@ export function createCore({ db, box, cfg }) {
     db.run('INSERT INTO connections (id, user_id, provider, label, token_hash, created) VALUES (?, ?, ?, ?, ?, ?)',
       id, user.id, provider, label, sha(token), now());
     const conn = db.get('SELECT * FROM connections WHERE id = ?', id);
-    return { agent: agentState(conn), mcp_url: mcpUrl(token), setup: p.setup({ mcpUrl: mcpUrl(token), label }) };
+    return { agent: agentState(conn), mcp_url: mcpUrl(token), setup: setupFor(user, p, { mcpUrl: mcpUrl(token), label }) };
   }
 
   function renameConnection(user, id, label) {
@@ -1222,7 +1225,7 @@ export function createCore({ db, box, cfg }) {
     db.run('UPDATE connections SET token_hash = ?, first_seen = NULL WHERE id = ?', sha(token), conn.id);
     const p = PROVIDERS[conn.provider];
     notifyUser(user.id);
-    return { agent: agentState({ ...conn, first_seen: null }), mcp_url: mcpUrl(token), setup: p.setup({ mcpUrl: mcpUrl(token), label: conn.label }) };
+    return { agent: agentState({ ...conn, first_seen: null }), mcp_url: mcpUrl(token), setup: setupFor(user, p, { mcpUrl: mcpUrl(token), label: conn.label }) };
   }
 
   function revokeConnection(user, id) {
