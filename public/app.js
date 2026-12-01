@@ -1678,6 +1678,7 @@ function gameSync(view) {
   if (!gm) { gameStop(); if (view?.room && isGameName(view.room.name) && (gameTries[view.room.id] = (gameTries[view.room.id] || 0) + 1) < 8) setTimeout(() => { if (gameView === view) try { gameSync(view); } catch {} }, 700); return; } // the theme class can land a moment after the room loads
   if (gameNow.id === gm.id && gameNow.roomId === view.room.id) return;
   gameStop(); gameNow.id = gm.id; gameNow.roomId = view.room.id;
+  radioOff(); const tg = document.querySelector('.tagline'); if (tg) { delete tg.dataset.fm; delete tg.dataset.st; } // the game has its own music: switch Neon Coast FM off so the two never play together
   const want = gm.id; gameNow.mod = import(gm.file);
   gameNow.mod.then((m) => { if (gameNow.id === want) m.start({ soundOn, leave: gameLeave }); }).catch(() => {});
 }
@@ -2233,7 +2234,7 @@ function radioOff() {
 }
 function radioOn(idx) {
   radioOff();
-  if (!soundOn()) return false;
+  if (!soundOn() || gameNow.id) return false; // no radio over a game's own music
   if (STATIONS[idx]?.file) {
     const a = new Audio(); a.volume = 0.6; a.loop = true; a.src = STATIONS[idx].file; radioPlayer = { audio: a, idx };
     a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', STATIONS[idx].name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
