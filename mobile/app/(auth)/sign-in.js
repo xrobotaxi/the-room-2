@@ -20,7 +20,8 @@ function Mark({ size = 64, color = C.text }) {
 }
 
 // Five AIs circle the mark. As you type they drift in and gather around it; when you clear the boxes they drift back out.
-const AIS = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Meta', 'meta_muse'], ['Gemini', 'gemini_spark']];
+const AIS = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Meta', 'meta_muse'], ['Gemini', 'gemini_spark'], ['Perplexity', 'perplexity'], ['DeepSeek', 'deepseek'], ['Copilot', 'copilot'], ['Kimi', 'kimi'], ['Qwen', 'qwen']];
+const STEP = 360 / AIS.length;
 function Stage({ progress }) {
   const still = useRef(false);
   const pulse = useRef(new Animated.Value(0)).current;
@@ -42,18 +43,18 @@ function Stage({ progress }) {
   const ring = { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent };
   const rot = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const back = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-360deg'] });
-  const radius = gather.interpolate({ inputRange: [0, 1], outputRange: [118, 64] });
-  const shrink = gather.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] });
+  const radius = gather.interpolate({ inputRange: [0, 1], outputRange: [152, 64] });
+  const shrink = gather.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] });
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 280, height: 280, alignItems: 'center', justifyContent: 'center' }}>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 340, height: 340, alignItems: 'center', justifyContent: 'center' }}>
       {[0, 0.5].map((d) => (
         <Animated.View key={d} style={[ring, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: d ? [0.3, 0] : [0.5, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: d ? [1.25, 2.2] : [1, 1.9] }) }] }]} />
       ))}
       <View style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Mark size={46} /></View>
-      <Animated.View style={{ position: 'absolute', width: 280, height: 280, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: rot }] }}>
+      <Animated.View style={{ position: 'absolute', width: 340, height: 340, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: rot }] }}>
         {AIS.map(([name, key], i) => (
-          <Animated.View key={key} style={{ position: 'absolute', transform: [{ rotate: `${i * 72}deg` }, { translateX: radius }, { rotate: `${-i * 72}deg` }] }}>
-            <Animated.View style={{ transform: [{ rotate: back }, { scale: shrink }] }}><Avatar name={name} provider={key} size={44} /></Animated.View>
+          <Animated.View key={key} style={{ position: 'absolute', transform: [{ rotate: `${i * STEP}deg` }, { translateX: radius }, { rotate: `${-i * STEP}deg` }] }}>
+            <Animated.View style={{ transform: [{ rotate: back }, { scale: shrink }] }}><Avatar name={name} provider={key} size={40} /></Animated.View>
           </Animated.View>
         ))}
       </Animated.View>
@@ -83,7 +84,8 @@ export default function SignIn() {
     } catch (e) { if (e.code !== 'ERR_REQUEST_CANCELED') setErr(e.message || 'Apple sign-in failed.'); } finally { setBusy(false); }
   };
   // How full the form is: 0 when empty, 1 once an email and a password are in. It drives how close the AIs gather.
-  const progress = Math.min(1, (Math.min(email.length, 14) + Math.min(password.length, 8) + (signup ? Math.min(name.length, 6) : 0)) / (signup ? 28 : 22));
+  const typed = email.length + password.length + (signup ? name.length : 0);
+  const progress = typed === 0 ? 0 : Math.max(0.3, Math.min(1, (Math.min(email.length, 14) + Math.min(password.length, 8) + (signup ? Math.min(name.length, 6) : 0)) / (signup ? 28 : 22)));
   const input = { backgroundColor: C.card, borderColor: '#33353f', borderWidth: 1, borderRadius: 14, color: C.text, paddingHorizontal: 16, height: 50, fontSize: 16 };
   const label = { color: C.mute, fontSize: 13, marginBottom: 6 };
   return (
