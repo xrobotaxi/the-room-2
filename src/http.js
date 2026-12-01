@@ -310,6 +310,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
       return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
+    if (is('POST', 'auth', 'apple-app')) {
+      if (authLimited(req)) throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
+      const body = await readJson(req);
+      let who;
+      try { who = await apple.verifyApp(body.identity_token, body.name); } catch { throw new AppError(401, 'apple_failed', 'Apple sign-in did not check out. Please try again.'); }
+      const { token, user } = await core.appleSignIn(who);
+      return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
+    }
     if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled(), apple: apple.enabled() });
     // For the public pricing page: are paid plans open to everyone yet?
     if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });
@@ -364,6 +372,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'trophy')) return send(res, 200, core.addTrophy(user, (await readJson(req)).id));
     if (is('POST', 'prefs')) return send(res, 200, core.setPrefs(user, await readJson(req)));
     if (is('GET', 'rooms', '*', 'notes', 'history')) return send(res, 200, core.notesHistory(user, parts[1]));
+    if (is('POST', 'push', 'register')) return send(res, 200, core.registerPush(user, (await readJson(req)).token));
+    if (is('POST', 'push', 'unregister')) return send(res, 200, core.unregisterPush(user, (await readJson(req)).token));
     if (is('POST', 'rooms', '*', 'board')) return send(res, 200, core.boardAct(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'sharpen')) return send(res, 200, core.sharpenAct(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'tasks')) return send(res, 200, core.addTask(user, parts[1], await readJson(req)));
