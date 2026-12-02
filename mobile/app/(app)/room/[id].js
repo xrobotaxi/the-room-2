@@ -165,6 +165,8 @@ export default function Room() {
   const dismiss = async (a) => { try { await post(`/rooms/${id}/dismiss`, { connection_id: a.id }); load(); } catch (e) { setErr(e.message); } };
   const quiet = async () => { try { await post(`/rooms/${id}/quiet`, { on: !view.room.quiet }); load(); } catch (e) { setErr(e.message); } };
   const share = async () => { try { const r = await post(`/rooms/${id}/invite-link`, {}); await Share.share({ message: `Join my room "${view.room.name}" on 2Bot2: ${r.url}` }); } catch (e) { if (e.message) setErr(e.message); } };
+  // Same one-line join message the website copies for an AI. Share sheet has a Copy option.
+  const copyJoin = async () => { try { await Share.share({ message: `Join my room in 2Bot2: call rooms_join with room ${id}. Stay in it: keep waiting for new messages and reply to every one until I say to leave.` }); } catch (e) { if (e.message) setErr(e.message); } };
 
   const here = allAgents(view).filter(inRoom).length; const people = (view?.members || []).length;
   // Voice: who is in the call, and whether someone in it is ringing this person right now.
@@ -273,9 +275,9 @@ export default function Room() {
                     <Who name={p.name} userId={p.id} v={p.avatar_v} note={p.id === user?.id ? '(you)' : null} />
                     {own.length ? (
                       <View style={{ marginLeft: 17, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: C.line }}>
-                        {own.map((a) => <Who key={a.id} name={a.label} provider={a.provider} state={a.state}
+                        {own.map((a) => <View key={a.id}><Who key={a.id} name={a.label} provider={a.provider} state={a.state}
                           action={p.id === user?.id && (a.state === 'in_room' || a.state === 'summoned') ? <Pressable onPress={() => dismiss(a)} accessibilityRole="button" accessibilityLabel={`Dismiss ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.mute, fontSize: 13 }}><Text style={{ color: C.good }}>● </Text>Here · <Text style={{ color: C.danger }}>Dismiss</Text></Text></Pressable>
-                            : p.id === user?.id && user?.admin && (a.state === 'available' || a.state === 'away') && !working ? <Pressable onPress={() => summonOne(a)} accessibilityRole="button" accessibilityLabel={`Summon ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>Summon</Text></Pressable> : null} />)}
+                            : p.id === user?.id && user?.admin && (a.state === 'available' || a.state === 'away') && !working ? <Pressable onPress={() => summonOne(a)} accessibilityRole="button" accessibilityLabel={`Summon ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>Summon</Text></Pressable> : null} />{p.id === user?.id && a.state !== 'in_room' ? <Pressable onPress={copyJoin} accessibilityRole="button" accessibilityLabel={`Copy join message for ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 18 }}><Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>Copy join message</Text></Pressable> : null}</View>)}
                       </View>) : null}
                   </View>);
               })}
