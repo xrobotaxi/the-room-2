@@ -3571,6 +3571,18 @@ function themeToggle() {
   return btn;
 }
 
+// How many AI assistants are in a room right now, shown on the room's card in the list (in place of "Your room"), so you can
+// tell which rooms are busy while you are in another one. Only drawn when the server sends the count (ais_here).
+const aisText = (n) => (n > 0 ? `${n} AI${n === 1 ? '' : 's'} here` : '');
+function aisBadge(n) { return typeof n === 'number' ? h('span', { class: 'rais' }, aisText(n)) : null; }
+function setRoomAis(id, n) {
+  const link = document.querySelector(`.roomlink[data-room="${CSS.escape(String(id))}"]`), el = link?.querySelector('.rais');
+  if (!el || typeof n !== 'number') return;
+  const text = aisText(n); if (el.textContent !== text) el.textContent = text;
+  link.classList.toggle('busy', n > 0);
+}
+async function refreshRoomAis() { try { for (const r of (await api('GET', '/api/rooms')).rooms || []) setRoomAis(r.id, r.ais_here); } catch { /* next time */ } }
+
 async function renderRooms(notice) {
   const { rooms } = await api('GET', '/api/rooms');
   if (rooms.length && !notice) { history.replaceState(null, '', '/room/' + rooms[0].id); return renderRoom(rooms[0].id, rooms); }
@@ -3599,8 +3611,8 @@ async function renderRoom(roomId, rooms, notice) {
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
     h('div', { class: 'label' }, 'YOUR ROOMS'),
-    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
-      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
+    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (r.ais_here > 0 ? ' busy' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, h('span', { class: 'rown' }, r.role === 'owner' ? 'Your room' : 'Shared with you'), aisBadge(r.ais_here))), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     mxRabbitRoom(rooms),
     notesSlot, boardSlot, tasksSlot,
@@ -4017,6 +4029,7 @@ async function renderRoom(roomId, rooms, notice) {
     document.querySelectorAll('.plate .pname').forEach((e) => { e.textContent = view.room.name; });
     view.messages.forEach(addMessage);
     drawSide();
+    setRoomAis(roomId, [...(view.my_agents || []), ...(view.other_agents || [])].filter((x) => x.state === 'in_room').length);
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
     try { h666Sync(view); } catch {} try { alexaSync(view); } catch {} try { gameSync(view); } catch {} // the room may have been renamed
@@ -4701,11 +4714,12 @@ async function renderRoom(roomId, rooms, notice) {
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.
-  const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) refreshSide(); else clearInterval(timer); }, 30_000);
+  const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) { refreshSide(); refreshRoomAis(); } else clearInterval(timer); }, 30_000);
   // Future: a small status line under the room name (AIs online, people here, time in the room).
   const enteredAt = Date.now();
   const drawHud = () => {
     const n = [...(view?.my_agents || []), ...(view?.other_agents || [])].filter((a) => a.state === 'in_room').length;
+    setRoomAis(roomId, n);
     const sec = Math.floor((Date.now() - enteredAt) / 1000), two = (x) => String(x).padStart(2, '0');
     const ppl = (view?.members || []).length;
     fill(hud, h('span', { class: 'hud-dot' + (n ? ' on' : '') }), `${n} AI${n === 1 ? '' : 's'} ONLINE`, h('span', { class: 'hud-sep' }, '/'), `${ppl} ${ppl === 1 ? 'PERSON' : 'PEOPLE'}`, h('span', { class: 'hud-sep' }, '/'), `T+${two(Math.floor(sec / 3600))}:${two(Math.floor(sec / 60) % 60)}:${two(sec % 60)}`);

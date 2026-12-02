@@ -286,6 +286,13 @@ input.secret { -webkit-text-security: disc; text-security: disc; }
 .choices .pn { display: flex; flex-direction: column; }
 .agent .name .av { width: 28px; height: 28px; margin-right: 8px; }
 
+/* How many AIs are in a room right now: a green line on the room's card, in place of "Your room". Empty rooms look as before. */
+.roomlink .rais { display: none; color: #5fd68c; font-weight: 600; white-space: nowrap; }
+.roomlink .rais::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #35c26b; box-shadow: 0 0 6px #35c26b; vertical-align: 1px; }
+.roomlink.busy .rais { display: inline; }
+.roomlink.busy .rown { display: none; }
+body.light .roomlink .rais { color: #14703a; }
+body.future .roomlink.busy:not(.cargo) .rsub .rais { color: #6ff0a4; }
 .roomlink .dot.here { margin: 0 4px 0 auto; flex: none; width: 10px; height: 10px; background: transparent; border: 1.5px solid #4b4f5c; }
 .roomlink .dot.here.on { background: #4da3ff; border-color: #4da3ff; box-shadow: 0 0 8px #4da3ff; }
 body.light .roomlink .dot.here { border-color: #c4c7d0; }
