@@ -797,9 +797,13 @@ function agentDetail(a) {
   if (a.api?.has_key) return `API key, no memory. ${a.api.used_hour}/${a.api.per_hour} replies this hour`;
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
-  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : '';
+  // Call back (server: core.js): an assistant that stopped listening is woken again by 2Bot2 when a person writes to it.
+  const cb = a.call_back;
+  if (cb?.gave_up && (a.state === 'in_room' || a.state === 'away')) return join('Not answering. Summon it again, or nudge it in its own app');
+  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : cb?.pending && cb.auto ? 'Not listening. 2Bot2 is calling it back' : '';
   if (a.state === 'summoned') return 'Waiting for it to join';
   if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call: nudge it in its own app') : '';
+  if (a.state === 'away' && cb?.auto) return join(cb.pending ? 'Not listening. 2Bot2 is calling it back' : 'Not listening. 2Bot2 calls it back when you write');
   if (a.state === 'away') return join('Waiting for you to nudge it in its own app');
   if (a.state === 'awaiting_first_contact') return 'Not set up yet';
   return '';
@@ -810,6 +814,7 @@ function agentDetail(a) {
 const joinMessage = (roomId) => `Join my room in 2Bot2: call rooms_join with room ${roomId}. Stay in it: keep waiting for new messages and reply to every one until I say to leave.`;
 function needsNudge(a) {
   if (a.api || a.state === 'awaiting_first_contact' || a.state === 'in_room') return false;
+  if (a.state === 'away' && a.call_back?.auto && !a.call_back.gave_up) return false; // 2Bot2 calls it back by itself
   return a.state === 'away' || a.state === 'summoned' || (a.state === 'available' && a.connected && !a.on_call);
 }
 function nudgeButton(a, roomId) {

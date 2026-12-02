@@ -45,6 +45,7 @@ export function createCore({ db, box, cfg }) {
   const summonHolds = new Map();  // connection id -> Set<resolve>: summons waiting for a live session to pick up
   const releaseHolds = (connId) => { for (const r of [...(summonHolds.get(connId) || [])]) r(); };
   const ringing = new Set();      // invitation ids whose wake-up call is still in flight: a second Summon merges into them
+  const recalls = new Map();      // `${roomId}|${connId}` -> a person's message is waiting for an assistant that was not listening (see "call back")
   // One line per milestone of a summon, for the host's logs. Never contains tokens, URLs or message text.
   const timingLog = (inv, what, extra = {}) => {
     try { (cfg.log || console.log)(JSON.stringify({ summon_timing: what, invitation: inv.id, ...extra })); } catch { /* logging must never break a call */ }
@@ -978,6 +979,8 @@ export function createCore({ db, box, cfg }) {
     const message = fmt(db.get('SELECT * FROM messages WHERE id = ?', Number(r.lastInsertRowid)));
     if (!noEmit) bus.emit('room:' + roomId, { type: 'message', message });
     if (kind !== 'system') notifyPhones(roomId, senderId, senderName, body);
+    // A person's message, or a team-board line addressed to particular assistants, must reach assistants that have stopped listening.
+    if (kind === 'human' || (kind === 'system' && Array.isArray(to) && to.some((x) => x !== '-'))) { try { recallWatch(roomId, message); } catch (e) { console.error('call-back watch failed:', e.message); } } // never let it break posting
     if (handoff) systemMessage(roomId, 'Hand-off: ' + handoff.steps.map((s) => s.label).join(', then ') + '.');
     if (kind === 'agent') { harvestAgent(roomId, senderName, body, senderId); collab.harvest(roomId, { kind: 'agent', id: senderId, name: senderName }, body); advanceHandoff(roomId, senderId); }
     return { message, duplicate: false };
@@ -1714,8 +1717,9 @@ export function createCore({ db, box, cfg }) {
       if (pres && !pres.left_at) {
         const fresh = now() - pres.last_seen < PRESENCE_FRESH_MS;
         const via = db.get(`SELECT via FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, room.id, conn.id)?.via || null;
+        const call_back = recallState(conn, room.id, pres);
         return { ...base, state: fresh ? 'in_room' : 'away', activity: fresh ? getActivity(room.id, conn.id) : null, reached_via: via,
-          readiness: readinessOf(room.id, conn.id, pres, fresh) };
+          readiness: readinessOf(room.id, conn.id, pres, fresh), ...(call_back ? { call_back } : {}) };
       }
       const inv = db.get('SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', room.id, conn.id);
       if (inv && (inv.status === 'pending' || inv.status === 'delivered') && inv.expires > now()) {
@@ -1813,7 +1817,10 @@ export function createCore({ db, box, cfg }) {
 
   async function ringDoorbell(conn, data) {
     const { url, token } = box.open(conn.doorbell_enc);
-    const text = `You are being summoned to a room in 2Bot2. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
+    const text = data.call_back
+      ? `You are being called back to a room in 2Bot2 that you joined and then stopped listening to. A person wrote to you there. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
+        `Room name: ${tidy(data.room_name)}. Call rooms_join with this room and invitation_id, answer what you missed, then stay in the meeting and keep calling rooms_wait.`
+      : `You are being summoned to a room in 2Bot2. room: ${data.room}. invitation_id: ${data.invitation_id}. ` +
       `Room name: ${tidy(data.room_name)}. Summoned by: ${tidy(data.invited_by)}. Call rooms_join with this room and invitation_id, then stay in the meeting.`;
     const headers = { 'content-type': 'application/json' };
     // A bare key is sent as a Bearer token; a pasted header value such as "Bearer abc" or "Basic abc" is sent exactly as given.
@@ -1827,7 +1834,7 @@ export function createCore({ db, box, cfg }) {
       headers['anthropic-version'] = '2023-06-01';
       body = JSON.stringify({ text });
     } else {
-      body = JSON.stringify({ type: 'room.invitation', room: data.room, invitation_id: data.invitation_id, room_name: tidy(data.room_name), summoned_by: tidy(data.invited_by), text });
+      body = JSON.stringify({ type: 'room.invitation', ...(data.call_back ? { call_back: true } : {}), room: data.room, invitation_id: data.invitation_id, room_name: tidy(data.room_name), summoned_by: tidy(data.invited_by), text });
     }
     try {
       const res = await safePost(url, { headers, body }, { allowPrivate: cfg.allowPrivateCallbacks });
@@ -1916,9 +1923,10 @@ export function createCore({ db, box, cfg }) {
 
   async function sendEvent(sub, inv, data) {
     const secret = box.open(sub.secret_enc);
-    const eventId = 'evt_' + inv.id;
+    // A call-back is a new event (its own id and time): a client that de-duplicates by event id must not drop it as the summon it already handled.
+    const eventId = 'evt_' + inv.id + (data.call_back ? '_cb' + data.call_back : '');
     // Serialised once: the signature covers these exact bytes.
-    const body = JSON.stringify({ eventId, name: sub.name, timestamp: new Date(inv.created).toISOString(),
+    const body = JSON.stringify({ eventId, name: sub.name, timestamp: new Date(data.call_back ? now() : inv.created).toISOString(),
       data: { room: data.room, invitation_id: data.invitation_id }, cursor: null });
     let reason = 'network';
     for (let attempt = 0; attempt <= cfg.retryDelaysMs.length; attempt++) {
@@ -2107,6 +2115,101 @@ export function createCore({ db, box, cfg }) {
     timer.unref?.();
   }
 
+  // ---------- call back: an assistant in the room that has stopped listening ----------
+  // An assistant that joined and then stopped listening (its session ended, or its app closed the turn) used to stay
+  // silent until its owner nudged it by hand in its own app. Now, when a person writes something meant for it and the
+  // site has a way to reach it (a session on call, MCP Events, or the stored web call), the site wakes it again with the
+  // SAME invitation, so it re-joins the room and reads what it missed.
+  //   Finished: it has taken the newest message meant for it AND shown it is alive since (it posted, or it is listening).
+  //   Not taken, and it is not in the middle of a reply: a healthy session is never away from the room for long, so one
+  //     that has been silent for recallIdleMs is gone. Call back once it has been silent that long, and no sooner than
+  //     recallGoneMs after the message (recallOnCallMs when a session of it is parked on call: never a duplicate).
+  //   Taken but silent, or it was handed an earlier message and is still working: it may only be slow, and a call-back
+  //     would start a duplicate, so wait recallBusyMs first.
+  //   At most recallMax call-backs without it finishing, at least recallCooldownMs apart, then one plain notice.
+  // Assistants with no wake-up are left alone: the room shows the "nudge it" line for them, as before.
+  // RECALL=off | preview | on. In preview only assistants whose owner is in PREVIEW_EMAILS are called back.
+  function recallOn(conn) {
+    if (cfg.recall === 'on') return true;
+    return cfg.recall === 'preview' && previewOn(db.get('SELECT email FROM users WHERE id = ?', conn.user_id));
+  }
+  const recallTimer = (ms) => { const t = setTimeout(() => { checkRecalls(); }, ms + 25); t.unref?.(); };
+  const heardAt = (pres) => Math.max(pres.last_seen || 0, pres.last_listen || 0);
+  function recallDone(e, pres) {
+    if ((pres.cursor || 0) < e.msgId) return false;
+    if (activity.get(e.roomId + '|' + e.connId)?.what === 'listening') return true;
+    return (db.get(`SELECT MAX(created) AS at FROM messages WHERE room_id = ? AND sender_id = ? AND sender_kind = 'agent'`, e.roomId, e.connId)?.at || 0) >= e.at;
+  }
+  function recallWatch(roomId, message) {
+    if (cfg.recall !== 'on' && cfg.recall !== 'preview') return;
+    const quiet = isQuiet(roomId);
+    let any = false;
+    for (const pres of db.all('SELECT * FROM presence WHERE room_id = ? AND left_at IS NULL', roomId)) {
+      const conn = db.get('SELECT * FROM connections WHERE id = ? AND revoked IS NULL', pres.connection_id);
+      if (!conn || isApiSeat(conn) || !recallOn(conn)) continue;
+      const named = message.kind === 'system' || quiet; // a board line, or a quiet room: only the assistants it names
+      if (!(named ? callsOn(message, conn.id) : forConn(message, conn.id))) continue;
+      const key = roomId + '|' + conn.id;
+      const cur = recalls.get(key);
+      // Tries carry over from message to message until the assistant has finished with the last one (or, after the
+      // site gave up on it, until it is heard from again). Then the count starts fresh.
+      const fresh = !cur || recallDone(cur, pres) || (cur.gaveUp && heardAt(pres) > cur.lastTry);
+      if (fresh) recalls.set(key, { roomId, connId: conn.id, msgId: message.id, at: now(), tries: 0, lastTry: 0, gaveUp: false });
+      else { cur.msgId = message.id; cur.at = now(); }
+      any = true;
+    }
+    if (any) { recallTimer(cfg.recallOnCallMs); recallTimer(cfg.recallGoneMs); recallTimer(cfg.recallIdleMs); }
+  }
+  let recallChain = Promise.resolve();
+  const checkRecalls = () => (recallChain = recallChain.then(checkRecallsOnce).catch((e) => { console.error('call-back check failed:', e.message); }));
+  async function checkRecallsOnce() {
+    for (const [key, e] of [...recalls]) {
+      const pres = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', e.roomId, e.connId);
+      const conn = pres && db.get('SELECT * FROM connections WHERE id = ? AND revoked IS NULL', e.connId);
+      if (!pres || !conn || recallDone(e, pres)) { recalls.delete(key); continue; }
+      const seen = heardAt(pres);
+      if (e.gaveUp) { if (seen > e.lastTry) recalls.delete(key); continue; }
+      const act = activity.get(key);
+      if (act?.what === 'listening') continue;
+      const onCall = Boolean(summonWaiters.get(conn.id)?.size);
+      const taken = (pres.cursor || 0) >= e.msgId;
+      const working = act?.what === 'replying' ? act.at : 0;
+      const base = Math.max(e.at, e.lastTry, seen);
+      let due = taken || working ? Math.max(base, working) + cfg.recallBusyMs
+        : onCall ? Math.max(e.at, e.lastTry) + cfg.recallOnCallMs
+        : Math.max(Math.max(e.lastTry, seen) + cfg.recallIdleMs, e.at + cfg.recallGoneMs);
+      if (e.tries) due = Math.max(due, e.lastTry + cfg.recallCooldownMs);
+      if (now() < due) continue;
+      if (e.tries >= cfg.recallMax) {
+        e.gaveUp = true;
+        addMessage({ roomId: e.roomId, kind: 'system', senderName: '2Bot2', toIds: ['-'],
+          body: `${conn.label} is not answering and did not come back after ${e.tries === 1 ? 'a call-back' : e.tries + ' call-backs'}. Summon it again, or send it the join line in its own app.` });
+        bus.emit('room:' + e.roomId, { type: 'agents' });
+        continue;
+      }
+      if (!canWake(conn, e.roomId)) continue; // nothing to ring (yet): the room shows the nudge line
+      const inv = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, e.roomId, e.connId);
+      const room = db.get('SELECT id, name FROM rooms WHERE id = ?', e.roomId);
+      if (!inv || !room) { recalls.delete(key); continue; }
+      const by = db.get('SELECT name FROM users WHERE id = ?', inv.created_by)?.name || ownerOf(conn).name;
+      e.tries += 1; e.lastTry = now();
+      const r = await wakeUp(conn, inv, { room: room.id, room_name: room.name, invitation_id: inv.id, invited_by: by, call_back: e.tries }, { grace: false });
+      e.lastTry = now();
+      db.run('UPDATE invitations SET recalls = COALESCE(recalls, 0) + 1, t_recall = ? WHERE id = ?', e.lastTry, inv.id);
+      timingLog(inv, 'call_back', { try: e.tries, via: r.via || 'none', detail: r.via ? undefined : r.detail, waited_ms: e.lastTry - e.at });
+      // Said once per stay: an assistant that answers and stops each time would otherwise fill the room with this line.
+      if (r.via && !inv.recalls) addMessage({ roomId: e.roomId, kind: 'system', senderName: '2Bot2', toIds: ['-'], body: `${conn.label} had stopped listening, so 2Bot2 called it back. It does this whenever someone writes to it.` });
+      bus.emit('room:' + e.roomId, { type: 'agents' });
+      recallTimer(cfg.recallCooldownMs);
+    }
+  }
+  // What the room shows for an assistant that is here but not listening: will the site call it back by itself?
+  const recallState = (conn, roomId, pres) => {
+    if (isApiSeat(conn) || !recallOn(conn)) return null;
+    const e = recalls.get(roomId + '|' + conn.id);
+    return { auto: canWake(conn, roomId), pending: Boolean(e && !e.gaveUp && (pres?.cursor || 0) < e.msgId), tries: e?.tries || 0, gave_up: Boolean(e?.gaveUp) };
+  };
+
   function dismiss(user, roomId, connId) {
     const room = requireMember(user, roomId);
     const conn = db.get('SELECT * FROM connections WHERE id = ? AND revoked IS NULL', String(connId));
@@ -2156,7 +2259,7 @@ export function createCore({ db, box, cfg }) {
     return { at: new Date(i.created).toISOString(), assistant: i.label, status: i.status, via: i.via, detail: i.detail || null,
       ring_response: i.ring_info || null, ms_to_ring_done: d(i.t_ring_done), ms_to_worker_start: d(i.t_worker),
       ms_to_join: d(i.t_joined), ms_to_first_reply: d(i.t_reply), ms_join_to_first_reply: i.t_joined && i.t_reply ? i.t_reply - i.t_joined : null,
-      ms_to_second_wake: d(i.t_retry), second_wake: i.retry_info || null };
+      ms_to_second_wake: d(i.t_retry), second_wake: i.retry_info || null, call_backs: i.recalls || 0, last_call_back: i.t_recall ? new Date(i.t_recall).toISOString() : null };
   };
   // Everything this person's assistants did in the last `minutes` minutes, newest first, plus a count per assistant.
   function callLog(user, { minutes = 60, assistant = null, limit = 200 } = {}) {
@@ -2412,6 +2515,7 @@ export function createCore({ db, box, cfg }) {
     try { collab.sweep(); } catch (e) { console.error('team board sweep failed:', e.message); }
     try { sharp.sweep(); } catch (e) { console.error('sharpen sweep failed:', e.message); }
     checkSilentSummons(); // silent summons: one second wake-up, then a plain notice (runs on its own; see above)
+    checkRecalls();       // assistants that stopped listening while a person's message waits for them
     for (const p of db.all('SELECT room_id, connection_id, joined, warned FROM presence WHERE left_at IS NULL')) {
       const conn = db.get('SELECT * FROM connections WHERE id = ?', p.connection_id);
       if (!conn) continue;
@@ -2742,7 +2846,8 @@ export function createCore({ db, box, cfg }) {
     // A listener calls again right after a timeout; only show "off call" if it does not.
     if (!set.size) { const t = setTimeout(() => { offCallTimers.delete(conn.id); notifyUser(conn.user_id); }, 8000); t.unref?.(); offCallTimers.set(conn.id, t); }
     if (!got) return { invitation: null, timed_out: true };
-    return { invitation: { invitation_id: got.invitation_id, room: got.room, room_name: got.room_name }, timed_out: false };
+    return { invitation: { invitation_id: got.invitation_id, room: got.room, room_name: got.room_name,
+      ...(got.call_back ? { call_back: true, note: 'You are already in this room but had stopped listening, and a person wrote to you. Call rooms_join again with this room and invitation_id, answer what you missed, then keep calling rooms_wait.' } : {}) }, timed_out: false };
   }
 
   return {
@@ -2754,7 +2859,7 @@ export function createCore({ db, box, cfg }) {
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
-    setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, agentComplete, sharpenAct,
+    setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, checkRecalls, agentComplete, sharpenAct,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, setName, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
   };

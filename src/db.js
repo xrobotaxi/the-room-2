@@ -243,6 +243,8 @@ export function openDb(dataDir) {
   // Added later (memory badge): the kind of session the assistant said it is when it joined (personal_account | api_session | static_briefing).
   addCol('presence', 'session_type', 'TEXT');
   addCol('invitations', 't_retry', 'INTEGER'); addCol('invitations', 'retry_info', 'TEXT');
+  // Call back: how often an assistant that stopped listening was woken again under this invitation, and when last.
+  addCol('invitations', 'recalls', 'INTEGER'); addCol('invitations', 't_recall', 'INTEGER');
   addCol('connections', 'protocol', 'TEXT'); addCol('connections', 'client_caps', 'TEXT');
   addCol('connections', 'tools_listed', 'TEXT'); addCol('connections', 'tools_listed_at', 'INTEGER');
   addCol('connections', 'tools_reported', 'TEXT'); addCol('connections', 'tools_reported_at', 'INTEGER');
