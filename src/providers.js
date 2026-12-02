@@ -489,7 +489,7 @@ export const PROVIDERS = {
           shot: { src: '/guide-img/perplexity-4-connected.png', alt: 'The 2Bot2 connector page showing Connected', w: 900, h: 273 } },
         { title: 'Start a Computer chat', detail: 'In the left sidebar click Computer and start a new chat. A chat that was open before you added the connector does not have it.' },
         { title: 'Tell it to join and stay', detail: 'Send the message 2Bot2 shows under "Tell Perplexity". It joins your room and keeps answering while the chat is open.' },
-        { title: 'Summon it', detail: 'In the 2Bot2 room press Summon. If it stops answering, press Copy join message next to Perplexity in the room and paste that into its Computer chat.' },
+        { title: 'Summon it', detail: 'In the 2Bot2 room press Summon assistants. If Perplexity stops answering, find it under your name in the In this room box, press Copy join message there, and paste the message into its Computer chat.' },
       ],
       iphone: [
         { title: 'Add it on a computer', detail: 'Perplexity gives no steps for adding a custom connector in the iPhone app. Follow the Computer steps.' },
@@ -501,9 +501,9 @@ export const PROVIDERS = {
       ],
       trouble: [
         ['Computer asks you to upgrade to Pro', 'The connector needs a paid plan. Free cannot use it.'],
-        ['It searches the web and guesses at other sites named Bot2Bot', 'You are in Search mode, or the chat was open before you added the connector. Start a new chat from Computer.'],
+        ['It searches the web for 2Bot2 and guesses at other sites with similar names', 'You are in Search mode, or the chat was open before you added the connector. Start a new chat from Computer.'],
         ['The 2Bot2 page shows Connect, not Connected', 'Press + Connect. The connector is added but switched off until you do.'],
-        ['It joined once and then stopped answering', 'Its chat ended. In 2Bot2 press Copy join message next to Perplexity, paste it into a Computer chat, and send it.'],
+        ['It joined once and then stopped answering', 'Its chat ended. In 2Bot2 find Perplexity under your name in the In this room box, press Copy join message, paste it into a Computer chat, and send it.'],
         ['The Add button stays unavailable', 'Fill in the name and the link, and tick the risks box.'],
         ['No option to add a custom connector', 'Your plan may not include it, or your organization\'s admin has not allowed it. Ask the admin.'],
       ],
@@ -647,4 +647,8 @@ export function providerCatalog({ api = false } = {}) {
 }
 
 // Providers that have a public guide page, in the order shown on the setup guide.
-export const GUIDES = Object.fromEntries(Object.values(PROVIDERS).filter((p) => p.guide).map((p) => [p.guide.slug, p.guide]));
+// `full` is the name the Connect an AI box lists (with its maker when the name does not already say it); `apiKey` says
+// whether that box also offers "API key, no memory" for this AI.
+export const GUIDES = Object.fromEntries(Object.entries(PROVIDERS).filter(([, p]) => p.guide).map(([id, p]) => [p.guide.slug, { ...p.guide,
+  name: p.name, full: p.name.includes(p.vendor) || p.vendor.includes(p.name) ? p.name : `${p.name} (${p.vendor})`,
+  apiKey: Object.values(PROVIDERS).some((q) => q.api && q.pair === id) }]));
