@@ -56,6 +56,7 @@
   function listen(id, stream) {
     try {
       voice.ctx = voice.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      voice.ctx.resume?.().catch(() => {});
       const an = voice.ctx.createAnalyser(); an.fftSize = 512;
       voice.ctx.createMediaStreamSource(stream).connect(an);
       voice.levels.set(id, { an, buf: new Uint8Array(an.fftSize), on: false });
