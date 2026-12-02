@@ -41,7 +41,8 @@ function Who({ name, provider, state, note, action, userId, v }) {
 // A join/leave notice that hides itself after a few seconds. It owns its own timer, so the list never re-renders on a clock.
 function SystemNotice({ m }) {
   const left = 12000 - (Date.now() - Date.parse(m.at));
-  const [show, setShow] = useState(left > 0);
+  const arrival = /\bjoined\.$/.test(m.text || ''); // arrival notices are not shown at all
+  const [show, setShow] = useState(left > 0 && !arrival);
   useEffect(() => { if (!show) return; const t = setTimeout(() => setShow(false), Math.max(0, left)); return () => clearTimeout(t); }, []);
   if (!show) return null;
   return <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text>;
