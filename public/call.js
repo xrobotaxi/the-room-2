@@ -14,7 +14,7 @@
   };
   const post = (path, body = {}) => api('POST', `/rooms/${roomId}/voice/${path}`, body);
 
-  let me = null, members = [], rings = [];
+  let me = null, members = [], rings = [], lastReport = '';
   const voice = { on: false, busy: false, sid: '', mic: null, muted: false, peers: [], ice: [], pcs: new Map(), timer: null, meter: null, ctx: null, levels: new Map(), early: [] };
   const say = (text, bad = false) => { el.status.textContent = text; el.status.classList.toggle('bad', bad); };
 
@@ -48,7 +48,10 @@
       const n = voice.peers.filter((p) => p.id !== me.id).length;
       say(n ? `In the call with ${n === 1 ? voice.peers.find((p) => p.id !== me.id).name : n + ' people'}.` : others.length ? 'You are in the call. Nobody else has joined yet.' : 'You are in the call. Nobody else is in this room yet.');
     }
-    el.note.textContent = voice.on ? 'Keep 2Bot2 open on this screen while you talk. The AI assistants do not hear the call.' : '';
+    el.note.textContent = voice.on ? 'The AI assistants do not hear the call.' : '';
+    // Tell the app where the call stands, so it can show its bar while the person is back in the chat.
+    const report = JSON.stringify({ on: voice.on, muted: voice.muted, others: voice.on ? voice.peers.filter((p) => p.id !== me.id).length : 0, room: el.room.textContent });
+    if (report !== lastReport) { lastReport = report; tellApp('state', JSON.parse(report)); }
   }
 
   // ---- the call itself (the same steps as the website) ----
@@ -188,7 +191,7 @@
 
   el.mute.onclick = toggleMute; el.leave.onclick = leave; el.join.onclick = join; el.ring.onclick = () => ring('all', el.ring);
   addEventListener('pagehide', () => { if (voice.on) try { navigator.sendBeacon(`/api/rooms/${roomId}/voice/leave`, new Blob(['{}'], { type: 'application/json' })); } catch { /* the server times it out */ } });
-  window.leaveCall = leave; // the app calls this when its own Back button is pressed
+  window.leaveCall = leave; window.toggleMute = toggleMute; // the app's own Leave and Mute buttons call these
 
   (async () => {
     try {
