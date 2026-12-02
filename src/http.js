@@ -115,6 +115,23 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 - Contact: support@2bot2.com
 `;
 
+  // The pricing page as it is sent already matches what is really for sale, so a reader that runs no JavaScript (a search
+  // engine, an audit) never sees "not open yet" beside plans that can be bought. pricing.js does the same in the browser.
+  function pricingHtml(html) {
+    if (!(billing?.enabled() && cfg.billingPublic)) return html;
+    const pro = core.proOffered().length > 0;
+    html = html.replace(/<p class="pr-launch">[\s\S]*?<\/p>/, `<p class="pr-launch">${pro ? '<strong>Plus and Pro are open.</strong> Start on Free and upgrade whenever you like.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.'}</p>`)
+      .replace(/<span class="pr-prelaunch">[\s\S]*?<\/span>/, '')
+      .replace('<strong>When Plus opens: invite friends, get Plus free.</strong>', '<strong>Invite friends, get Plus free.</strong>')
+      .replace('Your first month of Plus will be free.', 'Your first month of Plus is free.');
+    for (const [plan, ok, cls, label] of [['plus', true, 'pr-btn-red', 'Start Plus free'], ['pro', pro, 'pr-btn-light', 'Start Pro']]) {
+      if (!ok) continue;
+      html = html.replace(new RegExp(`(<h2 id="plan-${plan}">[^<]*?) <span class="pr-soon">[^<]*</span>`), '$1')
+        .replace(new RegExp(`<button class="pr-btn ${cls}" type="button" disabled>[^<]*</button>`), `<a class="pr-btn ${cls}" href="/?upgrade=${plan}">${label}</a>`);
+    }
+    return html;
+  }
+
   function serveStatic(res, file, { status = 200, noindex = false, req = null } = {}) {
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
@@ -137,7 +154,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       const html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl)
         .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
         .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
-      res.end(html);
+      res.end(file === 'pages/pricing.html' ? pricingHtml(html) : html);
     } else {
       fs.createReadStream(full, range ? { start: a, end: b } : undefined).pipe(res);
     }
