@@ -69,6 +69,9 @@ export default function Room() {
   const backToLatest = () => { jumpOn.current = false; setJump(null); setHl(null); stick.current = true; setTimeout(() => list.current?.scrollToEnd({ animated: false }), 80); };
   // The top bar floats over the chat, so words scroll up behind it and fade out. headH is its measured height.
   const [headH, setHeadH] = useState(120); const [kb, setKb] = useState(false);
+  // The message box tracks its own text height, so it shrinks back when text is deleted or sent.
+  const [inH, setInH] = useState(44);
+  useEffect(() => { if (!text) setInH(44); }, [text]);
   useEffect(() => {
     const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
     const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
@@ -239,7 +242,7 @@ export default function Room() {
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Add a photo, video or file" onPress={plusMenu} hitSlop={6} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" color={C.mute} size={22} /></Pressable>
-            <TextInput accessibilityLabel="Message this room" style={{ flex: 1, minHeight: 44, maxHeight: 118, color: C.text, fontSize: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} multiline />
+            <TextInput accessibilityLabel="Message this room" style={{ flex: 1, height: inH, color: C.text, fontSize: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} onContentSizeChange={(e) => setInH(Math.min(118, Math.max(44, Math.ceil(e.nativeEvent.contentSize.height))))} multiline />
           </View>
           <IconButton icon="send" label="Send" filled round onPress={send} />
         </View>
