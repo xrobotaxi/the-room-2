@@ -12,6 +12,7 @@ import { createOAuth } from './oauth.js';
 import { createHttpServer } from './http.js';
 import { createBilling } from './billing.js';
 import { DEFAULT_INDEXNOW_KEY, pingIndexNow } from './indexnow.js';
+import { guideSlugs, guidePage } from './guides.js';
 
 function masterKey(dataDir, fromEnv) {
   if (fromEnv) return fromEnv;
@@ -147,7 +148,8 @@ export function createApp(options = {}) {
         try { core.resumeApiSeats(); } catch (e) { console.error('resume API AIs failed:', e.message); }
         // Tell Bing (IndexNow) when a public page changed. Only on the real https site, and only when a page's text is new.
         if (/^https:\/\//.test(cfg.publicUrl) && options.indexNow !== false) {
-          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public') }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
+          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'),
+            extra: Object.fromEntries(guideSlugs().map((k) => ['/guides/' + k, guidePage(k, cfg.publicUrl)])) }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
           t.unref();
         }
         resolve(server.address().port);

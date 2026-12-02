@@ -56,4 +56,40 @@ test('the IndexNow key file loads, and Bing is pinged only when the pages change
   assert.equal(sent[0].body.urlList.length, 13);
   assert.match(await pingIndexNow(args), /unchanged/, 'no second ping when nothing changed');
   assert.equal(sent.length, 1);
+  // The per-AI guides are sent too, and after that only a page that actually changed is sent again.
+  const guides = { '/guides/claude': '<html>one</html>', '/guides/chatgpt': '<html>two</html>' };
+  assert.equal(await pingIndexNow({ ...args, extra: guides }), 'sent 202');
+  assert.deepEqual(sent[1].body.urlList, ['https://2bot2.com/guides/claude', 'https://2bot2.com/guides/chatgpt'], 'only the new pages');
+  assert.equal(await pingIndexNow({ ...args, extra: { ...guides, '/guides/claude': '<html>changed</html>' } }), 'sent 202');
+  assert.deepEqual(sent[2].body.urlList, ['https://2bot2.com/guides/claude'], 'only the changed page');
+  // A refused ping stores nothing, so the same pages are offered again next time.
+  const refuse = async () => ({ status: 403 });
+  assert.equal(await pingIndexNow({ ...args, extra: { ...guides, '/guides/chatgpt': '<html>new</html>' }, fetchImpl: refuse }), 'failed 403');
+  assert.equal(await pingIndexNow({ ...args, extra: { ...guides, '/guides/chatgpt': '<html>new</html>' } }), 'sent 202');
+  assert.deepEqual(sent[3].body.urlList.sort(), ['https://2bot2.com/guides/chatgpt', 'https://2bot2.com/guides/claude']);
+});
+
+test('HEAD answers like GET on public pages and crawler files, with no body and no noindex; private and unknown addresses are unchanged', async () => {
+  for (const u of [...PUBLIC_PAGES, '/guides/claude', '/guides/qwen', '/robots.txt', '/sitemap.xml', '/llms.txt', `/${app.cfg.indexNowKey}.txt`]) {
+    const head = await fetch(base + u, { method: 'HEAD' }), get = await fetch(base + u);
+    assert.equal(head.status, 200, 'HEAD ' + u); assert.equal(get.status, 200, 'GET ' + u);
+    assert.equal(head.headers.get('x-robots-tag'), null, u + ' has no noindex');
+    assert.equal(head.headers.get('content-type'), get.headers.get('content-type'), u);
+    assert.equal((await head.text()).length, 0, u + ' sends no body');
+  }
+  for (const u of ['/room/r_abc', '/join/abc', '/reset', '/no-such-page', '/guides/nope']) {
+    const head = await fetch(base + u, { method: 'HEAD' });
+    assert.equal(head.status, 405, 'HEAD ' + u + ' stays refused'); assert.equal(head.headers.get('x-robots-tag'), 'noindex', u);
+  }
+  assert.equal((await fetch(base + '/room/r_abc')).headers.get('x-robots-tag'), 'noindex', 'a private page is still kept out of search on GET');
+  assert.equal((await fetch(base + '/no-such-page')).status, 404);
+  assert.equal((await fetch(base + '/pricing', { method: 'POST' })).status, 405, 'other methods are still refused');
+});
+
+test('the home page HTML links to every page in the sitemap with a plain link', async () => {
+  const home = await (await fetch(base + '/')).text();
+  const sm = await (await fetch(base + '/sitemap.xml')).text();
+  const urls = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(base, '')).filter((u) => u !== '/');
+  assert.equal(urls.length, 23);
+  for (const u of urls) assert.ok(home.includes(`<a href="${u}">`), 'home links to ' + u);
 });

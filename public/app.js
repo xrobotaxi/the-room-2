@@ -660,6 +660,10 @@ function renderLanding() {
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
+    // Plain links to every public page, so a visitor (and a search engine that runs the page) can reach all of them from the home page.
+    h('nav', { class: 'lmore muted small', 'aria-label': 'More pages' },
+      h('p', {}, h('strong', {}, 'Ways to use a room: '), ...[['/ai-group-chat', 'Group chat with multiple AIs'], ['/compare-ai-models', 'Compare AI answers side by side'], ['/best-ai-for-each-task', 'Use the best AI for each task'], ['/ai-second-opinion', 'Get a second opinion from another AI'], ['/all-ai-assistants-one-place', 'All your AI assistants in one place']].flatMap(([u, t], i) => [i ? ' · ' : '', h('a', { href: u }, t)])),
+      h('p', {}, h('strong', {}, 'Setup guides: '), ...[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['gemini', 'Gemini'], ['grok', 'Grok'], ['perplexity', 'Perplexity'], ['muse', 'Muse'], ['cursor', 'Cursor'], ['copilot', 'Copilot'], ['deepseek', 'DeepSeek'], ['kimi', 'Kimi'], ['qwen', 'Qwen']].flatMap(([k, t], i) => [i ? ' · ' : '', h('a', { href: '/guides/' + k }, t)]))),
     h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'), ' · ', h('a', { href: '/work-board' }, 'Work board'))));
 }
 
