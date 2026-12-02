@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, Modal, ScrollView, Share, Linking, Keyboard, Image, Alert } from 'react-native';
+import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, Modal, ScrollView, Share, Linking, Keyboard, Image, Alert, Vibration } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -145,6 +145,13 @@ export default function Room() {
   const share = async () => { try { const r = await post(`/rooms/${id}/invite-link`, {}); await Share.share({ message: `Join my room "${view.room.name}" on 2Bot2: ${r.url}` }); } catch (e) { if (e.message) setErr(e.message); } };
 
   const here = allAgents(view).filter(inRoom).length; const people = (view?.members || []).length;
+  // Voice: who is in the call, and whether someone in it is ringing this person right now.
+  const voice = view?.room?.voice || null; const inCall = voice?.peers?.length || 0;
+  const ringMe = (voice?.rings || []).find((r) => r.to === user?.id) || null;
+  const openCall = (ring) => router.push(`/call/${id}${ring ? '?ring=1' : ''}`);
+  const ringFrom = ringMe?.from || '';
+  useEffect(() => { if (ringFrom) Vibration.vibrate([0, 500, 400, 500, 400, 500]); }, [ringFrom]); // buzz once when a ring starts
+  const decline = async () => { try { await post(`/rooms/${id}/voice/decline`, { from: ringFrom }); load(); } catch (e) { setErr(e.message); } };
   const busyAi = allAgents(view).find((a) => inRoom(a) && a.activity);
   const owner = view?.room?.role === 'owner';
   return (
@@ -159,11 +166,20 @@ export default function Room() {
             <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{view ? `${here ? `${here} ${here === 1 ? 'AI' : 'AIs'} · ` : ''}${people} ${people === 1 ? 'person' : 'people'}` : ' '}</Text>
           </View>
         </View>
-        {/* Voice calling is a test feature: the server only sends `voice` for rooms that have it, so the button only shows there. For now it opens the room in Safari, where the call runs. */}
-        {view?.room?.voice ? <IconButton icon="phone" label={view.room.voice.peers?.length ? 'Call in progress. Open the call' : 'Call this room'} filled={Boolean(view.room.voice.peers?.length)} onPress={() => Linking.openURL(`${SITE}/room/${id}`)} /> : null}
+        {/* Voice calling is a test feature: the server only sends `voice` for rooms that have it, so the button only shows there. The call opens on its own screen inside the app. */}
+        {voice ? <IconButton icon="phone" label={inCall ? 'Call in progress. Join the call' : 'Call this room'} filled={Boolean(inCall)} onPress={() => openCall(!inCall && !ringMe)} /> : null}
         <IconButton icon="board" label="Work board" onPress={() => router.push(`/board/${id}`)} />
         <IconButton icon="people" label="People and AIs in this room" filled onPress={() => setPanel(true)} />
       </View>
+      {ringMe ? (
+        <View accessibilityRole="alert" style={{ position: 'absolute', top: headH + 6, left: 12, right: 12, zIndex: 4, backgroundColor: C.card, borderColor: C.good, borderWidth: 1, borderRadius: 16, padding: 12, gap: 10 }}>
+          <Text style={{ color: C.text, fontSize: 16, fontWeight: '600' }}>{ringMe.name || 'Someone'} is calling</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Decline" kind="plain" onPress={decline} style={{ flex: 1, minHeight: 48 }} />
+            <Button title="Answer" icon="phone" onPress={() => openCall(false)} style={{ flex: 1, minHeight: 48, backgroundColor: C.good, borderColor: C.good }} />
+          </View>
+        </View>
+      ) : null}
       {jump ? <Pressable accessibilityRole="button" accessibilityLabel="Back to the latest messages" onPress={backToLatest} style={{ position: 'absolute', alignSelf: 'center', bottom: 130, zIndex: 3, paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.onAccent, fontWeight: '700', fontSize: 14 }}>Back to latest</Text></Pressable> : null}
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
