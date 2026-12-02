@@ -2209,7 +2209,24 @@ body.appview.heroes, body.appview.heroes.light {
   --accent: #b9b9c2; --accent-text: #d8d8de; --accent-ink: #0b0b0d; --good: #b9b9c2; --warn: #b9b9c2; --bad: #d0d0d6; --radius: 3px;
   --c0: #e8e8ec; --c1: #c4c4cc; --c2: #a4a4ae; --c3: #d8d8de; --c4: #8e8e98; --c5: #b4b4bc;
   background: #09090b; color: var(--ink); }
-body.appview.heroes #app { position: relative; z-index: 1; filter: grayscale(1) contrast(1.06); }
+body.appview.heroes #app { position: relative; z-index: 1; filter: contrast(1.06); }
+/* The room is colourless, except the lights beside each name in "In this room". So the grey is put on everything around those lights, not on the whole page. */
+body.appview.heroes #app > :not(.shell), body.appview.heroes .shell > :not(.side), body.appview.heroes .side > :not(.inroom),
+body.appview.heroes .side > .inroom > :not(:has(.dot)), body.appview.heroes .side > .inroom :has(.dot) > :not(.dot, :has(.dot)) { filter: grayscale(1); }
+body.appview.heroes .side .inroom .dot { background: #2c2c33; box-shadow: inset 0 0 0 1.5px #74747e; }
+body.appview.heroes .side .inroom .dot.in_room { background: #ffd400; box-shadow: 0 0 5px 1px rgba(255, 212, 0, .95), 0 0 14px 2px rgba(255, 212, 0, .45); }
+body.appview.heroes .side .inroom .dot.summoned { background: #2f7bff; box-shadow: 0 0 5px 1px rgba(47, 123, 255, .95), 0 0 14px 2px rgba(47, 123, 255, .5); animation: hlight 1.1s ease-in-out infinite; }
+@keyframes hlight { 50% { opacity: .35; } }
+/* A small glowing gem. There are only six, one of each colour (purple, blue, red, orange, green, yellow): the room's host has the first, and up to five assistants in the room have the rest. Everyone else keeps the plain yellow light. */
+body.appview.heroes .side .inroom .dot.gem { --g: #a855ff; }
+body.appview.heroes .side .inroom .dot.gem.g1 { --g: #2f7bff; }
+body.appview.heroes .side .inroom .dot.gem.g2 { --g: #ff2e2e; }
+body.appview.heroes .side .inroom .dot.gem.g3 { --g: #ff8a1f; }
+body.appview.heroes .side .inroom .dot.gem.g4 { --g: #22d45e; }
+body.appview.heroes .side .inroom .dot.gem.g5 { --g: #ffd400; }
+body.appview.heroes .side .inroom .dot.gem.in_room, body.appview.heroes .side .inroom .dot.gem.summoned { width: 11px; height: 15px; vertical-align: -3px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #fff 0 9%, color-mix(in srgb, var(--g) 70%, #fff) 22%, var(--g) 48%, color-mix(in srgb, var(--g) 45%, #000) 100%);
+  box-shadow: 0 0 5px 1px var(--g), 0 0 14px 3px color-mix(in srgb, var(--g) 55%, transparent), inset 0 0 0 .5px rgba(255, 255, 255, .35); }
 body.appview.heroes dialog { filter: grayscale(1); }
 body.appview.heroes .panel { background: rgba(14, 14, 17, .6); border: 1px solid rgba(232, 232, 236, .16); box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
 body.appview.heroes .topbar { background: rgba(8, 8, 10, .7); border-bottom: 1px solid rgba(232, 232, 236, .14); }
@@ -2310,6 +2327,19 @@ body.appview.heroes .heroesscene::before { content: ''; position: absolute; inse
 /* Heroes, layer 1 of effects: caption-box messages, message slam, sound-effect pops, colour bloom, Cyclops's beam hit */
 body.appview.heroes .msg:not(.system) { --mbg: rgba(10, 10, 12, .6); background: var(--mbg); color: #fff; border: 2px solid #fff; border-radius: 0; box-shadow: 3px 3px 0 rgba(255, 255, 255, .3); padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
 body.appview.heroes .msg:not(.system):hover { --mbg: rgba(10, 10, 12, .94); }
+/* The words use the full width of the box: the picture and name share the top line, and the message runs edge to edge below it. */
+body.appview.heroes .messages > .msg:not(.system) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 4px; align-items: center; position: relative; }
+body.appview.heroes .messages > .msg:not(.system) > .grow { display: contents; }
+body.appview.heroes .messages > .msg:not(.system) > .grow > * { grid-column: 1 / -1; }
+body.appview.heroes .messages > .msg:not(.system) > .grow > .who { grid-column: 2; }
+body.appview.heroes .messages > .msg:not(.system) .av { width: 30px; height: 30px; font-size: .8rem; }
+@media (hover: hover) { body.appview.heroes .messages > .msg:not(.system) .mtools { position: absolute; top: 5px; right: 6px; margin: 0; background: #0b0b0d; } }
+/* Three even columns. Each message sits below the one before it, in a column picked from its own id (so it is the same after a reload). Narrow screens keep one column. */
+@media (min-width: 1100px) {
+  body.appview.heroes .messages > .msg:not(.system) { width: calc((100% - 24px) / 3); max-width: none; margin-right: 0; margin-left: calc(var(--hcol, 0) * (100% + 12px) / 3); }
+  body.appview.heroes .messages > .msg:not(.system) :is(img, video, pre, table) { max-width: 100%; }
+  body.appview.heroes .messages > .msg:not(.system) pre { overflow-x: auto; }
+}
 body.appview.heroes .msg:not(.system):nth-of-type(even) { rotate: .3deg; }
 body.appview.heroes .msg:not(.system) .who, body.appview.heroes .msg:not(.system) .text { color: #fff; }
 body.appview.heroes .msg:not(.system) .when, body.appview.heroes .msg:not(.system) .tag { color: #bbb; border-color: #bbb; }
@@ -2437,6 +2467,11 @@ body.appview.heroes[data-hfx="full"] .msg:not(.system):nth-last-child(-n+6):nth-
 .hframe .ly-iceman, .hframe .pw-iceman { --d: .8; }
 .hframe .ly-rogue, .hframe .pw-rogue { --d: .9; }
 .hframe .ly-wolverine, .hframe .pw-wolverine { --d: 1.1; }
+/* The eye glows ride on their hero's layer, so they stay on the eyes as the picture shifts. */
+.hframe.layered .eye { translate: calc((var(--px, 0) + var(--sw, 0) * .3) * var(--d, 0) * -1cqw) calc((var(--py, 0) + var(--sv, 0) * .25) * var(--d, 0) * -.6cqw); }
+.hframe .eye-wolverine { --d: 1.1; }
+.hframe .eye-nightcrawler { --d: .7; }
+body.heroes[data-hfx="off"] .hframe.layered .eye { translate: none; }
 @keyframes lymist { from { background-position: 0 0; } to { background-position: 100% 0; } }
 /* the distant robots' eyes and lights come on briefly, one side then the other */
 .hframe .ly-ll, .hframe .ly-lr { opacity: 0; animation: lylight 11s ease-in-out infinite; }

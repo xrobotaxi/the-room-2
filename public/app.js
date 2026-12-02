@@ -897,6 +897,12 @@ async function zipFiles(files) {
 }
 
 const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F389}', '\u{1F440}', '\u{1F64F}', '\u2705', '\u2753'];
+// Heroes: which of the three columns a message sits in. Worked out from the message id, so it looks random but is the same every time the room is drawn.
+function heroesCol(id) {
+  let x = 2166136261; for (const ch of String(id)) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619); }
+  x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; x = Math.imul(x, 0x297a2d39); x ^= x >>> 15;
+  return (x >>> 0) % 3;
+}
 function messageEl(m, tools, rx) {
   // Team-board lines end with a how-to for the AIs, in brackets. People do not need it.
   if (m.kind === 'system') return h('div', { class: 'msg system' }, String(m.text || '').replace(/\s*\(rooms_board [^)]*\)\s*$/, ''));
@@ -911,6 +917,7 @@ function messageEl(m, tools, rx) {
       (m.reactions || []).length ? h('div', { class: 'reacts' }, ...m.reactions.map((r) => h('button', { type: 'button', class: 'react' + (r.ids.includes(state.user?.id) ? ' on' : ''), title: r.by.join(', '), 'aria-label': `${r.emoji} ${r.count}: ${r.by.join(', ')}`, onclick: () => rx?.toggle(m, r.emoji) }, `${r.emoji} ${r.count}`))) : null,
       rx ? h('div', { class: 'reactpick', hidden: true }, REACTIONS.map((e) => h('button', { type: 'button', 'aria-label': 'React ' + e, onclick: () => rx.toggle(m, e) }, e))) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
+  el.style.setProperty('--hcol', heroesCol(m.id));
   return el;
 }
 
@@ -4582,7 +4589,7 @@ async function renderRoom(roomId, rooms, notice) {
       const ringing = !me && rings.some((r) => r.from === state.user.id && r.to === m.id);
       if (ringing) return h('span', { class: 'st' }, h('span', { class: 'dot away' }), 'Ringing…');
       if (inCallIds.has(m.id)) { const pe = vv.peers.find((x) => x.id === m.id); return h('span', { class: 'st' }, h('span', { class: 'dot ' + (pe?.muted ? 'away' : 'in_room') }), pe?.muted ? 'Muted' : me ? 'In the call' : callState(m.id) || 'In the call'); }
-      return h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), me ? 'Here now' : 'Member');
+      return h('span', { class: 'st' }, h('span', { class: 'dot in_room' + (m.role === 'owner' ? ' gem g0' : '') }), me ? 'Here now' : 'Member');
     };
     const callStrip = () => (voice.room === roomId ? h('div', { class: 'callstrip' },
         h('button', { type: 'button', class: 'small' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
@@ -4590,7 +4597,7 @@ async function renderRoom(roomId, rooms, notice) {
         voice.err ? h('span', { class: 'small warn' }, voice.err) : null)
       : voice.busy ? h('div', { class: 'callstrip' }, h('span', { class: 'muted small' }, 'Joining the call…'))
       : voice.err ? h('div', { class: 'callstrip' }, h('span', { class: 'small warn' }, voice.err)) : null);
-    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member')),
+    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : h('span', { class: 'st' }, h('span', { class: 'dot in_room' + hostGem(m) }), m.id === state.user.id ? 'Here now' : 'Member')),
       canCall && m.id !== state.user.id && rings.some((r) => r.from === m.id && r.to === state.user.id) ? h('span', { class: 'callbtns' },
         h('button', { type: 'button', class: 'primary small', onclick: () => voiceJoin(roomId) }, 'Answer'),
         h('button', { type: 'button', class: 'quiet small', onclick: async () => { try { const r = await post(`/api/rooms/${roomId}/voice/decline`, { from: m.id }); if (view.room.voice) { view.room.voice.rings = r.rings; view.room.voice.ringsAt = Date.now(); } } catch { /* it times out anyway */ } drawSide(); } }, 'Decline')) : null),
@@ -4600,8 +4607,20 @@ async function renderRoom(roomId, rooms, notice) {
       : view.room.role !== 'owner' && m.id === state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
         'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
         act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
+    // Heroes: there are only six gems, one of each colour. The room's host has the first. The other five go to assistants in the room, taken in the order
+    // they are listed: each takes its usual colour (its place in the list), or the next free one. Any further assistant gets the plain light.
+    // Returns 1 to 5, or -1 for the plain light.
+    const gemOf = (a) => {
+      const all = new Map(), put = (x) => all.set(String(x.id), x);
+      for (const m of [...view.members].sort((x, y) => (y.id === state.user.id) - (x.id === state.user.id))) (m.id === state.user.id ? listed() : view.other_agents.filter((o) => o.owner_id === m.id)).forEach(put);
+      view.other_agents.forEach((o) => { if (!all.has(String(o.id))) put(o); });
+      const used = new Set(), got = new Map();
+      [...all.values()].forEach((x, i) => { if (x.state !== 'in_room' && x.state !== 'summoned') return; let g = i % 5; for (let k = 0; k < 5 && used.has(g); k++) g = (g + 1) % 5; if (used.has(g)) return; used.add(g); got.set(String(x.id), g + 1); });
+      return got.get(String(a.id)) ?? -1;
+    };
+    const hostGem = (m) => (m.role === 'owner' ? ' gem g0' : ''); // the host's light is the first gem
     const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
-      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
+      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state + (gemOf(a) >= 0 ? ' gem g' + gemOf(a) : '') }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       nudgeButton(a, roomId), readinessStrip(a), usageBars(a));
     const mine = listed();
     roomShared = view.members.length > 1;
