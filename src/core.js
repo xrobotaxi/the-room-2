@@ -780,7 +780,35 @@ export function createCore({ db, box, cfg }) {
     }
     if (!rang && to !== 'all') throw new AppError(409, 'cannot_ring', 'That person is already in the call, or is not in this room.');
     voiceRingList.set(room.id, list);
+    ringPhones(room.id, ids.filter((id) => id !== user.id && !m.has(id) && isMember(id, room.id)), name);
     return voiceChanged(room.id);
+  }
+  // A ring also buzzes the phone app of each person being called, so they hear it with the app closed.
+  function ringPhones(roomId, toIds, fromName) {
+    try {
+      if (!toIds.length || cfg.noPush) return;
+      const room = db.get('SELECT name FROM rooms WHERE id = ?', roomId); if (!room) return;
+      const rows = db.all(`SELECT token FROM push_tokens WHERE user_id IN (${toIds.map(() => '?').join(',')})`, ...toIds);
+      if (!rows.length) return;
+      const msgs = rows.map((r) => ({ to: r.token, title: `${fromName} is calling`, body: `Voice call in ${room.name}. Open 2Bot2 to answer.`, sound: 'default', data: { room: roomId, call: true } }));
+      (cfg.pushFetch || fetch)('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) }).catch(() => {});
+    } catch { /* a notification problem must never stop a call */ }
+  }
+  // In-app calls: the phone app shows the call in a small web view. A one-time pass, good for one minute, lets that view
+  // open the call page signed in as the same session, so the app never hands its sign-in cookie to a page.
+  const callPasses = new Map(); // code -> { token, roomId, exp }
+  function voiceHandoff(user, roomId, sessionToken) {
+    const room = voiceRoom(user, roomId);
+    if (!sessionToken || userFromSession(sessionToken)?.id !== user.id) throw new AppError(401, 'signed_out', 'Sign in again.');
+    for (const [k, v] of callPasses) if (v.exp < now()) callPasses.delete(k);
+    const code = rid('cp_', 24);
+    callPasses.set(code, { token: sessionToken, roomId: room.id, exp: now() + 60_000 });
+    return { url: `${cfg.publicUrl}/app-call?c=${code}` };
+  }
+  function useCallPass(code) {
+    const p = callPasses.get(String(code || '')); callPasses.delete(String(code || ''));
+    if (!p || p.exp < now() || !userFromSession(p.token)) return null;
+    return { token: p.token, roomId: p.roomId };
   }
   function voiceDecline(user, roomId, { from } = {}) {
     const room = voiceRoom(user, roomId);
@@ -2931,7 +2959,7 @@ export function createCore({ db, box, cfg }) {
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
-    voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline,
+    voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,
     setDoorbell, clearDoorbell, summon, dismiss, sweepQuiet, checkRecalls, agentComplete, sharpenAct,
     eventsSubscribe, eventsUnsubscribe,
     agentHello, setAvatar, setName, getAvatar, getBriefing, setBriefing, agentStatus, pendingInvitations, agentJoin, agentRead, agentWait, agentPost, agentLeave, agentWaitForSummon,
