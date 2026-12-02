@@ -421,6 +421,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'voice', 'ring')) return send(res, 200, core.voiceRing(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'decline')) return send(res, 200, core.voiceDecline(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'signal')) return send(res, 200, core.voiceSignal(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'voice', 'handoff')) { await readJson(req); return send(res, 200, core.voiceHandoff(user, parts[1], cookie(req))); }
     if (is('GET', 'rooms', '*', 'around', '*')) return send(res, 200, core.messagesAround(user, parts[1], parts[3]));
     if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
@@ -530,6 +531,16 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === `/${cfg.indexNowKey}.txt`);
       if (req.method !== 'GET' && !headOk) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
+      // The call screen of the phone app (a web view). /app-call?c=<one-time pass> signs the view in as the app's own session
+      // and moves on to the call page, whose address holds nothing secret.
+      if (p === '/app-call') {
+        const pass = core.useCallPass(url.searchParams.get('c'));
+        if (!pass) return serveStatic(res, 'pages/app-call.html', { status: 410, noindex: true });
+        res.writeHead(302, { location: '/app-call/' + pass.roomId + (url.searchParams.get('ring') === '1' ? '?ring=1' : ''), 'set-cookie': setCookie(pass.token, 30 * 86400), 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+        return res.end();
+      }
+      if (/^\/app-call\/[\w-]+$/.test(p)) return serveStatic(res, 'pages/app-call.html', { noindex: true });
+      if (p === '/call.js' || p === '/call.css') return serveStatic(res, p.slice(1));
       // One guide per AI: computer, iPhone and Android steps. Public, and never holds a private link.
       const gm = /^\/guides\/([a-z]+)$/.exec(p);
       if (gm) {

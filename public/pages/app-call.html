@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Call - 2Bot2</title>
+<link rel="stylesheet" href="/call.css">
+</head>
+<body>
+<main id="call" aria-live="polite">
+  <h1 id="room">Call</h1>
+  <p id="status" role="status">Starting the call…</p>
+  <ul id="people" aria-label="People in this room"></ul>
+  <p id="note" class="note"></p>
+  <div class="bar">
+    <button id="ring" type="button" hidden>Ring everyone</button>
+    <button id="mute" type="button" hidden aria-pressed="false">Mute</button>
+    <button id="join" type="button" hidden>Join call</button>
+    <button id="leave" type="button" class="danger" hidden>Leave call</button>
+  </div>
+</main>
+<script src="/call.js"></script>
+</body>
+</html>

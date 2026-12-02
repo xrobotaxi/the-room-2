@@ -129,3 +129,47 @@ test('the ring sound is served', async () => {
   assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /audio\/mpeg/);
   assert.ok((await res.arrayBuffer()).byteLength > 5000);
 });
+
+test('the phone app\'s call screen: a one-time pass signs the web view in as the same session, works once, and the ring buzzes the other phone', async () => {
+  const owner = await newPerson('Olive'), guest = await newPerson('Gus'), outsider = await newPerson('Otto');
+  app.cfg.adminEmails = [owner.email];
+  const pushed = [];
+  app.cfg.pushFetch = async (url, init) => { pushed.push(...JSON.parse(init.body)); return { json: async () => ({ data: [] }) }; };
+  try {
+    const room = (await owner.post('/api/rooms', { name: 'App call' })).body.room;
+    await join(owner, guest, room.id);
+    // Only a member gets a pass, and only for a room that has calls.
+    assert.notEqual((await outsider.post(`/api/rooms/${room.id}/voice/handoff`)).status, 200);
+    const plain = (await guest.post('/api/rooms', { name: 'No calls' })).body.room;
+    assert.equal((await guest.post(`/api/rooms/${plain.id}/voice/handoff`)).status, 404);
+
+    const h = await guest.post(`/api/rooms/${room.id}/voice/handoff`);
+    assert.equal(h.status, 200); assert.match(h.body.url, new RegExp(`^${base}/app-call\\?c=cp_[\\w-]+$`));
+    // The web view opens the address with no cookie of its own: it is signed in and sent on to a page with nothing secret in its address.
+    const first = await fetch(h.body.url + '&ring=1', { redirect: 'manual' });
+    assert.equal(first.status, 302); assert.equal(first.headers.get('location'), `/app-call/${room.id}?ring=1`);
+    const viewCookie = first.headers.get('set-cookie').split(';')[0];
+    assert.match(viewCookie, /^rooms_session=/); assert.match(first.headers.get('set-cookie'), /HttpOnly/);
+    const me = await (await fetch(base + '/api/me', { headers: { cookie: viewCookie } })).json();
+    assert.equal(me.user.id, guest.id, 'the web view is the same person as the app');
+    const page = await fetch(`${base}/app-call/${room.id}`, { headers: { cookie: viewCookie } });
+    assert.equal(page.status, 200); assert.equal(page.headers.get('x-robots-tag'), 'noindex');
+    const html = await page.text();
+    assert.match(html, /<script src="\/call\.js"><\/script>/); assert.ok(!html.includes('cp_'));
+    for (const f of ['/call.js', '/call.css']) assert.equal((await fetch(base + f)).status, 200, f);
+    // The pass works once.
+    const second = await fetch(h.body.url, { redirect: 'manual' });
+    assert.equal(second.status, 410); assert.equal(second.headers.get('set-cookie'), null);
+    assert.equal((await fetch(base + '/app-call?c=cp_made_up', { redirect: 'manual' })).status, 410);
+
+    // A ring sends an alert to the phone of the person being called, and to nobody else.
+    app.db.run('INSERT INTO push_tokens (token, user_id, created) VALUES (?, ?, ?)', 'ExponentPushToken[guestphone00]', guest.id, Date.now());
+    app.db.run('INSERT INTO push_tokens (token, user_id, created) VALUES (?, ?, ?)', 'ExponentPushToken[ownerphone00]', owner.id, Date.now());
+    await owner.post(`/api/rooms/${room.id}/voice/join`);
+    assert.equal((await owner.post(`/api/rooms/${room.id}/voice/ring`, { to: 'all' })).status, 200);
+    assert.ok(await until(() => pushed.length === 1));
+    assert.equal(pushed[0].to, 'ExponentPushToken[guestphone00]'); assert.equal(pushed[0].title, 'Olive is calling');
+    assert.deepEqual(pushed[0].data, { room: room.id, call: true });
+    await owner.post(`/api/rooms/${room.id}/voice/leave`);
+  } finally { app.cfg.adminEmails = []; delete app.cfg.pushFetch; }
+});
