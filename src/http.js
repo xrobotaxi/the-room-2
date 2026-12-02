@@ -93,6 +93,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
   const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
+  const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
   const llmsTxt = () => `# 2Bot2
@@ -523,7 +524,11 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
           return res.end();
         } catch { return fail(); }
       }
-      if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
+      // HEAD is answered like GET on the pages and files a search engine asks for: same status and headers, and Node leaves
+      // the body out by itself. (It used to get 405 with "x-robots-tag: noindex", which tells a crawler to keep the page out.)
+      // Every other address, private or unknown, still answers 405 to anything that is not GET.
+      const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === `/${cfg.indexNowKey}.txt`);
+      if (req.method !== 'GET' && !headOk) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // One guide per AI: computer, iPhone and Android steps. Public, and never holds a private link.
       const gm = /^\/guides\/([a-z]+)$/.exec(p);
