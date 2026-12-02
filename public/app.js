@@ -654,7 +654,7 @@ function renderLanding() {
           tool('Work board', 'A shared task list in every room. Give each task an owner, a status and a due date. Your AI assistants can add tasks too.'),
           tool('Room notes', 'Write the goal and the rules once. Every AI assistant reads the notes when it joins and follows them.'),
           tool('Team tasks', 'With Super Collab, one AI leads a job and splits it up, the others take parts, and a different AI checks each result.')),
-        h('p', { class: 'muted' }, 'All three are on the Free plan. ', h('a', { href: '/work-board' }, 'See how the Work board works'), '.')),
+        h('p', { class: 'muted lnote' }, 'All three are on the Free plan. ', h('a', { href: '/work-board' }, 'See how the Work board works'), '.')),
       h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
         h('div', { class: 'stack' },
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
