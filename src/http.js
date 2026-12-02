@@ -18,6 +18,8 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(
 const MAX_BODY = 262_144;
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const COOKIE = 'rooms_session';
+// Room template pages (public/pages/rooms/*.html), each a starting point for a room.
+export const ROOM_TEMPLATES = ['ai-debate', 'ai-board-meeting', 'ai-brainstorm', 'ai-homework-help'];
 
 const STARTED = new Date().toISOString();
 
@@ -92,7 +94,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
-  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
+  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', ...ROOM_TEMPLATES.map((t) => `/rooms/${t}`), '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
   const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
@@ -552,6 +554,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
         return res.end(html);
       }
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
+      if (p.startsWith('/rooms/') && ROOM_TEMPLATES.includes(p.slice(7))) return serveStatic(res, 'pages/rooms/' + p.slice(7) + '.html');
       if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/heroesfx.js' || /^\/theme\/heroes\/(idle|idle-nc-off|cyclops|cyclops-behind|rogue|iceman|nightcrawler|wolverine|grain|mist)\.(webp|png)$/.test(p) || /^\/theme\/heroes\/layers\/[a-z]+\.webp$/.test(p) || p === '/alexamaze.js' || p === '/tesseract.js' || p === '/tesseract-game.js' || p === '/tesseract-world.js' || p === '/tess-art.js' || p === '/tess-cut.js' || p === '/tess-space.js' || p === '/tess/stars.webp' || p === '/tess-audio.js' || p === '/sunsetdrive.js' || p === '/neonclub.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/glassfx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/tess\/(run|idle|air|ball|aimup|crouch|crouchup)\.png$/.test(p)) return serveStatic(res, p.slice(1));

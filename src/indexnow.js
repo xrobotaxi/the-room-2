@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const DEFAULT_INDEXNOW_KEY = 'd1e311ccea576f3a467b680d9d6961b8';
-export const PUBLIC_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', '/docs', '/support', '/privacy', '/terms'];
-const FILES = ['index.html', 'pages/pricing.html', 'pages/chatgpt-group-chat-alternative.html', 'pages/compare-ai-models.html', 'pages/best-ai-for-each-task.html', 'pages/ai-second-opinion.html', 'pages/all-ai-assistants-one-place.html', 'pages/ai-group-chat.html', 'pages/work-board.html', 'pages/ai-chat-room.html', 'pages/group-chat-chatgpt-claude-gemini.html', 'pages/docs.html', 'pages/support.html', 'pages/privacy.html', 'pages/terms.html'];
+export const PUBLIC_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', '/rooms/ai-debate', '/rooms/ai-board-meeting', '/rooms/ai-brainstorm', '/rooms/ai-homework-help', '/docs', '/support', '/privacy', '/terms'];
+const FILES = ['index.html', 'pages/pricing.html', 'pages/chatgpt-group-chat-alternative.html', 'pages/compare-ai-models.html', 'pages/best-ai-for-each-task.html', 'pages/ai-second-opinion.html', 'pages/all-ai-assistants-one-place.html', 'pages/ai-group-chat.html', 'pages/work-board.html', 'pages/ai-chat-room.html', 'pages/group-chat-chatgpt-claude-gemini.html', 'pages/rooms/ai-debate.html', 'pages/rooms/ai-board-meeting.html', 'pages/rooms/ai-brainstorm.html', 'pages/rooms/ai-homework-help.html', 'pages/docs.html', 'pages/support.html', 'pages/privacy.html', 'pages/terms.html'];
 
 // One hash per public page, so a ping names only the pages that actually changed. `extra` adds pages that are not files
 // (the per-AI guides are built from data): { '/guides/claude': '<its html>' }.
