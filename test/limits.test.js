@@ -36,21 +36,23 @@ async function newPerson(name) {
 const makePlus = (id) => app.db.run("UPDATE users SET plan = 'plus', sub_status = 'active' WHERE id = ?", id);
 const inviteCode = async (p, roomId) => (await p.post(`/api/rooms/${roomId}/invite-link`)).body.url.split('/join/')[1];
 
-test('Free: one room of your own; Plus: more', async () => {
+test('Free: two rooms of your own; Plus: more', async () => {
   const a = await newPerson('Ann');
   assert.equal((await a.post('/api/rooms', { name: 'One' })).status, 200);
-  const second = await a.post('/api/rooms', { name: 'Two' });
-  assert.equal(second.status, 403);
-  assert.equal(second.body.error.code, 'plan_limit');
-  makePlus(a.id);
   assert.equal((await a.post('/api/rooms', { name: 'Two' })).status, 200);
+  const third = await a.post('/api/rooms', { name: 'Three' });
+  assert.equal(third.status, 403);
+  assert.equal(third.body.error.code, 'plan_limit');
+  makePlus(a.id);
+  assert.equal((await a.post('/api/rooms', { name: 'Three' })).status, 200);
 });
 
-test('Free: a room holds 3 people; the people already in it are never removed; Plus owner: no limit', async () => {
+test('Free: a room holds 5 people; the people already in it are never removed; Plus owner: no limit', async () => {
   const o = await newPerson('Olga');
   const room = (await o.post('/api/rooms', { name: 'Small' })).body.room;
   const code = await inviteCode(o, room.id);
   const b = await newPerson('Ben'), c = await newPerson('Cy'), d = await newPerson('Di');
+  for (const name of ['Eve', 'Fay']) assert.equal((await (await newPerson(name)).post('/api/join', { code })).status, 200);
   assert.equal((await b.post('/api/join', { code })).status, 200);
   assert.equal((await c.post('/api/join', { code })).status, 200);
   const full = await d.post('/api/join', { code });
@@ -91,10 +93,10 @@ test('before billing is public, testing accounts get the limits when Stripe is s
   const p = person();
   await p.post('/api/signup', { email: 'tester9@example.com', name: 'T', password: 'correct horse' });
   assert.equal((await p.post('/api/rooms', { name: 'One' })).status, 200);
-  assert.equal((await p.post('/api/rooms', { name: 'Two' })).body.error.code, 'plan_limit');
+  assert.equal((await p.post('/api/rooms', { name: 'Two' })).status, 200);
+  assert.equal((await p.post('/api/rooms', { name: 'Three' })).body.error.code, 'plan_limit');
   const other = await newPerson('Other');
-  assert.equal((await other.post('/api/rooms', { name: 'One' })).status, 200);
-  assert.equal((await other.post('/api/rooms', { name: 'Two' })).status, 200);
+  for (const name of ['One', 'Two', 'Three']) assert.equal((await other.post('/api/rooms', { name })).status, 200);
   app.cfg.stripeSecretKey = ''; app.cfg.diagnosticEmails = []; app.cfg.planLimits = true;
 });
 
@@ -113,12 +115,12 @@ test('owner Accounts page: only owner emails can open it; a given plan lifts the
   assert.equal(row.plan, 'free');
   assert.ok(!JSON.stringify(list).includes('pass_hash'));
   // Give the nephew Plus: no more room limit.
-  await fam.post('/api/rooms', { name: 'One' });
-  assert.equal((await fam.post('/api/rooms', { name: 'Two' })).status, 403);
+  await fam.post('/api/rooms', { name: 'One' }); await fam.post('/api/rooms', { name: 'Two' });
+  assert.equal((await fam.post('/api/rooms', { name: 'Three' })).status, 403);
   const after = (await owner.post(`/api/admin/accounts/${fam.id}/plan`, { plan: 'plus' })).body;
   assert.equal(after.accounts.find((a) => a.id === fam.id).plan, 'plus');
   assert.equal((await fam.get('/api/me')).body.user.plan, 'plus');
-  assert.equal((await fam.post('/api/rooms', { name: 'Two' })).status, 200);
+  assert.equal((await fam.post('/api/rooms', { name: 'Three' })).status, 200);
   assert.equal((await fam.post(`/api/admin/accounts/${owner.id}/plan`, { plan: 'pro' })).status, 404, 'non-owners cannot give plans');
   await owner.post(`/api/admin/accounts/${fam.id}/plan`, { plan: 'free' });
   assert.equal((await fam.get('/api/me')).body.user.plan, 'free');

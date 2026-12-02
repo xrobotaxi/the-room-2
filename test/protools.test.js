@@ -37,7 +37,7 @@ const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now
 test('every Pro tool refuses a non-Pro account', async () => {
   const free = await newPerson('FreeP');
   const room = (await free.post('/api/rooms', { name: 'Free room' })).body.room;
-  for (const [u, b] of [[`/api/rooms/${room.id}/tasks`, { text: 'x' }], [`/api/rooms/${room.id}/recap`, {}], ['/api/search', { q: 'hello' }]]) {
+  for (const [u, b] of [[`/api/rooms/${room.id}/recap`, {}], ['/api/search', { q: 'hello' }]]) {
     const r = await free.post(u, b);
     assert.equal(r.status, 402, u); assert.equal(r.body.error.code, 'pro_only');
   }
@@ -165,4 +165,27 @@ test('Work board: a task carries an owner, a status, a percent and a due date, a
   assert.equal((await ed.post(`/api/rooms/${room.id}/tasks/nope/update`, { pct: 10 })).status, 404);
   assert.notEqual((await guest.post(`/api/rooms/${room.id}/tasks/${id}/update`, { pct: 10 })).status, 200, 'not a member');
   assert.equal((await ed.get(`/api/rooms/${room.id}`)).body.room.tasks[0].status, 'doing', 'the room view carries the board fields');
+});
+
+test('the task list is on every plan: a Free account adds, edits and removes tasks, and its assistant adds one with a TASK line (NOTE lines stay Pro)', async () => {
+  const free = await newPerson('FreeTasks');
+  const room = (await free.post('/api/rooms', { name: 'Free tasks' })).body.room;
+  let r = await free.post(`/api/rooms/${room.id}/tasks`, { text: 'Book the venue', owner: 'FreeTasks' });
+  assert.equal(r.status, 200); assert.equal(r.body.tasks.length, 1);
+  const id = r.body.tasks[0].id;
+  r = await free.post(`/api/rooms/${room.id}/tasks/${id}/update`, { status: 'doing', pct: 50, due: '2027-01-15' });
+  assert.equal(r.status, 200); assert.deepEqual([r.body.tasks[0].status, r.body.tasks[0].pct, r.body.tasks[0].due], ['doing', 50, '2027-01-15']);
+  assert.equal((await free.post(`/api/rooms/${room.id}/tasks/${id}/toggle`)).body.tasks[0].done, true);
+
+  const c = await free.post('/api/connections', { provider: 'claude', label: 'Claude' });
+  const mcp = async (name, args = {}) => { const b = await (await fetch(c.body.mcp_url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json(); return b.result.structuredContent; };
+  await mcp('rooms_hello');
+  await free.post(`/api/rooms/${room.id}/summon`, { connection_id: c.body.agent.id });
+  const joined = await mcp('rooms_join', { room: room.id });
+  assert.match(joined.meeting.room_tools, /TASK:/); assert.doesNotMatch(joined.meeting.room_tools, /NOTE:|Pro tools/);
+  await mcp('rooms_post', { room: room.id, text: 'Sure.\nTASK: Send the invites | Claude\nNOTE: The venue holds 40 people' });
+  const view = (await free.get(`/api/rooms/${room.id}`)).body;
+  assert.deepEqual(view.room.tasks.map((t) => [t.text, t.owner]).sort(), [['Book the venue', 'FreeTasks'], ['Send the invites', 'Claude']]);
+  assert.equal(view.room.notes, null, 'a NOTE line does nothing outside a Pro room');
+  assert.deepEqual((await free.post(`/api/rooms/${room.id}/tasks/${id}/delete`)).body.tasks.map((t) => t.text), ['Send the invites']);
 });

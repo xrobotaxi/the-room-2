@@ -123,7 +123,7 @@ export function createApp(options = {}) {
       xai: process.env.PRO_MODEL_XAI || 'grok-4.7',
       ...(options.proModels || {}),
     },
-    proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 1000),
+    proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 2000),
     proDaily: Number(options.proDaily ?? process.env.PRO_REPLIES_DAY ?? 100),
     log: options.log ?? console.log,
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
