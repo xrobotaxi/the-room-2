@@ -29,11 +29,11 @@ test('every public page has its H1 in the raw HTML, outside <noscript>, and none
   assert.match(home, /Ask all AIs the same question/);
 });
 
-test('the sitemap lists all 13 public pages plus the 11 AI guides, and robots.txt allows them', async () => {
+test('the sitemap lists all 15 public pages plus the 11 AI guides, and robots.txt allows them', async () => {
   const sm = await (await fetch(base + '/sitemap.xml')).text();
   for (const u of PUBLIC_PAGES) assert.ok(sm.includes(`<loc>${base}${u}</loc>`), u);
   for (const g of ['claude', 'chatgpt', 'gemini', 'grok', 'muse', 'cursor', 'deepseek', 'copilot', 'kimi', 'perplexity', 'qwen']) assert.ok(sm.includes(`<loc>${base}/guides/${g}</loc>`), g);
-  assert.equal((sm.match(/<loc>/g) || []).length, 24);
+  assert.equal((sm.match(/<loc>/g) || []).length, 26);
   const robots = await (await fetch(base + '/robots.txt')).text();
   assert.match(robots, /Allow: \//);
   for (const u of PUBLIC_PAGES.slice(1)) assert.ok(!robots.includes('Disallow: ' + u), u);
@@ -53,7 +53,7 @@ test('the IndexNow key file loads, and Bing is pinged only when the pages change
   assert.equal(await pingIndexNow(args), 'sent 202');
   assert.equal(sent[0].url, 'https://api.indexnow.org/IndexNow');
   assert.equal(sent[0].body.host, '2bot2.com'); assert.equal(sent[0].body.keyLocation, `https://2bot2.com/${key}.txt`);
-  assert.equal(sent[0].body.urlList.length, 13);
+  assert.equal(sent[0].body.urlList.length, 15);
   assert.match(await pingIndexNow(args), /unchanged/, 'no second ping when nothing changed');
   assert.equal(sent.length, 1);
   // The per-AI guides are sent too, and after that only a page that actually changed is sent again.
@@ -90,6 +90,6 @@ test('the home page HTML links to every page in the sitemap with a plain link', 
   const home = await (await fetch(base + '/')).text();
   const sm = await (await fetch(base + '/sitemap.xml')).text();
   const urls = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(base, '')).filter((u) => u !== '/');
-  assert.equal(urls.length, 23);
+  assert.equal(urls.length, 25);
   for (const u of urls) assert.ok(home.includes(`<a href="${u}">`), 'home links to ' + u);
 });
