@@ -1330,6 +1330,9 @@ const matrixOn = () => packName() === 'matrix';
 const hiphopOn = () => packName() === 'hiphop';
 const heroesOn = () => packName() === 'heroes';
 const heroesPref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }; // a Heroes setting from localStorage
+// Heroes chat darkness, 0 to 100 (60 is the look the theme started with). Kept on this device.
+const heroesDim = () => { const v = Number(heroesPref('hdim', '60')); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 60; };
+const heroesDimApply = () => { const v = heroesDim() / 100; document.body.style.setProperty('--hbox', v.toFixed(2)); document.body.style.setProperty('--hline', Math.min(1, v / .6).toFixed(2)); };
 const heroesFx = () => { try { const v = localStorage.getItem('hfx'); return v === 'off' || v === 'lite' ? v : 'full'; } catch { return 'full'; } }; // Heroes effects: off, lite or full (default)
 // Neon Downpour: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
@@ -2725,7 +2728,7 @@ function applyPack() {
   document.body.classList.toggle('matrix', matrixOn());
   document.body.classList.toggle('hiphop', hiphopOn());
   document.body.classList.toggle('heroes', heroesOn());
-  document.body.dataset.hfx = heroesFx();
+  document.body.dataset.hfx = heroesFx(); heroesDimApply();
   { const ms = document.querySelector('.matrixscene'); if (matrixOn() && !ms) document.body.prepend(h('div', { class: 'matrixscene', 'aria-hidden': 'true' })); if (!matrixOn() && ms) ms.remove(); }
   const rs = document.querySelector('.rainscene');
   if (rainOn() && !rs) document.body.prepend(rainScene());
@@ -4465,6 +4468,10 @@ async function renderRoom(roomId, rooms, notice) {
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
   const quietSlot = h('div', { class: 'quietbar' });
+  // Heroes: a slider for how dark the message boxes and the area behind them are. Made once, outside the parts that get redrawn, so a redraw never interrupts a drag.
+  const dimBar = h('label', { class: 'hdimbar' }, h('span', {}, 'Chat darkness'),
+    h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(heroesDim()), 'aria-label': 'Chat darkness: left is see-through, right is solid black',
+      oninput: (e) => { try { localStorage.setItem('hdim', e.target.value); } catch { /* storage unavailable: it still applies until the page is closed */ } document.body.style.setProperty('--hbox', (e.target.value / 100).toFixed(2)); document.body.style.setProperty('--hline', Math.min(1, e.target.value / 60).toFixed(2)); } }));
   // Sharpen my idea: a box under the message box. Ticked, one AI asks a few questions before the room answers. Remembered per room, on this device.
   const sharpKey = 'sharpen:' + roomId;
   const sharpOn = () => { try { return localStorage.getItem(sharpKey) === '1'; } catch { return false; } };
@@ -4673,7 +4680,7 @@ async function renderRoom(roomId, rooms, notice) {
       themeSlot,
       list,
       needSlot,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, dimBar),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now

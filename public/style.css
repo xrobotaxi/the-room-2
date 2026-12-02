@@ -2229,6 +2229,17 @@ body.appview.heroes .side .inroom .dot.gem.in_room, body.appview.heroes .side .i
   box-shadow: 0 0 5px 1px var(--g), 0 0 14px 3px color-mix(in srgb, var(--g) 55%, transparent), inset 0 0 0 .5px rgba(255, 255, 255, .35); }
 body.appview.heroes dialog { filter: grayscale(1); }
 body.appview.heroes .panel { background: rgba(14, 14, 17, .6); border: 1px solid rgba(232, 232, 236, .16); box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+/* Chat darkness (the slider under the message box): --hbox runs from 0 (see-through: only the words show) to 1 (solid black), and sets the message boxes
+   and the area they scroll in. --hline is the white outline, which fades out below the usual setting. The room's heading and the message box keep their own shade. */
+body.appview.heroes .panel.chat { background: transparent; }
+body.appview.heroes .panel.chat > .chathead, body.appview.heroes .panel.chat > .composer { background: rgba(14, 14, 17, .6); }
+body.appview.heroes .panel.chat > .quietbar, body.appview.heroes .panel.chat > .needbar { background: rgba(16, 16, 19, .89); }
+body.appview.heroes .panel.chat > .messages { background: rgba(14, 14, 17, var(--hbox, .6)); }
+.hdimbar { display: none; }
+body.appview.heroes .hdimbar { display: flex; align-items: center; gap: 10px; position: absolute; right: 20px; bottom: 14px; z-index: 2; color: var(--muted); font-size: .8rem; }
+body.appview.heroes .hdimbar input { width: 150px; accent-color: #d8d8de; }
+@media (min-width: 900px) { body.appview.heroes .panel.chat > .quietbar { padding-right: 290px; } }
+@media (max-width: 899px) { body.appview.heroes .hdimbar { position: static; padding: 0 20px 12px; background: rgba(16, 16, 19, .89); } body.appview.heroes .hdimbar input { flex: 1; width: auto; } }
 body.appview.heroes .topbar { background: rgba(8, 8, 10, .7); border-bottom: 1px solid rgba(232, 232, 236, .14); }
 body.appview.heroes::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4000; background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, .55) 100%); }
 body.appview.heroes .chathead h1, body.appview.heroes h2 { letter-spacing: .04em; text-transform: uppercase; font-weight: 800; }
@@ -2325,8 +2336,8 @@ body.appview.heroes .heroesscene::before { content: ''; position: absolute; inse
 @keyframes clawsR { 0% { clip-path: circle(0% at 68.8% 67.9%); } 55% { clip-path: circle(4% at 68.8% 67.9%); } 100% { clip-path: circle(20% at 68.8% 67.9%); } }
 
 /* Heroes, layer 1 of effects: caption-box messages, message slam, sound-effect pops, colour bloom, Cyclops's beam hit */
-body.appview.heroes .msg:not(.system) { --mbg: rgba(10, 10, 12, .6); background: var(--mbg); color: #fff; border: 2px solid #fff; border-radius: 0; box-shadow: 3px 3px 0 rgba(255, 255, 255, .3); padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
-body.appview.heroes .msg:not(.system):hover { --mbg: rgba(10, 10, 12, .94); }
+body.appview.heroes .msg:not(.system) { --mbg: rgba(10, 10, 12, var(--hbox, .6)); background: var(--mbg); color: #fff; border: 2px solid rgba(255, 255, 255, var(--hline, 1)); border-radius: 0; box-shadow: 3px 3px 0 rgba(255, 255, 255, calc(var(--hline, 1) * .3)); text-shadow: 0 1px 3px rgba(0, 0, 0, calc(1 - var(--hbox, .6))); padding: 6px 12px; margin: 0 6px 12px 0; rotate: -.35deg; width: fit-content; max-width: 420px; font-weight: 600; transition: background .2s; }
+body.appview.heroes .msg:not(.system):hover { --mbg: rgba(10, 10, 12, min(1, calc(var(--hbox, .6) * 1.57))); }
 /* The words use the full width of the box: the picture and name share the top line, and the message runs edge to edge below it. */
 body.appview.heroes .messages > .msg:not(.system) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 4px; align-items: center; position: relative; }
 body.appview.heroes .messages > .msg:not(.system) > .grow { display: contents; }
@@ -2409,7 +2420,7 @@ body:not(.heroes) .hcharge, body:not(.heroes) .hcdot { display: none; }
 @keyframes hspeed { 0% { opacity: 0; scale: 1.35; } 25% { opacity: .5; } 100% { opacity: 0; scale: 1; } }
 /* ink wobble: only the black outline of the newest caption boxes shakes (a copy of the border on a pseudo-element); the text inside stays still */
 body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6) { position: relative; border-color: transparent; }
-body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6)::after { content: ''; position: absolute; inset: -2px; border: 2px solid #fff; pointer-events: none; filter: url(#hboil); }
+body.appview.heroes[data-hboil] .msg:not(.system):nth-last-child(-n+6)::after { content: ''; position: absolute; inset: -2px; border: 2px solid rgba(255, 255, 255, var(--hline, 1)); pointer-events: none; filter: url(#hboil); }
 body.appview.heroes .heroesscene { --px: 0; --py: 0; }
 body.appview.heroes .heroesscene::before { translate: calc(var(--px) * 14px) calc(var(--py) * 9px); }
 body.appview.heroes .hframe { left: calc(50% + var(--px, 0) * -9px); }
