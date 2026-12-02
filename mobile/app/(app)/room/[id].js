@@ -141,6 +141,12 @@ export default function Room() {
     for (const a of ready) { try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); } catch (e) { failed.push(`${a.label}: ${e.message}`); } }
     setWorking(false); setErr(failed.join(' ')); load();
   };
+  // One AI at a time: the Summon button on its row in the People panel (admin accounts only for now, see the preview note there).
+  const summonOne = async (a) => {
+    setWorking(true);
+    try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); setErr(''); } catch (e) { setErr(`${a.label}: ${e.message}`); }
+    setWorking(false); load();
+  };
   const dismiss = async (a) => { try { await post(`/rooms/${id}/dismiss`, { connection_id: a.id }); load(); } catch (e) { setErr(e.message); } };
   const quiet = async () => { try { await post(`/rooms/${id}/quiet`, { on: !view.room.quiet }); load(); } catch (e) { setErr(e.message); } };
   const share = async () => { try { const r = await post(`/rooms/${id}/invite-link`, {}); await Share.share({ message: `Join my room "${view.room.name}" on 2Bot2: ${r.url}` }); } catch (e) { if (e.message) setErr(e.message); } };
@@ -186,7 +192,7 @@ export default function Room() {
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (stick.current && !jumpOn.current) list.current?.scrollToEnd({ animated: false }); }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (stick.current && !jumpOn.current) list.current?.scrollToEnd({ animated: false }); }} onScrollBeginDrag={() => { stick.current = false; }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
           if (m.kind === 'system') return fresh(m) ? <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text> : null;
@@ -249,7 +255,8 @@ export default function Room() {
                     {own.length ? (
                       <View style={{ marginLeft: 17, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: C.line }}>
                         {own.map((a) => <Who key={a.id} name={a.label} provider={a.provider} state={a.state}
-                          action={p.id === user?.id && (a.state === 'in_room' || a.state === 'summoned') ? <Pressable onPress={() => dismiss(a)} accessibilityRole="button" accessibilityLabel={`Dismiss ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.mute, fontSize: 13 }}><Text style={{ color: C.good }}>● </Text>Here · <Text style={{ color: C.danger }}>Dismiss</Text></Text></Pressable> : null} />)}
+                          action={p.id === user?.id && (a.state === 'in_room' || a.state === 'summoned') ? <Pressable onPress={() => dismiss(a)} accessibilityRole="button" accessibilityLabel={`Dismiss ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.mute, fontSize: 13 }}><Text style={{ color: C.good }}>● </Text>Here · <Text style={{ color: C.danger }}>Dismiss</Text></Text></Pressable>
+                            : p.id === user?.id && user?.admin && (a.state === 'available' || a.state === 'away') && !working ? <Pressable onPress={() => summonOne(a)} accessibilityRole="button" accessibilityLabel={`Summon ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>Summon</Text></Pressable> : null} />)}
                       </View>) : null}
                   </View>);
               })}
