@@ -2202,7 +2202,7 @@ export function createCore({ db, box, cfg }) {
     let any = false;
     for (const pres of db.all('SELECT * FROM presence WHERE room_id = ? AND left_at IS NULL', roomId)) {
       const conn = db.get('SELECT * FROM connections WHERE id = ? AND revoked IS NULL', pres.connection_id);
-      if (!conn || isApiSeat(conn) || !recallOn(conn)) continue;
+      if (!conn || isApiSeat(conn) || !recallOn(conn) || permsOf(conn.id).paused) continue; // a paused assistant cannot answer, so it is not called back
       const named = message.kind === 'system' || quiet; // a board line, or a quiet room: only the assistants it names
       if (!(named ? callsOn(message, conn.id) : forConn(message, conn.id))) continue;
       const key = roomId + '|' + conn.id;
