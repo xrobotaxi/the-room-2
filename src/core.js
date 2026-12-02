@@ -221,9 +221,9 @@ export function createCore({ db, box, cfg }) {
   // ---------- plans ----------
   // Set by the app: called with the inviter's id when someone signs up through their invite link.
   const hooks = { referral: null };
-  // Free: 1 room of your own, 3 people per room you own, 3 of your AI assistants in a room at once, 30 days of history.
+  // Free: 2 rooms of your own, 5 people per room you own, 5 of your AI assistants in a room at once, 30 days of history.
   // Plus and Pro: no limits. Nothing is ever deleted: older history is only hidden while the room's owner is on Free.
-  const FREE = { rooms: 1, people: 3, ais: 3, historyDays: 30 };
+  const FREE = { rooms: 2, people: 5, ais: 5, historyDays: 30 };
   const limitsOn = () => (cfg.planLimits === null || cfg.planLimits === undefined ? Boolean(cfg.billingPublic) : Boolean(cfg.planLimits));
   const RANK = { free: 0, plus: 1, pro: 2 };
   // The plan an account really has: what it pays for, or a complimentary plan given by 2Bot2, whichever is higher.
@@ -375,6 +375,8 @@ export function createCore({ db, box, cfg }) {
   const roomOwnerId = (roomId) => db.get(`SELECT user_id FROM room_members WHERE room_id = ? AND role = 'owner'`, roomId)?.user_id;
   const proRoom = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && isPro(o)); };
   const TASKS_MAX = 100;
+  // What an assistant is told in a room without the Pro tools: the task list is on every plan.
+  const TASKS_NOTE = 'This room has a shared task list (the Work board). To add a to-do, write a line that starts with "TASK:" and the task, then " | " and the owner (a person or AI here) if there is one. Use it only when it helps or someone asks; do not add tasks for things nobody agreed to do.';
   // A task is done, being worked on, or not started. Done always reads 100%; anything else reads what was last set (never 100).
   const taskOut = (t) => { const done = Boolean(t.done), pct = done ? 100 : Math.max(0, Math.min(95, Number(t.pct) || 0));
     return { id: t.id, text: t.text, owner: t.owner || null, done, by: t.by_name || null, status: done ? 'done' : (t.status === 'doing' || pct > 0 ? 'doing' : 'todo'), pct, due: t.due || null }; };
@@ -388,20 +390,20 @@ export function createCore({ db, box, cfg }) {
     return true;
   }
   function addTask(user, roomId, body = {}) {
-    const room = requireMember(user, roomId); requirePro(user);
+    const room = requireMember(user, roomId); // the task list is on every plan
     if (!insertTask(room.id, body.text, body.owner, user.name)) throw new AppError(400, 'bad_task', 'Write the task (up to 200 characters). It may already be on the list.');
     bus.emit('room:' + room.id, { type: 'tasks' });
     return { tasks: listTasks(room.id) };
   }
   function toggleTask(user, roomId, id) {
-    const room = requireMember(user, roomId); requirePro(user);
+    const room = requireMember(user, roomId);
     db.run("UPDATE tasks SET done = 1 - done, status = CASE WHEN done = 0 THEN 'done' ELSE 'todo' END, pct = CASE WHEN done = 0 THEN 100 ELSE 0 END WHERE id = ? AND room_id = ?", String(id), room.id);
     bus.emit('room:' + room.id, { type: 'tasks' });
     return { tasks: listTasks(room.id) };
   }
   // Work board: change who has a task, how far along it is, or when it is due. Status and percent always agree with each other.
   function updateTask(user, roomId, id, body = {}) {
-    const room = requireMember(user, roomId); requirePro(user);
+    const room = requireMember(user, roomId);
     const t = db.get('SELECT * FROM tasks WHERE id = ? AND room_id = ?', String(id), room.id);
     if (!t) throw new AppError(404, 'no_task', 'That task is no longer on the list.');
     const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -428,14 +430,14 @@ export function createCore({ db, box, cfg }) {
     return { tasks: listTasks(room.id) };
   }
   function removeTask(user, roomId, id) {
-    const room = requireMember(user, roomId); requirePro(user);
+    const room = requireMember(user, roomId);
     db.run('DELETE FROM tasks WHERE id = ? AND room_id = ?', String(id), room.id);
     bus.emit('room:' + room.id, { type: 'tasks' });
     return { tasks: listTasks(room.id) };
   }
   // In a Pro room an assistant can write "TASK: do the thing | Owner" or "NOTE: something to keep" on its own line.
   function harvestAgent(roomId, name, body, connId) {
-    if (!proRoom(roomId)) return;
+    const pro = proRoom(roomId); // TASK lines work in every room; NOTE lines are a Pro tool
     // Notes steer every assistant that joins, so only the room owner's own assistants may add to them.
     const ownerAi = db.get('SELECT user_id FROM connections WHERE id = ?', connId)?.user_id === roomOwnerId(roomId);
     const may = permsOf(connId); // its owner can switch off adding tasks or notes
@@ -444,7 +446,7 @@ export function createCore({ db, box, cfg }) {
       const t = /^\s*(?:[-*]\s*)?TASK:\s*(.+)$/i.exec(line);
       if (t && added < 5 && may.tasks && prefOn(roomOwnerId(roomId), 'tasks')) { const [text, owner] = t[1].split('|'); if (insertTask(roomId, text, owner, name)) added++; continue; }
       const n = /^\s*(?:[-*]\s*)?NOTE:\s*(.+)$/i.exec(line);
-      if (n && may.notes && ownerAi && prefOn(roomOwnerId(roomId), 'notes')) {
+      if (n && pro && may.notes && ownerAi && prefOn(roomOwnerId(roomId), 'notes')) {
         const cur = db.get('SELECT notes FROM rooms WHERE id = ?', roomId)?.notes || '';
         const next = (cur ? cur + '\n' : '') + '- ' + n[1].trim().slice(0, 300);
         if (next.length <= NOTES_MAX) {
@@ -2431,7 +2433,7 @@ export function createCore({ db, box, cfg }) {
       room: 'A shared room with people and other AI assistants. A message can be addressed to particular assistants (to, for_you); for_you is false when it is addressed to others.',
       personal_details: `Details about ${owner} are shared in the room only when ${owner} asks for that.`,
       room_notes: 'room_notes holds the room\'s shared notes: standing instructions, decisions and context written by the people here. Follow them. Only people edit the notes; to suggest a change, say so in the room.',
-      ...(roomId && proRoom(roomId) ? { room_tools: TOOLS_NOTE.trim() } : {}),
+      ...(roomId && proRoom(roomId) ? { room_tools: TOOLS_NOTE.trim() } : roomId && prefOn(roomOwnerId(roomId), 'tasks') ? { room_tools: TASKS_NOTE } : {}),
       ...(roomId && isQuiet(roomId) ? { quiet_room: `This is a quiet room. Post only when a person @mentions you or writes @all. One hello right after you are summoned is fine. Anything else is refused.` } : {}) };
     if (stay === 'task') {
       return { ...out, stay: 'until the task is completed', ends_when: `${owner} dismisses the assistant, rooms_complete is called, or the ${Math.round(cfg.taskMaxMs / 3_600_000)}-hour safety limit passes` };

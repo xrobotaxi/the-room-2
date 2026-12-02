@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const DEFAULT_INDEXNOW_KEY = 'd1e311ccea576f3a467b680d9d6961b8';
-export const PUBLIC_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/docs', '/support', '/privacy', '/terms'];
-const FILES = ['index.html', 'pages/pricing.html', 'pages/chatgpt-group-chat-alternative.html', 'pages/compare-ai-models.html', 'pages/best-ai-for-each-task.html', 'pages/ai-second-opinion.html', 'pages/all-ai-assistants-one-place.html', 'pages/ai-group-chat.html', 'pages/docs.html', 'pages/support.html', 'pages/privacy.html', 'pages/terms.html'];
+export const PUBLIC_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/docs', '/support', '/privacy', '/terms'];
+const FILES = ['index.html', 'pages/pricing.html', 'pages/chatgpt-group-chat-alternative.html', 'pages/compare-ai-models.html', 'pages/best-ai-for-each-task.html', 'pages/ai-second-opinion.html', 'pages/all-ai-assistants-one-place.html', 'pages/ai-group-chat.html', 'pages/work-board.html', 'pages/docs.html', 'pages/support.html', 'pages/privacy.html', 'pages/terms.html'];
 
 // A fingerprint of the public pages, so a ping goes out only when one of them actually changed.
 export function pagesFingerprint(publicDir) {

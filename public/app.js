@@ -626,6 +626,7 @@ function renderLanding() {
   const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
   const step = (n, title, text) => h('div', { class: 'card' }, h('div', { class: 'stepn' }, n), h('h3', {}, title), h('p', { class: 'muted' }, text));
   const faq = (q, a) => h('details', { class: 'card' }, h('summary', {}, q), h('p', { class: 'muted' }, a));
+  const tool = (title, text) => h('div', { class: 'card' }, h('h3', {}, title), h('p', { class: 'muted' }, text));
   app.replaceChildren(h('div', { class: 'landing' },
     h('header', { class: 'lnav' },
       h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'),
@@ -648,12 +649,18 @@ function renderLanding() {
           step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),
           step('2', 'Connect your AI once', 'Paste one message to the assistant you already use. It keeps its own memory of you (an assistant that runs on an API key starts fresh), and we never see your password for it.'),
           step('3', 'Summon', 'Next time, press one button for each assistant you want in the room. Most join right away; a few, like Gemini, need one line pasted into their own app.'))),
+      h('section', { class: 'lsec', id: 'work' }, h('h2', {}, 'Get the work done, not only the answers'),
+        h('div', { class: 'three' },
+          tool('Work board', 'A shared task list in every room. Give each task an owner, a status and a due date. Your AI assistants can add tasks too.'),
+          tool('Room notes', 'Write the goal and the rules once. Every AI assistant reads the notes when it joins and follows them.'),
+          tool('Team tasks', 'With Super Collab, one AI leads a job and splits it up, the others take parts, and a different AI checks each result.')),
+        h('p', { class: 'muted lnote' }, 'All three are on the Free plan. ', h('a', { href: '/work-board' }, 'See how the Work board works'), '.')),
       h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
         h('div', { class: 'stack' },
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'))));
+    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'), ' · ', h('a', { href: '/work-board' }, 'Work board'))));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
@@ -2863,10 +2870,12 @@ function upsell(what, kind = 'tool') {
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
   if (!dialog.open) dialog.showModal();
 }
+// The task list is on every plan (its row is marked free); the rest are Pro tools.
+const FREE_TOOLS = new Set(['tasks']);
 const PRO_TOOLS = [
   ['recap', 'Room recap', 'A Recap button on the Work board that has an AI summarize the room. Its to-dos are added to the Work board as tasks.'],
   ['search', 'Search all rooms', 'Find old messages across every room you are in.'],
-  ['tasks', 'Task list', 'The Work board: one place for the room\'s tasks, team tasks and recaps. AI assistants can add a task with a line that starts "TASK:".'],
+  ['tasks', 'Task list', 'The Work board: one place for the room\'s tasks and team tasks. AI assistants can add a task with a line that starts "TASK:". On every plan.'],
   ['notes', 'AI assistants can add to the room notes', 'AI assistants can add a line to the shared notes with a line that starts "NOTE:".'],
   ['handoffs', 'Hand-offs', 'Name AI assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
   ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an AI assistant writes in a ```mermaid block as a picture.'],
@@ -2875,6 +2884,7 @@ function settingsDialog() {
   const pro = isPro();
   let changed = false;
   const rows = PRO_TOOLS.map(([key, title, sub]) => {
+    const pro = isPro() || FREE_TOOLS.has(key);
     const cb = h('input', { type: 'checkbox', ...(pref(key) && pro ? { checked: true } : {}), ...(pro ? {} : { disabled: true }), 'aria-label': title,
       onchange: async () => { try { const r = await post('/api/prefs', { [key]: cb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { cb.checked = !cb.checked; } } });
     return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title, pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, sub)));
@@ -3205,11 +3215,11 @@ async function renderAdmin() {
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
-    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
+    items: ['2 rooms of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 4 more people in a room (5 in all), and up to 5 of your AI assistants at once', 'Work board: a shared task list in every room', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
-    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever, plus meeting summaries'] },
+    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever', 'Bigger team tasks: 5 at a time, 40 parts each'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
-    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own', 'Future mode: a starry, glowing look'] },
+    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '2,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own', 'Pro tools: room recaps, search across rooms, hand-offs, flowcharts', 'Themes, including Future mode'] },
 ];
 // o: { current, billing (from /api/billing, or null), period, onPick(id), busy }
 function planCards(o) {
@@ -3224,13 +3234,13 @@ function planCards(o) {
     const free1 = p.firstFree && freeN > 0 && !subscribed; // someone already on a paid plan (Pro too) is not offered the free Plus month
     let label, disabled = Boolean(o.busy);
     if (b?.comp) { label = mine ? 'Your plan (given)' : 'Not needed'; disabled = true; }
-    else if (soon) { label = 'Coming soon'; disabled = true; }
+    else if (soon) { label = 'Not open yet'; disabled = true; }
     else if (mine && !o.allowSame) { label = 'Current plan'; disabled = true; }
     else if (subscribed && p.id !== b.plan) label = p.id === 'free' ? 'Cancel in billing' : 'Switch in billing';
     else label = 'Choose ' + p.name;
     return h('section', { class: 'plancard' + (p.popular ? ' popular' : '') + (p.dark ? ' darkcard' : '') + (mine ? ' mine' : ''), 'aria-label': p.name + ' plan' },
       p.popular ? h('span', { class: 'planpop' }, 'MOST POPULAR') : null,
-      h('h3', {}, p.name, soon ? h('span', { class: 'plansoon' }, 'Coming soon') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
+      h('h3', {}, p.name, soon ? h('span', { class: 'plansoon' }, 'Not open yet') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
       h('p', { class: 'muted small' }, p.sub),
       h('div', { class: 'planprice' },
         h('span', { class: 'amt' + (free1 ? ' struck' : '') }, p.price[o.period || 'month']), h('span', { class: 'per' + (free1 ? ' struck' : '') }, p.per[o.period || 'month']),
@@ -3273,7 +3283,7 @@ async function renderPlanPicker(next) {
       h('p', { class: 'label' }, 'WELCOME, ' + String(state.user.name || '').toUpperCase()),
       h('h1', {}, 'Choose your plan'),
       h('p', { class: 'muted' }, billing?.available ? 'Start free, or pick Plus or Pro. You can change your plan any time from your account menu.'
-        : 'Everything is free during launch. Plus and Pro are coming soon, and you can change your plan any time from your account menu.'),
+        : 'Free is open today. Plus and Pro are not for sale yet, so you cannot be charged. You can change your plan any time from your account menu.'),
       testLine(billing), cards, err));
 }
 
@@ -3306,7 +3316,7 @@ async function planDialog(note = '') {
       h('h2', {}, 'Your plan: ' + (PLAN_NAMES[current] || 'Free') + (b?.available && b.period ? (b.period === 'year' ? ', yearly' : ', monthly') : '')),
       note ? h('p', { class: 'okline' }, note) : null,
       status,
-      b?.available ? null : h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
+      b?.available ? null : h('p', { class: 'muted small' }, 'Free is open today. Plus and Pro are not for sale yet, so you cannot be charged.'),
       b?.ai ? h('p', { class: 'small' }, `AI replies this month: ${b.ai.used_month} of ${b.ai.allowance}` + (b.ai.topup_left ? `, plus ${b.ai.topup_left} from top-ups` : '') + `. Today: ${b.ai.used_today} of ${b.ai.daily}.`) : null,
       testLine(b),
       b?.available && b.plan === 'free' ? periodSwitch(period, (p) => { period = p; draw(); }) : null,
@@ -3318,7 +3328,7 @@ async function planDialog(note = '') {
         h('div', {}, h('strong', {}, 'Top up AI replies'),
           h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.' + (b?.topup_replies ? ` You have bought ${b.topup_replies} extra replies.` : ''))),
         b?.available && b.plan === 'pro' ? h('button', { type: 'button', class: 'primary', onclick: run(() => toStripe('/api/billing/topup')) }, 'Buy 500 replies')
-          : h('button', { type: 'button', disabled: true }, b?.available ? 'Pro only' : 'Coming soon')),
+          : h('button', { type: 'button', disabled: true }, b?.available ? 'Pro only' : 'Not open yet')),
       b?.can_manage && b.available ? h('div', { class: 'row' }, h('button', { type: 'button', onclick: run(() => toStripe('/api/billing/portal')) }, 'Manage billing'),
         h('span', { class: 'muted small' }, 'Change card, see invoices, switch plans or cancel, on Stripe\'s secure page.')) : null);
   };
@@ -3992,7 +4002,7 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Pro AIs'),
       h('p', { class: 'muted' }, 'Included with Pro: no API key needed. Check the ones you want, then press Done. Summon brings in the ones you checked.'),
       h('div', { class: 'stack proais' }, boxes.map((b) => b.row)),
-      h('p', { class: 'muted small' }, 'Replies come out of your Pro plan\'s 1,000 a month. Unchecking one removes it, and it leaves any room it is in.'),
+      h('p', { class: 'muted small' }, 'Replies come out of your Pro plan\'s monthly AI replies. Unchecking one removes it, and it leaves any room it is in.'),
       msg, h('div', { class: 'row' }, done, h('button', { onclick: () => dialog.close() }, 'Cancel'))));
     if (!dialog.open) dialog.showModal();
   }
@@ -4270,7 +4280,7 @@ async function renderRoom(roomId, rooms, notice) {
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
   let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
   // The Work board shows when the room has anything for it: the task list (Pro, or tasks already there), Super Collab, or Pro recaps.
-  const workShown = () => (pref('tasks') && (isPro() || (view.room.tasks || []).length > 0)) || Boolean(view.room.board) || (pref('recap') && isPro());
+  const workShown = () => pref('tasks') || Boolean(view.room.board) || (pref('recap') && isPro()); // the task list is on every plan
   // Something opened from inside the Work board (a team task, the room memory, a recap) comes back to the board when it closes.
   const fromWork = (fn) => (...a) => {
     const back = workOpen; if (back && dialog.open) dialog.close();
@@ -4287,7 +4297,7 @@ async function renderRoom(roomId, rooms, notice) {
   const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
   function drawWork() {
-    const can = isPro(), today = workToday();
+    const can = true, today = workToday(); // every plan can edit tasks; recaps stay Pro
     const tasks = (view.room.tasks || []).map((t) => ({ ...t, late: Boolean(t.due && !t.done && t.due < today) }));
     const b = view.room.board, kidsOf = (id) => (b ? b.tasks.filter((t) => t.parent === id) : []);
     // Team-task parts count as work too: verified is done, being checked is nearly there, claimed is under way.
@@ -4791,7 +4801,7 @@ async function openSetup({ agent = null, refresh }) {
       const ready = b.plan === 'pro';
       fill(proBox, h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, `Use 2Bot2's ${chosen.name.replace(/^API /, '')} (Pro)`),
-          h('p', { class: 'muted small' }, ready ? 'No API key needed: replies come out of your Pro plan\'s 1,000 a month.' : 'Included with Pro: no API key needed. Open Plan in your account menu to upgrade.')),
+          h('p', { class: 'muted small' }, ready ? 'No API key needed: replies come out of your Pro plan\'s monthly AI replies.' : 'Included with Pro: no API key needed. Open Plan in your account menu to upgrade.')),
         h('button', { type: 'button', class: ready ? 'primary' : '', disabled: !ready, onclick: async () => {
           msg.textContent = '';
           try {
