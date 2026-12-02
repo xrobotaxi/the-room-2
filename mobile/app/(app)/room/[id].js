@@ -38,6 +38,15 @@ function Who({ name, provider, state, note, action, userId, v }) {
   );
 }
 
+// A join/leave notice that hides itself after a few seconds. It owns its own timer, so the list never re-renders on a clock.
+function SystemNotice({ m }) {
+  const left = 12000 - (Date.now() - Date.parse(m.at));
+  const [show, setShow] = useState(left > 0);
+  useEffect(() => { if (!show) return; const t = setTimeout(() => setShow(false), Math.max(0, left)); return () => clearTimeout(t); }, []);
+  if (!show) return null;
+  return <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text>;
+}
+
 export default function Room() {
   const { id, m: jumpId } = useLocalSearchParams();
   const { user } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
@@ -79,8 +88,6 @@ export default function Room() {
 
   // Pictures, videos and files wait above the message bar until Send, like on the website.
   // Join, leave and dismiss notices are only shown for a few seconds. A clock tick makes them go away on their own.
-  const [tick, setTick] = useState(0); useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 2000); return () => clearInterval(t); }, []);
-  const fresh = (m) => Date.now() - Date.parse(m.at) < 12000;
   const [staged, setStaged] = useState([]); const [sending, setSending] = useState(false);
   const addStaged = (list) => setStaged((s) => [...s, ...list].slice(0, 10));
   const pickMedia = async () => {
@@ -192,10 +199,10 @@ export default function Room() {
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (stick.current && !jumpOn.current) list.current?.scrollToEnd({ animated: false }); }} onScrollBeginDrag={() => { stick.current = false; }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} onContentSizeChange={() => { if (stick.current && !jumpOn.current) list.current?.scrollToEnd({ animated: false }); }} onScrollBeginDrag={() => { stick.current = false; }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
-          if (m.kind === 'system') return fresh(m) ? <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text> : null;
+          if (m.kind === 'system') return <SystemNotice m={m} />;
           const col = colorOf(m); const ai = m.kind === 'agent';
           return (
             <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line, backgroundColor: m.id === hl ? C.accent + '33' : 'transparent', borderRadius: m.id === hl ? 12 : 0, marginHorizontal: m.id === hl ? -8 : 0, paddingHorizontal: m.id === hl ? 8 : 0 }}>
