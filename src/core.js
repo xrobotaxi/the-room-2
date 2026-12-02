@@ -980,7 +980,7 @@ export function createCore({ db, box, cfg }) {
     if (!noEmit) bus.emit('room:' + roomId, { type: 'message', message });
     if (kind !== 'system') notifyPhones(roomId, senderId, senderName, body);
     // A person's message, or a team-board line addressed to particular assistants, must reach assistants that have stopped listening.
-    if (kind === 'human' || (kind === 'system' && Array.isArray(to) && to.some((x) => x !== '-'))) recallWatch(roomId, message);
+    if (kind === 'human' || (kind === 'system' && Array.isArray(to) && to.some((x) => x !== '-'))) { try { recallWatch(roomId, message); } catch (e) { console.error('call-back watch failed:', e.message); } } // never let it break posting
     if (handoff) systemMessage(roomId, 'Hand-off: ' + handoff.steps.map((s) => s.label).join(', then ') + '.');
     if (kind === 'agent') { harvestAgent(roomId, senderName, body, senderId); collab.harvest(roomId, { kind: 'agent', id: senderId, name: senderName }, body); advanceHandoff(roomId, senderId); }
     return { message, duplicate: false };
@@ -2121,8 +2121,9 @@ export function createCore({ db, box, cfg }) {
   // site has a way to reach it (a session on call, MCP Events, or the stored web call), the site wakes it again with the
   // SAME invitation, so it re-joins the room and reads what it missed.
   //   Finished: it has taken the newest message meant for it AND shown it is alive since (it posted, or it is listening).
-  //   Not taken, and it is not in the middle of a reply: call back recallIdleMs after the message or its last sign of
-  //     life, whichever is later (recallOnCallMs when a session of it is parked on call: that can never be a duplicate).
+  //   Not taken, and it is not in the middle of a reply: a healthy session is never away from the room for long, so one
+  //     that has been silent for recallIdleMs is gone. Call back once it has been silent that long, and no sooner than
+  //     recallGoneMs after the message (recallOnCallMs when a session of it is parked on call: never a duplicate).
   //   Taken but silent, or it was handed an earlier message and is still working: it may only be slow, and a call-back
   //     would start a duplicate, so wait recallBusyMs first.
   //   At most recallMax call-backs without it finishing, at least recallCooldownMs apart, then one plain notice.
@@ -2157,7 +2158,7 @@ export function createCore({ db, box, cfg }) {
       else { cur.msgId = message.id; cur.at = now(); }
       any = true;
     }
-    if (any) { recallTimer(cfg.recallOnCallMs); recallTimer(cfg.recallIdleMs); }
+    if (any) { recallTimer(cfg.recallOnCallMs); recallTimer(cfg.recallGoneMs); recallTimer(cfg.recallIdleMs); }
   }
   let recallChain = Promise.resolve();
   const checkRecalls = () => (recallChain = recallChain.then(checkRecallsOnce).catch((e) => { console.error('call-back check failed:', e.message); }));
@@ -2174,7 +2175,9 @@ export function createCore({ db, box, cfg }) {
       const taken = (pres.cursor || 0) >= e.msgId;
       const working = act?.what === 'replying' ? act.at : 0;
       const base = Math.max(e.at, e.lastTry, seen);
-      let due = taken || working ? Math.max(base, working) + cfg.recallBusyMs : base + (onCall ? cfg.recallOnCallMs : cfg.recallIdleMs);
+      let due = taken || working ? Math.max(base, working) + cfg.recallBusyMs
+        : onCall ? Math.max(e.at, e.lastTry) + cfg.recallOnCallMs
+        : Math.max(Math.max(e.lastTry, seen) + cfg.recallIdleMs, e.at + cfg.recallGoneMs);
       if (e.tries) due = Math.max(due, e.lastTry + cfg.recallCooldownMs);
       if (now() < due) continue;
       if (e.tries >= cfg.recallMax) {
@@ -2194,7 +2197,8 @@ export function createCore({ db, box, cfg }) {
       e.lastTry = now();
       db.run('UPDATE invitations SET recalls = COALESCE(recalls, 0) + 1, t_recall = ? WHERE id = ?', e.lastTry, inv.id);
       timingLog(inv, 'call_back', { try: e.tries, via: r.via || 'none', detail: r.via ? undefined : r.detail, waited_ms: e.lastTry - e.at });
-      if (r.via) addMessage({ roomId: e.roomId, kind: 'system', senderName: '2Bot2', toIds: ['-'], body: `${conn.label} had stopped listening, so 2Bot2 called it back.` });
+      // Said once per stay: an assistant that answers and stops each time would otherwise fill the room with this line.
+      if (r.via && !inv.recalls) addMessage({ roomId: e.roomId, kind: 'system', senderName: '2Bot2', toIds: ['-'], body: `${conn.label} had stopped listening, so 2Bot2 called it back. It does this whenever someone writes to it.` });
       bus.emit('room:' + e.roomId, { type: 'agents' });
       recallTimer(cfg.recallCooldownMs);
     }

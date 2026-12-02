@@ -57,9 +57,10 @@ export function createApp(options = {}) {
     // Call back: an assistant in a room that stopped listening is woken again when a person writes to it (see core.js).
     // RECALL=off | preview | on. "preview" calls back only assistants whose owner is in PREVIEW_EMAILS.
     recall: String(options.recall ?? process.env.RECALL ?? 'preview').toLowerCase(),
-    recallIdleMs: options.recallIdleMs ?? 30_000,       // not listening and not working: call back this long after the message
+    recallIdleMs: options.recallIdleMs ?? 30_000,       // silent toward the room for this long (and not working on a reply): it is gone
+    recallGoneMs: options.recallGoneMs ?? 8_000,        // ...and never sooner than this after the message
     recallOnCallMs: options.recallOnCallMs ?? 4_000,    // a session of it is parked on call: this soon
-    recallBusyMs: options.recallBusyMs ?? 150_000,      // it was handed a message and went silent: give it this long first
+    recallBusyMs: options.recallBusyMs ?? 300_000,      // it was handed a message and went silent: give it this long first
     recallCooldownMs: options.recallCooldownMs ?? 90_000, // between two call-backs
     recallMax: options.recallMax ?? 2,                  // call-backs without hearing from it, then one notice
     // Live usage bars are experimental: only these accounts see them (comma-separated emails in USAGE_METER_EMAILS).

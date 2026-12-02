@@ -10,12 +10,12 @@ import { createApp } from '../src/app.js';
 
 let app, base, dataDir;
 const logLines = [];
-const IDLE = 120, ONCALL = 40, BUSY = 500, COOL = 150;
+const IDLE = 120, GONE = 60, ONCALL = 40, BUSY = 500, COOL = 150;
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-callback-'));
   app = createApp({ port: 0, dataDir, allowPrivateCallbacks: true, onCallGraceMs: 50, mail: null, agentMinGapMs: 0, retryDelaysMs: [10, 10], log: (l) => logLines.push(l),
-    recall: 'preview', previewEmails: ['ed@example.com'], recallIdleMs: IDLE, recallOnCallMs: ONCALL, recallBusyMs: BUSY, recallCooldownMs: COOL, recallMax: 2,
+    recall: 'preview', previewEmails: ['ed@example.com'], recallIdleMs: IDLE, recallGoneMs: GONE, recallOnCallMs: ONCALL, recallBusyMs: BUSY, recallCooldownMs: COOL, recallMax: 2,
     masterKey: crypto.randomBytes(32).toString('base64') });
   base = `http://127.0.0.1:${await app.listen()}`;
   app.cfg.publicUrl = base;
@@ -280,4 +280,27 @@ test('a team-board line addressed to an assistant that stopped listening calls i
     assert.equal(bell.received.length, 2, 'the lead is called back for its board line');
     assert.equal(bell2.received.length, 1, 'a line meant for the lead calls nobody else back');
   } finally { bell.close(); bell2.close(); app.db.run('UPDATE users SET plan_comp = NULL WHERE id = ?', me.id); }
+});
+
+test('an assistant that has been silent for a while is called back within moments of the message; the notice is said once per stay', async () => {
+  const { ed, room, ai, bell, inv } = await roomWithBell('Long gone', 'Qwen');
+  try {
+    await sleep(IDLE + 30); // it joined and has not been heard from since
+    await ed.post(`/api/rooms/${room.id}/messages`, { text: 'First' });
+    await app.core.checkRecalls();
+    assert.equal(bell.received.length, 1, 'not in the same instant');
+    await sleep(GONE + 30); await app.core.checkRecalls();
+    assert.equal(bell.received.length, 2, 'called back after the short wait, not the long one');
+    // It answers once and stops, again and again: each new message brings it back, and the room is told only the first time.
+    for (const [i, text] of ['Second', 'Third'].entries()) {
+      await ai.bot.tool('rooms_join', { room: room.id, invitation_id: inv });
+      await ai.bot.tool('rooms_post', { room: room.id, text: 'Answer ' + i });
+      await sleep(IDLE + 30);
+      await ed.post(`/api/rooms/${room.id}/messages`, { text });
+      await sleep(GONE + 30); await app.core.checkRecalls();
+      assert.equal(bell.received.length, 3 + i);
+    }
+    assert.equal((await sys(ed, room.id, /Qwen had stopped listening, so 2Bot2 called it back/)).length, 1);
+    assert.equal((await sys(ed, room.id, /not answering/)).length, 0);
+  } finally { bell.close(); }
 });
