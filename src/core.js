@@ -298,8 +298,18 @@ export function createCore({ db, box, cfg }) {
     return { id, name, role: 'owner' };
   }
 
-  const listRooms = (user) => db.all(
-    "SELECT r.id, r.name, m.role, (SELECT u.name FROM room_members om JOIN users u ON u.id = om.user_id WHERE om.room_id = r.id AND om.role = 'owner' LIMIT 1) AS owner_name FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? ORDER BY r.created ASC, r.rowid ASC", user.id);
+  // The rooms a person is in. For accounts trying new features it also says how many AI assistants are in each room right now
+  // (the same count as the "AIs online" line in the room), so the list can show which rooms are busy.
+  function listRooms(user) {
+    const rooms = db.all(
+      "SELECT r.id, r.name, m.role, (SELECT u.name FROM room_members om JOIN users u ON u.id = om.user_id WHERE om.room_id = r.id AND om.role = 'owner' LIMIT 1) AS owner_name FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? ORDER BY r.created ASC, r.rowid ASC", user.id);
+    if (!roomAisOn(user) || !rooms.length) return rooms;
+    const here = new Map(db.all(
+      `SELECT p.room_id AS id, COUNT(*) AS n FROM presence p JOIN connections c ON c.id = p.connection_id JOIN room_members m ON m.room_id = p.room_id AND m.user_id = ?
+       WHERE p.left_at IS NULL AND c.revoked IS NULL AND p.last_seen > ? GROUP BY p.room_id`, user.id, now() - PRESENCE_FRESH_MS).map((r) => [r.id, r.n]));
+    return rooms.map((r) => ({ ...r, ais_here: here.get(r.id) || 0 }));
+  }
+  const roomAisOn = (user) => isAdmin(user) || previewOn(user); // being tried on the owner's accounts first
 
   function requireMember(user, roomId) {
     const room = db.get(
