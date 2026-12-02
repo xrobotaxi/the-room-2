@@ -7,6 +7,7 @@ import { Session } from '../lib/session';
 import { registerForPush } from '../lib/push';
 import { get, loadCookie } from '../lib/api';
 import { C, loadTheme, saveTheme, PRO_THEMES } from '../lib/theme';
+import { CallProvider } from '../components/CallHost';
 
 export default function Root() {
   const [user, setUser] = useState(undefined); // undefined = still checking, null = signed out
@@ -36,7 +37,10 @@ export default function Root() {
       <StatusBar style="light" />
       {/* The screens slide over a backdrop; without this it is the light default and flashes white at the edge. */}
       <ThemeProvider value={{ ...DarkTheme, colors: { ...DarkTheme.colors, background: C.bg, card: C.bg, border: C.line } }}>
+      {/* A voice call lives above the screens, so it keeps going while you move around the app. */}
+      <CallProvider user={user}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />
+      </CallProvider>
       </ThemeProvider>
     </Session.Provider>
     </View>

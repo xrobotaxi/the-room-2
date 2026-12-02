@@ -11,6 +11,7 @@ import { useSession } from '../../../lib/session';
 import { C } from '../../../lib/theme';
 import { allAgents, inRoom, markSeen, clock } from '../../../lib/rooms';
 import { Avatar, IconButton, Button, Glow, ErrorText, Icon } from '../../../components/ui';
+import { useCall } from '../../../components/CallHost';
 
 const STAYS = [['10', '10 min'], ['30', '30 min'], ['60', '1 hour'], ['task', 'Until done']];
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -148,7 +149,8 @@ export default function Room() {
   // Voice: who is in the call, and whether someone in it is ringing this person right now.
   const voice = view?.room?.voice || null; const inCall = voice?.peers?.length || 0;
   const ringMe = (voice?.rings || []).find((r) => r.to === user?.id) || null;
-  const openCall = (ring) => router.push(`/call/${id}${ring ? '?ring=1' : ''}`);
+  const call = useCall(); const onCall = call.on && call.roomId === id; // this phone is in this room's call
+  const openCall = (ring) => call.start(id, ring);
   const ringFrom = ringMe?.from || '';
   useEffect(() => { if (ringFrom) Vibration.vibrate([0, 500, 400, 500, 400, 500]); }, [ringFrom]); // buzz once when a ring starts
   const decline = async () => { try { await post(`/rooms/${id}/voice/decline`, { from: ringFrom }); load(); } catch (e) { setErr(e.message); } };
@@ -166,8 +168,8 @@ export default function Room() {
             <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{view ? `${here ? `${here} ${here === 1 ? 'AI' : 'AIs'} · ` : ''}${people} ${people === 1 ? 'person' : 'people'}` : ' '}</Text>
           </View>
         </View>
-        {/* Voice calling is a test feature: the server only sends `voice` for rooms that have it, so the button only shows there. The call opens on its own screen inside the app. */}
-        {voice ? <IconButton icon="phone" label={inCall ? 'Call in progress. Join the call' : 'Call this room'} filled={Boolean(inCall)} onPress={() => openCall(!inCall && !ringMe)} /> : null}
+        {/* Voice calling is a test feature: the server only sends `voice` for rooms that have it, so the button only shows there. The call opens inside the app and keeps going when you come back to the chat (components/CallHost.js). */}
+        {voice ? <IconButton icon="phone" label={onCall ? 'You are in the call. Open the call screen' : inCall ? 'Call in progress. Join the call' : 'Call this room'} filled={Boolean(inCall)} onPress={() => openCall(!onCall && !inCall && !ringMe)} /> : null}
         <IconButton icon="board" label="Work board" onPress={() => router.push(`/board/${id}`)} />
         <IconButton icon="people" label="People and AIs in this room" filled onPress={() => setPanel(true)} />
       </View>
