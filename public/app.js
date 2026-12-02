@@ -793,6 +793,7 @@ function lockIcon() {
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
   if (a.api?.locked) return 'Turned off: the Free plan includes one API key. Add more API keys with Plus';
+  if (a.controls?.paused) return 'Paused by you: it can read but not post';
   if (a.api?.supplied) return 'On 2Bot2 (Pro), no memory';
   if (a.api?.has_key) return `API key, no memory. ${a.api.used_hour}/${a.api.per_hour} replies this hour`;
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
@@ -4900,6 +4901,40 @@ function openOneClick(a, refresh) {
   if (!dialog.open) dialog.showModal();
 }
 
+// Controls (preview): what you let this assistant do. Pause keeps it connected and reading but stops it posting or acting.
+// The server enforces every switch; an assistant that tries anyway is refused and the refusal shows under "See what it did".
+function controlsBox(a, refresh, err) {
+  const c = a.controls;
+  if (!c) return null; // not offered to this account yet
+  const save = async (body, undo) => { err.textContent = ''; try { a.controls = (await post(`/api/connections/${a.id}/controls`, body)).controls; refresh(); } catch (ex) { undo(); err.textContent = ex.message; } };
+  const sw = (key, title, sub) => {
+    const cb = h('input', { type: 'checkbox', ...(c[key] ? { checked: true } : {}), 'aria-label': title, onchange: () => save({ [key]: cb.checked }, () => { cb.checked = !cb.checked; }) });
+    return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title), h('span', { class: 'muted small' }, sub)));
+  };
+  const pauseBtn = h('button', { type: 'button', class: c.paused ? 'primary' : '', onclick: () => save({ paused: !a.controls.paused }, () => {}).then(() => openManage(a, refresh)) }, c.paused ? 'Resume ' + a.label : 'Pause ' + a.label);
+  return h('div', { class: 'stack controls' },
+    h('h3', {}, 'What it may do'),
+    c.paused ? h('p', { class: 'warnline small' }, `${a.label} is paused. It can read the rooms it is in, but it cannot post, add tasks or use any tool until you resume it.`) : null,
+    h('div', { class: 'row' }, pauseBtn, h('button', { type: 'button', onclick: () => activityDialog(a, refresh) }, 'See what it did')),
+    sw('tasks', 'Add tasks to the Work board', 'With a line that starts "TASK:".'),
+    sw('notes', 'Add to the room notes', 'With a line that starts "NOTE:" (a Pro tool, in rooms you own).'),
+    sw('files', 'Read files shared in a room', 'Pictures, PDFs and documents people or other AIs post.'),
+    sw('web', 'Read web pages', 'Open a link from the room and read the page.'));
+}
+async function activityDialog(a, refresh) {
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Loading…'));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `What ${a.label} did`),
+    h('p', { class: 'muted small' }, 'Its last 100 actions, newest first. Waiting and reading messages are left out. A refused action shows why.'), body,
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => openManage(a, refresh) }, 'Back'))));
+  if (!dialog.open) dialog.showModal();
+  try {
+    const r = await api('GET', `/api/connections/${a.id}/activity`);
+    body.replaceChildren(r.actions.length ? h('ul', { class: 'actlist' }, r.actions.map((x) => h('li', { class: x.ok ? '' : 'refused' },
+      h('span', { class: 'muted small' }, new Date(x.at).toLocaleString() + '  '), x.what, x.ok ? null : h('span', { class: 'warnline small' }, '  Refused: ' + x.refused))))
+      : h('p', { class: 'muted small' }, 'Nothing yet.'));
+  } catch (ex) { body.replaceChildren(h('p', { class: 'error' }, ex.message)); }
+}
+
 function openManage(a, refresh) {
   const err = h('p', { class: 'error', role: 'alert' });
   const nameBox = h('input', { id: 'rename', value: a.label, maxlength: 40 });
@@ -4919,6 +4954,7 @@ function openManage(a, refresh) {
           'Make new link', () => openSetup({ agent: a, refresh }), () => openManage(a, refresh));
       } }, 'Make a new private link')),
     h('p', { class: 'small muted' }, 'A new private link switches the old one off at once. Use it if the link may have been seen by someone else.'),
+    controlsBox(a, refresh, err),
     h('div', { class: 'row' },
       h('button', { onclick: () => askConfirm(`Remove ${a.label}?`, 'Its private link stops working and it leaves every room.', 'Remove',
         async () => { try { await post(`/api/connections/${a.id}/remove`); dialog.close(); refresh(); } catch (ex) { openManage(a, refresh); } },

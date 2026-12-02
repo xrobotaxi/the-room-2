@@ -2458,3 +2458,8 @@ body.heroes[data-hfx="off"] .hframe .ly-mist2 { display: none; }
 body.heroes[data-hfx="full"] .hframe .ly-ash { display: block; }
 .hframe .ly-ash i { position: absolute; width: var(--s); aspect-ratio: 1; border-radius: 50%; background: rgba(215, 215, 220, .7); animation: hash var(--t) linear infinite; }
 @keyframes hash { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: .7; } 85% { opacity: .5; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
+
+/* Controls (what an assistant may do) and its activity list */
+.controls { border-top: 1px solid var(--line, #e5e5ea); padding-top: 12px; }
+.actlist { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow: auto; display: grid; gap: 6px; }
+.actlist li.refused { font-weight: 600; }

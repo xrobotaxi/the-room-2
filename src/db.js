@@ -250,6 +250,8 @@ export function openDb(dataDir) {
   addCol('connections', 'tools_reported', 'TEXT'); addCol('connections', 'tools_reported_at', 'INTEGER');
   // Added later (OAuth): how a connection signs in ('oauth'; null = a private link) and which registered app it belongs to.
   addCol('connections', 'auth', 'TEXT'); addCol('connections', 'oauth_client', 'TEXT');
+  // Controls: what its owner lets this assistant do (JSON: paused, tasks, notes, files, web). Nothing stored means everything allowed.
+  addCol('connections', 'perms', 'TEXT');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);
