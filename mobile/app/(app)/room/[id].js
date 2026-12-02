@@ -64,9 +64,12 @@ export default function Room() {
     (async () => { try { const r = await get(`/rooms/${id}/around/${jumpId}`); if (live) { setJump(r.messages); setHl(Number(jumpId)); setTimeout(() => setHl(null), 4000); } } catch (e) { jumpOn.current = false; } })();
     return () => { live = false; };
   }, [id, jumpId]);
-  const shownMsgs = jump || view?.messages || [];
-  useEffect(() => { if (!jump) return; const i = jump.findIndex((x) => x.id === Number(jumpId)); if (i >= 0) setTimeout(() => list.current?.scrollToIndex({ index: i, viewPosition: 0.25, animated: false }), 120); }, [jump]);
-  const backToLatest = () => { jumpOn.current = false; setJump(null); setHl(null); stick.current = true; setTimeout(() => list.current?.scrollToEnd({ animated: false }), 80); };
+  // The list is anchored at the bottom (newest first, drawn upside down), so it never has to chase the end as messages load.
+  // Notices that are no longer on screen are left out, so no row is ever empty.
+  const baseMsgs = jump || view?.messages;
+  const shownMsgs = useMemo(() => (baseMsgs || []).filter((m) => m.kind !== 'system' || (!/\bjoined\.$/.test(m.text || '') && Date.now() - Date.parse(m.at) < 12000)).reverse(), [baseMsgs]);
+  useEffect(() => { if (!jump) return; const i = shownMsgs.findIndex((x) => x.id === Number(jumpId)); if (i >= 0) setTimeout(() => list.current?.scrollToIndex({ index: i, viewPosition: 0.5, animated: false }), 120); }, [jump]);
+  const backToLatest = () => { jumpOn.current = false; setJump(null); setHl(null); stick.current = true; setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: false }), 80); };
   // The top bar floats over the chat, so words scroll up behind it and fade out. headH is its measured height.
   const [headH, setHeadH] = useState(120); const [kb, setKb] = useState(false);
   // The message box tracks its own text height, so it shrinks back when text is deleted or sent.
@@ -77,7 +80,8 @@ export default function Room() {
     const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
     return () => { a.remove(); b.remove(); };
   }, []);
-  const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView(v); setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
+  const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView((old) => (old && String(old.room?.id) === String(v.room?.id) && JSON.stringify(old.messages) === JSON.stringify(v.messages) ? { ...v, messages: old.messages } : v)); // unchanged messages keep the same list, so the chat is not redrawn every 3 seconds
+      setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
   // New messages arrive by asking the server every few seconds while the room is open.
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
   useEffect(() => { const n = view?.messages?.length || 0; if (jumpOn.current) { lastCount.current = n; return; } if (n !== lastCount.current) { const firstLoad = lastCount.current === 0; lastCount.current = n; if (firstLoad) stick.current = true; } }, [view]);
@@ -128,9 +132,9 @@ export default function Room() {
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri); else setErr('This file cannot be opened on this phone.');
     } catch (e) { setErr('That file did not open. ' + (e.message || '')); }
   };
-  const nearEnd = (e) => { const m = e.nativeEvent; stick.current = m.contentSize.height - m.contentOffset.y - m.layoutMeasurement.height < 140; }; // only the person's own scrolling decides this, never the list's own jumps
+  const nearEnd = (e) => { const m = e.nativeEvent; stick.current = m.contentOffset.y < 140; }; // only the person's own scrolling decides this, never the list's own jumps
   const send = async () => {
-    stick.current = true;
+    stick.current = true; list.current?.scrollToOffset({ offset: 0, animated: false }); // sending always brings the newest message into view
     if (jumpOn.current) backToLatest();
     if (staged.length) {
       if (sending) return; setSending(true); setErr('');
@@ -203,13 +207,13 @@ export default function Room() {
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} onContentSizeChange={() => { if (stick.current && !jumpOn.current) list.current?.scrollToEnd({ animated: false }); }} onScrollBeginDrag={() => { stick.current = false; }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} inverted={shownMsgs.length > 0} maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 140 }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: shownMsgs.length ? 4 : headH + 6, paddingBottom: shownMsgs.length ? headH + 6 : 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
           if (m.kind === 'system') return <SystemNotice m={m} />;
           const col = colorOf(m); const ai = m.kind === 'agent';
           return (
-            <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line, backgroundColor: m.id === hl ? C.accent + '33' : 'transparent', borderRadius: m.id === hl ? 12 : 0, marginHorizontal: m.id === hl ? -8 : 0, paddingHorizontal: m.id === hl ? 8 : 0 }}>
+            <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index < shownMsgs.length - 1 ? 1 : 0, borderTopColor: C.line, backgroundColor: m.id === hl ? C.accent + '33' : 'transparent', borderRadius: m.id === hl ? 12 : 0, marginHorizontal: m.id === hl ? -8 : 0, paddingHorizontal: m.id === hl ? 8 : 0 }}>
               <Avatar name={m.from} provider={ai ? m.provider || 'ai' : null} userId={m.kind === 'human' ? m.sender_id : null} v={m.kind === 'human' ? (m.sender_id === user?.id ? user?.avatar_v : (view?.members || []).find((p) => p.id === m.sender_id)?.avatar_v) : null} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
