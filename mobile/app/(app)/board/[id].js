@@ -8,6 +8,8 @@ import { IconButton, Icon, Button, Glow, ErrorText } from '../../../components/u
 import { allAgents } from '../../../lib/rooms';
 
 const STATUS = { todo: ['To do', '#2a2c36', '#d5d8e0'], doing: ['In progress', '#1b2a4d', '#9dbcff'], done: ['Done', '#173524', '#7fdca6'] };
+const TEAM = '__team'; // "The AI team": starts a Super Collab team task instead of a plain task.
+const addDay = (days) => { const d = new Date(today() + 'T12:00:00'); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
 const statusOf = (t) => (t.done ? 'done' : t.status === 'doing' || t.pct > 0 ? 'doing' : 'todo');
 const pctOf = (t) => (t.done ? 100 : Math.max(0, Math.min(100, Number(t.pct) || 0)));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -27,12 +29,29 @@ export default function Board() {
   const { id } = useLocalSearchParams(); const router = useRouter(); const pad = useSafeAreaInsets();
   const [room, setRoom] = useState(null); const [tasks, setTasks] = useState([]); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false); const [text, setText] = useState('');
+  const [addOwner, setAddOwner] = useState(''); const [addDue, setAddDue] = useState('');
   const [members, setMembers] = useState([]); const [ais, setAis] = useState([]);
   const [ed, setEd] = useState(null); // the task being edited: { id, text, owner, due, status, pct }
   const [saving, setSaving] = useState(false);
   const load = useCallback(async () => { setBusy(true); try { const v = await get(`/rooms/${id}`); setRoom(v.room); setTasks(v.room.tasks || []); setMembers((v.members || []).map((p) => p.name)); setAis([...new Set(allAgents(v).map((a) => a.label))]); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, [id]);
   useEffect(() => { load(); }, [load]);
-  const add = async () => { const t = text.trim(); if (!t) return; try { setTasks((await post(`/rooms/${id}/tasks`, { text: t })).tasks); setText(''); setAdding(false); setErr(''); } catch (e) { setErr(e.message); setAdding(false); } };
+  const closeAdd = () => { setAdding(false); setText(''); setAddOwner(''); setAddDue(''); };
+  const add = async () => {
+    const t = text.trim(); if (!t) return;
+    try {
+      if (addOwner === TEAM) {
+        // Same as the website: a team task is started on the board, and the lead splits it up.
+        const v = await post(`/rooms/${id}/board`, { action: 'start', title: t });
+        setRoom((r) => ({ ...r, board: v.board }));
+      } else {
+        let list = (await post(`/rooms/${id}/tasks`, { text: t, ...(addOwner ? { owner: addOwner } : {}) })).tasks;
+        const made = list.filter((x) => x.text === t && !x.done).pop();
+        if (made && addDue) list = (await post(`/rooms/${id}/tasks/${made.id}/update`, { due: addDue })).tasks;
+        setTasks(list);
+      }
+      closeAdd(); setErr('');
+    } catch (e) { setErr(e.message); setAdding(false); }
+  };
   const toggle = async (t) => { try { setTasks((await post(`/rooms/${id}/tasks/${t.id}/toggle`)).tasks); setErr(''); } catch (e) { setErr(e.message); } };
 
   const open = (t) => setEd({ id: t.id, text: t.text, owner: t.owner || '', due: t.due || '', status: statusOf(t), pct: pctOf(t) });
@@ -96,14 +115,45 @@ export default function Board() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13, flexShrink: 1 }}>{t.owner || 'Nobody yet'} · {t.done ? 'finished' : dueText(t.due)}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{pctOf(t)}%</Text></View>
             </Pressable>
           </View>); })}
+        {(room?.board?.tasks || []).filter((t) => !t.parent).length ? (
+          <>
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>AI team tasks</Text>
+            {(room.board.tasks || []).filter((t) => !t.parent).map((t) => (
+              <View key={t.id} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ color: C.text, fontSize: 15, fontWeight: '600', flex: 1 }}>{t.title}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '600', borderRadius: 8, paddingVertical: 2, paddingHorizontal: 8, overflow: 'hidden', backgroundColor: '#1b2a4d', color: '#9dbcff' }}>{t.status === 'verified' ? 'Verified' : 'AI team'}</Text>
+                </View>
+                <Text style={{ color: C.mute, fontSize: 13 }}>{t.owner || t.lead || 'Nobody yet'} · {t.pct || 0}%</Text>
+              </View>))}
+          </>
+        ) : null}
       </ScrollView>
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, padding: 20, gap: 14 }}>
             <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700' }}>Add a task</Text>
             <TextInput accessibilityLabel="Task" autoFocus style={{ height: 50, borderRadius: 14, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.bg, color: C.text, fontSize: 16, paddingHorizontal: 16 }} placeholder="What needs doing?" placeholderTextColor="#7d818d" value={text} onChangeText={setText} onSubmitEditing={add} returnKeyType="done" maxLength={200} />
+            <Text style={{ color: C.mute, fontSize: 13 }}>Who is it for</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {['', ...members, ...ais.filter((n) => !members.includes(n)), TEAM].map((n) => { const on = addOwner === n; return (
+                <Pressable key={n || 'nobody'} onPress={() => setAddOwner(n)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ paddingHorizontal: 14, height: 38, borderRadius: 19, borderWidth: 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '33' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: on ? C.text : C.mute, fontSize: 14, fontWeight: on ? '600' : '400' }}>{n === TEAM ? 'The AI team' : n || 'Nobody yet'}</Text>
+                </Pressable>); })}
+            </View>
+            {addOwner !== TEAM ? (
+              <>
+                <Text style={{ color: C.mute, fontSize: 13 }}>Due</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {[['Today', 0], ['Tomorrow', 1], ['+1 week', 7]].map(([label, days]) => { const on = addDue === addDay(days); return (
+                    <Pressable key={label} onPress={() => setAddDue(on ? '' : addDay(days))} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flex: 1, height: 38, borderRadius: 12, borderWidth: 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '33' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: on ? C.text : C.mute, fontSize: 13 }}>{label}</Text>
+                    </Pressable>); })}
+                </View>
+              </>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Cancel" kind="plain" onPress={() => { setAdding(false); setText(''); }} style={{ flex: 1 }} />
+              <Button title="Cancel" kind="plain" onPress={closeAdd} style={{ flex: 1 }} />
               <Button title="Add" onPress={add} disabled={!text.trim()} style={{ flex: 1 }} />
             </View>
           </View>

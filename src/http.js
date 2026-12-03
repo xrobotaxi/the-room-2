@@ -364,7 +364,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
     if (is('GET', 'account', 'delete-check')) return send(res, 200, { ...core.deleteCheck(user), google: google.enabled() });
     if (is('POST', 'account', 'delete')) {
-      await core.deleteAccount(user, await readJson(req));
+      const body = await readJson(req);
+      // The iPhone app confirms with a fresh Apple identity token instead of a password.
+      if (body.identity_token !== undefined) {
+        let who;
+        try { who = await apple.verifyApp(body.identity_token, ''); } catch { throw new AppError(401, 'apple_failed', 'Apple did not confirm it was you. Please try again.'); }
+        body.apple = who.sub;
+      }
+      await core.deleteAccount(user, body);
       return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
     }
     if (is('POST', 'rooms', '*', 'delete')) return send(res, 200, core.deleteRoom(user, parts[1], (await readJson(req)).name));

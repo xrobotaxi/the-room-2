@@ -267,7 +267,8 @@ export default function Room() {
               <Text accessibilityRole="header" style={{ color: C.text, fontSize: 22, fontWeight: '700' }}>In this room</Text>
               <Pressable onPress={() => setPanel(false)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 16 }}><Text style={{ color: C.mute, fontSize: 16, fontWeight: '600' }}>Done</Text></Pressable>
             </View>
-            <ScrollView style={{ flexGrow: 0 }}>
+            {/* The list runs into the sheet's right padding, so the scroll bar sits at the edge instead of over "Summon". */}
+            <ScrollView style={{ flexGrow: 0, marginRight: -20 }} contentContainerStyle={{ paddingRight: 20 }}>
               {(view?.members || []).map((p) => {
                 const own = p.id === user?.id ? mine : others.filter((a) => a.owner_id === p.id);
                 return (

@@ -800,9 +800,14 @@ export function createCore({ db, box, cfg }) {
   const googleDeleteOk = new Map();
   function confirmDeleteByGoogle(userId) { googleDeleteOk.set(userId, now() + 10 * 60_000); }
 
-  async function deleteAccount(user, { password, email, google } = {}) {
-    const row = db.get('SELECT email, pass_hash, pw_set FROM users WHERE id = ?', user.id);
+  async function deleteAccount(user, { password, email, google, apple } = {}) {
+    const row = db.get('SELECT email, pass_hash, pw_set, apple_sub FROM users WHERE id = ?', user.id);
     if (!row) throw new AppError(404, 'no_user', 'Account not found.');
+    // Signed in with Apple (the iPhone app): the caller has just proved it with a fresh Apple token, checked in src/http.js.
+    // It must be the Apple id this account was made with. These accounts have no password to type.
+    if (apple !== undefined) {
+      if (!row.apple_sub || String(apple) !== row.apple_sub) throw new AppError(401, 'apple_not_confirmed', 'Confirm with the Apple account you signed in with, then try again.');
+    } else {
     // People who signed in with Google never had a password here, so they confirm with their email address instead.
     // That is checked before the wrong-password lockout, so earlier password tries do not block it.
     if (google) {
@@ -821,6 +826,7 @@ export function createCore({ db, box, cfg }) {
       throw new AppError(401, 'bad_password', email !== undefined ? 'That is not the email address on this account.' : 'That password is not right.');
     }
     loginFailures.delete(key);
+    }
     const check = deleteCheck(user);
     if (check.blockers.length) {
       const names = check.blockers.map((b) => `"${b.name}" (${b.people} other ${b.people === 1 ? 'person' : 'people'})`).join(', ');
