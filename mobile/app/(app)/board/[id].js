@@ -72,12 +72,14 @@ export default function Board() {
   const partPct = (t) => (t.status === 'verified' ? 100 : t.status === 'review' ? 80 : t.status === 'claimed' ? 40 : 0);
   const teamLeaves = bt.filter((t) => !t.parent).flatMap((r) => { const k = kidsOf(r.id); return k.length ? k : [r]; });
   const ownerOf = (t) => t.owner || t.lead || 'Nobody yet';
-  const done = teamLeaves.filter((t) => t.status === 'verified').length;
-  const doing = teamLeaves.filter((t) => t.status !== 'verified' && t.status !== 'open').length;
-  const late = 0;
-  const overall = teamLeaves.length ? Math.round(teamLeaves.reduce((n, t) => n + partPct(t), 0) / teamLeaves.length) : 0;
-  const owners = [...new Set(teamLeaves.map(ownerOf))].map((o) => { const own = teamLeaves.filter((t) => ownerOf(t) === o); const d = own.filter((t) => t.status === 'verified').length;
-    return { name: o, open: own.length - d, done: d, pct: Math.round(own.reduce((n, t) => n + partPct(t), 0) / own.length) }; });
+  // Same counting as the website board: the room's tasks plus the team board's parts, as one list.
+  const units = [...tasks.map((t) => ({ owner: t.owner || 'Nobody yet', pct: pctOf(t), status: statusOf(t), late: Boolean(!t.done && t.due && t.due < today()) })),
+    ...teamLeaves.map((t) => ({ owner: ownerOf(t), pct: partPct(t), status: t.status === 'verified' ? 'done' : t.status === 'open' ? 'todo' : 'doing', late: false }))];
+  const done = units.filter((u) => u.status === 'done').length; const doing = units.filter((u) => u.status === 'doing').length;
+  const todo = units.filter((u) => u.status === 'todo').length; const late = units.filter((u) => u.late).length;
+  const overall = units.length ? Math.round(units.reduce((n, u) => n + u.pct, 0) / units.length) : 0;
+  const owners = [...new Set(units.map((u) => u.owner))].map((o) => { const own = units.filter((u) => u.owner === o); const d = own.filter((u) => u.status === 'done').length;
+    return { name: o, open: own.length - d, done: d, pct: Math.round(own.reduce((n, u) => n + u.pct, 0) / own.length) }; });
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -93,7 +95,7 @@ export default function Board() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad.bottom + 24, gap: 10 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.accent} />}>
         <ErrorText>{err}</ErrorText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Tile n={teamLeaves.length} label="Tasks" /><Tile n={done} label="Done" color="#56d38f" /><Tile n={doing} label="In progress" /><Tile n={late} label="Late" color={late ? C.danger : undefined} />
+          <Tile n={units.length} label="Tasks" /><Tile n={done} label="Done" color="#56d38f" /><Tile n={doing} label="In progress" /><Tile n={todo} label="To do" /><Tile n={late} label="Late" color={late ? C.danger : undefined} />
         </View>
         <View style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>Overall progress</Text><Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{overall}%</Text></View>
@@ -103,7 +105,7 @@ export default function Board() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 12 }}>
           {owners.map((o) => (
             <View key={o.name} style={{ width: '47%', flexGrow: 1 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text numberOfLines={1} style={{ color: C.text, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{o.name}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{o.open ? `${o.open} open` : `${o.done} done`}</Text></View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text numberOfLines={1} style={{ color: C.text, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{o.name}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{`${o.open} open · ${o.done} done`}</Text></View>
               <Bar pct={o.pct} color={o.open ? C.accent : C.good} />
             </View>))}
         </View>
@@ -117,7 +119,7 @@ export default function Board() {
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13, flexShrink: 1 }}>{ownerOf(t)}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{partPct(t)}%</Text></View>
           </View>); })}
-        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>Room checklist</Text>
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>To-dos</Text>
         {!tasks.length && !busy ? <Text style={{ color: C.mute, fontSize: 15, lineHeight: 22 }}>No tasks yet. Tap Add task, or ask an AI in the room to put one on the board.</Text> : null}
         {tasks.map((t) => { const s = statusOf(t); const [label, bg, ink] = STATUS[s]; return (
           <View key={t.id} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
