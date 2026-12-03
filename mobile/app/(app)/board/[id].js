@@ -117,7 +117,7 @@ export default function Board() {
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13, flexShrink: 1 }}>{ownerOf(t)}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{partPct(t)}%</Text></View>
           </View>); })}
-        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>Your checklist</Text>
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>Room checklist</Text>
         {!tasks.length && !busy ? <Text style={{ color: C.mute, fontSize: 15, lineHeight: 22 }}>No tasks yet. Tap Add task, or ask an AI in the room to put one on the board.</Text> : null}
         {tasks.map((t) => { const s = statusOf(t); const [label, bg, ink] = STATUS[s]; return (
           <View key={t.id} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
