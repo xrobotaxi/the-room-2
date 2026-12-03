@@ -2241,7 +2241,10 @@ body.appview.heroes .hdimbar input { width: 150px; accent-color: #d8d8de; }
 @media (min-width: 900px) { body.appview.heroes .panel.chat > .quietbar { padding-right: 290px; } }
 @media (max-width: 899px) { body.appview.heroes .hdimbar { position: static; padding: 0 20px 12px; background: rgba(16, 16, 19, .89); } body.appview.heroes .hdimbar input { flex: 1; width: auto; } }
 body.appview.heroes .topbar { background: rgba(8, 8, 10, .7); border-bottom: 1px solid rgba(232, 232, 236, .14); }
-body.appview.heroes::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4000; background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, .55) 100%); }
+body.appview.heroes::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, .55) 100%); }
+body.appview.heroes .topbar { position: relative; z-index: 60; }
+body.appview.heroes .acctmenu { background: #0e0e11; border: 1px solid rgba(232, 232, 236, .35); box-shadow: 0 12px 32px rgba(0, 0, 0, .8); z-index: 60; }
+body.appview.heroes .acctmenu .menuitem { color: #eceef2; }
 body.appview.heroes .chathead h1, body.appview.heroes h2 { letter-spacing: .04em; text-transform: uppercase; font-weight: 800; }
 .pw { opacity: 0; transition: opacity .35s ease-out; }
 .pw.on { opacity: 1; transition: opacity .08s ease-in; animation: pwflash .5s ease-out 1; }
