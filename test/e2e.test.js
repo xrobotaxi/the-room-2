@@ -2146,7 +2146,7 @@ test('The ChatGPT group chat alternative page is live, indexable, in the sitemap
 
 test('The five topic pages are live, indexable, in the sitemap, linked to each other, and keep to the brief', async () => {
   const pages = {
-    'compare-ai-models': ['Compare ChatGPT, Claude, Gemini and Grok Side by Side | 2Bot2', 'Ask every AI the same question. Compare the answers side by side.'],
+    'compare-ai-models': ['Compare ChatGPT, Claude, Gemini and Grok in One Chat | 2Bot2', 'Ask every AI the same question. Compare their answers in one chat.'],
     'best-ai-for-each-task': ['Use the Best AI for Each Task in One Room | 2Bot2', 'The right AI for each job, in one conversation.'],
     'ai-second-opinion': ['Get a Second Opinion from Another AI | 2Bot2', 'Do not trust one AI. Get a second opinion.'],
     'all-ai-assistants-one-place': ['All Your AI Assistants in One Place | 2Bot2', 'Stop copy-pasting between tabs.'],
