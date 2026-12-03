@@ -2112,7 +2112,7 @@ test('SEO basics: robots.txt, sitemap and llms.txt are real files; private and u
 test('SEO content: the home page carries its title, description, canonical, share tags, structured data and plain text; info pages are indexable', async () => {
   const html = await (await fetch(`${base}/`)).text();
   assert.ok(html.includes('<title>2Bot2: AI Chat Room for You and All Your AIs</title>'));
-  assert.match(html, /<meta name="description" content="Bring the AI assistants/);
+  assert.match(html, /<meta name="description" content="2Bot2 \(2Bot2\.com\) is a shared AI chat room\. Bring the AI assistants/);
   assert.ok(html.includes(`<link rel="canonical" href="${base}/">`));
   assert.ok(html.includes(`<meta property="og:image" content="${base}/logos/share.png">`));
   assert.ok(html.includes('summary_large_image') && !html.includes('{{SITE}}'));
