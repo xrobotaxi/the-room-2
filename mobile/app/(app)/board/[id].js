@@ -33,8 +33,18 @@ export default function Board() {
   const [members, setMembers] = useState([]); const [ais, setAis] = useState([]);
   const [ed, setEd] = useState(null); // the task being edited: { id, text, owner, due, status, pct }
   const [saving, setSaving] = useState(false);
+  const [recaps, setRecaps] = useState(null); const [openRecap, setOpenRecap] = useState(null); const [recapping, setRecapping] = useState(false);
+  const [memText, setMemText] = useState(''); const [memKind, setMemKind] = useState('fact'); const [memBusy, setMemBusy] = useState(false);
   const load = useCallback(async () => { setBusy(true); try { const v = await get(`/rooms/${id}`); setRoom(v.room); setTasks(v.room.tasks || []); setMembers((v.members || []).map((p) => p.name)); setAis([...new Set(allAgents(v).map((a) => a.label))]); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, [id]);
   useEffect(() => { load(); }, [load]);
+  // Recaps and room memory, the same two sections the website's board has under the tasks.
+  const loadRecaps = useCallback(async () => { try { const r = (await get(`/rooms/${id}/recaps`)).recaps || []; setRecaps(r); setOpenRecap((o) => o ?? r[0]?.id ?? null); } catch { setRecaps((r) => r || []); } }, [id]);
+  useEffect(() => { loadRecaps(); }, [loadRecaps]);
+  const newRecap = async () => { setRecapping(true); try { const r = await post(`/rooms/${id}/recap`); if (r.tasks) setTasks(r.tasks); setOpenRecap(null); await loadRecaps(); setErr(''); } catch (e) { setErr(e.message); } finally { setRecapping(false); } };
+  const remember = async () => { const x = memText.trim(); if (!x || memBusy) return; setMemBusy(true); try { const r = await post(`/rooms/${id}/board`, { action: 'remember', text: x, kind: memKind }); setRoom((o) => ({ ...o, board: { ...o.board, memory: r.memory } })); setMemText(''); setErr(''); } catch (e) { setErr(e.message); } finally { setMemBusy(false); } };
+  const retire = (m) => Alert.alert(`Retire ${m.id}?`, 'AIs joining the room are no longer given it. It is kept on file, not erased.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Retire', style: 'destructive', onPress: async () => { try { const r = await post(`/rooms/${id}/board`, { action: 'forget', memory: m.id }); setRoom((o) => ({ ...o, board: { ...o.board, memory: r.memory } })); setErr(''); } catch (e) { setErr(e.message); } } }]);
+  const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
   const closeAdd = () => { setAdding(false); setText(''); setAddOwner(''); setAddDue(''); };
   const add = async () => {
     const t = text.trim(); if (!t) return;
@@ -92,7 +102,7 @@ export default function Board() {
         </View>
         <Button title="Add task" onPress={() => setAdding(true)} style={{ minHeight: 44, borderRadius: 12 }} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad.bottom + 24, gap: 10 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={C.accent} />}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad.bottom + 24, gap: 10 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { load(); loadRecaps(); }} tintColor={C.accent} />}>
         <ErrorText>{err}</ErrorText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Tile n={units.length} label="Tasks" /><Tile n={done} label="Done" color="#56d38f" /><Tile n={doing} label="In progress" /><Tile n={todo} label="To do" /><Tile n={late} label="Late" color={late ? C.danger : undefined} />
@@ -135,6 +145,46 @@ export default function Board() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13, flexShrink: 1 }}>{t.owner || 'Nobody yet'} · {t.done ? 'finished' : dueText(t.due)}</Text><Text style={{ color: C.mute, fontSize: 13 }}>{pctOf(t)}%</Text></View>
             </Pressable>
           </View>); })}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>Recaps</Text>
+          <Pressable onPress={newRecap} disabled={recapping} accessibilityRole="button" accessibilityLabel="New recap" hitSlop={8} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: C.line, justifyContent: 'center', opacity: recapping ? 0.5 : 1 }}>
+            <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>{recapping ? 'Writing…' : room?.pro ? 'New recap' : 'New recap (Pro)'}</Text>
+          </Pressable>
+        </View>
+        {recaps && !recaps.length ? <Text style={{ color: C.mute, fontSize: 14, lineHeight: 20 }}>No recaps yet. When an AI marks a task complete, its summary is kept here too.</Text> : null}
+        {(recaps || []).slice(0, 10).map((r) => { const on = openRecap === r.id; return (
+          <Pressable key={r.id} onPress={() => setOpenRecap(on ? null : r.id)} accessibilityRole="button" accessibilityState={{ expanded: on }} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, gap: 6 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={{ color: C.text, fontSize: 14, fontWeight: '600', flex: 1 }}>{r.kind === 'complete' ? `${r.by || 'An AI'} finished a task` : 'Recap'}</Text>
+              <Text style={{ color: C.mute, fontSize: 12 }}>{when(r.at)}</Text>
+            </View>
+            <Text numberOfLines={on ? undefined : 2} style={{ color: on ? C.text : C.mute, fontSize: 14, lineHeight: 20 }}>{r.text}</Text>
+          </Pressable>); })}
+        {room?.board ? (
+          <>
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '600', marginTop: 8 }}>Room memory</Text>
+            <Text style={{ color: C.mute, fontSize: 13, lineHeight: 18 }}>Short facts and decisions that every AI assistant is given when it joins this room.</Text>
+            {!(room.board.memory || []).length ? <Text style={{ color: C.mute, fontSize: 14 }}>Nothing saved yet.</Text> : null}
+            {(room.board.memory || []).map((m) => (
+              <View key={m.id} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>{m.text}</Text>
+                  <Text style={{ color: C.mute, fontSize: 12 }}>{m.id} · {cap(m.kind)} · {m.by}</Text>
+                </View>
+                <Pressable onPress={() => retire(m)} accessibilityRole="button" accessibilityLabel={`Retire ${m.id}`} hitSlop={8} style={{ minHeight: 36, paddingHorizontal: 10, justifyContent: 'center' }}><Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>Retire</Text></Pressable>
+              </View>))}
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {['fact', 'decision', 'preference', 'question'].map((k) => { const on = memKind === k; return (
+                <Pressable key={k} onPress={() => setMemKind(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flex: 1, height: 36, borderRadius: 10, borderWidth: 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '33' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text numberOfLines={1} style={{ color: C.text, fontSize: 12, fontWeight: '600' }}>{cap(k)}</Text>
+                </Pressable>); })}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput accessibilityLabel="Remember" style={{ flex: 1, height: 46, borderRadius: 12, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.card, color: C.text, fontSize: 15, paddingHorizontal: 12 }} placeholder="For example: Launch day is Monday" placeholderTextColor="#7d818d" value={memText} onChangeText={setMemText} onSubmitEditing={remember} returnKeyType="done" maxLength={400} />
+              <Button title="Remember" onPress={remember} style={{ minHeight: 46, borderRadius: 12 }} />
+            </View>
+          </>
+        ) : null}
       </ScrollView>
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 }}>
