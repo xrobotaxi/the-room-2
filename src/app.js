@@ -54,7 +54,7 @@ export function createApp(options = {}) {
     // A second Summon for the same assistant and room within this long of the first is the same summon.
     mergeWindowMs: options.mergeWindowMs ?? 10_000,
     // A woken assistant that has not made a single call after this long gets a plain "nothing connected" notice.
-    contactWarnMs: options.contactWarnMs ?? 60_000,
+    contactWarnMs: options.contactWarnMs ?? 180_000,
     // Call back: an assistant in a room that stopped listening is woken again when a person writes to it (see core.js).
     // RECALL=off | preview | on. "preview" calls back only assistants whose owner is in PREVIEW_EMAILS.
     recall: String(options.recall ?? process.env.RECALL ?? 'preview').toLowerCase(),
