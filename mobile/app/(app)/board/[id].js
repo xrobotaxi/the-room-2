@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { View, Text, ScrollView, Alert, Pressable, TextInput, Modal, KeyboardAvoidingView, Platform, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,13 +33,19 @@ export default function Board() {
   const [members, setMembers] = useState([]); const [ais, setAis] = useState([]);
   const [ed, setEd] = useState(null); // the task being edited: { id, text, owner, due, status, pct }
   const [saving, setSaving] = useState(false);
-  const [recaps, setRecaps] = useState(null); const [openRecap, setOpenRecap] = useState(null); const [recapping, setRecapping] = useState(false);
+  const [recaps, setRecaps] = useState(null); const [recapErr, setRecapErr] = useState(false); const [openRecap, setOpenRecap] = useState(null); const [recapping, setRecapping] = useState(false);
+  const roomRef = useRef(id);
   const [memText, setMemText] = useState(''); const [memKind, setMemKind] = useState('fact'); const [memBusy, setMemBusy] = useState(false);
   const load = useCallback(async () => { setBusy(true); try { const v = await get(`/rooms/${id}`); setRoom(v.room); setTasks(v.room.tasks || []); setMembers((v.members || []).map((p) => p.name)); setAis([...new Set(allAgents(v).map((a) => a.label))]); setErr(''); } catch (e) { setErr(e.message); } finally { setBusy(false); } }, [id]);
   useEffect(() => { load(); }, [load]);
   // Recaps and room memory, the same two sections the website's board has under the tasks.
-  const loadRecaps = useCallback(async () => { try { const r = (await get(`/rooms/${id}/recaps`)).recaps || []; setRecaps(r); setOpenRecap((o) => o ?? r[0]?.id ?? null); } catch { setRecaps((r) => r || []); } }, [id]);
-  useEffect(() => { loadRecaps(); }, [loadRecaps]);
+  // A reply that arrives after the person has moved to another room is dropped, and a failed load says so instead of reading as "No recaps yet".
+  const loadRecaps = useCallback(async () => {
+    const forRoom = id; setRecapErr(false);
+    try { const r = (await get(`/rooms/${forRoom}/recaps`)).recaps || []; if (roomRef.current !== forRoom) return; setRecaps(r); setOpenRecap((o) => o ?? r[0]?.id ?? null); }
+    catch { if (roomRef.current === forRoom) setRecapErr(true); }
+  }, [id]);
+  useEffect(() => { roomRef.current = id; setRecaps(null); setOpenRecap(null); setRecapErr(false); loadRecaps(); }, [id, loadRecaps]);
   const newRecap = async () => { setRecapping(true); try { const r = await post(`/rooms/${id}/recap`); if (r.tasks) setTasks(r.tasks); setOpenRecap(null); await loadRecaps(); setErr(''); } catch (e) { setErr(e.message); } finally { setRecapping(false); } };
   const remember = async () => { const x = memText.trim(); if (!x || memBusy) return; setMemBusy(true); try { const r = await post(`/rooms/${id}/board`, { action: 'remember', text: x, kind: memKind }); setRoom((o) => ({ ...o, board: { ...o.board, memory: r.memory } })); setMemText(''); setErr(''); } catch (e) { setErr(e.message); } finally { setMemBusy(false); } };
   const retire = (m) => Alert.alert(`Retire ${m.id}?`, 'AIs joining the room are no longer given it. It is kept on file, not erased.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Retire', style: 'destructive', onPress: async () => { try { const r = await post(`/rooms/${id}/board`, { action: 'forget', memory: m.id }); setRoom((o) => ({ ...o, board: { ...o.board, memory: r.memory } })); setErr(''); } catch (e) { setErr(e.message); } } }]);
@@ -151,8 +157,13 @@ export default function Board() {
             <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>{recapping ? 'Writing…' : room?.pro ? 'New recap' : 'New recap (Pro)'}</Text>
           </Pressable>
         </View>
-        {recaps && !recaps.length ? <Text style={{ color: C.mute, fontSize: 14, lineHeight: 20 }}>No recaps yet. When an AI marks a task complete, its summary is kept here too.</Text> : null}
-        {(recaps || []).slice(0, 10).map((r) => { const on = openRecap === r.id; return (
+        {recapErr ? (
+          <Pressable onPress={loadRecaps} accessibilityRole="button" accessibilityLabel="Recaps did not load. Try again" style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12 }}>
+            <Text style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>Recaps did not load. Tap to try again.</Text>
+          </Pressable>) : null}
+        {!recapErr && recaps === null ? <Text style={{ color: C.mute, fontSize: 14 }}>Loading…</Text> : null}
+        {!recapErr && recaps && !recaps.length ? <Text style={{ color: C.mute, fontSize: 14, lineHeight: 20 }}>No recaps yet. When an AI marks a task complete, its summary is kept here too.</Text> : null}
+        {(recapErr ? [] : recaps || []).slice(0, 10).map((r) => { const on = openRecap === r.id; return (
           <Pressable key={r.id} onPress={() => setOpenRecap(on ? null : r.id)} accessibilityRole="button" accessibilityState={{ expanded: on }} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, gap: 6 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
               <Text style={{ color: C.text, fontSize: 14, fontWeight: '600', flex: 1 }}>{r.kind === 'complete' ? `${r.by || 'An AI'} finished a task` : 'Recap'}</Text>
