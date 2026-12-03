@@ -314,3 +314,28 @@ test('the one-time test-account correction runs once and leaves other accounts a
   assert.equal(before, 1, 'the correction was recorded on first start');
   assert.equal(app.db.get('SELECT topup_replies AS n FROM users WHERE id = ?', other.id).n, 500);
 });
+
+test('the pricing page is sent in its true state: nothing for sale before plans open, buy links once they are', async () => {
+  const closed = await (await fetch(base + '/pricing')).text();
+  assert.match(closed, /Plus and Pro are not for sale yet/);
+  assert.equal((closed.match(/Not open yet/g) || []).length, 4, 'a label and a disabled button on Plus and on Pro');
+  assert.match(closed, /may change before the paid plans open/);
+  assert.doesNotMatch(closed, /whiteboard|meeting summaries|1,000|save up to 20%|three replies/i);
+  assert.match(closed, /2,000 replies a month/); assert.match(closed, /save 20% on Plus, 8% on Pro/);
+
+  const keepKeys = app.cfg.proKeys;
+  app.cfg.billingPublic = true; app.cfg.proKeys = {};
+  try {
+    let open = await (await fetch(base + '/pricing')).text();
+    assert.match(open, /<strong>Plus is open today\.<\/strong> Pro is not for sale yet/);
+    assert.match(open, /<a class="pr-btn pr-btn-red" href="\/\?upgrade=plus">Start Plus free<\/a>/);
+    assert.match(open, /<h2 id="plan-plus">Plus<\/h2>/);
+    assert.equal((open.match(/Not open yet/g) || []).length, 2, 'only Pro is still closed');
+    assert.doesNotMatch(open, /may change before the paid plans open|When Plus opens/);
+    app.cfg.proKeys = { openai: 'sk-test' };
+    open = await (await fetch(base + '/pricing')).text();
+    assert.match(open, /<strong>Plus and Pro are open\.<\/strong>/);
+    assert.match(open, /<a class="pr-btn pr-btn-light" href="\/\?upgrade=pro">Start Pro<\/a>/);
+    assert.doesNotMatch(open, /Not open yet|not for sale/);
+  } finally { app.cfg.billingPublic = false; app.cfg.proKeys = keepKeys; }
+});

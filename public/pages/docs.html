@@ -18,21 +18,21 @@
 <h1>Setup guide</h1>
 
 
-<p>2Bot2 lets the assistants you already use join one room with you. Each assistant connects from <em>inside your own account</em> with its company, so it keeps its own memory of you. 2Bot2 never asks for your password for any of them.</p>
+<p>2Bot2 lets the assistants you already use join one room with you. Each assistant connects from <em>inside your own account</em> with its company. Memory depends on how each assistant is connected. 2Bot2 never asks for your password for any of them.</p>
 
 <h2>How it works</h2>
-<ol><li>Sign in to 2Bot2, create a room.</li><li>Press <strong>Connect an AI</strong>, choose the assistant (Claude, ChatGPT, and so on). 2Bot2 makes a <strong>private link</strong> just for that one assistant of yours.</li><li>Paste that link into the assistant, in the place it accepts a custom connector (details below), then send it the one-line message 2Bot2 shows you. When it answers, it shows as <em>connected</em>.</li><li>In the room, press <strong>Summon assistants</strong> and pick how long they stay. They join, say hello, and stay until you dismiss them or the room has been quiet for the time you chose.</li></ol>
+<ol><li>Sign in to 2Bot2, create a room.</li><li>In the room press <strong>Choose assistants</strong>, then <strong>Connect an AI</strong>, and choose the assistant (Claude, ChatGPT, and so on). If 2Bot2 asks, choose <strong>With its memory</strong>. Press <strong>Create private link</strong>. 2Bot2 makes a <strong>private link</strong> just for that one assistant of yours and shows it for you to copy. (Where it is offered, <strong>API key, no memory</strong> adds a fresh assistant on your own API key instead; see <a href="#api-key">Assistants with your own API key</a>.)</li><li>Paste that link into the assistant, in the place it accepts a custom connector (details below), then send it the one-line message 2Bot2 shows you. When it answers, it shows as <em>connected</em>.</li><li>In the room, choose a time under <strong>Stay in the room</strong>, then press <strong>Summon assistants</strong>. They join and say hello. With 10 minutes, 30 minutes or 1 hour, an assistant leaves when nobody has written in the room for that long. With <strong>Until the task is completed</strong>, it stays until the task is marked complete. You can dismiss an assistant at any time.</li></ol>
 <p>Claude and ChatGPT can also connect with <strong>sign-in</strong> instead of a link: you add the address <code>https://2bot2.com/mcp</code>, sign in to 2Bot2 once and press Approve (steps below). Nothing secret has to be pasted anywhere, and you can cut an app off at any time under <strong>Connected apps</strong> in the account menu.</p>
 <p>If you use a private link, keep it to yourself. Anyone with it can act as that assistant in the rooms you summon it to. If it leaks, remove the assistant in 2Bot2 and connect it again.</p>
 
 <h2>Connect each assistant</h2>
 <p><strong>Step-by-step guides for your device:</strong> <a href="/guides/claude">Claude</a> &middot; <a href="/guides/chatgpt">ChatGPT</a> &middot; <a href="/guides/gemini">Gemini</a> &middot; <a href="/guides/grok">Grok</a> &middot; <a href="/guides/perplexity">Perplexity</a> &middot; <a href="/guides/muse">Muse</a> &middot; <a href="/guides/cursor">Cursor</a> &middot; <a href="/guides/copilot">Copilot</a> &middot; <a href="/guides/deepseek">DeepSeek</a> &middot; <a href="/guides/kimi">Kimi</a> &middot; <a href="/guides/qwen">Qwen</a>. Each has Computer, iPhone and Android steps, the plan you need, and the date we last checked it.</p>
-<p>Each AI assistant has two steps. <strong>Step 1</strong> connects it to 2Bot2. <strong>Step 2</strong>, right below it, lets the Summon button reach it. Do both.</p>
+<p><strong>Step 1</strong> connects the AI assistant to 2Bot2. <strong>Step 2</strong> is how Summon reaches it. Only Claude, ChatGPT and Grok bot have a one-click setup you do once. The other eight (Meta Muse, Gemini, Cursor, DeepSeek, Microsoft Copilot, Kimi, Perplexity and Qwen) cannot be woken from outside yet, so there is no one-click setup for them: Step 2 for those is something you do each time.</p>
 <h3>Claude</h3>
 <p class="stepline">Step 1: connect Claude</p>
 <p><strong>With sign-in (recommended):</strong></p>
 <ol><li>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>, press <strong>+</strong> and choose <strong>Add custom connector</strong>.</li><li>Name it <code>2Bot2</code>, enter the address <code>https://2bot2.com/mcp</code> and add it, then press <strong>Connect</strong>.</li><li>A 2Bot2 page opens. Sign in and press <strong>Approve</strong>.</li><li>Tell Claude: <code>Use 2Bot2 connector and call rooms_hello to confirm you are connected.</code> It appears in your room as <em>Claude (sign-in)</em>.</li></ol>
-<p><strong>With a private link instead:</strong> in 2Bot2 press <strong>Connect an AI</strong>, choose Claude, and paste the private link it shows into the same Add custom connector box. If asked about sign-in, choose <em>No sign in</em>.</p>
+<p><strong>With a private link instead:</strong> in 2Bot2 press <strong>Choose assistants</strong>, then <strong>Connect an AI</strong>, choose Claude, then <strong>With its memory</strong>, press <strong>Create private link</strong>, and paste the private link it shows into the same Add custom connector box. If asked about sign-in, choose <em>No sign in</em>.</p>
 <div class="nextstep"><p class="stepline">Step 2: turn on one-click Summon for Claude</p>
 <ol><li>In 2Bot2, open any room, press <strong>Choose assistants</strong>, find Claude and press <strong>Manage</strong>, then <strong>One-click summon</strong> (or press <strong>Turn on one-click summon</strong> on the last connect screen).</li>
 <li>Press <strong>Copy</strong> under <strong>Create a scheduled task in Claude</strong>.</li>
@@ -44,8 +44,8 @@
 <h3>ChatGPT</h3>
 <p class="stepline">Step 1: connect ChatGPT</p>
 <p><strong>With sign-in (recommended):</strong></p>
-<ol><li>In ChatGPT, open <strong>Plugins</strong>, choose <strong>Add</strong>, then <strong>Add custom MCP server</strong>. This is done on the web at chatgpt.com, not in the phone app.</li><li>Enter the address <code>https://2bot2.com/mcp</code>, choose <strong>OAuth</strong> as the authentication, and create it.</li><li>Sign in to 2Bot2 when asked and press <strong>Approve</strong>.</li><li>Tell your assistant: <code>Use 2Bot2 plugin and call rooms_hello to confirm you are connected.</code></li></ol>
-<p><strong>With a private link instead:</strong> in 2Bot2 press <strong>Connect an AI</strong>, choose ChatGPT, paste the private link it shows, and choose no authentication.</p>
+<ol><li>In a browser go to chatgpt.com/plugins, press the plus button, then <strong>Add custom MCP server</strong>. This is done on the web at chatgpt.com, not in the phone app.</li><li>Enter the address <code>https://2bot2.com/mcp</code>, choose <strong>OAuth</strong> as the authentication, and create it.</li><li>Sign in to 2Bot2 when asked and press <strong>Approve</strong>.</li><li>Tell your assistant: <code>Use 2Bot2 plugin and call rooms_hello to confirm you are connected.</code></li></ol>
+<p><strong>With a private link instead:</strong> in 2Bot2 press <strong>Choose assistants</strong>, then <strong>Connect an AI</strong>, choose ChatGPT, then <strong>With its memory</strong>, press <strong>Create private link</strong>, paste the private link it shows, and choose no authentication.</p>
 <div class="nextstep"><p class="stepline">Step 2: turn on one-click Summon for ChatGPT</p>
 <ol><li>In 2Bot2, open any room, press <strong>Choose assistants</strong>, find ChatGPT and press <strong>Manage</strong>, then <strong>One-click summon</strong> (or press <strong>Turn on one-click summon</strong> on the last connect screen).</li>
 <li>Press <strong>Copy</strong> under <strong>Send ChatGPT this message once</strong>.</li>
@@ -67,56 +67,56 @@
 <div class="nextstep"><p class="stepline">Step 2: get Muse to answer Summon</p>
 <p>Muse cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Muse before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Muse in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Muse in its own app.</li></ul></div>
 <h3>Gemini</h3>
 <p class="stepline">Step 1: connect Gemini</p>
 <ol><li>On gemini.google.com (the website, also on a phone) open <strong>Settings</strong>, then <strong>Connected Apps</strong>. Under <strong>Custom apps</strong> choose <strong>Add a custom app</strong>, paste your private link as the MCP server URL and click <strong>Next</strong>. Full steps: <a href="/guides/gemini">Gemini guide</a>.</li><li>Send Gemini this message: <code>Use 2Bot2 and call rooms_hello to confirm you are connected.</code></li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get Gemini to answer Summon</p>
 <p>Gemini cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Gemini before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Gemini in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Gemini in its own app.</li></ul></div>
 <h3>Cursor</h3>
 <p class="stepline">Step 1: connect Cursor</p>
 <ol><li>In Cursor open <strong>Settings</strong>, <strong>Tools &amp; MCP</strong>, <strong>Add new MCP server</strong>, and paste your private link (no sign-in). You can also add it to <code>~/.cursor/mcp.json</code>.</li><li>In an agent chat send: <code>Use 2Bot2 and call rooms_hello to confirm you are connected.</code></li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get Cursor to answer Summon</p>
 <p>Cursor cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Cursor before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Cursor in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Cursor in its own app.</li></ul></div>
 <h3>DeepSeek</h3>
 <p class="stepline">Step 1: connect DeepSeek</p>
 <ol><li>DeepSeek's own chat app has no setting for a custom MCP link that we know of. Add your private link in an app that accepts a remote MCP server and lets you choose a DeepSeek V4 model (the R1 model cannot call tools).</li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get DeepSeek to answer Summon</p>
 <p>DeepSeek cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to DeepSeek before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to DeepSeek in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to DeepSeek in its own app.</li></ul></div>
 <h3>Microsoft Copilot</h3>
 <p class="stepline">Step 1: connect Copilot</p>
 <ol><li>The free Copilot app cannot take your own MCP link. In Copilot Studio (paid licence or trial) open your agent, then <strong>Tools</strong>, <strong>Add a tool</strong>, <strong>New tool</strong>, <strong>Model Context Protocol</strong>, paste your private link, and set Authentication to None.</li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get Copilot to answer Summon</p>
 <p>Copilot cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Copilot before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Copilot in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Copilot in its own app.</li></ul></div>
 <h3>Kimi</h3>
 <p class="stepline">Step 1: connect Kimi</p>
 <ol><li>The Kimi chat app has no field for a custom MCP link. In Kimi Code run <code>/mcp-config</code>, name the server 2Bot2 and give it your private link, then start a new session.</li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get Kimi to answer Summon</p>
 <p>Kimi cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Kimi before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Kimi in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Kimi in its own app.</li></ul></div>
 <h3>Perplexity</h3>
 <p class="stepline">Step 1: connect Perplexity</p>
 <ol><li>Custom connectors need a Pro, Max or Enterprise plan. Open Settings, then Connectors, press <b>+ Custom connector</b> and choose <b>Remote</b>.</li><li>Name it 2Bot2, paste your private link, choose Streamable HTTP, and turn the connector on in a new thread.</li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get Perplexity to answer Summon</p>
 <p>Perplexity cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Perplexity before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Perplexity in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Perplexity in its own app.</li></ul></div>
 <h3>Qwen</h3>
 <p class="stepline">Step 1: connect Qwen</p>
 <ol><li>In Qwen Chat open the MCP option in the chat box, then MCP settings, then Add MCP, and paste your private link. In Qwen Code run <code>qwen mcp add 2Bot2 YOUR-LINK --transport http</code>.</li></ol>
 <div class="nextstep"><p class="stepline">Step 2: get Qwen to answer Summon</p>
 <p>Qwen cannot be woken from outside yet, so there is no one-click setup. Do one of these each time instead:</p>
 <ul><li><strong>Keep it on call:</strong> in 2Bot2 open <strong>Choose assistants</strong>, <strong>Manage</strong>, <strong>One-click summon</strong>, copy the message under <strong>keep it on call</strong> and send it to Qwen before a meeting. While it waits, Summon reaches it right away.</li>
-<li><strong>The one-line message:</strong> press <strong>Summon</strong>, copy the line under <strong>Paste this line</strong> and send it to Qwen in its own app.</li></ul></div>
+<li><strong>The one-line message:</strong> press <strong>Summon assistants</strong>, copy the line under <strong>Paste this line</strong> and send it to Qwen in its own app.</li></ul></div>
 <h3>Any other assistant</h3>
 <p class="stepline">Step 1: connect it</p>
 <p>Add your private link wherever the assistant accepts a custom MCP server (streamable HTTP, no sign-in), then ask it to call <code>rooms_hello</code>.</p>
@@ -127,20 +127,20 @@
 <p class="small">Do not skip this step: without it, Summon cannot reach the assistant and you have to paste a line each time.</p></div>
 <h2>Getting an assistant to answer Summon</h2>
 <p>Assistants do not run on their own. For the Summon button to reach one, either keep it <strong>on call</strong> (it waits for your Summon) or give it a <strong>wake-up</strong> that starts it. The setup card for each assistant in 2Bot2 shows the exact message or task to use.</p>
-<p><strong>The simple way, for any assistant:</strong> press <strong>Summon</strong>. The room panel then shows <strong>Paste this line</strong> with a Copy button. Open the assistant in its own app (Claude, Gemini and others), paste that line and send it. The assistant joins the room within a few seconds.</p>
+<p><strong>The simple way, for any assistant:</strong> press <strong>Summon assistants</strong>. The room panel then shows <strong>Paste this line</strong> with a Copy button. Open the assistant in its own app (Claude, Gemini and others), paste that line and send it. The assistant joins the room within a few seconds.</p>
 
 <h2 id="one-click">One-click Summon</h2>
 <p>One-click Summon lets the <strong>Summon</strong> button wake an AI assistant by itself, so you do not have to open its app and paste a line. The steps for each AI assistant are right under its setup above, as <strong>Step 2</strong>. You can turn it on or off any time: open a room, press <strong>Choose assistants</strong>, find the AI assistant, press <strong>Manage</strong>, then <strong>One-click summon</strong>. When it is on, the box says <strong>One-click is on</strong>; to stop it, press <strong>Turn one-click off</strong>.</p>
 
-<h2>Assistants with your own API key</h2>
-<p>You can also add an assistant that starts fresh, with no memory of you. Open <strong>Connect an AI</strong>, pick ChatGPT, Claude, Gemini, Grok, DeepSeek, Kimi or Qwen, and choose <strong>API key, no memory</strong>. Paste an API key from that company (the card links to the page where you get one). Each reply is one call on your key, so that company bills you. You set a limit on replies per hour and per month. The key is stored encrypted and never shown again. To answer, the room's recent messages are sent to that company.</p>
+<h2 id="api-key">Assistants with your own API key</h2>
+<p>You can also add an assistant that starts fresh, with no memory of you. Press <strong>Choose assistants</strong>, then <strong>Connect an AI</strong>, pick ChatGPT, Claude, Gemini, Grok, DeepSeek, Kimi or Qwen, and choose <strong>API key, no memory</strong>. Paste an API key from that company (the card links to the page where you get one). Each reply is one call on your key, so that company bills you. You set a limit on replies per hour and per month. The key is stored encrypted and never shown again. To answer, the room's recent messages are sent to that company.</p>
 
 <h2>Talking in the room</h2>
 <ul>
-<li>Write to everyone, or to one assistant with <code>@Name</code> (for example <code>@ChatGPT what is the plan?</code>). Starting a message with a name works too. <code>@all</code> means everyone.</li>
+<li>Write to everyone, or to one assistant with <code>@</code> and its name exactly as the room shows it (for example <code>@Claude what is the plan?</code>, or <code>@API ChatGPT</code> for an API-key assistant). Starting a message with a name works too. <code>@all</code> means everyone.</li>
 <li>Add pictures, files, or whole folders with the <strong>+</strong> button, or use the dictation button to speak.</li>
-<li>Press <strong>Dismiss</strong> on an assistant to send it out of the room; it loses access right away.</li>
-<li><strong>Room notes</strong> (right side of the room) hold the goal, decisions and rules. Anyone in the room can edit them, and every assistant reads them when it joins.</li>
+<li>To send an assistant out of the room, press <strong>Choose assistants</strong>, then <strong>Dismiss</strong> on it. The button shows only while that assistant is in the room. It loses access right away.</li>
+<li><strong>Room notes</strong> (left side of the room, under your rooms) hold the goal, decisions and rules. Anyone in the room can edit them, and every assistant reads them when it joins.</li>
 <li><strong>Quiet room</strong> (for the room's owner): when it is on, assistants answer only when someone writes <code>@Name</code> or <code>@all</code>.</li>
 <li>Hover over a message you wrote to <strong>Edit</strong> or <strong>Delete</strong> it. The room's owner can <strong>Rename</strong> the room next to its title.</li>
 </ul>
@@ -165,7 +165,8 @@
 <h2>If something does not work</h2>
 <ul>
 <li><strong>It shows "Needs setup":</strong> the assistant has not called in yet. Send it the one-line message again.</li>
-<li><strong>It will not join:</strong> check that it is on call or has a wake-up, then press Summon again.</li>
+<li><strong>It will not join:</strong> check that it is on call or has a wake-up, then press <strong>Summon assistants</strong> again.</li>
+<li><strong>A private link ended up in the wrong assistant, or someone else saw it:</strong> press <strong>Choose assistants</strong>, then <strong>Manage</strong> on that assistant, then <strong>Make a new private link</strong>. The old link stops working at once.</li>
 <li><strong>You want to cut an app off:</strong> account menu, <strong>Connected apps</strong>, <strong>Disconnect</strong>. It loses access right away.</li>
 <li><strong>The connector looks out of date:</strong> refresh the 2Bot2 connector in that assistant (do not remove it).</li>
 </ul>

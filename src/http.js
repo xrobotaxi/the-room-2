@@ -18,6 +18,8 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(
 const MAX_BODY = 262_144;
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const COOKIE = 'rooms_session';
+// Room template pages (public/pages/rooms/*.html), each a starting point for a room.
+export const ROOM_TEMPLATES = ['ai-debate', 'ai-board-meeting', 'ai-brainstorm', 'ai-homework-help'];
 
 const STARTED = new Date().toISOString();
 
@@ -92,7 +94,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
-  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
+  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', ...ROOM_TEMPLATES.map((t) => `/rooms/${t}`), '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
+  const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
   const llmsTxt = () => `# 2Bot2
@@ -103,6 +106,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 
 - [Home](${cfg.publicUrl}/): what 2Bot2 is and how it works
 - [Setup guide](${cfg.publicUrl}/docs): how to connect each assistant and how Summon works
+- [Pricing](${cfg.publicUrl}/pricing): what the Free, Plus and Pro plans include
+- [Work board](${cfg.publicUrl}/work-board): the shared task list, room notes and AI team tasks in every room
 - [Support](${cfg.publicUrl}/support): common questions and how to get help
 - [Privacy policy](${cfg.publicUrl}/privacy): what is stored and who can see it
 - [Terms of use](${cfg.publicUrl}/terms)
@@ -112,6 +117,23 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 - Rooms, messages and files are private and need a signed-in account.
 - Contact: support@2bot2.com
 `;
+
+  // The pricing page as it is sent already matches what is really for sale, so a reader that runs no JavaScript (a search
+  // engine, an audit) never sees "not open yet" beside plans that can be bought. pricing.js does the same in the browser.
+  function pricingHtml(html) {
+    if (!(billing?.enabled() && cfg.billingPublic)) return html;
+    const pro = core.proOffered().length > 0;
+    html = html.replace(/<p class="pr-launch">[\s\S]*?<\/p>/, `<p class="pr-launch">${pro ? '<strong>Plus and Pro are open.</strong> Start on Free and upgrade whenever you like.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.'}</p>`)
+      .replace(/<span class="pr-prelaunch">[\s\S]*?<\/span>/, '')
+      .replace('<strong>When Plus opens: invite friends, get Plus free.</strong>', '<strong>Invite friends, get Plus free.</strong>')
+      .replace('Your first month of Plus will be free.', 'Your first month of Plus is free.');
+    for (const [plan, ok, cls, label] of [['plus', true, 'pr-btn-red', 'Start Plus free'], ['pro', pro, 'pr-btn-light', 'Start Pro']]) {
+      if (!ok) continue;
+      html = html.replace(new RegExp(`(<h2 id="plan-${plan}">[^<]*?) <span class="pr-soon">[^<]*</span>`), '$1')
+        .replace(new RegExp(`<button class="pr-btn ${cls}" type="button" disabled>[^<]*</button>`), `<a class="pr-btn ${cls}" href="/?upgrade=${plan}">${label}</a>`);
+    }
+    return html;
+  }
 
   function serveStatic(res, file, { status = 200, noindex = false, req = null } = {}) {
     const full = path.join(PUBLIC_DIR, file);
@@ -135,7 +157,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       const html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl)
         .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
         .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
-      res.end(html);
+      res.end(file === 'pages/pricing.html' ? pricingHtml(html) : html);
     } else {
       fs.createReadStream(full, range ? { start: a, end: b } : undefined).pipe(res);
     }
@@ -332,8 +354,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
     if (is('POST', 'plan')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.choosePlan(user, (await readJson(req)).plan)); }
-    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user) } : null });
+    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user), beta: core.betaOn(user) } : null });
     if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
+    if (is('POST', 'admin', 'accounts', '*', 'beta')) return send(res, 200, core.setBetaThemes(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'proais')) return send(res, 200, core.setProAisOff(user, parts[2], Boolean((await readJson(req)).off)));
     if (is('POST', 'admin', 'accounts', '*', 'plan')) return send(res, 200, core.setCompPlan(user, parts[2], (await readJson(req)).plan));
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
@@ -408,6 +431,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'voice', 'ring')) return send(res, 200, core.voiceRing(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'decline')) return send(res, 200, core.voiceDecline(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'signal')) return send(res, 200, core.voiceSignal(user, parts[1], await readJson(req)));
+    if (is('POST', 'rooms', '*', 'voice', 'handoff')) { await readJson(req); return send(res, 200, core.voiceHandoff(user, parts[1], cookie(req))); }
     if (is('GET', 'rooms', '*', 'around', '*')) return send(res, 200, core.messagesAround(user, parts[1], parts[3]));
     if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
@@ -443,6 +467,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'pro-ais')) return send(res, 200, core.setProAis(user, await readJson(req)));
     if (is('PUT', 'connections', '*', 'use-2bot2')) { await readJson(req); return send(res, 200, core.useSupplied(user, parts[1])); }
     if (is('POST', 'connections', '*', 'rename')) return send(res, 200, core.renameConnection(user, parts[1], (await readJson(req)).label));
+    if (is('POST', 'connections', '*', 'controls')) return send(res, 200, core.setPerms(user, parts[1], await readJson(req)));
+    if (is('GET', 'connections', '*', 'activity')) return send(res, 200, core.activityOf(user, parts[1]));
     if (is('POST', 'connections', '*', 'new-link')) { await readJson(req); return send(res, 200, core.rotateConnection(user, parts[1])); }
     if (is('POST', 'connections', '*', 'remove')) { await readJson(req); return send(res, 200, core.revokeConnection(user, parts[1])); }
     if (is('POST', 'connections', '*', 'doorbell')) return send(res, 200, core.setDoorbell(user, parts[1], await readJson(req)));
@@ -509,8 +535,22 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
           return res.end();
         } catch { return fail(); }
       }
-      if (req.method !== 'GET') return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
+      // HEAD is answered like GET on the pages and files a search engine asks for: same status and headers, and Node leaves
+      // the body out by itself. (It used to get 405 with "x-robots-tag: noindex", which tells a crawler to keep the page out.)
+      // Every other address, private or unknown, still answers 405 to anything that is not GET.
+      const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === `/${cfg.indexNowKey}.txt`);
+      if (req.method !== 'GET' && !headOk) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
+      // The call screen of the phone app (a web view). /app-call?c=<one-time pass> signs the view in as the app's own session
+      // and moves on to the call page, whose address holds nothing secret.
+      if (p === '/app-call') {
+        const pass = core.useCallPass(url.searchParams.get('c'));
+        if (!pass) return serveStatic(res, 'pages/app-call.html', { status: 410, noindex: true });
+        res.writeHead(302, { location: '/app-call/' + pass.roomId + (url.searchParams.get('ring') === '1' ? '?ring=1' : ''), 'set-cookie': setCookie(pass.token, 30 * 86400), 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+        return res.end();
+      }
+      if (/^\/app-call\/[\w-]+$/.test(p)) return serveStatic(res, 'pages/app-call.html', { noindex: true });
+      if (p === '/call.js' || p === '/call.css') return serveStatic(res, p.slice(1));
       // One guide per AI: computer, iPhone and Android steps. Public, and never holds a private link.
       const gm = /^\/guides\/([a-z]+)$/.exec(p);
       if (gm) {
@@ -521,7 +561,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
         return res.end(html);
       }
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
-      if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
+      if (p.startsWith('/rooms/') && ROOM_TEMPLATES.includes(p.slice(7))) return serveStatic(res, 'pages/rooms/' + p.slice(7) + '.html');
+      if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
       if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/heroesfx.js' || /^\/theme\/heroes\/(idle|idle-nc-off|cyclops|cyclops-behind|rogue|iceman|nightcrawler|wolverine|grain|mist)\.(webp|png)$/.test(p) || /^\/theme\/heroes\/layers\/[a-z]+\.webp$/.test(p) || p === '/alexamaze.js' || p === '/tesseract.js' || p === '/tesseract-game.js' || p === '/tesseract-world.js' || p === '/tess-art.js' || p === '/tess-cut.js' || p === '/tess-space.js' || p === '/tess/stars.webp' || p === '/tess-audio.js' || p === '/sunsetdrive.js' || p === '/neonclub.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/glassfx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/tess\/(run|idle|air|ball|aimup|crouch|crouchup)\.png$/.test(p)) return serveStatic(res, p.slice(1));
       if (p === '/noise.png') return serveStatic(res, 'noise.png');

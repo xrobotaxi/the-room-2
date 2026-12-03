@@ -180,6 +180,7 @@ export function openDb(dataDir) {
   // account was last used, for the owner's Accounts page.
   addCol('users', 'plan_comp', 'TEXT');
   addCol('users', 'no_pro_ais', 'INTEGER DEFAULT 0');
+  addCol('users', 'beta_themes', 'INTEGER DEFAULT 0'); // testing themes (Cyber Tokyo Rain, Neon Downpour, Old School Hip Hop, Heroes) for one account, set by the owner
   addCol('users', 'last_active', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS push_tokens (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS push_tokens_user ON push_tokens (user_id);`);
@@ -243,11 +244,15 @@ export function openDb(dataDir) {
   // Added later (memory badge): the kind of session the assistant said it is when it joined (personal_account | api_session | static_briefing).
   addCol('presence', 'session_type', 'TEXT');
   addCol('invitations', 't_retry', 'INTEGER'); addCol('invitations', 'retry_info', 'TEXT');
+  // Call back: how often an assistant that stopped listening was woken again under this invitation, and when last.
+  addCol('invitations', 'recalls', 'INTEGER'); addCol('invitations', 't_recall', 'INTEGER');
   addCol('connections', 'protocol', 'TEXT'); addCol('connections', 'client_caps', 'TEXT');
   addCol('connections', 'tools_listed', 'TEXT'); addCol('connections', 'tools_listed_at', 'INTEGER');
   addCol('connections', 'tools_reported', 'TEXT'); addCol('connections', 'tools_reported_at', 'INTEGER');
   // Added later (OAuth): how a connection signs in ('oauth'; null = a private link) and which registered app it belongs to.
   addCol('connections', 'auth', 'TEXT'); addCol('connections', 'oauth_client', 'TEXT');
+  // Controls: what its owner lets this assistant do (JSON: paused, tasks, notes, files, web). Nothing stored means everything allowed.
+  addCol('connections', 'perms', 'TEXT');
   const cache = new Map();
   const prep = (sql) => {
     let s = cache.get(sql);
