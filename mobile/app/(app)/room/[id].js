@@ -59,7 +59,7 @@ export default function Room() {
   // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown on admin accounts first, like the per-AI Summon.
   const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
   const openPro = async () => {
-    setProErr(''); setProOpen(true);
+    setProErr(''); setPanel(false); await new Promise((r) => setTimeout(r, 450)); setProOpen(true);
     try { const r = await get('/pro-ais'); setProInfo(r); setProPick(Object.fromEntries((r.ais || []).map((x) => [x.vendor, Boolean(x.on)]))); } catch (e) { setProErr(e.message); }
   };
   const saveProAis = async () => {
