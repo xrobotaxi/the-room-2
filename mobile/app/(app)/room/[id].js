@@ -56,6 +56,17 @@ export default function Room() {
   const view = viewRaw && String(viewRaw.room?.id) === String(id) ? viewRaw : null;
   useEffect(() => { setView(null); setJump(null); setHl(null); setStaged([]); lastCount.current = 0; stick.current = true; }, [id]);
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
+  // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown on admin accounts first, like the per-AI Summon.
+  const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
+  const openPro = async () => {
+    setProErr(''); setProOpen(true);
+    try { const r = await get('/pro-ais'); setProInfo(r); setProPick(Object.fromEntries((r.ais || []).map((x) => [x.vendor, Boolean(x.on)]))); } catch (e) { setProErr(e.message); }
+  };
+  const saveProAis = async () => {
+    setProBusy(true); setProErr('');
+    try { await post('/pro-ais', { vendors: Object.keys(proPick).filter((v) => proPick[v]) }); setProOpen(false); load(); } catch (e) { setProErr(e.message); }
+    setProBusy(false);
+  };
   const list = useRef(null); const lastCount = useRef(0); const stick = useRef(true); // true while the person is at the bottom: new content then keeps the list pinned to the end
   // Coming from a search result: show the messages around that one, scroll to it and light it up for a moment.
   const [jump, setJump] = useState(null); const [hl, setHl] = useState(null); const jumpOn = useRef(false);
@@ -294,8 +305,35 @@ export default function Room() {
                 </Pressable>))}
             </View>
             <Button title={working ? 'Summoning…' : 'Summon AI assistants'} icon="bell" onPress={summonAll} disabled={!ready.length || working} style={{ marginTop: 12, minHeight: 54 }} />
+            {user?.admin ? <Button title="Pro AIs" kind="blue" icon="bot" onPress={openPro} style={{ marginTop: 10, minHeight: 50 }} /> : null}
             <Button title="Share room link" kind="plain" onPress={share} style={{ marginTop: 10, minHeight: 48 }} />
             <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 10 }}>{ready.length ? 'One tap brings every AI you have connected into the room.' : mine.length ? 'All of your AIs are already here.' : ''} <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE)}>Connect new ones on 2bot2.com.</Text></Text>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={proOpen} animationType="slide" transparent onRequestClose={() => setProOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setProOpen(false)} accessibilityLabel="Close" />
+          <View style={{ backgroundColor: C.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 20, paddingTop: 10, paddingBottom: pad.bottom + 16 }}>
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: '#3a3c47', alignSelf: 'center', marginBottom: 8 }} />
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 22, fontWeight: '700' }}>Pro AIs</Text>
+            <Text style={{ color: C.mute, fontSize: 14, lineHeight: 20, marginTop: 6, marginBottom: 10 }}>{proInfo && !proInfo.pro ? 'ChatGPT, Claude, Gemini and Grok are included with Pro, no API key needed. You can change your plan on 2bot2.com.' : 'Included with Pro: no API key needed. Check the ones you want, then press Done. Summon brings in the ones you checked.'}</Text>
+            {(proInfo?.ais || [{ vendor: 'openai', name: 'ChatGPT', provider: 'openai' }, { vendor: 'anthropic', name: 'Claude', provider: 'anthropic' }, { vendor: 'google', name: 'Gemini', provider: 'google' }, { vendor: 'xai', name: 'Grok', provider: 'xai' }]).map((x) => {
+              const can = Boolean(proInfo?.pro) && !proInfo?.off && (x.offered || x.on); const on = Boolean(proPick[x.vendor]);
+              return (
+                <Pressable key={x.vendor} disabled={!can} onPress={() => setProPick((o) => ({ ...o, [x.vendor]: !o[x.vendor] }))} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !can }} accessibilityLabel={x.name}
+                  style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: can ? 1 : 0.5 }}>
+                  <View style={{ width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: on ? C.blue : '#55576a', backgroundColor: on ? C.blue : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="check" size={16} color="#fff" /> : null}</View>
+                  <Avatar name={x.name} provider={x.provider} size={34} />
+                  <Text style={{ color: C.text, fontSize: 16, fontWeight: '600', flex: 1 }}>{x.name}</Text>
+                  {proInfo && proInfo.pro && !x.offered && !x.on ? <Text style={{ color: C.mute, fontSize: 12 }}>Coming soon</Text> : null}
+                </Pressable>);
+            })}
+            {proInfo?.pro ? <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, marginTop: 6 }}>Replies come out of your Pro plan's monthly AI replies. Unchecking one removes it, and it leaves any room it is in.</Text> : null}
+            {proErr ? <ErrorText>{proErr}</ErrorText> : null}
+            {proInfo?.pro && !proInfo?.off ? <Button title={proBusy ? 'Saving…' : 'Done'} kind="blue" onPress={saveProAis} disabled={proBusy} style={{ marginTop: 12, minHeight: 52 }} /> : null}
+            <Button title={proInfo?.pro ? 'Cancel' : 'Close'} kind="plain" onPress={() => setProOpen(false)} style={{ marginTop: 10, minHeight: 48 }} />
           </View>
         </View>
       </Modal>
