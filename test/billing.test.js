@@ -321,7 +321,7 @@ test('the pricing page is sent in its true state: nothing for sale before plans 
   assert.equal((closed.match(/Not open yet/g) || []).length, 4, 'a label and a disabled button on Plus and on Pro');
   assert.match(closed, /may change before the paid plans open/);
   assert.doesNotMatch(closed, /whiteboard|meeting summaries|1,000|save up to 20%|three replies/i);
-  assert.match(closed, /2,000 replies a month/); assert.match(closed, /save 17% on Plus and on Pro/);
+  assert.match(closed, /2,000 replies a month/); assert.match(closed, /save 18% on Plus, 17% on Pro/);
 
   const keepKeys = app.cfg.proKeys;
   app.cfg.billingPublic = true; app.cfg.proKeys = {};
