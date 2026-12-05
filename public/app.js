@@ -3234,9 +3234,9 @@ const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
     items: ['2 rooms of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 4 more people in a room (5 in all), and up to 5 of your AI assistants at once', 'Work board: a shared task list in every room', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
-  { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
+  { id: 'plus', name: 'Plus', price: { month: '$4.95', year: '$48.99' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
     items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever', 'Bigger team tasks: 5 at a time, 40 parts each'] },
-  { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
+  { id: 'pro', name: 'Pro', price: { month: '$19.99', year: '$199' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
     items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '2,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own', 'Pro tools: room recaps, search across rooms, hand-offs, flowcharts', 'Themes, including Future mode'] },
 ];
 // o: { current, billing (from /api/billing, or null), period, onPick(id), busy }
@@ -3273,7 +3273,7 @@ const getBilling = async () => { try { return await api('GET', '/api/billing'); 
 // Off to Stripe's checkout or billing page.
 const toStripe = async (path, body = {}) => { const r = await post(path, body); location.href = r.url; };
 const periodSwitch = (period, set) => h('div', { class: 'periodsw', role: 'group', 'aria-label': 'Billing period' },
-  ['month', 'year'].map((p) => h('button', { type: 'button', 'aria-pressed': String(period === p), onclick: () => set(p) }, p === 'month' ? 'Monthly' : 'Yearly · save 20% on Plus, 8% on Pro')));
+  ['month', 'year'].map((p) => h('button', { type: 'button', 'aria-pressed': String(period === p), onclick: () => set(p) }, p === 'month' ? 'Monthly' : 'Yearly · save 17% on Plus and on Pro')));
 const testLine = (b) => (b?.test_mode && b.available ? h('p', { class: 'testline' }, 'Test mode: nothing is really charged. Pay with card 4242 4242 4242 4242, any future date and any 3 digits.') : null);
 
 // The first screen of a new account: pick a plan, then the rooms page with Create your first room (or the invite they came from).
