@@ -221,9 +221,9 @@ export function createCore({ db, box, cfg }) {
   // ---------- plans ----------
   // Set by the app: called with the inviter's id when someone signs up through their invite link.
   const hooks = { referral: null };
-  // Free: 2 rooms of your own, 5 people per room you own, 5 of your AI assistants in a room at once, 30 days of history.
+  // Free: 2 rooms of your own, 5 people per room you own, 10 of your AI assistants in a room at once, 30 days of history.
   // Plus and Pro: no limits. Nothing is ever deleted: older history is only hidden while the room's owner is on Free.
-  const FREE = { rooms: 2, people: 5, ais: 5, historyDays: 30 };
+  const FREE = { rooms: 2, people: 5, ais: 10, historyDays: 30 };
   const limitsOn = () => (cfg.planLimits === null || cfg.planLimits === undefined ? Boolean(cfg.billingPublic) : Boolean(cfg.planLimits));
   const RANK = { free: 0, plus: 1, pro: 2 };
   // The plan an account really has: what it pays for, or a complimentary plan given by 2Bot2, whichever is higher.

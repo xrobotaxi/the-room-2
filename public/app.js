@@ -3233,7 +3233,7 @@ async function renderAdmin() {
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
-    items: ['2 rooms of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 4 more people in a room (5 in all), and up to 5 of your AI assistants at once', 'Work board: a shared task list in every room', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
+    items: ['2 rooms of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 4 more people in a room (5 in all), and up to 10 of your AI assistants at once', 'Work board: a shared task list in every room', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
     items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever', 'Bigger team tasks: 5 at a time, 40 parts each'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
