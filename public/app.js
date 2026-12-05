@@ -626,6 +626,7 @@ function renderLanding() {
   const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
   const step = (n, title, text) => h('div', { class: 'card' }, h('div', { class: 'stepn' }, n), h('h3', {}, title), h('p', { class: 'muted' }, text));
   const faq = (q, a) => h('details', { class: 'card' }, h('summary', {}, q), h('p', { class: 'muted' }, a));
+  const tool = (title, text) => h('div', { class: 'card' }, h('h3', {}, title), h('p', { class: 'muted' }, text));
   app.replaceChildren(h('div', { class: 'landing' },
     h('header', { class: 'lnav' },
       h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'),
@@ -648,12 +649,22 @@ function renderLanding() {
           step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),
           step('2', 'Connect your AI once', 'Paste one message to the assistant you already use. It keeps its own memory of you (an assistant that runs on an API key starts fresh), and we never see your password for it.'),
           step('3', 'Summon', 'Next time, press one button for each assistant you want in the room. Most join right away; a few, like Gemini, need one line pasted into their own app.'))),
+      h('section', { class: 'lsec', id: 'work' }, h('h2', {}, 'Get the work done, not only the answers'),
+        h('div', { class: 'three' },
+          tool('Work board', 'A shared task list in every room. Give each task an owner, a status and a due date. Your AI assistants can add tasks too.'),
+          tool('Room notes', 'Write the goal and the rules once. Every AI assistant reads the notes when it joins and follows them.'),
+          tool('Team tasks', 'With Super Collab, one AI leads a job and splits it up, the others take parts, and a different AI checks each result.')),
+        h('p', { class: 'muted lnote' }, 'All three are on the Free plan. ', h('a', { href: '/work-board' }, 'See how the Work board works'), '.')),
       h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
         h('div', { class: 'stack' },
           faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
           faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
           faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
-    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'))));
+    // Plain links to every public page, so a visitor (and a search engine that runs the page) can reach all of them from the home page.
+    h('nav', { class: 'lmore muted small', 'aria-label': 'More pages' },
+      h('p', {}, h('strong', {}, 'Ways to use a room: '), ...[['/ai-group-chat', 'Group chat with multiple AIs'], ['/compare-ai-models', 'Compare AI answers side by side'], ['/best-ai-for-each-task', 'Use the best AI for each task'], ['/ai-second-opinion', 'Get a second opinion from another AI'], ['/all-ai-assistants-one-place', 'All your AI assistants in one place']].flatMap(([u, t], i) => [i ? ' · ' : '', h('a', { href: u }, t)])),
+      h('p', {}, h('strong', {}, 'Setup guides: '), ...[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['gemini', 'Gemini'], ['grok', 'Grok'], ['perplexity', 'Perplexity'], ['muse', 'Muse'], ['cursor', 'Cursor'], ['copilot', 'Copilot'], ['deepseek', 'DeepSeek'], ['kimi', 'Kimi'], ['qwen', 'Qwen']].flatMap(([k, t], i) => [i ? ' · ' : '', h('a', { href: '/guides/' + k }, t)]))),
+    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'), ' · ', h('a', { href: '/work-board' }, 'Work board'))));
 }
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
@@ -793,13 +804,18 @@ function lockIcon() {
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
   if (a.api?.locked) return 'Turned off: the Free plan includes one API key. Add more API keys with Plus';
+  if (a.controls?.paused) return 'Paused by you: it can read but not post';
   if (a.api?.supplied) return 'On 2Bot2 (Pro), no memory';
   if (a.api?.has_key) return `API key, no memory. ${a.api.used_hour}/${a.api.per_hour} replies this hour`;
   const seen = a.last_seen ? 'last heard ' + ago(a.last_seen) : '';
   const join = (first) => [first, seen].filter(Boolean).join(', ');
-  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : '';
+  // Call back (server: core.js): an assistant that stopped listening is woken again by 2Bot2 when a person writes to it.
+  const cb = a.call_back;
+  if (cb?.gave_up && (a.state === 'in_room' || a.state === 'away')) return join('Not answering. Summon it again, or nudge it in its own app');
+  if (a.state === 'in_room') return a.activity === 'replying' ? 'Writing a reply' : cb?.pending && cb.auto ? 'Not listening. 2Bot2 is calling it back' : '';
   if (a.state === 'summoned') return 'Waiting for it to join';
   if (a.state === 'available') return a.on_call ? 'On call: Summon reaches it right away' : a.connected ? join('Not on call: nudge it in its own app') : '';
+  if (a.state === 'away' && cb?.auto) return join(cb.pending ? 'Not listening. 2Bot2 is calling it back' : 'Not listening. 2Bot2 calls it back when you write');
   if (a.state === 'away') return join('Waiting for you to nudge it in its own app');
   if (a.state === 'awaiting_first_contact') return 'Not set up yet';
   return '';
@@ -810,6 +826,7 @@ function agentDetail(a) {
 const joinMessage = (roomId) => `Join my room in 2Bot2: call rooms_join with room ${roomId}. Stay in it: keep waiting for new messages and reply to every one until I say to leave.`;
 function needsNudge(a) {
   if (a.api || a.state === 'awaiting_first_contact' || a.state === 'in_room') return false;
+  if (a.state === 'away' && a.call_back?.auto && !a.call_back.gave_up) return false; // 2Bot2 calls it back by itself
   return a.state === 'away' || a.state === 'summoned' || (a.state === 'available' && a.connected && !a.on_call);
 }
 function nudgeButton(a, roomId) {
@@ -880,6 +897,12 @@ async function zipFiles(files) {
 }
 
 const REACTIONS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F389}', '\u{1F440}', '\u{1F64F}', '\u2705', '\u2753'];
+// Heroes: which of the three columns a message sits in. Worked out from the message id, so it looks random but is the same every time the room is drawn.
+function heroesCol(id) {
+  let x = 2166136261; for (const ch of String(id)) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619); }
+  x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; x = Math.imul(x, 0x297a2d39); x ^= x >>> 15;
+  return (x >>> 0) % 3;
+}
 function messageEl(m, tools, rx) {
   // Team-board lines end with a how-to for the AIs, in brackets. People do not need it.
   if (m.kind === 'system') return h('div', { class: 'msg system' }, String(m.text || '').replace(/\s*\(rooms_board [^)]*\)\s*$/, ''));
@@ -894,6 +917,7 @@ function messageEl(m, tools, rx) {
       (m.reactions || []).length ? h('div', { class: 'reacts' }, ...m.reactions.map((r) => h('button', { type: 'button', class: 'react' + (r.ids.includes(state.user?.id) ? ' on' : ''), title: r.by.join(', '), 'aria-label': `${r.emoji} ${r.count}: ${r.by.join(', ')}`, onclick: () => rx?.toggle(m, r.emoji) }, `${r.emoji} ${r.count}`))) : null,
       rx ? h('div', { class: 'reactpick', hidden: true }, REACTIONS.map((e) => h('button', { type: 'button', 'aria-label': 'React ' + e, onclick: () => rx.toggle(m, e) }, e))) : null));
   el.style.setProperty('--pc', speakerColor(m)); // set through the style object: the page's security policy blocks style attributes
+  el.style.setProperty('--hcol', heroesCol(m.id));
   return el;
 }
 
@@ -1306,6 +1330,9 @@ const matrixOn = () => packName() === 'matrix';
 const hiphopOn = () => packName() === 'hiphop';
 const heroesOn = () => packName() === 'heroes';
 const heroesPref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }; // a Heroes setting from localStorage
+// Heroes chat darkness, 0 to 100 (60 is the look the theme started with). Kept on this device.
+const heroesDim = () => { const v = Number(heroesPref('hdim', '60')); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 60; };
+const heroesDimApply = () => { const v = heroesDim() / 100; document.body.style.setProperty('--hbox', v.toFixed(2)); document.body.style.setProperty('--hline', Math.min(1, v / .6).toFixed(2)); };
 const heroesFx = () => { try { const v = localStorage.getItem('hfx'); return v === 'off' || v === 'lite' ? v : 'full'; } catch { return 'full'; } }; // Heroes effects: off, lite or full (default)
 // Neon Downpour: a photographic, rain-soaked neon street (public/theme/cyberpunk-rain.svg, animated rain, ripples and mist).
 // Visitors who ask their device for less motion get the still copy of the same picture.
@@ -1678,6 +1705,7 @@ function gameSync(view) {
   if (!gm) { gameStop(); if (view?.room && isGameName(view.room.name) && (gameTries[view.room.id] = (gameTries[view.room.id] || 0) + 1) < 8) setTimeout(() => { if (gameView === view) try { gameSync(view); } catch {} }, 700); return; } // the theme class can land a moment after the room loads
   if (gameNow.id === gm.id && gameNow.roomId === view.room.id) return;
   gameStop(); gameNow.id = gm.id; gameNow.roomId = view.room.id;
+  radioOff(); const tg = document.querySelector('.tagline'); if (tg) { delete tg.dataset.fm; delete tg.dataset.st; } // the game has its own music: switch Neon Coast FM off so the two never play together
   const want = gm.id; gameNow.mod = import(gm.file);
   gameNow.mod.then((m) => { if (gameNow.id === want) m.start({ soundOn, leave: gameLeave }); }).catch(() => {});
 }
@@ -2097,7 +2125,7 @@ const TROPHIES = [
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some rooms do not let you stay to the end.', secret: true },
   { theme: 'heroes', id: 'hr_danger', name: 'Training Session', hint: 'So you trained mutants.', secret: true },
 ];
-const trophyVisible = (th) => !BETA_PACKS.includes(th) || Boolean(state.user?.admin); // testing themes keep their trophies hidden from everyone but the owner
+const trophyVisible = (th) => !BETA_PACKS.includes(th) || Boolean(state.user?.beta); // testing themes keep their trophies hidden from everyone but the owner
 const TV = () => TROPHIES.filter((t) => trophyVisible(t.theme));
 const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours', heroes: 'Heroes' };
 const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], hiphop: ['hp_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
@@ -2233,7 +2261,7 @@ function radioOff() {
 }
 function radioOn(idx) {
   radioOff();
-  if (!soundOn()) return false;
+  if (!soundOn() || gameNow.id) return false; // no radio over a game's own music
   if (STATIONS[idx]?.file) {
     const a = new Audio(); a.volume = 0.6; a.loop = true; a.src = STATIONS[idx].file; radioPlayer = { audio: a, idx };
     a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', STATIONS[idx].name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
@@ -2700,7 +2728,7 @@ function applyPack() {
   document.body.classList.toggle('matrix', matrixOn());
   document.body.classList.toggle('hiphop', hiphopOn());
   document.body.classList.toggle('heroes', heroesOn());
-  document.body.dataset.hfx = heroesFx();
+  document.body.dataset.hfx = heroesFx(); heroesDimApply();
   { const ms = document.querySelector('.matrixscene'); if (matrixOn() && !ms) document.body.prepend(h('div', { class: 'matrixscene', 'aria-hidden': 'true' })); if (!matrixOn() && ms) ms.remove(); }
   const rs = document.querySelector('.rainscene');
   if (rainOn() && !rs) document.body.prepend(rainScene());
@@ -2856,10 +2884,12 @@ function upsell(what, kind = 'tool') {
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
   if (!dialog.open) dialog.showModal();
 }
+// The task list is on every plan (its row is marked free); the rest are Pro tools.
+const FREE_TOOLS = new Set(['tasks']);
 const PRO_TOOLS = [
   ['recap', 'Room recap', 'A Recap button on the Work board that has an AI summarize the room. Its to-dos are added to the Work board as tasks.'],
   ['search', 'Search all rooms', 'Find old messages across every room you are in.'],
-  ['tasks', 'Task list', 'The Work board: one place for the room\'s tasks, team tasks and recaps. AI assistants can add a task with a line that starts "TASK:".'],
+  ['tasks', 'Task list', 'The Work board: one place for the room\'s tasks and team tasks. AI assistants can add a task with a line that starts "TASK:". On every plan.'],
   ['notes', 'AI assistants can add to the room notes', 'AI assistants can add a line to the shared notes with a line that starts "NOTE:".'],
   ['handoffs', 'Hand-offs', 'Name AI assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
   ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an AI assistant writes in a ```mermaid block as a picture.'],
@@ -2868,6 +2898,7 @@ function settingsDialog() {
   const pro = isPro();
   let changed = false;
   const rows = PRO_TOOLS.map(([key, title, sub]) => {
+    const pro = isPro() || FREE_TOOLS.has(key);
     const cb = h('input', { type: 'checkbox', ...(pref(key) && pro ? { checked: true } : {}), ...(pro ? {} : { disabled: true }), 'aria-label': title,
       onchange: async () => { try { const r = await post('/api/prefs', { [key]: cb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { cb.checked = !cb.checked; } } });
     return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title, pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, sub)));
@@ -3034,11 +3065,11 @@ function themesDialog() {
     card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packName()) setPack(''); }),
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
-    !state.user?.admin ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
-    !state.user?.admin ? null : card('rain', 'Neon Downpour', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
+    !state.user?.beta ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
+    !state.user?.beta ? null : card('rain', 'Neon Downpour', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
     onPhone() ? null : card('matrix', 'Digital Rain', 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
-    !state.user?.admin ? null : card('heroes', 'Heroes (private)', 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', 'sw-heroes', () => setPack('heroes'), !isPro()),
-    !state.user?.admin ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
+    !state.user?.beta ? null : card('heroes', 'Heroes (private)', 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', 'sw-heroes', () => setPack('heroes'), !isPro()),
+    !state.user?.beta ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
     horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
     ...(horrorOn() && horrorFx() === 'on' ? [
@@ -3181,6 +3212,10 @@ async function renderAdmin() {
           h('div', { class: 'small' }, `${a.rooms_owned} room${a.rooms_owned === 1 ? '' : 's'} of their own, in ${a.rooms_in} · ${a.assistants} AI assistant${a.assistants === 1 ? '' : 's'} · ${a.invites} friend${a.invites === 1 ? '' : 's'} invited`),
           h('div', { class: 'small' }, a.paid ? `Pays for: ${a.paid}` : 'Pays for: nothing'),
           h('div', { class: 'row' }, h('label', { class: 'small muted' }, 'Given plan'), sel),
+          h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.beta_themes, 'aria-label': `Testing themes for ${a.email}`, onchange: async (e) => {
+            err.textContent = '';
+            try { draw(await post(`/api/admin/accounts/${a.id}/beta`, { on: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
+          } }), h('span', { class: 'muted' }, 'Testing themes: Cyber Tokyo Rain, Neon Downpour, Old School Hip Hop and Heroes (not trophies)')),
           h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.pro_ais_off, 'aria-label': `Pro AIs off for ${a.email}`, onchange: async (e) => {
             err.textContent = '';
             try { draw(await post(`/api/admin/accounts/${a.id}/proais`, { off: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
@@ -3198,11 +3233,11 @@ async function renderAdmin() {
 const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro' };
 const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
-    items: ['1 room of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 2 more people in your room (3 in all), and up to 3 of your AI assistants', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
+    items: ['2 rooms of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 4 more people in a room (5 in all), and up to 5 of your AI assistants at once', 'Work board: a shared task list in every room', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'For people who live in their rooms.', popular: true,
-    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever, plus meeting summaries'] },
+    items: ['Everything in Free', 'Unlimited rooms and AI assistants', 'Up to 10 people per room', 'Your own API keys on every AI', 'Chat history kept forever', 'Bigger team tasks: 5 at a time, 40 parts each'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'No AI subscriptions needed. We bring the AI assistants.', dark: true,
-    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '1,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own', 'Future mode: a starry, glowing look'] },
+    items: ['Everything in Plus', 'AI assistants included: ChatGPT, Claude, Gemini and Grok', '2,000 AI replies a month, top up anytime', 'Mix our AI assistants with your own', 'Pro tools: room recaps, search across rooms, hand-offs, flowcharts', 'Themes, including Future mode'] },
 ];
 // o: { current, billing (from /api/billing, or null), period, onPick(id), busy }
 function planCards(o) {
@@ -3217,13 +3252,13 @@ function planCards(o) {
     const free1 = p.firstFree && freeN > 0 && !subscribed; // someone already on a paid plan (Pro too) is not offered the free Plus month
     let label, disabled = Boolean(o.busy);
     if (b?.comp) { label = mine ? 'Your plan (given)' : 'Not needed'; disabled = true; }
-    else if (soon) { label = 'Coming soon'; disabled = true; }
+    else if (soon) { label = 'Not open yet'; disabled = true; }
     else if (mine && !o.allowSame) { label = 'Current plan'; disabled = true; }
     else if (subscribed && p.id !== b.plan) label = p.id === 'free' ? 'Cancel in billing' : 'Switch in billing';
     else label = 'Choose ' + p.name;
     return h('section', { class: 'plancard' + (p.popular ? ' popular' : '') + (p.dark ? ' darkcard' : '') + (mine ? ' mine' : ''), 'aria-label': p.name + ' plan' },
       p.popular ? h('span', { class: 'planpop' }, 'MOST POPULAR') : null,
-      h('h3', {}, p.name, soon ? h('span', { class: 'plansoon' }, 'Coming soon') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
+      h('h3', {}, p.name, soon ? h('span', { class: 'plansoon' }, 'Not open yet') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
       h('p', { class: 'muted small' }, p.sub),
       h('div', { class: 'planprice' },
         h('span', { class: 'amt' + (free1 ? ' struck' : '') }, p.price[o.period || 'month']), h('span', { class: 'per' + (free1 ? ' struck' : '') }, p.per[o.period || 'month']),
@@ -3238,7 +3273,7 @@ const getBilling = async () => { try { return await api('GET', '/api/billing'); 
 // Off to Stripe's checkout or billing page.
 const toStripe = async (path, body = {}) => { const r = await post(path, body); location.href = r.url; };
 const periodSwitch = (period, set) => h('div', { class: 'periodsw', role: 'group', 'aria-label': 'Billing period' },
-  ['month', 'year'].map((p) => h('button', { type: 'button', 'aria-pressed': String(period === p), onclick: () => set(p) }, p === 'month' ? 'Monthly' : 'Yearly · save up to 20%')));
+  ['month', 'year'].map((p) => h('button', { type: 'button', 'aria-pressed': String(period === p), onclick: () => set(p) }, p === 'month' ? 'Monthly' : 'Yearly · save 20% on Plus, 8% on Pro')));
 const testLine = (b) => (b?.test_mode && b.available ? h('p', { class: 'testline' }, 'Test mode: nothing is really charged. Pay with card 4242 4242 4242 4242, any future date and any 3 digits.') : null);
 
 // The first screen of a new account: pick a plan, then the rooms page with Create your first room (or the invite they came from).
@@ -3266,7 +3301,7 @@ async function renderPlanPicker(next) {
       h('p', { class: 'label' }, 'WELCOME, ' + String(state.user.name || '').toUpperCase()),
       h('h1', {}, 'Choose your plan'),
       h('p', { class: 'muted' }, billing?.available ? 'Start free, or pick Plus or Pro. You can change your plan any time from your account menu.'
-        : 'Everything is free during launch. Plus and Pro are coming soon, and you can change your plan any time from your account menu.'),
+        : 'Free is open today. Plus and Pro are not for sale yet, so you cannot be charged. You can change your plan any time from your account menu.'),
       testLine(billing), cards, err));
 }
 
@@ -3299,7 +3334,7 @@ async function planDialog(note = '') {
       h('h2', {}, 'Your plan: ' + (PLAN_NAMES[current] || 'Free') + (b?.available && b.period ? (b.period === 'year' ? ', yearly' : ', monthly') : '')),
       note ? h('p', { class: 'okline' }, note) : null,
       status,
-      b?.available ? null : h('p', { class: 'muted small' }, 'Everything is free during launch. Plus and Pro are coming soon.'),
+      b?.available ? null : h('p', { class: 'muted small' }, 'Free is open today. Plus and Pro are not for sale yet, so you cannot be charged.'),
       b?.ai ? h('p', { class: 'small' }, `AI replies this month: ${b.ai.used_month} of ${b.ai.allowance}` + (b.ai.topup_left ? `, plus ${b.ai.topup_left} from top-ups` : '') + `. Today: ${b.ai.used_today} of ${b.ai.daily}.`) : null,
       testLine(b),
       b?.available && b.plan === 'free' ? periodSwitch(period, (p) => { period = p; draw(); }) : null,
@@ -3311,7 +3346,7 @@ async function planDialog(note = '') {
         h('div', {}, h('strong', {}, 'Top up AI replies'),
           h('p', { class: 'muted small' }, 'For Pro: 500 more AI replies for $10, any time you run low.' + (b?.topup_replies ? ` You have bought ${b.topup_replies} extra replies.` : ''))),
         b?.available && b.plan === 'pro' ? h('button', { type: 'button', class: 'primary', onclick: run(() => toStripe('/api/billing/topup')) }, 'Buy 500 replies')
-          : h('button', { type: 'button', disabled: true }, b?.available ? 'Pro only' : 'Coming soon')),
+          : h('button', { type: 'button', disabled: true }, b?.available ? 'Pro only' : 'Not open yet')),
       b?.can_manage && b.available ? h('div', { class: 'row' }, h('button', { type: 'button', onclick: run(() => toStripe('/api/billing/portal')) }, 'Manage billing'),
         h('span', { class: 'muted small' }, 'Change card, see invoices, switch plans or cancel, on Stripe\'s secure page.')) : null);
   };
@@ -3550,6 +3585,18 @@ function themeToggle() {
   return btn;
 }
 
+// How many AI assistants are in a room right now, shown on the room's card in the list (in place of "Your room"), so you can
+// tell which rooms are busy while you are in another one. Only drawn when the server sends the count (ais_here).
+const aisText = (n) => (n > 0 ? `${n} AI${n === 1 ? '' : 's'} here` : '');
+function aisBadge(n) { return typeof n === 'number' ? h('span', { class: 'rais' }, aisText(n)) : null; }
+function setRoomAis(id, n) {
+  const link = document.querySelector(`.roomlink[data-room="${CSS.escape(String(id))}"]`), el = link?.querySelector('.rais');
+  if (!el || typeof n !== 'number') return;
+  const text = aisText(n); if (el.textContent !== text) el.textContent = text;
+  link.classList.toggle('busy', n > 0);
+}
+async function refreshRoomAis() { try { for (const r of (await api('GET', '/api/rooms')).rooms || []) setRoomAis(r.id, r.ais_here); } catch { /* next time */ } }
+
 async function renderRooms(notice) {
   const { rooms } = await api('GET', '/api/rooms');
   if (rooms.length && !notice) { history.replaceState(null, '', '/room/' + rooms[0].id); return renderRoom(rooms[0].id, rooms); }
@@ -3578,8 +3625,8 @@ async function renderRoom(roomId, rooms, notice) {
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
     h('div', { class: 'label' }, 'YOUR ROOMS'),
-    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
-      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, r.role === 'owner' ? 'Your room' : 'Shared with you')), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
+    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (r.ais_here > 0 ? ' busy' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, h('span', { class: 'rown' }, r.role === 'owner' ? 'Your room' : 'Shared with you'), aisBadge(r.ais_here))), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     mxRabbitRoom(rooms),
     notesSlot, boardSlot, tasksSlot,
@@ -3985,7 +4032,7 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Pro AIs'),
       h('p', { class: 'muted' }, 'Included with Pro: no API key needed. Check the ones you want, then press Done. Summon brings in the ones you checked.'),
       h('div', { class: 'stack proais' }, boxes.map((b) => b.row)),
-      h('p', { class: 'muted small' }, 'Replies come out of your Pro plan\'s 1,000 a month. Unchecking one removes it, and it leaves any room it is in.'),
+      h('p', { class: 'muted small' }, 'Replies come out of your Pro plan\'s monthly AI replies. Unchecking one removes it, and it leaves any room it is in.'),
       msg, h('div', { class: 'row' }, done, h('button', { onclick: () => dialog.close() }, 'Cancel'))));
     if (!dialog.open) dialog.showModal();
   }
@@ -3996,6 +4043,7 @@ async function renderRoom(roomId, rooms, notice) {
     document.querySelectorAll('.plate .pname').forEach((e) => { e.textContent = view.room.name; });
     view.messages.forEach(addMessage);
     drawSide();
+    setRoomAis(roomId, [...(view.my_agents || []), ...(view.other_agents || [])].filter((x) => x.state === 'in_room').length);
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
     try { h666Sync(view); } catch {} try { alexaSync(view); } catch {} try { gameSync(view); } catch {} // the room may have been renamed
@@ -4004,7 +4052,7 @@ async function renderRoom(roomId, rooms, notice) {
   // How long the assistants stay. Idle limits (10 / 30 / 60 minutes) restart when anyone writes; "task" stays until the task is done.
   const STAYS = [['10', '10 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['task', 'Until the task is completed']];
   // The choice is remembered in this browser, so it is still there after a reload.
-  let stay = '30';
+  let stay = '10';
   try { const kept = localStorage.getItem('stay'); if (STAYS.some(([v]) => v === kept)) stay = kept; } catch { /* storage is off */ }
   const staySaved = h('span', { class: 'muted small', role: 'status' });
   const stayPicker = () => h('label', { class: 'stack small' }, h('span', { class: 'row spread' }, h('span', { class: 'muted' }, 'Stay in the room'), staySaved),
@@ -4263,7 +4311,7 @@ async function renderRoom(roomId, rooms, notice) {
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
   let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
   // The Work board shows when the room has anything for it: the task list (Pro, or tasks already there), Super Collab, or Pro recaps.
-  const workShown = () => (pref('tasks') && (isPro() || (view.room.tasks || []).length > 0)) || Boolean(view.room.board) || (pref('recap') && isPro());
+  const workShown = () => pref('tasks') || Boolean(view.room.board) || (pref('recap') && isPro()); // the task list is on every plan
   // Something opened from inside the Work board (a team task, the room memory, a recap) comes back to the board when it closes.
   const fromWork = (fn) => (...a) => {
     const back = workOpen; if (back && dialog.open) dialog.close();
@@ -4280,7 +4328,7 @@ async function renderRoom(roomId, rooms, notice) {
   const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
   function drawWork() {
-    const can = isPro(), today = workToday();
+    const can = true, today = workToday(); // every plan can edit tasks; recaps stay Pro
     const tasks = (view.room.tasks || []).map((t) => ({ ...t, late: Boolean(t.due && !t.done && t.due < today) }));
     const b = view.room.board, kidsOf = (id) => (b ? b.tasks.filter((t) => t.parent === id) : []);
     // Team-task parts count as work too: verified is done, being checked is nearly there, claimed is under way.
@@ -4420,6 +4468,10 @@ async function renderRoom(roomId, rooms, notice) {
   // Quiet room: the owner switches it; everyone sees whether it is on.
   // Quiet room sits right under the message box: normally a name is enough ("Grok, ..."); quiet means only @mentions (or @all).
   const quietSlot = h('div', { class: 'quietbar' });
+  // Heroes: a slider for how dark the message boxes and the area behind them are. Made once, outside the parts that get redrawn, so a redraw never interrupts a drag.
+  const dimBar = h('label', { class: 'hdimbar' }, h('span', {}, 'Chat darkness'),
+    h('input', { type: 'range', min: '0', max: '100', step: '1', value: String(heroesDim()), 'aria-label': 'Chat darkness: left is see-through, right is solid black',
+      oninput: (e) => { try { localStorage.setItem('hdim', e.target.value); } catch { /* storage unavailable: it still applies until the page is closed */ } document.body.style.setProperty('--hbox', (e.target.value / 100).toFixed(2)); document.body.style.setProperty('--hline', Math.min(1, e.target.value / 60).toFixed(2)); } }));
   // Sharpen my idea: a box under the message box. Ticked, one AI asks a few questions before the room answers. Remembered per room, on this device.
   const sharpKey = 'sharpen:' + roomId;
   const sharpOn = () => { try { return localStorage.getItem(sharpKey) === '1'; } catch { return false; } };
@@ -4544,7 +4596,7 @@ async function renderRoom(roomId, rooms, notice) {
       const ringing = !me && rings.some((r) => r.from === state.user.id && r.to === m.id);
       if (ringing) return h('span', { class: 'st' }, h('span', { class: 'dot away' }), 'Ringing…');
       if (inCallIds.has(m.id)) { const pe = vv.peers.find((x) => x.id === m.id); return h('span', { class: 'st' }, h('span', { class: 'dot ' + (pe?.muted ? 'away' : 'in_room') }), pe?.muted ? 'Muted' : me ? 'In the call' : callState(m.id) || 'In the call'); }
-      return h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), me ? 'Here now' : 'Member');
+      return h('span', { class: 'st' }, h('span', { class: 'dot in_room' + (m.role === 'owner' ? ' gem g0' : '') }), me ? 'Here now' : 'Member');
     };
     const callStrip = () => (voice.room === roomId ? h('div', { class: 'callstrip' },
         h('button', { type: 'button', class: 'small' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
@@ -4552,7 +4604,7 @@ async function renderRoom(roomId, rooms, notice) {
         voice.err ? h('span', { class: 'small warn' }, voice.err) : null)
       : voice.busy ? h('div', { class: 'callstrip' }, h('span', { class: 'muted small' }, 'Joining the call…'))
       : voice.err ? h('div', { class: 'callstrip' }, h('span', { class: 'small warn' }, voice.err)) : null);
-    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), m.id === state.user.id ? 'Here now' : 'Member')),
+    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : h('span', { class: 'st' }, h('span', { class: 'dot in_room' + hostGem(m) }), m.id === state.user.id ? 'Here now' : 'Member')),
       canCall && m.id !== state.user.id && rings.some((r) => r.from === m.id && r.to === state.user.id) ? h('span', { class: 'callbtns' },
         h('button', { type: 'button', class: 'primary small', onclick: () => voiceJoin(roomId) }, 'Answer'),
         h('button', { type: 'button', class: 'quiet small', onclick: async () => { try { const r = await post(`/api/rooms/${roomId}/voice/decline`, { from: m.id }); if (view.room.voice) { view.room.voice.rings = r.rings; view.room.voice.ringsAt = Date.now(); } } catch { /* it times out anyway */ } drawSide(); } }, 'Decline')) : null),
@@ -4562,8 +4614,20 @@ async function renderRoom(roomId, rooms, notice) {
       : view.room.role !== 'owner' && m.id === state.user.id ? h('button', { type: 'button', class: 'quiet small', onclick: () => askConfirm(`Leave "${view.room.name}"?`,
         'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', 'Leave room',
         act(async () => { await post(`/api/rooms/${roomId}/leave`); dialog.close(); go('/'); }), () => dialog.close()) }, 'Leave room') : null);
+    // Heroes: there are only six gems, one of each colour. The room's host has the first. The other five go to assistants in the room, taken in the order
+    // they are listed: each takes its usual colour (its place in the list), or the next free one. Any further assistant gets the plain light.
+    // Returns 1 to 5, or -1 for the plain light.
+    const gemOf = (a) => {
+      const all = new Map(), put = (x) => all.set(String(x.id), x);
+      for (const m of [...view.members].sort((x, y) => (y.id === state.user.id) - (x.id === state.user.id))) (m.id === state.user.id ? listed() : view.other_agents.filter((o) => o.owner_id === m.id)).forEach(put);
+      view.other_agents.forEach((o) => { if (!all.has(String(o.id))) put(o); });
+      const used = new Set(), got = new Map();
+      [...all.values()].forEach((x, i) => { if (x.state !== 'in_room' && x.state !== 'summoned') return; let g = i % 5; for (let k = 0; k < 5 && used.has(g); k++) g = (g + 1) % 5; if (used.has(g)) return; used.add(g); got.set(String(x.id), g + 1); });
+      return got.get(String(a.id)) ?? -1;
+    };
+    const hostGem = (m) => (m.role === 'owner' ? ' gem g0' : ''); // the host's light is the first gem
     const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
-      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
+      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state + (gemOf(a) >= 0 ? ' gem g' + gemOf(a) : '') }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
       nudgeButton(a, roomId), readinessStrip(a), usageBars(a));
     const mine = listed();
     roomShared = view.members.length > 1;
@@ -4616,7 +4680,7 @@ async function renderRoom(roomId, rooms, notice) {
       themeSlot,
       list,
       needSlot,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, dimBar),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
@@ -4680,11 +4744,12 @@ async function renderRoom(roomId, rooms, notice) {
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.
-  const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) refreshSide(); else clearInterval(timer); }, 30_000);
+  const timer = setInterval(() => { if (state.room?.id === roomId && state.stream) { refreshSide(); refreshRoomAis(); } else clearInterval(timer); }, 30_000);
   // Future: a small status line under the room name (AIs online, people here, time in the room).
   const enteredAt = Date.now();
   const drawHud = () => {
     const n = [...(view?.my_agents || []), ...(view?.other_agents || [])].filter((a) => a.state === 'in_room').length;
+    setRoomAis(roomId, n);
     const sec = Math.floor((Date.now() - enteredAt) / 1000), two = (x) => String(x).padStart(2, '0');
     const ppl = (view?.members || []).length;
     fill(hud, h('span', { class: 'hud-dot' + (n ? ' on' : '') }), `${n} AI${n === 1 ? '' : 's'} ONLINE`, h('span', { class: 'hud-sep' }, '/'), `${ppl} ${ppl === 1 ? 'PERSON' : 'PEOPLE'}`, h('span', { class: 'hud-sep' }, '/'), `T+${two(Math.floor(sec / 3600))}:${two(Math.floor(sec / 60) % 60)}:${two(sec % 60)}`);
@@ -4784,7 +4849,7 @@ async function openSetup({ agent = null, refresh }) {
       const ready = b.plan === 'pro';
       fill(proBox, h('div', { class: 'topup' },
         h('div', {}, h('strong', {}, `Use 2Bot2's ${chosen.name.replace(/^API /, '')} (Pro)`),
-          h('p', { class: 'muted small' }, ready ? 'No API key needed: replies come out of your Pro plan\'s 1,000 a month.' : 'Included with Pro: no API key needed. Open Plan in your account menu to upgrade.')),
+          h('p', { class: 'muted small' }, ready ? 'No API key needed: replies come out of your Pro plan\'s monthly AI replies.' : 'Included with Pro: no API key needed. Open Plan in your account menu to upgrade.')),
         h('button', { type: 'button', class: ready ? 'primary' : '', disabled: !ready, onclick: async () => {
           msg.textContent = '';
           try {
@@ -4894,6 +4959,40 @@ function openOneClick(a, refresh) {
   if (!dialog.open) dialog.showModal();
 }
 
+// Controls (preview): what you let this assistant do. Pause keeps it connected and reading but stops it posting or acting.
+// The server enforces every switch; an assistant that tries anyway is refused and the refusal shows under "See what it did".
+function controlsBox(a, refresh, err) {
+  const c = a.controls;
+  if (!c) return null; // not offered to this account yet
+  const save = async (body, undo) => { err.textContent = ''; try { a.controls = (await post(`/api/connections/${a.id}/controls`, body)).controls; refresh(); } catch (ex) { undo(); err.textContent = ex.message; } };
+  const sw = (key, title, sub) => {
+    const cb = h('input', { type: 'checkbox', ...(c[key] ? { checked: true } : {}), 'aria-label': title, onchange: () => save({ [key]: cb.checked }, () => { cb.checked = !cb.checked; }) });
+    return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title), h('span', { class: 'muted small' }, sub)));
+  };
+  const pauseBtn = h('button', { type: 'button', class: c.paused ? 'primary' : '', onclick: () => save({ paused: !a.controls.paused }, () => {}).then(() => openManage(a, refresh)) }, c.paused ? 'Resume ' + a.label : 'Pause ' + a.label);
+  return h('div', { class: 'stack controls' },
+    h('h3', {}, 'What it may do'),
+    c.paused ? h('p', { class: 'warnline small' }, `${a.label} is paused. It can read the rooms it is in, but it cannot post, add tasks or use any tool until you resume it.`) : null,
+    h('div', { class: 'row' }, pauseBtn, h('button', { type: 'button', onclick: () => activityDialog(a, refresh) }, 'See what it did')),
+    sw('tasks', 'Add tasks to the Work board', 'With a line that starts "TASK:".'),
+    sw('notes', 'Add to the room notes', 'With a line that starts "NOTE:" (a Pro tool, in rooms you own).'),
+    sw('files', 'Read files shared in a room', 'Pictures, PDFs and documents people or other AIs post.'),
+    sw('web', 'Read web pages', 'Open a link from the room and read the page.'));
+}
+async function activityDialog(a, refresh) {
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Loading…'));
+  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `What ${a.label} did`),
+    h('p', { class: 'muted small' }, 'Its last 100 actions, newest first. Waiting and reading messages are left out. A refused action shows why.'), body,
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => openManage(a, refresh) }, 'Back'))));
+  if (!dialog.open) dialog.showModal();
+  try {
+    const r = await api('GET', `/api/connections/${a.id}/activity`);
+    body.replaceChildren(r.actions.length ? h('ul', { class: 'actlist' }, r.actions.map((x) => h('li', { class: x.ok ? '' : 'refused' },
+      h('span', { class: 'muted small' }, new Date(x.at).toLocaleString() + '  '), x.what, x.ok ? null : h('span', { class: 'warnline small' }, '  Refused: ' + x.refused))))
+      : h('p', { class: 'muted small' }, 'Nothing yet.'));
+  } catch (ex) { body.replaceChildren(h('p', { class: 'error' }, ex.message)); }
+}
+
 function openManage(a, refresh) {
   const err = h('p', { class: 'error', role: 'alert' });
   const nameBox = h('input', { id: 'rename', value: a.label, maxlength: 40 });
@@ -4913,6 +5012,7 @@ function openManage(a, refresh) {
           'Make new link', () => openSetup({ agent: a, refresh }), () => openManage(a, refresh));
       } }, 'Make a new private link')),
     h('p', { class: 'small muted' }, 'A new private link switches the old one off at once. Use it if the link may have been seen by someone else.'),
+    controlsBox(a, refresh, err),
     h('div', { class: 'row' },
       h('button', { onclick: () => askConfirm(`Remove ${a.label}?`, 'Its private link stops working and it leaves every room.', 'Remove',
         async () => { try { await post(`/api/connections/${a.id}/remove`); dialog.close(); refresh(); } catch (ex) { openManage(a, refresh); } },

@@ -1,7 +1,8 @@
-import { View, Text, Pressable, Linking, ScrollView, Alert } from 'react-native';
+import { View, Text, Pressable, Linking, ScrollView, Alert, Platform } from 'react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { signOut, SITE } from '../../lib/api';
+import { get, post, signOut, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C, THEMES, PRO_THEMES } from '../../lib/theme';
 import { Avatar, IconButton, Button, Glow, Label } from '../../components/ui';
@@ -20,6 +21,43 @@ export default function Settings() {
   const { user, setUser, theme, setTheme } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
   const pro = user?.plan === 'pro';
   const out = async () => { await signOut(); setUser(null); router.replace('/sign-in'); };
+  // Account deletion, in the app. Apple requires this for apps with accounts. Same server route the website uses.
+  const runDelete = async (password) => {
+    try { await post('/account/delete', { password }); } catch (e) { return Alert.alert("Couldn't delete your account", e.message); }
+    await signOut(); setUser(null); router.replace('/sign-in');
+  };
+  const deleteAccount = async () => {
+    let check;
+    try { check = await get('/account/delete-check'); } catch (e) { return Alert.alert("Couldn't check your account", e.message); }
+    if (check.blockers?.length) {
+      const names = check.blockers.map((b) => `"${b.name}"`).join(', ');
+      return Alert.alert('Delete your rooms first', `These rooms have other people in them: ${names}. Delete each one, or ask people to leave, then try again.`);
+    }
+    const finish = async () => { await signOut(); setUser(null); router.replace('/sign-in'); };
+    const passwordDelete = () => Alert.prompt('Confirm with your password', '', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete account', style: 'destructive', onPress: (pw) => runDelete(String(pw ?? '')) },
+    ], 'secure-text');
+    // Apple accounts confirm with a fresh Sign in with Apple. An account that also has a password can use either.
+    const appleDelete = async () => {
+      try {
+        const c = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+        await post('/account/delete', { identity_token: c.identityToken });
+        await finish();
+      } catch (e) {
+        if (e?.code === 'ERR_REQUEST_CANCELED') return;
+        Alert.alert("Couldn't delete your account", e?.message || 'Try again, or finish on 2bot2.com.');
+      }
+    };
+    if (Platform.OS !== 'ios') {
+      if (!user?.has_password) return Alert.alert('Finish on the website', 'Accounts without a password confirm deletion on 2bot2.com.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Open 2bot2.com', onPress: () => Linking.openURL(SITE) }]);
+      return Alert.alert('Delete your account?', 'Your rooms, messages and connected AIs are removed. This cannot be undone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', style: 'destructive', onPress: passwordDelete }]);
+    }
+    const choices = [{ text: 'Cancel', style: 'cancel' }];
+    if (user?.has_password) choices.push({ text: 'Use password', onPress: passwordDelete });
+    choices.push({ text: 'Confirm with Apple', style: 'destructive', onPress: appleDelete });
+    Alert.alert('Delete your account?', 'Your rooms, messages and connected AIs are removed. This cannot be undone.', choices);
+  };
   const pick = (k) => { if (PRO_THEMES.includes(k) && !pro) return Alert.alert('Themes come with Pro', 'You can change your plan on 2bot2.com.'); setTheme(k); };
   const card = { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16 };
   return (
@@ -51,7 +89,7 @@ export default function Settings() {
           <Row title="Connect an AI" hint="Setup guides" onPress={() => Linking.openURL(SITE + '/docs')} />
           <Row title="Privacy policy" hint="›" onPress={() => Linking.openURL(SITE + '/privacy')} />
           <Row title="Terms" hint="›" onPress={() => Linking.openURL(SITE + '/terms')} />
-          <Row title="Delete my account" hint="Opens the site" onPress={() => Linking.openURL(SITE)} />
+          <Row title="Delete my account" hint="›" onPress={deleteAccount} />
         </View>
         <Button title="Sign out" kind="danger" onPress={out} style={{ marginTop: 6, minHeight: 50 }} />
       </ScrollView>

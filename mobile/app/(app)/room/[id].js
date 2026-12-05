@@ -38,6 +38,16 @@ function Who({ name, provider, state, note, action, userId, v }) {
   );
 }
 
+// A join/leave notice that hides itself after a few seconds. It owns its own timer, so the list never re-renders on a clock.
+function SystemNotice({ m }) {
+  const left = 12000 - (Date.now() - Date.parse(m.at));
+  const arrival = /\bjoined\.$/.test(m.text || ''); // arrival notices are not shown at all
+  const [show, setShow] = useState(left > 0 && !arrival);
+  useEffect(() => { if (!show) return; const t = setTimeout(() => setShow(false), Math.max(0, left)); return () => clearTimeout(t); }, []);
+  if (!show) return null;
+  return <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text>;
+}
+
 export default function Room() {
   const { id, m: jumpId } = useLocalSearchParams();
   const { user } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
@@ -54,17 +64,24 @@ export default function Room() {
     (async () => { try { const r = await get(`/rooms/${id}/around/${jumpId}`); if (live) { setJump(r.messages); setHl(Number(jumpId)); setTimeout(() => setHl(null), 4000); } } catch (e) { jumpOn.current = false; } })();
     return () => { live = false; };
   }, [id, jumpId]);
-  const shownMsgs = jump || view?.messages || [];
-  useEffect(() => { if (!jump) return; const i = jump.findIndex((x) => x.id === Number(jumpId)); if (i >= 0) setTimeout(() => list.current?.scrollToIndex({ index: i, viewPosition: 0.25, animated: false }), 120); }, [jump]);
-  const backToLatest = () => { jumpOn.current = false; setJump(null); setHl(null); stick.current = true; setTimeout(() => list.current?.scrollToEnd({ animated: false }), 80); };
+  // The list is anchored at the bottom (newest first, drawn upside down), so it never has to chase the end as messages load.
+  // Notices that are no longer on screen are left out, so no row is ever empty.
+  const baseMsgs = jump || view?.messages;
+  const shownMsgs = useMemo(() => (baseMsgs || []).filter((m) => m.kind !== 'system' || (!/\bjoined\.$/.test(m.text || '') && Date.now() - Date.parse(m.at) < 12000)).reverse(), [baseMsgs]);
+  useEffect(() => { if (!jump) return; const i = shownMsgs.findIndex((x) => x.id === Number(jumpId)); if (i >= 0) setTimeout(() => list.current?.scrollToIndex({ index: i, viewPosition: 0.5, animated: false }), 120); }, [jump]);
+  const backToLatest = () => { jumpOn.current = false; setJump(null); setHl(null); stick.current = true; setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: false }), 80); };
   // The top bar floats over the chat, so words scroll up behind it and fade out. headH is its measured height.
   const [headH, setHeadH] = useState(120); const [kb, setKb] = useState(false);
+  // The message box tracks its own text height, so it shrinks back when text is deleted or sent.
+  const [inH, setInH] = useState(44);
+  useEffect(() => { if (!text) setInH(44); }, [text]);
   useEffect(() => {
     const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
     const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
     return () => { a.remove(); b.remove(); };
   }, []);
-  const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView(v); setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
+  const load = useCallback(async () => { try { const v = await get(`/rooms/${id}`); setView((old) => (old && String(old.room?.id) === String(v.room?.id) && JSON.stringify(old.messages) === JSON.stringify(v.messages) ? { ...v, messages: old.messages } : v)); // unchanged messages keep the same list, so the chat is not redrawn every 3 seconds
+      setErr(''); markSeen(id, v.messages); } catch (e) { setErr(e.message); } }, [id]);
   // New messages arrive by asking the server every few seconds while the room is open.
   useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
   useEffect(() => { const n = view?.messages?.length || 0; if (jumpOn.current) { lastCount.current = n; return; } if (n !== lastCount.current) { const firstLoad = lastCount.current === 0; lastCount.current = n; if (firstLoad) stick.current = true; } }, [view]);
@@ -79,8 +96,6 @@ export default function Room() {
 
   // Pictures, videos and files wait above the message bar until Send, like on the website.
   // Join, leave and dismiss notices are only shown for a few seconds. A clock tick makes them go away on their own.
-  const [tick, setTick] = useState(0); useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 2000); return () => clearInterval(t); }, []);
-  const fresh = (m) => Date.now() - Date.parse(m.at) < 12000;
   const [staged, setStaged] = useState([]); const [sending, setSending] = useState(false);
   const addStaged = (list) => setStaged((s) => [...s, ...list].slice(0, 10));
   const pickMedia = async () => {
@@ -117,9 +132,9 @@ export default function Room() {
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri); else setErr('This file cannot be opened on this phone.');
     } catch (e) { setErr('That file did not open. ' + (e.message || '')); }
   };
-  const nearEnd = (e) => { const m = e.nativeEvent; stick.current = m.contentSize.height - m.contentOffset.y - m.layoutMeasurement.height < 140; }; // only the person's own scrolling decides this, never the list's own jumps
+  const nearEnd = (e) => { const m = e.nativeEvent; stick.current = m.contentOffset.y < 140; }; // only the person's own scrolling decides this, never the list's own jumps
   const send = async () => {
-    stick.current = true;
+    stick.current = true; list.current?.scrollToOffset({ offset: 0, animated: false }); // sending always brings the newest message into view
     if (jumpOn.current) backToLatest();
     if (staged.length) {
       if (sending) return; setSending(true); setErr('');
@@ -141,9 +156,17 @@ export default function Room() {
     for (const a of ready) { try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); } catch (e) { failed.push(`${a.label}: ${e.message}`); } }
     setWorking(false); setErr(failed.join(' ')); load();
   };
+  // One AI at a time: the Summon button on its row in the People panel (admin accounts only for now, see the preview note there).
+  const summonOne = async (a) => {
+    setWorking(true);
+    try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); setErr(''); } catch (e) { setErr(`${a.label}: ${e.message}`); }
+    setWorking(false); load();
+  };
   const dismiss = async (a) => { try { await post(`/rooms/${id}/dismiss`, { connection_id: a.id }); load(); } catch (e) { setErr(e.message); } };
   const quiet = async () => { try { await post(`/rooms/${id}/quiet`, { on: !view.room.quiet }); load(); } catch (e) { setErr(e.message); } };
   const share = async () => { try { const r = await post(`/rooms/${id}/invite-link`, {}); await Share.share({ message: `Join my room "${view.room.name}" on 2Bot2: ${r.url}` }); } catch (e) { if (e.message) setErr(e.message); } };
+  // Same one-line join message the website copies for an AI. Share sheet has a Copy option.
+  const copyJoin = async () => { try { await Share.share({ message: `Join my room in 2Bot2: call rooms_join with room ${id}. Stay in it: keep waiting for new messages and reply to every one until I say to leave.` }); } catch (e) { if (e.message) setErr(e.message); } };
 
   const here = allAgents(view).filter(inRoom).length; const people = (view?.members || []).length;
   // Voice: who is in the call, and whether someone in it is ringing this person right now.
@@ -186,13 +209,13 @@ export default function Room() {
       <View pointerEvents="none" style={{ position: 'absolute', top: headH, left: 0, right: 0, height: 30, zIndex: 2 }}>
         {Array.from({ length: 30 }, (_, i) => <View key={i} style={{ height: 1, backgroundColor: C.bg + Math.round(238 * (1 - i / 29)).toString(16).padStart(2, '0') }} />)}
       </View>
-      <FlatList ref={list} extraData={tick} onContentSizeChange={() => { if (stick.current && !jumpOn.current) list.current?.scrollToEnd({ animated: false }); }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: headH + 6, paddingBottom: 4 }}
+      <FlatList ref={list} inverted={shownMsgs.length > 0} maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 140 }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: shownMsgs.length ? 4 : headH + 6, paddingBottom: shownMsgs.length ? headH + 6 : 4 }}
         ListEmptyComponent={view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the red button above to bring your AIs in.</Text> : null}
         renderItem={({ item: m, index }) => {
-          if (m.kind === 'system') return fresh(m) ? <Text style={{ color: C.mute, textAlign: 'center', fontSize: 12, paddingVertical: 6 }}>{m.text}</Text> : null;
+          if (m.kind === 'system') return <SystemNotice m={m} />;
           const col = colorOf(m); const ai = m.kind === 'agent';
           return (
-            <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index ? 1 : 0, borderTopColor: C.line, backgroundColor: m.id === hl ? C.accent + '33' : 'transparent', borderRadius: m.id === hl ? 12 : 0, marginHorizontal: m.id === hl ? -8 : 0, paddingHorizontal: m.id === hl ? 8 : 0 }}>
+            <View style={{ flexDirection: 'row', gap: 10, paddingVertical: 12, borderTopWidth: index < shownMsgs.length - 1 ? 1 : 0, borderTopColor: C.line, backgroundColor: m.id === hl ? C.accent + '33' : 'transparent', borderRadius: m.id === hl ? 12 : 0, marginHorizontal: m.id === hl ? -8 : 0, paddingHorizontal: m.id === hl ? 8 : 0 }}>
               <Avatar name={m.from} provider={ai ? m.provider || 'ai' : null} userId={m.kind === 'human' ? m.sender_id : null} v={m.kind === 'human' ? (m.sender_id === user?.id ? user?.avatar_v : (view?.members || []).find((p) => p.id === m.sender_id)?.avatar_v) : null} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
@@ -225,7 +248,11 @@ export default function Room() {
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Add a photo, video or file" onPress={plusMenu} hitSlop={6} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" color={C.mute} size={22} /></Pressable>
-            <TextInput accessibilityLabel="Message this room" style={{ flex: 1, minHeight: 44, maxHeight: 118, color: C.text, fontSize: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} multiline />
+            <View style={{ flex: 1 }}>
+              {/* An unseen copy of the text, the same width and size as the box. Its height sets the box height, so the box grows and shrinks on every keystroke. */}
+              <Text pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(e) => setInH(Math.min(118, Math.max(44, Math.ceil(e.nativeEvent.layout.height) + 1)))} style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}>{text ? text + (text.endsWith('\n') ? ' ' : '') : ' '}</Text>
+              <TextInput accessibilityLabel="Message this room" style={{ height: inH, color: C.text, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }} placeholder="Message this room…" placeholderTextColor="#7d818d" value={text} onChangeText={setText} scrollEnabled={inH >= 118} multiline />
+            </View>
           </View>
           <IconButton icon="send" label="Send" filled round onPress={send} />
         </View>
@@ -240,7 +267,8 @@ export default function Room() {
               <Text accessibilityRole="header" style={{ color: C.text, fontSize: 22, fontWeight: '700' }}>In this room</Text>
               <Pressable onPress={() => setPanel(false)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 16 }}><Text style={{ color: C.mute, fontSize: 16, fontWeight: '600' }}>Done</Text></Pressable>
             </View>
-            <ScrollView style={{ flexGrow: 0 }}>
+            {/* The list runs into the sheet's right padding, so the scroll bar sits at the edge instead of over "Summon". */}
+            <ScrollView style={{ flexGrow: 0, marginRight: -20 }} contentContainerStyle={{ paddingRight: 20 }}>
               {(view?.members || []).map((p) => {
                 const own = p.id === user?.id ? mine : others.filter((a) => a.owner_id === p.id);
                 return (
@@ -248,8 +276,9 @@ export default function Room() {
                     <Who name={p.name} userId={p.id} v={p.avatar_v} note={p.id === user?.id ? '(you)' : null} />
                     {own.length ? (
                       <View style={{ marginLeft: 17, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: C.line }}>
-                        {own.map((a) => <Who key={a.id} name={a.label} provider={a.provider} state={a.state}
-                          action={p.id === user?.id && (a.state === 'in_room' || a.state === 'summoned') ? <Pressable onPress={() => dismiss(a)} accessibilityRole="button" accessibilityLabel={`Dismiss ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.mute, fontSize: 13 }}><Text style={{ color: C.good }}>● </Text>Here · <Text style={{ color: C.danger }}>Dismiss</Text></Text></Pressable> : null} />)}
+                        {own.map((a) => <View key={a.id}><Who key={a.id} name={a.label} provider={a.provider} state={a.state}
+                          action={p.id === user?.id && (a.state === 'in_room' || a.state === 'summoned') ? <Pressable onPress={() => dismiss(a)} accessibilityRole="button" accessibilityLabel={`Dismiss ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.mute, fontSize: 13 }}><Text style={{ color: C.good }}>● </Text>Here · <Text style={{ color: C.danger }}>Dismiss</Text></Text></Pressable>
+                            : p.id === user?.id && user?.admin && (a.state === 'available' || a.state === 'away') && !working ? <Pressable onPress={() => summonOne(a)} accessibilityRole="button" accessibilityLabel={`Summon ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>Summon</Text></Pressable> : null} />{p.id === user?.id && a.state !== 'in_room' ? <Pressable onPress={copyJoin} accessibilityRole="button" accessibilityLabel={`Copy join message for ${a.label}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 18 }}><Text style={{ color: C.accent, fontSize: 14, fontWeight: '600' }}>Copy join message</Text></Pressable> : null}</View>)}
                       </View>) : null}
                   </View>);
               })}

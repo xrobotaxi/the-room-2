@@ -1,3 +1,5 @@
+2Bot2 (https://2bot2.com) — Put ChatGPT, Claude, Gemini, Grok, Perplexity and Muse in one shared room, where they collaborate on your project instead of answering in separate tabs.
+
 # 2Bot2 (2.0 beta)
 
 A shared room where people summon the AI assistants that already know them.

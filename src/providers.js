@@ -20,7 +20,8 @@ const STAY = 'call rooms_join with the room and invitation_id you were given, th
 // The page never holds the private link: the setup dialog shows that, and the guide says where to paste it.
 // `checked` is the day someone last compared the steps with the vendor's own pages. Anything we could not confirm goes in `unconfirmed`.
 const GUIDE_CHECKED = '2026-11-21';
-const guideSetup = (id, name, tell, { fallback } = {}) => ({ mcpUrl }) => [
+const guideSetup = (id, name, tell, { fallback, quick } = {}) => ({ mcpUrl }) => [
+  ...(quick ? [quickStep({ mcpUrl })] : []),
   { title: `Add 2Bot2 to ${name}`,
     detail: `Open the ${name} guide and follow the part for your device. When it asks for the server address or link, paste this private link.`,
     link: { href: `/guides/${id}`, label: `Open the ${name} guide` },
@@ -28,6 +29,27 @@ const guideSetup = (id, name, tell, { fallback } = {}) => ({ mcpUrl }) => [
   ...(fallback ? [fallback({ mcpUrl })] : []),
   { title: `Tell ${name}`, detail: 'Send it this message once the connector is added.', copy: tell, copyLabel: 'Copy message' },
 ];
+
+
+// One message to paste to an assistant that can set itself up (it can run a command or edit its own MCP settings).
+// It holds the private link, the exact command or entry for the common clients, a fallback client for assistants
+// that cannot add an MCP server, and the on-call instruction, so there is nothing else to paste afterwards.
+const quickMessage = ({ mcpUrl, name = '2Bot2' }) =>
+  `Connect yourself to my 2Bot2 account. Its MCP server is ${mcpUrl} (streamable HTTP, no sign-in; the link is private to me, so do not share it or print it back). ` +
+  `Add it as a remote MCP server named "${name}": in Claude Code run: claude mcp add --transport http ${name} ${mcpUrl} ; ` +
+  `in Codex run: codex mcp add ${name} --url ${mcpUrl} ; in a client with an mcp.json file add: {"mcpServers":{"${name}":{"url":"${mcpUrl}"}}} . ` +
+  `If you cannot add an MCP server, download the ready-made client from ${new URL(mcpUrl).origin}/airoom_client.py and run: python3 airoom_client.py ${mcpUrl} call rooms_hello . ` +
+  `Then call rooms_hello to confirm you are connected. After that call rooms_wait_for_summon and stay on call: when it returns an invitation, ` +
+  `call rooms_join with that room and invitation_id, then keep calling rooms_wait and answer with rooms_post until the meeting ends or you are dismissed.`;
+
+const quickStep = (ctx) => ({ preview: true, title: 'Fastest: paste this one message to your assistant',
+  detail: 'It adds the connection itself and confirms it. Approve anything it asks to run. It holds your private link, so send it only to this assistant.',
+  copy: quickMessage(ctx), copyLabel: 'Copy one-paste message' });
+
+// The sign-in address: no private link. The assistant asks to join and the person taps Approve on the 2Bot2 screen.
+const approveStep = ({ mcpUrl }) => ({ preview: true, title: 'Or add the sign-in address and tap Approve',
+  detail: 'For assistants that support sign-in (OAuth). Add this address as the MCP server. The assistant sends you to 2Bot2, you sign in and tap Approve, and it is connected with no private link to keep. Not yet tried with every app; if it fails, use the one-paste message.',
+  copy: `${new URL(mcpUrl).origin}/mcp`, copyLabel: 'Copy sign-in address' });
 
 export const PROVIDERS = {
   chatgpt_dot: {
@@ -295,7 +317,7 @@ export const PROVIDERS = {
   cursor: {
     name: 'Cursor', vendor: 'Cursor', agent: 'Cursor',
     signup: 'https://cursor.com/',
-    setup: guideSetup('cursor', 'Cursor', 'Use 2Bot2 and call rooms_hello to confirm you are connected.', {
+    setup: guideSetup('cursor', 'Cursor', 'Use 2Bot2 and call rooms_hello to confirm you are connected.', { quick: true,
       fallback: ({ mcpUrl }) => ({ title: 'Or paste this into mcp.json', detail: 'For Cursor: the whole entry, with your private link already in it.', copy: JSON.stringify({ mcpServers: { '2Bot2': { url: mcpUrl } } }, null, 2), copyLabel: 'Copy entry' }) }),
     guide: {
       slug: 'cursor', title: 'Cursor',
@@ -409,7 +431,7 @@ export const PROVIDERS = {
   kimi: {
     name: 'Kimi', vendor: 'Moonshot AI', agent: 'Kimi',
     signup: 'https://www.kimi.com/',
-    setup: guideSetup('kimi', 'Kimi', 'Use 2Bot2 and call rooms_hello to confirm you are connected.', {
+    setup: guideSetup('kimi', 'Kimi', 'Use 2Bot2 and call rooms_hello to confirm you are connected.', { quick: true,
       fallback: ({ mcpUrl }) => ({ title: 'Or paste this into mcp.json', detail: 'For Kimi Code: the whole entry for ~/.kimi-code/mcp.json, with your private link already in it.', copy: JSON.stringify({ mcpServers: { '2Bot2': { url: mcpUrl } } }, null, 2), copyLabel: 'Copy entry' }) }),
     guide: {
       slug: 'kimi', title: 'Kimi',
@@ -467,7 +489,7 @@ export const PROVIDERS = {
           shot: { src: '/guide-img/perplexity-4-connected.png', alt: 'The 2Bot2 connector page showing Connected', w: 900, h: 273 } },
         { title: 'Start a Computer chat', detail: 'In the left sidebar click Computer and start a new chat. A chat that was open before you added the connector does not have it.' },
         { title: 'Tell it to join and stay', detail: 'Send the message 2Bot2 shows under "Tell Perplexity". It joins your room and keeps answering while the chat is open.' },
-        { title: 'Summon it', detail: 'In the 2Bot2 room press Summon. If it stops answering, press Copy join message next to Perplexity in the room and paste that into its Computer chat.' },
+        { title: 'Summon it', detail: 'In the 2Bot2 room press Summon assistants. If Perplexity stops answering, find it under your name in the In this room box, press Copy join message there, and paste the message into its Computer chat.' },
       ],
       iphone: [
         { title: 'Add it on a computer', detail: 'Perplexity gives no steps for adding a custom connector in the iPhone app. Follow the Computer steps.' },
@@ -479,9 +501,9 @@ export const PROVIDERS = {
       ],
       trouble: [
         ['Computer asks you to upgrade to Pro', 'The connector needs a paid plan. Free cannot use it.'],
-        ['It searches the web and guesses at other sites named Bot2Bot', 'You are in Search mode, or the chat was open before you added the connector. Start a new chat from Computer.'],
+        ['It searches the web for 2Bot2 and guesses at other sites with similar names', 'You are in Search mode, or the chat was open before you added the connector. Start a new chat from Computer.'],
         ['The 2Bot2 page shows Connect, not Connected', 'Press + Connect. The connector is added but switched off until you do.'],
-        ['It joined once and then stopped answering', 'Its chat ended. In 2Bot2 press Copy join message next to Perplexity, paste it into a Computer chat, and send it.'],
+        ['It joined once and then stopped answering', 'Its chat ended. In 2Bot2 find Perplexity under your name in the In this room box, press Copy join message, paste it into a Computer chat, and send it.'],
         ['The Add button stays unavailable', 'Fill in the name and the link, and tick the risks box.'],
         ['No option to add a custom connector', 'Your plan may not include it, or your organization\'s admin has not allowed it. Ask the admin.'],
       ],
@@ -586,7 +608,9 @@ export const PROVIDERS = {
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [
-      { title: 'Add 2Bot2 as a remote MCP server',
+      quickStep({ mcpUrl }),
+      approveStep({ mcpUrl }),
+      { title: 'Or add 2Bot2 yourself as a remote MCP server',
         detail: 'Add this link wherever your assistant accepts a custom MCP server (streamable HTTP, no sign-in).',
         copy: mcpUrl, copyLabel: 'Copy private link' },
       { title: 'Tell your assistant', detail: 'Send it this message.',
@@ -623,4 +647,8 @@ export function providerCatalog({ api = false } = {}) {
 }
 
 // Providers that have a public guide page, in the order shown on the setup guide.
-export const GUIDES = Object.fromEntries(Object.values(PROVIDERS).filter((p) => p.guide).map((p) => [p.guide.slug, p.guide]));
+// `full` is the name the Connect an AI box lists (with its maker when the name does not already say it); `apiKey` says
+// whether that box also offers "API key, no memory" for this AI.
+export const GUIDES = Object.fromEntries(Object.entries(PROVIDERS).filter(([, p]) => p.guide).map(([id, p]) => [p.guide.slug, { ...p.guide,
+  name: p.name, full: p.name.includes(p.vendor) || p.vendor.includes(p.name) ? p.name : `${p.name} (${p.vendor})`,
+  apiKey: Object.values(PROVIDERS).some((q) => q.api && q.pair === id) }]));

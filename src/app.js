@@ -12,6 +12,7 @@ import { createOAuth } from './oauth.js';
 import { createHttpServer } from './http.js';
 import { createBilling } from './billing.js';
 import { DEFAULT_INDEXNOW_KEY, pingIndexNow } from './indexnow.js';
+import { guideSlugs, guidePage } from './guides.js';
 
 function masterKey(dataDir, fromEnv) {
   if (fromEnv) return fromEnv;
@@ -53,7 +54,16 @@ export function createApp(options = {}) {
     // A second Summon for the same assistant and room within this long of the first is the same summon.
     mergeWindowMs: options.mergeWindowMs ?? 10_000,
     // A woken assistant that has not made a single call after this long gets a plain "nothing connected" notice.
-    contactWarnMs: options.contactWarnMs ?? 60_000,
+    contactWarnMs: options.contactWarnMs ?? 180_000,
+    // Call back: an assistant in a room that stopped listening is woken again when a person writes to it (see core.js).
+    // RECALL=off | preview | on. "preview" calls back only assistants whose owner is in PREVIEW_EMAILS.
+    recall: String(options.recall ?? process.env.RECALL ?? 'preview').toLowerCase(),
+    recallIdleMs: options.recallIdleMs ?? 30_000,       // silent toward the room for this long (and not working on a reply): it is gone
+    recallGoneMs: options.recallGoneMs ?? 8_000,        // ...and never sooner than this after the message
+    recallOnCallMs: options.recallOnCallMs ?? 4_000,    // a session of it is parked on call: this soon
+    recallBusyMs: options.recallBusyMs ?? 300_000,      // it was handed a message and went silent: give it this long first
+    recallCooldownMs: options.recallCooldownMs ?? 90_000, // between two call-backs
+    recallMax: options.recallMax ?? 2,                  // call-backs without hearing from it, then one notice
     // Live usage bars are experimental: only these accounts see them (comma-separated emails in USAGE_METER_EMAILS).
     usageMeterEmails: String(options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     usageFetch: options.usageFetch ?? null, // tests only: replaces the outside call
@@ -74,6 +84,7 @@ export function createApp(options = {}) {
     voiceEmails: String(options.voiceEmails ?? process.env.VOICE_TEST_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // The servers a browser asks for its own public address so two people can reach each other. VOICE_ICE (JSON) replaces the list, for example to add a relay.
     voiceIce: options.voiceIce ?? (() => { try { const v = JSON.parse(process.env.VOICE_ICE || ''); if (Array.isArray(v)) return v; } catch { /* use the default */ } return [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }]; })(),
+    previewEmails: String(options.previewEmails ?? process.env.PREVIEW_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean), // accounts that see features still being tested
     adminEmails: String(options.adminEmails ?? process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // API-key assistants are open to every account. API_AI_OFF=1 switches them off for everyone (an emergency switch).
@@ -113,7 +124,7 @@ export function createApp(options = {}) {
       xai: process.env.PRO_MODEL_XAI || 'grok-4.7',
       ...(options.proModels || {}),
     },
-    proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 1000),
+    proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 2000),
     proDaily: Number(options.proDaily ?? process.env.PRO_REPLIES_DAY ?? 100),
     log: options.log ?? console.log,
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
@@ -137,7 +148,8 @@ export function createApp(options = {}) {
         try { core.resumeApiSeats(); } catch (e) { console.error('resume API AIs failed:', e.message); }
         // Tell Bing (IndexNow) when a public page changed. Only on the real https site, and only when a page's text is new.
         if (/^https:\/\//.test(cfg.publicUrl) && options.indexNow !== false) {
-          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public') }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
+          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'),
+            extra: Object.fromEntries(guideSlugs().map((k) => ['/guides/' + k, guidePage(k, cfg.publicUrl)])) }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
           t.unref();
         }
         resolve(server.address().port);
