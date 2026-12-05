@@ -57,6 +57,7 @@ export default function Room() {
   useEffect(() => { setView(null); setJump(null); setHl(null); setStaged([]); lastCount.current = 0; stick.current = true; }, [id]);
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
   // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown on admin accounts first, like the per-AI Summon.
+  const [selMsg, setSelMsg] = useState(null);
   const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
   const openPro = async () => {
     setProErr(''); setPanel(false); await new Promise((r) => setTimeout(r, 450)); setProOpen(true);
@@ -233,6 +234,7 @@ export default function Room() {
                   <Text style={{ color: col, fontSize: 14, fontWeight: '600' }}>{m.from}</Text>
                   {ai ? <Text style={{ color: col, fontSize: 10, fontWeight: '600', borderWidth: 1, borderColor: col, borderRadius: 8, paddingHorizontal: 5, overflow: 'hidden' }}>AI</Text> : null}
                   <Text style={{ color: C.mute, fontSize: 12 }}>{clock(m.at)}{ai && people > 1 && m.owner ? ` · ${m.owner}` : ''}{m.to?.length ? ` · to ${m.to.join(', ')}` : ''}</Text>
+                  {m.text ? <Pressable onPress={() => setSelMsg(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Select text from this message"><Text style={{ color: C.accent, fontSize: 12, fontWeight: '600' }}>Select text</Text></Pressable> : null}
                 </View>
                 {m.text ? <Text selectable style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text> : null}
                 {(m.attachments || []).map((a) => a.image
@@ -334,6 +336,18 @@ export default function Room() {
             {proErr ? <ErrorText>{proErr}</ErrorText> : null}
             {proInfo?.pro && !proInfo?.off ? <Button title={proBusy ? 'Saving…' : 'Done'} kind="blue" onPress={saveProAis} disabled={proBusy} style={{ marginTop: 12, minHeight: 52 }} /> : null}
             <Button title={proInfo?.pro ? 'Cancel' : 'Close'} kind="plain" onPress={() => setProOpen(false)} style={{ marginTop: 10, minHeight: 48 }} />
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={Boolean(selMsg)} animationType="slide" transparent onRequestClose={() => setSelMsg(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
+          <Pressable style={{ flex: 1 }} onPress={() => setSelMsg(null)} accessibilityLabel="Close" />
+          <View style={{ backgroundColor: C.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 20, paddingTop: 10, paddingBottom: pad.bottom + 16, maxHeight: '80%' }}>
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: '#3a3c47', alignSelf: 'center', marginBottom: 8 }} />
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{selMsg ? `From ${selMsg.from}` : ''}</Text>
+            <Text style={{ color: C.mute, fontSize: 13, marginTop: 4, marginBottom: 8 }}>Press and hold a word, then drag the handles to pick the part you want. Tap Copy.</Text>
+            <TextInput value={selMsg?.text || ''} multiline editable={false} scrollEnabled style={{ color: C.text, fontSize: 16, lineHeight: 22, maxHeight: 360, paddingVertical: 4 }} />
+            <Button title="Close" kind="plain" onPress={() => setSelMsg(null)} style={{ marginTop: 10, minHeight: 48 }} />
           </View>
         </View>
       </Modal>
