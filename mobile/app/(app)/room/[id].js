@@ -236,7 +236,7 @@ export default function Room() {
                   <Text style={{ color: C.mute, fontSize: 12 }}>{clock(m.at)}{ai && people > 1 && m.owner ? ` · ${m.owner}` : ''}{m.to?.length ? ` · to ${m.to.join(', ')}` : ''}</Text>
                   {m.text ? <Pressable onPress={() => setSelMsg(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Select text from this message"><Text style={{ color: C.accent, fontSize: 12, fontWeight: '600' }}>Select text</Text></Pressable> : null}
                 </View>
-                {m.text ? <Text selectable style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text> : null}
+                {m.text ? <Text onLongPress={() => setSelMsg(m)} style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text> : null}
                 {(m.attachments || []).map((a) => a.image
                   ? <Pressable key={a.id} onPress={() => openAttachment(a)} style={{ marginTop: 6 }}><Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 220, height: 220, borderRadius: 14, backgroundColor: C.card }} resizeMode="cover" accessibilityLabel={a.name} /></Pressable>
                   : <Pressable key={a.id} onPress={() => openAttachment(a)} style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 10, backgroundColor: C.card }}><Text style={{ color: C.text, fontSize: 14, flexShrink: 1 }} numberOfLines={1}>{a.name}</Text><Text style={{ color: C.mute, fontSize: 12 }}>{a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB'}</Text></Pressable>)}
