@@ -3491,7 +3491,10 @@ async function openAppsPage(note = '') {
   appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
   document.body.append(appsPageEl); railMark();
   const badge = (t, cls = '') => h('span', { class: 'appbadge ' + cls }, t);
-  const card = (name, sub, right, extra) => h('div', { class: 'appcard2' }, /^(Gmail|Google)/.test(name) ? h('img', { class: 'appicon', src: '/logos/googleg.png', alt: '' }) : h('div', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1)), h('div', { class: 'grow' }, h('strong', {}, name), h('div', { class: 'muted small' }, sub), extra || null), right || null);
+  // An AI that signed in shows the same black and white logo it has everywhere else on the site.
+  const AI_MARKS = [[/chatgpt|openai/i, 'chatgpt_dot'], [/claude|anthropic/i, 'claude'], [/grok|xai/i, 'grok_bot'], [/gemini/i, 'gemini_spark'], [/muse|meta/i, 'meta_muse'], [/deepseek/i, 'deepseek'], [/perplexity/i, 'perplexity'], [/copilot/i, 'copilot'], [/qwen/i, 'qwen'], [/kimi/i, 'kimi'], [/cursor/i, 'cursor']];
+  const aiMark = (name) => { const hit = AI_MARKS.find(([re]) => re.test(name)); return hit ? avatar(name, 'ai', hit[1]) : null; };
+  const card = (name, sub, right, extra, icon) => h('div', { class: 'appcard2' }, icon || (/^(Gmail|Google)/.test(name) ? h('img', { class: 'appicon', src: '/logos/googleg.png', alt: '' }) : h('div', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1))), h('div', { class: 'grow' }, h('strong', {}, name), h('div', { class: 'muted small' }, sub), extra || null), right || null);
   async function draw() {
     if (!appsPageEl) return;
     let ov = { catalog: [], connections: [] }, ins = [];
@@ -3503,7 +3506,7 @@ async function openAppsPage(note = '') {
     const go2 = async (fn) => { msg = ''; try { await fn(); } catch (ex) { msg = ex.message || 'That did not work.'; } if (pluginsChanged) pluginsChanged(); draw(); };
     if (tab === 'in') {
       return fill(main, h('h1', {}, 'AIs signed in to 2Bot2'), h('p', { class: 'muted' }, 'Apps you approved with sign-in, like ChatGPT or Claude. Each has its own access, so disconnecting one never affects another.'),
-        h('div', { class: 'appsgrid' }, ins.length ? ins.map((a) => card(a.app, 'Can: ' + a.access, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${a.app}?`, `${a.app} loses access right away and leaves every room. You can connect it again later.`, 'Disconnect', () => { dialog.close(); go2(() => post(`/api/oauth/apps/${a.id}/revoke`)); }, () => dialog.close()) }, 'Disconnect')))
+        h('div', { class: 'appsgrid' }, ins.length ? ins.map((a) => card(a.app, 'Can: ' + a.access, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${a.app}?`, `${a.app} loses access right away and leaves every room. You can connect it again later.`, 'Disconnect', () => { dialog.close(); go2(() => post(`/api/oauth/apps/${a.id}/revoke`)); }, () => dialog.close()) }, 'Disconnect'), null, aiMark(a.app)))
           : h('p', { class: 'muted' }, 'No apps have signed in yet.')), msg ? h('p', { class: 'error', role: 'alert' }, msg) : null);
     }
     // A short row per app. Clicking one opens that app's own page, where it is connected, set up or disconnected.
