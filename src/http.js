@@ -324,13 +324,17 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       if (!isUpload && !(req.headers['content-type'] || '').startsWith('application/json')) throw new AppError(415, 'bad_type', 'Send JSON.');
     }
 
+    // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
+    // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u) } : null);
+
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
     }
     if (is('POST', 'signup') || is('POST', 'login')) {
       const body = await readJson(req);
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
-      return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
+      return send(res, 200, { user: meView(user) }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
     if (is('POST', 'auth', 'apple-app')) {
       if (authLimited(req)) throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -338,7 +342,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       let who;
       try { who = await apple.verifyApp(body.identity_token, body.name); } catch { throw new AppError(401, 'apple_failed', 'Apple sign-in did not check out. Please try again.'); }
       const { token, user } = await core.appleSignIn(who);
-      return send(res, 200, { user }, { 'set-cookie': setCookie(token, 30 * 86400) });
+      return send(res, 200, { user: meView(user) }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
     if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled(), apple: apple.enabled() });
     // For the public pricing page: are paid plans open to everyone yet?
@@ -354,7 +358,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
     if (is('POST', 'plan')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.choosePlan(user, (await readJson(req)).plan)); }
-    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user), beta: core.betaOn(user), plugins: core.pluginsOn(user) } : null });
+    if (is('GET', 'me')) return send(res, 200, { user: meView(user) });
     if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
     if (is('POST', 'admin', 'accounts', '*', 'vip')) return send(res, 200, core.setVip(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'beta')) return send(res, 200, core.setBetaThemes(user, parts[2], Boolean((await readJson(req)).on)));
