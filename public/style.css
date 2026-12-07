@@ -2656,3 +2656,7 @@ dialog.aspage > .dlg:has(.themecell) > :not(.themecell) { grid-column: 1 / -1; }
 body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink { border: 1px solid var(--line); background: var(--card); margin-bottom: 8px; border-radius: 12px; padding: 10px 12px; transition: border-color .12s, background .12s; }
 body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink:hover { background: var(--card); border-color: var(--muted); }
 body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink.on { background: color-mix(in srgb, var(--accent) 7%, var(--card)); border-color: var(--accent); box-shadow: none; }
+
+/* With the icon strip, the top bar stays put at the top of the screen (on phones too) and the page scrolls under it. */
+body.railui { padding-top: var(--railtop, 0px); }
+body.railui .topbar { position: fixed; top: 0; left: 0; right: 0; margin-left: 0; z-index: 42; }
