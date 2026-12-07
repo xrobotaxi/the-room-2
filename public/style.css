@@ -2528,3 +2528,14 @@ body.heroes[data-hfx="full"] .hframe .ly-ash { display: block; }
 /* Connected apps: a token box that hides its letters without being a password box (browsers fill those with the saved sign-in). */
 .hidetext { -webkit-text-security: disc; text-security: disc; }
 .wraptext { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Under the message box: the room's switches in one column, its connected apps in a second one beside it. */
+.quietbar { display: flex; flex-wrap: wrap; gap: 6px 40px; align-items: flex-start; }
+.quietbar .qcol { display: grid; gap: 0; min-width: 0; }
+.quietbar .appscol:empty { display: none; }
+.quietbar .appscol .linkish { justify-self: start; }
+.quietbar .qcol:empty { display: none; }
+.quietbar:not(:has(.qcol > *)) { display: none; }
+.quietbar > .qcol:first-child { flex: 1 1 300px; }
+.quietbar > .appscol { flex: 0 1 auto; max-width: 46%; }
+@media (max-width: 700px) { .quietbar > .appscol { max-width: 100%; flex-basis: 100%; } }
