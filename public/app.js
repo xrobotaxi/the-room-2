@@ -3220,19 +3220,29 @@ async function renderAdmin() {
   const err = h('p', { class: 'error', role: 'alert' });
   const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading...'));
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never');
+  // The boxes along the top are also filters: click one to show only those accounts, click it again (or Accounts) for everyone.
+  let filter = 'all';
+  const WEEK = 7 * 86400_000;
+  const FILTERS = { all: () => true, vip: (a) => a.vip, free: (a) => a.plan === 'free', plus: (a) => a.plan === 'plus', pro: (a) => a.plan === 'pro', paying: (a) => Boolean(a.paid),
+    new: (a) => Date.parse(a.created) > Date.now() - WEEK, active: (a) => a.last_active && Date.parse(a.last_active) > Date.now() - WEEK };
   const draw = (d) => {
     const t = d.totals;
+    const shown = d.accounts.filter(FILTERS[filter] || FILTERS.all);
     fill(body,
-      h('div', { class: 'admintotals' }, [['Accounts', t.accounts], ['Free', t.free], ['Plus', t.plus], ['Pro', t.pro], ['Paying', t.paying], ['New this week', t.new_7d], ['Active this week', t.active_7d]]
-        .map(([k, v]) => h('div', { class: 'admintot' }, h('strong', {}, String(v)), h('span', { class: 'muted small' }, k)))),
+      h('div', { class: 'admintotals' }, [['all', 'Accounts', t.accounts], ['vip', 'VIP', t.vip || 0], ['free', 'Free', t.free], ['plus', 'Plus', t.plus], ['pro', 'Pro', t.pro], ['paying', 'Paying', t.paying], ['new', 'New this week', t.new_7d], ['active', 'Active this week', t.active_7d]]
+        .map(([key, k, v]) => h('button', { type: 'button', class: 'admintot' + (filter === key ? ' on' : ''), 'aria-pressed': filter === key ? 'true' : 'false', title: key === 'all' ? 'Show every account' : `Show only: ${k}`,
+          onclick: () => { filter = filter === key ? 'all' : key; draw(d); } }, h('strong', {}, String(v)), h('span', { class: 'muted small' }, k)))),
+      filter === 'all' ? null : h('p', { class: 'small' }, `Showing ${shown.length} of ${d.accounts.length} accounts. `, h('button', { type: 'button', class: 'quiet small linkish', onclick: () => { filter = 'all'; draw(d); } }, 'Show all')),
       h('p', { class: 'muted small' }, 'Given plan: a plan from 2Bot2 with no payment (for your own accounts, family or partners). People who pay keep what they pay for; the higher of the two applies.'),
-      h('div', { class: 'adminlist' }, d.accounts.map((a) => {
+      h('div', { class: 'adminlist' }, shown.map((a) => {
         const sel = h('select', { 'aria-label': `Given plan for ${a.email}`, onchange: async () => {
           err.textContent = '';
           try { draw(await post(`/api/admin/accounts/${a.id}/plan`, { plan: sel.value })); } catch (ex) { err.textContent = ex.message; }
         } }, ['free', 'plus', 'pro'].map((p) => h('option', { value: p, selected: (a.comp || 'free') === p }, p === 'free' ? 'None' : `${PLAN_NAMES[p]} (given)`)));
         return h('section', { class: 'admincard' },
-          h('div', { class: 'row' }, h('strong', { class: 'grow' }, a.name, a.admin ? h('span', { class: 'plannow' }, 'Owner') : null), h('span', { class: 'planbadge' }, PLAN_NAMES[a.plan] || 'Free')),
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'vipbtn' + (a.vip ? ' on' : ''), 'aria-pressed': a.vip ? 'true' : 'false', 'aria-label': `VIP: ${a.name}`, title: a.vip ? 'VIP. Click to remove.' : 'Mark as VIP',
+            onclick: async () => { err.textContent = ''; try { draw(await post(`/api/admin/accounts/${a.id}/vip`, { on: !a.vip })); } catch (ex) { err.textContent = ex.message; } } }, a.vip ? '\u2605' : '\u2606'),
+            h('strong', { class: 'grow' }, a.name, a.admin ? h('span', { class: 'plannow' }, 'Owner') : null), h('span', { class: 'planbadge' }, PLAN_NAMES[a.plan] || 'Free')),
           h('div', { class: 'muted small' }, a.email),
           h('div', { class: 'small' }, `Signed up ${day(a.created)} with ${a.sign_in} · last active ${day(a.last_active)}`),
           h('div', { class: 'small' }, `${a.rooms_owned} room${a.rooms_owned === 1 ? '' : 's'} of their own, in ${a.rooms_in} · ${a.assistants} AI assistant${a.assistants === 1 ? '' : 's'} · ${a.invites} friend${a.invites === 1 ? '' : 's'} invited`),
@@ -3241,7 +3251,7 @@ async function renderAdmin() {
           h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.beta_themes, 'aria-label': `Testing themes for ${a.email}`, onchange: async (e) => {
             err.textContent = '';
             try { draw(await post(`/api/admin/accounts/${a.id}/beta`, { on: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
-          } }), h('span', { class: 'muted' }, 'Testing themes: Cyber Tokyo Rain, Neon Downpour, Old School Hip Hop and Heroes (not trophies)')),
+          } }), h('span', { class: 'muted' }, 'Testing: new features being tried (connected apps, the icon strip) and the themes Cyber Tokyo Rain, Neon Downpour, Old School Hip Hop and Heroes (not trophies)')),
           h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.pro_ais_off, 'aria-label': `Pro AIs off for ${a.email}`, onchange: async (e) => {
             err.textContent = '';
             try { draw(await post(`/api/admin/accounts/${a.id}/proais`, { off: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
@@ -3250,7 +3260,7 @@ async function renderAdmin() {
   };
   app.replaceChildren(h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2')), h('div', { class: 'row' }, themeToggle())),
-    h('main', { class: 'planpage' }, h('h1', {}, 'Accounts'), err, body));
+    h('main', { class: 'planpage adminpage' }, h('h1', {}, 'Accounts'), err, body));
   try { draw(await api('GET', '/api/admin/accounts')); } catch (ex) { fill(body, h('p', { class: 'error' }, ex.message)); }
 }
 

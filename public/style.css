@@ -2616,3 +2616,17 @@ dialog.aspage > .dlg:has(> .themecard) { display: grid; grid-template-columns: r
 dialog.aspage > .dlg:has(> .themecard) > :not(.themecard) { grid-column: 1 / -1; }
 dialog.aspage .trophylist { max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
 dialog.aspage .trophylist > h3 { grid-column: 1 / -1; margin: 10px 0 0; }
+
+/* Accounts (owner): less empty space at the top, boxes that filter, and a VIP star on each account. */
+.planpage.adminpage { padding-top: 14px; max-width: 1240px; }
+button.admintot { text-align: left; cursor: pointer; font: inherit; color: inherit; align-items: flex-start; }
+button.admintot:hover { border-color: var(--muted); }
+button.admintot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vipbtn { border: 0; background: transparent; padding: 0 4px 0 0; font-size: 20px; line-height: 1; color: var(--muted); cursor: pointer; }
+.vipbtn.on { color: #f5b301; }
+/* Strip pages fit the screen where they can: wider, and Trophies packs into as many columns as fit so nothing scrolls inside. */
+dialog.aspage > .dlg { max-width: 1600px; }
+dialog.aspage .trophylist { display: block; columns: 300px; column-gap: 14px; }
+dialog.aspage .trophylist > * { break-inside: avoid; margin: 0 0 8px; }
+dialog.aspage .trophylist > h3 { break-after: avoid; margin: 6px 0 6px; }
+dialog.aspage > .dlg > p, dialog.aspage > .dlg > .setlist, dialog.aspage > .dlg > form, dialog.aspage > .dlg > textarea { max-width: 900px; }

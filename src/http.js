@@ -356,6 +356,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'plan')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.choosePlan(user, (await readJson(req)).plan)); }
     if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user), beta: core.betaOn(user), plugins: core.pluginsOn(user) } : null });
     if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
+    if (is('POST', 'admin', 'accounts', '*', 'vip')) return send(res, 200, core.setVip(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'beta')) return send(res, 200, core.setBetaThemes(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'proais')) return send(res, 200, core.setProAisOff(user, parts[2], Boolean((await readJson(req)).off)));
     if (is('POST', 'admin', 'accounts', '*', 'plan')) return send(res, 200, core.setCompPlan(user, parts[2], (await readJson(req)).plan));
