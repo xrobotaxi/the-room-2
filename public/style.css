@@ -2555,3 +2555,29 @@ body.appview .quietbar:has(.optbtn) { border-top: 1px solid var(--line); }
 body.appview.optsui .composer textarea { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 /* The two option columns sit next to each other instead of at opposite ends of a wide screen. */
 @media (min-width: 1700px) { .quietbar .optcols > .qcol:first-child { flex: 0 1 auto; } }
+
+/* The icon strip (testing accounts): a thin menu down the left edge, and Connected apps as a page beside it. */
+body.railui { padding-left: 56px; }
+.rail { position: fixed; left: 0; top: 0; bottom: 0; width: 56px; z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 0; background: var(--paper, #0d0e13); border-right: 1px solid var(--line); overflow-y: auto; }
+.rail .railbtn { width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.rail .railbtn:hover { color: var(--ink); background: rgba(127, 127, 127, .14); }
+.rail .railbtn.on { color: var(--ink); background: rgba(127, 127, 127, .2); }
+.appspage { position: fixed; left: 56px; top: 0; right: 0; bottom: 0; z-index: 39; display: flex; background: var(--paper, #0d0e13); color: var(--ink); }
+.appsside { width: 250px; flex: none; border-right: 1px solid var(--line); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.appsside h2 { margin: 0 8px 10px; font-size: 18px; }
+.appsside .appsnav { text-align: left; border: 0; background: transparent; color: var(--muted); padding: 10px 12px; border-radius: 8px; cursor: pointer; font: inherit; }
+.appsside .appsnav.on { background: rgba(127, 127, 127, .18); color: var(--ink); font-weight: 600; }
+.appsside .label { margin: 16px 12px 4px; }
+.appsside .appsconn { padding: 6px 12px; }
+.appsmain { flex: 1; min-width: 0; overflow-y: auto; padding: 32px 48px; display: flex; flex-direction: column; gap: 14px; }
+.appsmain h1 { margin: 0; font-size: 28px; }
+.appsmain h3 { margin: 10px 0 0; font-size: 16px; }
+.appsmain p { margin: 0; max-width: 760px; }
+.appsgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 1100px; }
+.appcard2 { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.appcard2 .appicon { width: 42px; height: 42px; flex: none; border-radius: 10px; background: rgba(127, 127, 127, .22); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.appcard2 .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.appcard2 .appform { margin-top: 10px; }
+.appbadge { font-size: 12px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; vertical-align: middle; white-space: nowrap; }
+.appbadge.soon { color: var(--muted); }
+@media (max-width: 800px) { .appspage { flex-direction: column; } .appsside { width: auto; border-right: 0; border-bottom: 1px solid var(--line); } .appsmain { padding: 20px; } .appsgrid { grid-template-columns: minmax(0, 1fr); } }

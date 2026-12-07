@@ -622,6 +622,7 @@ function scrollStory() {
 }
 
 function renderLanding() {
+  dropRail();
   document.body.classList.remove('appview', 'light', 'ldark-body');
   const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
   const step = (n, title, text) => h('div', { class: 'card' }, h('div', { class: 'stepn' }, n), h('h3', {}, title), h('p', { class: 'muted' }, text));
@@ -3392,6 +3393,91 @@ async function afterStripe(kind) {
   planDialog('Payment received. Your plan updates in a minute; refresh if it still says Free.');
 }
 
+// ---------- The icon strip (being tried on the owner's accounts first) ----------
+// A thin strip down the left edge. The house goes back to the rooms; every other icon opens what used to sit in the
+// account menu. Connected apps opens as a full page beside the strip instead of a small dialog.
+const RAIL_ICONS = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  apps: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  themes: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-.6-1.6 0-2.5 2-.5 3.500-.5A3.500 3.500 0 0 0 21 12.500 9 9 0 0 0 12 3z"/><path d="M7.500 12h.01M9.500 8h.01M14.500 8h.01"/>',
+  trophies: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3M12 13v4M9 20h6"/>',
+  plan: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',
+  about: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.600-6 8-6s8 2 8 6"/>',
+  usage: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  admin: '<path d="M12 3l8 3v6c0 4.500-3.400 8-8 9-4.600-1-8-4.500-8-9V6z"/>',
+};
+let railEl = null, appsPageEl = null;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
+function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
+function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? 'apps' : 'home'))); }
+function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); }
+function ensureRail() {
+  if (!state.user?.plugins) return dropRail();
+  if (railEl?.isConnected) return railMark();
+  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); onclick(); } });
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
+  railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
+    item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),
+    item('search', 'Search all rooms', searchDialog),
+    item('apps', 'Connected apps', openAppsPage),
+    item('settings', 'Settings', settingsDialog),
+    item('themes', 'Themes', themesDialog),
+    item('trophies', 'Trophies', trophiesDialog),
+    item('plan', 'Plan', () => planDialog()),
+    item('about', 'About me', briefingDialog),
+    state.user.usage_meter ? item('usage', 'Usage bars', usageDialog) : null,
+    state.user.admin ? item('admin', 'Accounts (owner)', () => go('/admin')) : null);
+  document.body.append(railEl); document.body.classList.add('railui'); railMark();
+}
+// Connected apps as a page: a short menu on the left, cards on the right.
+const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'Find a free time. Booking waits for your OK.'], ['Shopify', 'Read orders.']];
+async function openAppsPage() {
+  closeAppsPage();
+  let tab = 'out', msg = '';
+  const side = h('div', { class: 'appsside' }), main = h('div', { class: 'appsmain' });
+  appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
+  document.body.append(appsPageEl); railMark();
+  const badge = (t, cls = '') => h('span', { class: 'appbadge ' + cls }, t);
+  const card = (name, sub, right, extra) => h('div', { class: 'appcard2' }, h('div', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1)), h('div', { class: 'grow' }, h('strong', {}, name), h('div', { class: 'muted small' }, sub), extra || null), right || null);
+  async function draw() {
+    if (!appsPageEl) return;
+    let ov = { catalog: [], connections: [] }, ins = [];
+    try { ov = await api('GET', '/api/plugins'); } catch { /* nothing to show */ }
+    try { ins = (await api('GET', '/api/oauth/apps')).apps; } catch { /* nothing to show */ }
+    if (!appsPageEl) return;
+    const nav = (k, label) => h('button', { type: 'button', class: 'appsnav' + (tab === k ? ' on' : ''), onclick: () => { tab = k; msg = ''; draw(); } }, label);
+    fill(side, h('h2', {}, 'Connected apps'), nav('out', 'Apps your AIs can use'), nav('in', 'AIs signed in to 2Bot2'),
+      ov.connections.length ? h('div', { class: 'label' }, 'CONNECTED') : null, ov.connections.map((c) => h('div', { class: 'muted small appsconn' }, c.name)));
+    const go2 = async (fn) => { msg = ''; try { await fn(); } catch (ex) { msg = ex.message || 'That did not work.'; } if (pluginsChanged) pluginsChanged(); draw(); };
+    if (tab === 'in') {
+      return fill(main, h('h1', {}, 'AIs signed in to 2Bot2'), h('p', { class: 'muted' }, 'Apps you approved with sign-in, like ChatGPT or Claude. Each has its own access, so disconnecting one never affects another.'),
+        h('div', { class: 'appsgrid' }, ins.length ? ins.map((a) => card(a.app, 'Can: ' + a.access, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${a.app}?`, `${a.app} loses access right away and leaves every room. You can connect it again later.`, 'Disconnect', () => { dialog.close(); go2(() => post(`/api/oauth/apps/${a.id}/revoke`)); }, () => dialog.close()) }, 'Disconnect')))
+          : h('p', { class: 'muted' }, 'No apps have signed in yet.')), msg ? h('p', { class: 'error', role: 'alert' }, msg) : null);
+    }
+    const have = new Set(ov.connections.map((c) => c.plugin));
+    const connectCard = (p) => {
+      if (!p.needs.length) return card(p.name, p.blurb, h('button', { type: 'button', onclick: () => go2(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect'));
+      // Not a password box: browsers fill those with the saved sign-in. A plain box with its letters hidden is left alone.
+      const boxes = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+        'data-key': n.key, 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
+      const form = h('form', { class: 'stack appform', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(boxes.map((i) => [i.dataset.key, i.value])); go2(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
+        p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), boxes[i])), h('div', { class: 'row' }, h('button', { type: 'submit' }, 'Connect ' + p.name)));
+      return card(p.name, p.blurb, null, form);
+    };
+    fill(main, h('h1', {}, 'Apps your AIs can use ', badge('Testing')),
+      h('p', { class: 'muted' }, 'Connect an app once. Switch it on per room under Room options. Reading runs right away; anything that changes something waits for your OK.'),
+      msg ? h('p', { class: 'error', role: 'alert' }, msg) : null,
+      ov.connections.length ? h('h3', {}, 'Connected') : null,
+      h('div', { class: 'appsgrid' }, ov.connections.map((c) => card(c.name, c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet.',
+        h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved token is deleted. You can connect it again later.', 'Disconnect', () => { dialog.close(); go2(() => post(`/api/plugins/${c.id}/disconnect`)); }, () => dialog.close()) }, 'Disconnect')))),
+      h('h3', {}, 'Add an app'),
+      h('div', { class: 'appsgrid' }, ov.catalog.filter((p) => !have.has(p.id)).map(connectCard), APPS_SOON.map(([n, s]) => card(n, s, badge('Coming soon', 'soon')))));
+  }
+  await draw();
+}
+
 function accountMenu() {
   const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
   const btn = h('button', { type: 'button', class: 'acctbtn', title: 'Account', 'aria-label': 'Account menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -3399,16 +3485,19 @@ function accountMenu() {
     avatar(state.user.name, '', '', state.user.id));
   const editBtn = h('button', { type: 'button', class: 'acctedit', title: 'Change name', 'aria-label': 'Change name', onclick: () => { close(); nameDialog(); } });
   editBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+  // Being tried on the owner's accounts first: with the icon strip on the left holding the rest, this menu is only who you are and Sign out.
+  const railed = Boolean(state.user?.plugins);
+  const moved = (el) => (railed ? null : el);
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctnamerow' }, h('div', { class: 'acctname' }, state.user.name), editBtn), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
-    state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null,
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Neon Downpour' : matrixOn() ? 'Digital Rain' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TV().filter((t) => (state.user.trophies || {})[t.id]).length}/${TV().length}` : 'Pro rooms')),
-    h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me')),
-    h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps')),
-    state.user.usage_meter ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); usageDialog(); } }, h('span', {}, 'Usage bars')) : null,
+    moved(state.user.admin ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); go('/admin'); } }, h('span', {}, 'Accounts (owner)')) : null),
+    moved(h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); settingsDialog(); } }, h('span', {}, 'Settings'), isPro() ? null : h('span', { class: 'planbadge' }, 'Pro tools'))),
+    moved(h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); themesDialog(); } }, h('span', {}, 'Themes'), h('span', { class: 'planbadge' }, packOn() ? 'Neon Coast' : tokyoOn() ? 'Cyber Tokyo Rain' : rainOn() ? 'Neon Downpour' : matrixOn() ? 'Digital Rain' : hiphopOn() ? 'Old School Hip Hop' : horrorOn() ? 'Haunted Hours' : futureOn() ? 'Future' : 'Standard'))),
+    moved(h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); trophiesDialog(); } }, h('span', {}, 'Trophies'), h('span', { class: 'planbadge' }, isPro() || Object.keys(state.user.trophies || {}).length ? `${TV().filter((t) => (state.user.trophies || {})[t.id]).length}/${TV().length}` : 'Pro rooms'))),
+    moved(h('button', { type: 'button', class: 'menuitem planitem', role: 'menuitem', onclick: () => { close(); planDialog(); } }, h('span', {}, 'Plan'), h('span', { class: 'planbadge' }, PLAN_NAMES[state.user.plan] || 'Free'))),
+    moved(h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); briefingDialog(); } }, h('span', {}, 'About me'))),
+    moved(h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); connectedAppsDialog(); } }, h('span', {}, 'Connected apps'))),
+    moved(state.user.usage_meter ? h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); usageDialog(); } }, h('span', {}, 'Usage bars')) : null),
     state.user.has_password === false ? null : h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); passwordDialog(); } }, h('span', {}, 'Change password')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: () => { close(); deleteAccountDialog(); } }, h('span', {}, 'Delete account')),
     h('button', { type: 'button', class: 'menuitem', role: 'menuitem', onclick: async () => { close(); await post('/api/logout'); state.user = null; go('/'); } }, h('span', {}, 'Sign out')));
@@ -3628,6 +3717,7 @@ async function renderRooms(notice) {
 }
 
 async function renderRoom(roomId, rooms, notice) {
+  ensureRail();
   document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   if (!rooms) rooms = (await api('GET', '/api/rooms')).rooms;
   let view = null;
