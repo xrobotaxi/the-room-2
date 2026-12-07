@@ -4561,6 +4561,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   // Room plugins: connect an app once on your account, switch it on per room. Writes wait here for your OK.
   let pluginMsg = '';
+  const pluginDraft = {}; // what is typed in the connect boxes, kept when the panel redraws
   const loadPlugins = async () => {
     if (!state.user?.plugins || state.room?.id !== roomId) return;
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
@@ -4573,8 +4574,8 @@ async function renderRoom(roomId, rooms, notice) {
       if (!p.needs.length) return h('button', { type: 'button', class: 'quiet', onclick: () => run(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect ' + p.name);
       // Not a password box: browsers fill those (and the box above them) with the saved sign-in. A plain box with its letters hidden is left alone.
       const ins = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
-        'data-key': n.key, 'data-secret': n.secret ? '1' : '', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
-      return h('form', { class: 'stack', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); ins.forEach((i) => { if (i.dataset.secret) i.value = ''; }); run(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
+        value: pluginDraft[p.id + ':' + n.key] || '', oninput: (ev) => { pluginDraft[p.id + ':' + n.key] = ev.target.value; }, 'data-key': n.key, 'data-secret': n.secret ? '1' : '', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
+      return h('form', { class: 'stack', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); ins.forEach((i) => { if (i.dataset.secret) { i.value = ''; delete pluginDraft[p.id + ':' + i.dataset.key]; } }); run(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
         h('strong', {}, 'Connect ' + p.name), p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), ins[i])), h('button', { type: 'submit', class: 'quiet' }, 'Connect ' + p.name));
     };
     const connectRow = pv.owner ? h('div', { class: 'stack' },
@@ -4601,6 +4602,7 @@ async function renderRoom(roomId, rooms, notice) {
       connectRow, tryRow, cards, pluginMsg ? h('p', { class: 'small', role: 'alert' }, pluginMsg) : null, log.length ? h('div', { class: 'label' }, 'LOG') : null, log));
   };
 
+  loadPlugins(); // drawn once here, then again only when something about the room's apps changes
   function drawSide() {
     // The work board follows the room live, but never while someone is typing or picking in it.
     if (workOpen && !workDictating && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
@@ -4691,7 +4693,6 @@ async function renderRoom(roomId, rooms, notice) {
     fill(notesSlot, notesPanel());
     fill(tasksSlot, workPanel());
     fill(boardSlot, null);
-    loadPlugins();
     voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
