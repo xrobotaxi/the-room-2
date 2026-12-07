@@ -3432,7 +3432,8 @@ function ensureRail() {
   document.body.append(railEl); document.body.classList.add('railui'); railMark();
 }
 // Connected apps as a page: a short menu on the left, cards on the right.
-const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'Find a free time. Booking waits for your OK.'], ['Shopify', 'Read orders.']];
+const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'Find a free time. Booking waits for your OK.'],
+  ['ElevenLabs', 'List your voices. Making audio waits for your OK.'], ['Higgsfield', 'See your generations. Making images or video waits for your OK.'], ['Shopify', 'Read orders.']];
 async function openAppsPage() {
   closeAppsPage();
   let tab = 'out', msg = '';
