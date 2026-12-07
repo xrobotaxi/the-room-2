@@ -2806,3 +2806,40 @@ input.switch:disabled { cursor: not-allowed; opacity: .6; }
 input.switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 dialog.aspage > .dlg.setpage { max-width: 1240px; }
 .setcard > div:last-child { margin-top: auto; }
+
+/* Themes: the list of looks on one side; the chosen one's wallpaper, colours, description and switches on the other. */
+.themepage { display: flex; flex-direction: column; gap: 16px; }
+.themeside h2 { margin: 0 0 10px; }
+.themelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
+.themerow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+.themerow:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.themerow.on { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); font-weight: 600; }
+.themerow .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tthumb { width: 44px; height: 30px; border-radius: 7px; border: 1px solid var(--line); flex: none; background-size: cover; background-position: center; }
+.tprev { width: 100%; aspect-ratio: 16 / 7; border-radius: 16px; border: 1px solid var(--line); background-size: cover; background-position: center; }
+.tp-standard { background-image: linear-gradient(135deg, #14151b 50%, #f4f4f6 50%); }
+.tp-future { background-color: #03060f; background-image: url(/theme/previews/future.webp); }
+.tp-neon { background-image: url(/theme/previews/neon.webp); }
+.tp-tokyo { background-image: url(/theme/previews/tokyo.webp); }
+.tp-rain { background-image: url(/theme/previews/rain.webp); }
+.tp-matrix { background-image: url(/theme/previews/matrix.webp); }
+.tp-hiphop { background-image: url(/theme/previews/hiphop.webp); }
+.tp-horror { background-image: url(/theme/previews/horror.webp); }
+.tp-heroes { background-image: url(/theme/previews/heroes.webp); }
+.tcolors { display: flex; align-items: center; gap: 8px; }
+.tcolor { width: 26px; height: 26px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); flex: none; }
+.tcolors .small { margin-left: 4px; }
+.themehead { align-items: flex-start; gap: 20px; }
+.themehead h3 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+.themehead p { margin: 0; max-width: 620px; }
+.themehead > button { flex: none; white-space: nowrap; }
+.themeoptlist { display: grid; }
+.themeopt { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.themeopt > span:first-child { flex: 1; min-width: 0; }
+dialog.aspage > .dlg.themepage { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0; padding: 0; max-width: none; min-height: 100%; align-items: stretch; }
+dialog.aspage .themeside { border-right: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent); padding: 28px 14px; }
+dialog.aspage .themeside h2 { padding: 0 10px; font-size: 18px; }
+dialog.aspage .themelist { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+dialog.aspage .thememain { padding: 30px 40px; max-width: 980px; gap: 16px; }
+@media (max-width: 760px) { dialog.aspage > .dlg.themepage { grid-template-columns: minmax(0, 1fr); } dialog.aspage .themeside { border-right: 0; border-bottom: 1px solid var(--line); padding: 16px 12px; } dialog.aspage .themelist { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } dialog.aspage .thememain { padding: 18px 16px; } .themehead { flex-direction: column; }
+  .themerow { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px; font-size: 12px; text-align: center; position: relative; } .themerow .tthumb { width: 100%; height: auto; aspect-ratio: 16 / 9; } .themerow .grow { white-space: normal; line-height: 1.25; } .themerow .planbadge { position: absolute; top: 10px; right: 10px; } }
