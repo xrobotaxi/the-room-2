@@ -3499,8 +3499,7 @@ async function openAppsPage(note = '') {
     try { ins = (await api('GET', '/api/oauth/apps')).apps; } catch { /* nothing to show */ }
     if (!appsPageEl) return;
     const nav = (k, label) => h('button', { type: 'button', class: 'appsnav' + (tab === k ? ' on' : ''), onclick: () => { tab = k; detail = null; msg = ''; draw(); } }, label);
-    fill(side, h('h2', {}, 'Connected apps'), nav('out', 'Apps your AIs can use'), nav('in', 'AIs signed in to 2Bot2'),
-      ov.connections.length ? h('div', { class: 'label' }, 'CONNECTED') : null, ov.connections.map((c) => h('button', { type: 'button', class: 'appsnav small', onclick: () => { tab = 'out'; detail = c.plugin; msg = ''; draw(); } }, c.name)));
+    fill(side, h('h2', {}, 'Connected apps'), nav('out', 'Apps your AIs can use'), nav('in', 'AIs signed in to 2Bot2'));
     const go2 = async (fn) => { msg = ''; try { await fn(); } catch (ex) { msg = ex.message || 'That did not work.'; } if (pluginsChanged) pluginsChanged(); draw(); };
     if (tab === 'in') {
       return fill(main, h('h1', {}, 'AIs signed in to 2Bot2'), h('p', { class: 'muted' }, 'Apps you approved with sign-in, like ChatGPT or Claude. Each has its own access, so disconnecting one never affects another.'),
