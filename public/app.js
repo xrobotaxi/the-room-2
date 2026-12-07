@@ -3468,6 +3468,12 @@ function ensureRail() {
 function railTop() { if (!railEl) return; const bar = document.querySelector('.topbar'); document.body.style.setProperty('--railtop', (bar ? Math.round(bar.getBoundingClientRect().height) : 0) + 'px'); }
 addEventListener('resize', railTop);
 new MutationObserver(railTop).observe(app, { childList: true }); // the bar is drawn after the strip is asked for, and again on every page change
+// Each app's own mark where we have the file (public/logos/apps, from the Simple Icons set); a letter tile otherwise.
+const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify']];
+function appIcon(name, extra = '') {
+  const hit = APP_ICONS.find(([re]) => re.test(name));
+  return hit ? h('img', { class: 'appicon' + extra, src: `/logos/apps/${hit[1]}.svg`, alt: '' }) : h('span', { class: 'appicon' + extra, 'aria-hidden': 'true' }, name.slice(0, 1));
+}
 // Connected apps as a page: a short menu on the left, cards on the right.
 // Shown as Coming soon until the app is in the catalog (the Google ones appear once Google sign-in is set up for apps).
 const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Shopify', 'Read orders.']];
@@ -3497,7 +3503,7 @@ async function openAppsPage(note = '') {
     // A short row per app. Clicking one opens that app's own page, where it is connected, set up or disconnected.
     const connOf = (id) => ov.connections.find((c) => c.plugin === id);
     const row = (name, sub, right, onclick) => h(onclick ? 'button' : 'div', { class: 'approw' + (onclick ? '' : ' off'), ...(onclick ? { type: 'button', onclick } : {}) },
-      /^(Gmail|Google)/.test(name) ? h('img', { class: 'appicon', src: '/logos/googleg.png', alt: '' }) : h('span', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1)),
+      appIcon(name),
       h('span', { class: 'grow' }, h('strong', {}, name), h('span', { class: 'muted small' }, sub)), right || null);
     const p = detail ? ov.catalog.find((x) => x.id === detail) : null;
     if (p) {
@@ -3515,7 +3521,7 @@ async function openAppsPage(note = '') {
           p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), boxes[i])), h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Connect ' + p.name)));
       }
       return fill(main, h('button', { type: 'button', class: 'quiet appsback', onclick: () => { detail = null; msg = ''; draw(); } }, '← Connected apps'),
-        h('div', { class: 'appshead' }, /^(Gmail|Google)/.test(p.name) ? h('img', { class: 'appicon big', src: '/logos/googleg.png', alt: '' }) : h('span', { class: 'appicon big', 'aria-hidden': 'true' }, p.name.slice(0, 1)), h('div', {}, h('h1', {}, c ? c.name : p.name), h('p', { class: 'muted' }, p.blurb))),
+        h('div', { class: 'appshead' }, appIcon(p.name, ' big'), h('div', {}, h('h1', {}, c ? c.name : p.name), h('p', { class: 'muted' }, p.blurb))),
         msg ? h('p', { class: 'error', role: 'alert' }, msg) : null,
         h('h3', {}, c ? 'Connection' : 'Connect'), setup,
         h('h3', {}, 'What your AIs can do with it'),
@@ -4885,12 +4891,15 @@ async function renderRoom(roomId, rooms, notice) {
         rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
-        h('button', { class: 'summon wide', disabled: !ready.length, onclick: act(async () => {
+        // With no assistant set up to call, Summon is a plain button like the ones under it (it opens Choose assistants). It turns red once there is someone to summon.
+        !ready.length ? h('button', { class: 'wide', onclick: drawChooser, title: 'Set up an assistant first, then you can summon it' }, btnIcon('bell'), 'Summon assistants') :
+        h('button', { class: 'summon wide', onclick: act(async () => {
           const failed = [];
           for (const a of ready) { try { await summonOne(a); } catch (ex) { failed.push(`${a.label}: ${ex.message}`); } }
           if (failed.length) throw new Error(failed.join(' '));
         }) }, btnIcon('bell'), 'Summon assistants'),
-        h('button', { class: 'wide proais-btn' + (proInfo?.pro ? '' : ' off'), onclick: proInfo?.off ? undefined : proAisDialog, 'aria-label': proInfo?.pro ? 'Pro AIs' : 'Pro AIs: included with Pro' },
+        h('button', { class: 'wide' + (proInfo?.pro ? ' proais-btn' : ''), // blue only on a Pro account; otherwise a plain button like the ones under it
+          onclick: proInfo?.off ? undefined : proAisDialog, 'aria-label': proInfo?.pro ? 'Pro AIs' : 'Pro AIs: included with Pro' },
           btnIcon(proInfo?.pro ? 'spark' : 'lock'), 'Pro AIs'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
         h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),

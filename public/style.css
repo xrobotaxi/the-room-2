@@ -2651,3 +2651,8 @@ dialog.aspage .searchrooms > .row.spread { grid-column: 1 / -1; }
 .themeopts input[type=checkbox] { width: auto; flex: none; margin-top: 3px; }
 dialog.aspage > .dlg:has(.themecell) { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; align-items: start; }
 dialog.aspage > .dlg:has(.themecell) > :not(.themecell) { grid-column: 1 / -1; }
+
+/* Standard look: the rooms in the list are clean outlined buttons (the themes style their own). The open room is marked in the site red. */
+body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink { border: 1px solid var(--line); background: var(--card); margin-bottom: 8px; border-radius: 12px; padding: 10px 12px; transition: border-color .12s, background .12s; }
+body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink:hover { background: var(--card); border-color: var(--muted); }
+body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink.on { background: color-mix(in srgb, var(--accent) 7%, var(--card)); border-color: var(--accent); box-shadow: none; }
