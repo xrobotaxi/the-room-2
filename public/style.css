@@ -2721,3 +2721,13 @@ dialog.aspage > .dlg.aboutpage > * { max-width: 900px; }
 .aiback { align-self: flex-start; }
 .appbadge.wait { color: #e0a13a; border-color: rgba(224, 161, 58, .5); }
 @media (max-width: 640px) { .aifact { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Your AIs: the Help box that explains the setup dots */
+.aiteamhead { align-items: center; gap: 12px; }
+.aiteamhead h3 { margin: 10px 0 0; }
+.aihelpbtn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 12px 4px 5px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.aihelpbtn:hover { color: var(--ink); border-color: var(--muted); }
+.aihelpbtn b { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; border: 1px solid currentColor; }
+.aihelp { display: grid; gap: 10px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.aihelprow { display: flex; align-items: flex-start; gap: 10px; }
+.aihelprow .aistep { margin-top: 1px; }
