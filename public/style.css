@@ -2639,3 +2639,7 @@ dialog.aspage { inset: var(--railtop, 0px) 0 0 56px; }
 /* With Themes on the strip, the Future shortcut in the top bar is not needed; the account button is a little smaller. */
 body.railui .topbar .futurebtn { display: none; }
 body.railui .topbar .acctbtn { transform: scale(.82); transform-origin: center; }
+/* Search as a page: every room shows at once, in as many columns as fit, and the results are not boxed in either. */
+dialog.aspage .searchrooms { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 18px; }
+dialog.aspage .searchres { max-height: none; overflow: visible; }
+dialog.aspage .searchrooms > .row.spread { grid-column: 1 / -1; }
