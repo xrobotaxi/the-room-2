@@ -3410,7 +3410,9 @@ const RAIL_ICONS = {
 };
 let railEl = null, appsPageEl = null;
 // What an icon opens fills the space beside the strip like a page, instead of a small box in the middle. It goes back to a box when closed.
-dialog.addEventListener('close', () => { dialog.classList.remove('aspage'); railMark(); });
+// Switching from one page to the next closes the dialog first; that close is announced a moment later, and must not undo the page that is opening.
+let railSwitching = false;
+dialog.addEventListener('close', () => { if (railSwitching) { railSwitching = false; return; } dialog.classList.remove('aspage'); railMark(); });
 // A page opened from the strip must not lock the strip: a modal dialog makes everything else on the screen unclickable.
 // So as a page it opens as an ordinary (non-modal) dialog, and Escape closes it by hand.
 dialog.showModal = function () { return this.classList.contains('aspage') ? this.show() : HTMLDialogElement.prototype.showModal.call(this); };
@@ -3422,7 +3424,7 @@ function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document
 function ensureRail() {
   if (!state.user?.plugins) return dropRail();
   if (railEl?.isConnected) return railMark();
-  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); if (dialog.open) dialog.close(); dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } });
+  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); const page = !['home', 'apps', 'admin'].includes(key); if (dialog.open) { railSwitching = page; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } });
     b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
     item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),
