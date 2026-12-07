@@ -4603,12 +4603,13 @@ async function renderRoom(roomId, rooms, notice) {
   // Under the message box. Two columns: the room's own switches on the left, its connected apps to their right (below them on a narrow screen).
   // Being tried on the owner's accounts first: the switches sit behind a small "Room options" button, closed until asked for,
   // so they are not always on show and cannot be ticked by mistake. The button names what is switched on.
-  let optsOpen = false, appsOnNames = [];
+  // Open or closed is the person's own choice and is remembered on this device.
+  let optsOpen = false, appsOnNames = []; try { optsOpen = localStorage.getItem('roomopts') === '1'; } catch { /* storage unavailable */ }
   const drawOpts = () => {
     const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), themeShareLine()), appsSlot];
     if (!state.user?.plugins) return fill(quietSlot, ...cols);
     const on = [sharpOn() ? 'Sharpen my idea' : null, view.room.quiet ? 'Quiet room' : null, ...appsOnNames.map((n) => n + ' on')].filter(Boolean);
-    fill(quietSlot, h('button', { type: 'button', class: 'quiet small optbtn', 'aria-expanded': optsOpen ? 'true' : 'false', onclick: () => { optsOpen = !optsOpen; drawOpts(); } },
+    fill(quietSlot, h('button', { type: 'button', class: 'quiet small optbtn', 'aria-expanded': optsOpen ? 'true' : 'false', onclick: () => { optsOpen = !optsOpen; try { localStorage.setItem('roomopts', optsOpen ? '1' : '0'); } catch { /* storage unavailable */ } drawOpts(); } },
       (optsOpen ? '▴ ' : '▾ ') + 'Room options', on.length ? h('span', { class: 'muted' }, ' · ' + on.join(' · ')) : null),
       optsOpen ? h('div', { class: 'optcols' }, ...cols) : null);
   };
