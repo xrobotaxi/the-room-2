@@ -4608,6 +4608,7 @@ async function renderRoom(roomId, rooms, notice) {
   const drawOpts = () => {
     const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), themeShareLine()), appsSlot];
     if (!state.user?.plugins) return fill(quietSlot, ...cols);
+    document.body.classList.add('optsui'); // the look being tried with it: the message box keeps its outline all the time
     const on = [sharpOn() ? 'Sharpen my idea' : null, view.room.quiet ? 'Quiet room' : null, ...appsOnNames.map((n) => n + ' on')].filter(Boolean);
     fill(quietSlot, h('button', { type: 'button', class: 'quiet small optbtn', 'aria-expanded': optsOpen ? 'true' : 'false', onclick: () => { optsOpen = !optsOpen; try { localStorage.setItem('roomopts', optsOpen ? '1' : '0'); } catch { /* storage unavailable */ } drawOpts(); } },
       (optsOpen ? '▴ ' : '▾ ') + 'Room options', on.length ? h('span', { class: 'muted' }, ' · ' + on.join(' · ')) : null),
