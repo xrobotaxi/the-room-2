@@ -93,7 +93,7 @@ export function createPlugins({ db, bus, now, rid }) {
   }
 
   // One call. Reads run now. Writes wait for the owner. `env.byName` is who asked (an AI's name, or a person testing).
-  function call({ roomId, connectionId, tool, args, byName }) {
+  function call({ roomId, connectionId, tool, args, byName, aiConn = null }) {
     const rp = db.get('SELECT 1 AS x FROM room_plugins WHERE room_id = ? AND connection_id = ?', roomId, connectionId);
     const c = connOf(connectionId);
     if (!rp || !c) fail(403, 'plugin_off', 'That plugin is not switched on in this room.');
@@ -102,14 +102,14 @@ export function createPlugins({ db, bus, now, rid }) {
     const clean = t.check ? t.check(args) : {};
     const row = { id: rid('pa_', 8), room_id: roomId, connection_id: connectionId, plugin: c.plugin, tool, kind: t.kind, args: JSON.stringify(clean), by_name: one(byName, 60) || 'Someone', created: now() };
     if (t.kind === 'write') {
-      db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
-        row.id, roomId, connectionId, c.plugin, tool, 'write', row.args, row.by_name, row.created);
+      db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, created, ai_conn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+        row.id, roomId, connectionId, c.plugin, tool, 'write', row.args, row.by_name, row.created, aiConn);
       ping(roomId);
       return { status: 'pending', action_id: row.id, note: 'This needs the room owner to approve it first. It has not happened yet.' };
     }
     const result = t.run({ db, roomId, byName: row.by_name, now }, clean);
-    db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, result, created, decided) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?)",
-      row.id, roomId, connectionId, c.plugin, tool, 'read', row.args, row.by_name, JSON.stringify(result), row.created, now());
+    db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, result, created, decided, ai_conn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)",
+      row.id, roomId, connectionId, c.plugin, tool, 'read', row.args, row.by_name, JSON.stringify(result), row.created, now(), aiConn);
     ping(roomId);
     return { status: 'done', result };
   }
@@ -122,7 +122,7 @@ export function createPlugins({ db, bus, now, rid }) {
     const c = connOf(a.connection_id);
     if (!c || c.user_id !== userId) fail(403, 'not_yours', 'Only the person who connected this plugin can answer this.');
     if (a.status !== 'pending') fail(409, 'already', 'That request was already answered or has expired.');
-    if (!approve) { db.run("UPDATE plugin_actions SET status = 'rejected', decided_by = ?, decided = ? WHERE id = ?", userId, now(), actionId); ping(roomId); return { status: 'rejected' }; }
+    if (!approve) { db.run("UPDATE plugin_actions SET status = 'rejected', decided_by = ?, decided = ? WHERE id = ?", userId, now(), actionId); ping(roomId); return { status: 'rejected', ai_conn: a.ai_conn, by: a.by_name, plugin: a.plugin, tool: a.tool, result: null }; }
     const t = toolOf(a.plugin, a.tool);
     try {
       const result = t.run({ db, roomId, byName: a.by_name, now }, JSON.parse(a.args));
@@ -131,8 +131,15 @@ export function createPlugins({ db, bus, now, rid }) {
       db.run("UPDATE plugin_actions SET status = 'failed', result = ?, decided_by = ?, decided = ? WHERE id = ?", JSON.stringify({ error: one(e.message, 200) }), userId, now(), actionId);
     }
     ping(roomId);
-    return { status: db.get('SELECT status FROM plugin_actions WHERE id = ?', actionId).status };
+    const after = db.get('SELECT status, result FROM plugin_actions WHERE id = ?', actionId);
+    return { status: after.status, ai_conn: a.ai_conn, by: a.by_name, plugin: a.plugin, tool: a.tool, result: after.result ? JSON.parse(after.result) : null };
   }
 
-  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide };
+  // What an AI is told about the apps on in a room: each tool with its inputs. Loaded only when an AI asks (or one line in its prompt names the apps).
+  const describe = (roomId) => db.all('SELECT c.id, c.plugin FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?', roomId)
+    .map((c) => ({ app: c.plugin, name: PLUGINS[c.plugin]?.name || c.plugin, connection: c.id,
+      tools: (PLUGINS[c.plugin]?.tools || []).map((t) => ({ tool: t.name, kind: t.kind, needs_approval: t.kind === 'write', description: t.description, inputs: t.schema })) }));
+  const connectionFor = (roomId, plugin) => db.get('SELECT c.id FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ? AND c.plugin = ?', roomId, String(plugin || '').toLowerCase())?.id || null;
+  const prettyTool = (plugin, tool) => `${PLUGINS[plugin]?.name || plugin}: ${String(tool).replace(/_/g, ' ')}`;
+  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide, describe, connectionFor, prettyTool };
 }
