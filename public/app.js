@@ -4600,11 +4600,24 @@ async function renderRoom(roomId, rooms, notice) {
 
   // Room plugins: connect an app once on your account, switch it on per room. Writes wait here for your OK.
   let pluginMsg = '';
+  // Under the message box. Two columns: the room's own switches on the left, its connected apps to their right (below them on a narrow screen).
+  // Being tried on the owner's accounts first: the switches sit behind a small "Room options" button, closed until asked for,
+  // so they are not always on show and cannot be ticked by mistake. The button names what is switched on.
+  let optsOpen = false, appsOnNames = [];
+  const drawOpts = () => {
+    const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), themeShareLine()), appsSlot];
+    if (!state.user?.plugins) return fill(quietSlot, ...cols);
+    const on = [sharpOn() ? 'Sharpen my idea' : null, view.room.quiet ? 'Quiet room' : null, ...appsOnNames.map((n) => n + ' on')].filter(Boolean);
+    fill(quietSlot, h('button', { type: 'button', class: 'quiet small optbtn', 'aria-expanded': optsOpen ? 'true' : 'false', onclick: () => { optsOpen = !optsOpen; drawOpts(); } },
+      (optsOpen ? '▴ ' : '▾ ') + 'Room options', on.length ? h('span', { class: 'muted' }, ' · ' + on.join(' · ')) : null),
+      optsOpen ? h('div', { class: 'optcols' }, ...cols) : null);
+  };
   const appsSlot = h('div', { class: 'qcol appscol' }); // sits under the message box with the room's other switches
   const loadPlugins = async () => {
     if (!state.user?.plugins || state.room?.id !== roomId) return;
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
     pluginPending = pv.owner ? pv.pending : []; drawNeeds();
+    appsOnNames = pv.enabled.map((x) => x.name.replace(/\s*\(.*\)$/, ''));
     const flip = (c) => async (e) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked }); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
     const logBtn = pv.log.length || pv.pending.length ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => appLogDialog(pv) }, 'App log') : null;
     // The room's owner switches each connected app on or off for this room. Connecting and disconnecting live in the account menu, under Connected apps.
@@ -4613,6 +4626,7 @@ async function renderRoom(roomId, rooms, notice) {
         pv.mine.length ? null : h('button', { type: 'button', class: 'quiet small linkish', onclick: () => connectedAppsDialog() }, 'Connect an app for your AIs'),
         logBtn, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
       : pv.enabled.length ? h('span', { class: 'muted small' }, 'Apps on in this room: ' + pv.enabled.map((x) => x.name).join(', ')) : null);
+    drawOpts();
   };
   // What the room's apps were asked to do, newest first, with a line of what came back.
   function appLogDialog(pv) {
@@ -4631,8 +4645,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (workOpen && !workDictating && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
     drawTyping();
     neonMap(view);
-    // Two columns: the room's own switches on the left, its connected apps to their right (below them on a narrow screen).
-    fill(quietSlot, h('div', { class: 'qcol' }, sharpLine(), quietLine(), themeShareLine()), appsSlot);
+    drawOpts();
     drawNeeds();
     // Calling (owner test rooms with other people in them): your own logo calls everyone, someone else's calls just them.
     const vv = view.room.voice, canCall = Boolean(vv) && view.members.length > 1;
