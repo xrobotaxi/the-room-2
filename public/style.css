@@ -2731,3 +2731,16 @@ dialog.aspage > .dlg.aboutpage > * { max-width: 900px; }
 .aihelp { display: grid; gap: 10px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .aihelprow { display: flex; align-items: flex-start; gap: 10px; }
 .aihelprow .aistep { margin-top: 1px; }
+
+/* Standard look, with the strip: the room list is plain rows with a hairline between them. Each room's circle is in the subway
+   colour of its first letter or number, and the last thing said sits under the name. Other looks keep their own room buttons. */
+.roomlink .rlast { display: none; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; margin: 0; padding: 9px 8px; min-height: 60px; box-sizing: border-box; box-shadow: none; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); border-color: var(--line); }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink.on { background: color-mix(in srgb, var(--ink) 9%, transparent); border-color: var(--line); box-shadow: none; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .av { width: 38px; height: 38px; border-radius: 50%; background: var(--mc, #5d6070); color: var(--mt, #fff); border: 0; font-family: Helvetica, Arial, sans-serif; font-weight: 700; font-size: 17px; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .rown { display: none; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .rlast { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink.busy .rlast { display: none; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .grow { min-width: 0; }
+body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .rsub { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

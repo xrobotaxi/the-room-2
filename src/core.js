@@ -324,7 +324,11 @@ export function createCore({ db, box, cfg }) {
     const here = new Map(db.all(
       `SELECT p.room_id AS id, COUNT(*) AS n FROM presence p JOIN connections c ON c.id = p.connection_id JOIN room_members m ON m.room_id = p.room_id AND m.user_id = ?
        WHERE p.left_at IS NULL AND c.revoked IS NULL AND p.last_seen > ? GROUP BY p.room_id`, user.id, now() - PRESENCE_FRESH_MS).map((r) => [r.id, r.n]));
-    return rooms.map((r) => ({ ...r, ais_here: here.get(r.id) || 0 }));
+    // The last thing said in each room, for the line under the room's name ("You: ..." for the person's own message).
+    const last = new Map(db.all(
+      `SELECT m.room_id AS id, m.sender_id, m.sender_name, m.body FROM messages m JOIN (SELECT x.room_id, MAX(x.id) AS id FROM messages x JOIN room_members rm ON rm.room_id = x.room_id AND rm.user_id = ?
+       WHERE x.sender_kind != 'system' GROUP BY x.room_id) t ON t.id = m.id`, user.id).map((r) => [r.id, { from: r.sender_id === user.id ? 'You' : r.sender_name, text: String(r.body || '').replace(/\s+/g, ' ').trim().slice(0, 90) }]));
+    return rooms.map((r) => ({ ...r, ais_here: here.get(r.id) || 0, last: last.get(r.id) || null }));
   }
   const roomAisOn = (user) => isAdmin(user) || previewOn(user); // being tried on the owner's accounts first
 
