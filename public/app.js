@@ -4480,8 +4480,17 @@ async function renderRoom(roomId, rooms, notice) {
     h('span', {}, h('b', {}, 'Sharpen my idea'), h('span', { class: 'muted' }, '  The AI asks you a few questions first, so the answer fits what you want.')));
   // What the room is waiting on from this person, shown just above the message box: answers to the AI's questions, or a team plan to confirm.
   const needSlot = h('div', { class: 'needbar', role: 'status' });
+  let pluginPending = []; // app requests from AIs waiting for this person's OK (filled by loadPlugins)
   const drawNeeds = () => {
     const rows = [], sh = view.room.sharpen;
+    // An AI asked to change something in a connected app: say who and what, and answer it right here.
+    for (const a of pluginPending) {
+      const answer = (approve) => async (e) => { e.target.disabled = true; try { await post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve }); } catch (ex) { err.textContent = ex.message; } loadPlugins(); };
+      const what = Object.entries(a.args || {}).map(([k, v]) => `${k}: ${String(v).length > 120 ? String(v).slice(0, 120) + '…' : v}`).join(' · ');
+      rows.push(h('div', { class: 'needrow' }, h('span', { class: 'grow wraptext' }, h('strong', {}, `${a.by} needs your OK: `), `${a.plugin_name}, ${a.tool.replace(/_/g, ' ')}. `, what ? h('span', { class: 'muted' }, what) : null),
+        h('button', { type: 'button', class: 'small primary', onclick: answer(true) }, 'Approve'),
+        h('button', { type: 'button', class: 'small', onclick: answer(false) }, 'Reject')));
+    }
     if (sh?.mine) {
       const skip = h('button', { type: 'button', class: 'small', onclick: async (e) => { e.target.disabled = true; try { await post(`/api/rooms/${roomId}/sharpen`, { action: 'skip' }); view.room.sharpen = null; drawNeeds(); } catch (ex) { err.textContent = ex.message; e.target.disabled = false; } } }, 'Just answer it');
       rows.push(h('div', { class: 'needrow' }, h('span', { class: 'grow' }, sh.stage === 'waiting' ? `Answer ${sh.asker}'s questions in one message, and the answer comes next.` : `${sh.asker} is reading your message and may ask a few questions first.`), skip));
@@ -4598,6 +4607,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('button', { type: 'button', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: false })) }, 'Reject')) : null));
     // The log shows what came back, in a line, so you can see what an AI was given.
     const log = pv.log.slice(0, 10).map((a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}`), a.shown ? h('div', {}, a.shown) : null));
+    pluginPending = pv.owner ? pv.pending : []; drawNeeds();
     fill(pluginsSlot, h('div', { class: 'panel stack' }, h('div', { class: 'row spread' }, h('h2', {}, 'Connected apps'), h('span', { class: 'badge' }, 'Testing')),
       connectRow, tryRow, cards, pluginMsg ? h('p', { class: 'small', role: 'alert' }, pluginMsg) : null, log.length ? h('div', { class: 'label' }, 'LOG') : null, log));
   };

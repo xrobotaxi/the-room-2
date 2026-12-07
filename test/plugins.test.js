@@ -178,6 +178,7 @@ test('a Pro-style AI reply with a PLUGIN line uses an app; a write waits and a b
   // Off: a PLUGIN line is only text.
   await bot.tool('rooms_post', { room, text: 'PLUGIN: demo add_note {"text":"x"}' });
   assert.equal((await ed.get(`/api/rooms/${room}/plugins`)).body.pending.length, 0);
+  assert.ok((await ed.get(`/api/rooms/${room}`)).body.messages.some((m) => /No apps are switched on in this room/.test(m.text)), 'the AI is told the app is off');
   await ed.post(`/api/rooms/${room}/plugins/${conn}`, { on: true });
   await bot.tool('rooms_post', { room, text: 'Checking.\nPLUGIN: demo list_notes' });
   const m1 = (await ed.get(`/api/rooms/${room}`)).body.messages;
