@@ -3434,7 +3434,7 @@ function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classL
 function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); }
 function ensureRail() {
   if (!state.user?.plugins) return dropRail();
-  if (railEl?.isConnected) return railMark();
+  if (railEl?.isConnected) { railMark(); return setTimeout(railTop, 0); }
   const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); const page = !['home', 'apps', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) { railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); dialog.scrollTop = 0; } } });
     b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
@@ -3448,8 +3448,12 @@ function ensureRail() {
     item('about', 'About me', briefingDialog),
     state.user.usage_meter ? item('usage', 'Usage bars', usageDialog) : null,
     state.user.admin ? item('admin', 'Accounts (owner)', () => go('/admin')) : null);
-  document.body.append(railEl); document.body.classList.add('railui'); railMark();
+  document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0);
 }
+// The top bar runs straight across the screen; the strip and the pages it opens start right under it.
+function railTop() { if (!railEl) return; const bar = document.querySelector('.topbar'); document.body.style.setProperty('--railtop', (bar ? Math.round(bar.getBoundingClientRect().height) : 0) + 'px'); }
+addEventListener('resize', railTop);
+new MutationObserver(railTop).observe(app, { childList: true }); // the bar is drawn after the strip is asked for, and again on every page change
 // Connected apps as a page: a short menu on the left, cards on the right.
 // Shown as Coming soon until the app is in the catalog (the Google ones appear once Google sign-in is set up for apps).
 const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Shopify', 'Read orders.']];
