@@ -3476,14 +3476,14 @@ function railTop() {
 addEventListener('resize', railTop);
 new MutationObserver(railTop).observe(app, { childList: true }); // the bar is drawn after the strip is asked for, and again on every page change
 // Each app's own mark where we have the file (public/logos/apps, from the Simple Icons set); a letter tile otherwise.
-const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify']];
+const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify'], [/^Figma/, 'figma'], [/^Notion/, 'notion'], [/^Airtable/, 'airtable'], [/^Linear/, 'linear'], [/^Dropbox/, 'dropbox'], [/^Etsy/, 'etsy']];
 function appIcon(name, extra = '') {
   const hit = APP_ICONS.find(([re]) => re.test(name));
   return hit ? h('img', { class: 'appicon' + extra, src: `/logos/apps/${hit[1]}.svg`, alt: '' }) : h('span', { class: 'appicon' + extra, 'aria-hidden': 'true' }, name.slice(0, 1));
 }
 // Connected apps as a page: a short menu on the left, cards on the right.
 // Shown as Coming soon until the app is in the catalog (the Google ones appear once Google sign-in is set up for apps).
-const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Shopify', 'Read orders.']];
+const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Dropbox', 'A folder made for 2Bot2. Saving a file waits for your OK.'], ['Etsy', 'See your shop and its listings.']];
 async function openAppsPage(note = '') {
   closeAppsPage();
   let tab = 'out', detail = null, msg = typeof note === 'string' ? note : '';
@@ -3519,6 +3519,7 @@ async function openAppsPage(note = '') {
       if (c) setup = h('div', { class: 'stack' }, h('p', {}, badge('Connected', 'good'), '  ', c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet. Tick its box under Room options in a room.'),
         h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved sign-in is deleted. You can connect it again later.', 'Disconnect', () => { dialog.close(); go2(() => post(`/api/plugins/${c.id}/disconnect`)); }, () => dialog.close()) }, 'Disconnect')));
       else if (p.oauth === 'google') setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(async () => { location.href = (await post('/api/plugins/google/start', { plugin: p.id })).url; }) }, 'Sign in with Google'));
+      else if (p.oauth) setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(async () => { location.href = (await post('/api/plugins/oauth/start', { plugin: p.id })).url; }) }, 'Sign in with ' + p.name));
       else if (!p.needs.length) setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect'));
       else {
         // Not a password box: browsers fill those with the saved sign-in. A plain box with its letters hidden is left alone.
@@ -3530,6 +3531,7 @@ async function openAppsPage(note = '') {
       return fill(main, h('button', { type: 'button', class: 'quiet appsback', onclick: () => { detail = null; msg = ''; draw(); } }, '← Connected apps'),
         h('div', { class: 'appshead' }, appIcon(p.name, ' big'), h('div', {}, h('h1', {}, c ? c.name : p.name), h('p', { class: 'muted' }, p.blurb))),
         msg ? h('p', { class: 'error', role: 'alert' }, msg) : null,
+        !c && p.steps?.length ? [h('h3', {}, 'Before you connect'), h('ol', { class: 'appsteps small' }, p.steps.map((t) => h('li', {}, t)))] : null,
         h('h3', {}, c ? 'Connection' : 'Connect'), setup,
         h('h3', {}, 'What your AIs can do with it'),
         h('div', { class: 'stack' }, p.tools.map((t) => h('div', { class: 'small' }, h('strong', {}, t.name.replace(/_/g, ' ')), '  ', badge(t.kind === 'write' ? 'Waits for your OK' : 'Runs right away', t.kind === 'write' ? 'soon' : 'good'), h('div', { class: 'muted' }, t.description)))));
@@ -4781,15 +4783,31 @@ async function renderRoom(roomId, rooms, notice) {
     pluginPending = pv.owner ? pv.pending : []; drawNeeds();
     appsOnNames = pv.enabled.map((x) => x.name.replace(/\s*\(.*\)$/, ''));
     const flip = (c) => async (e) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked }); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
+    const folderBtn = pv.enabled.some((x) => x.plugin === 'folder') ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => roomFolderDialog() }, 'Open room folder') : null;
     const logBtn = pv.log.length || pv.pending.length ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => appLogDialog(pv) }, 'App log') : null;
     // The room's owner switches each connected app on or off for this room. Connecting and disconnecting live in the account menu, under Connected apps.
     fill(appsSlot, pv.owner
       ? [...pv.mine.map((c) => h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), onchange: flip(c) }), h('span', {}, `AIs in this room can use ${c.name}`))),
         pv.mine.length ? null : h('button', { type: 'button', class: 'quiet small linkish', onclick: () => connectedAppsDialog() }, 'Connect an app for your AIs'),
-        logBtn, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
-      : pv.enabled.length ? h('span', { class: 'muted small' }, 'Apps on in this room: ' + pv.enabled.map((x) => x.name).join(', ')) : null);
+        folderBtn, logBtn, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
+      : pv.enabled.length ? [h('span', { class: 'muted small' }, 'Apps on in this room: ' + pv.enabled.map((x) => x.name).join(', ')), folderBtn] : null);
     drawOpts();
   };
+  // The room folder, for the people in the room: each file with its versions as downloads. AIs save into it (after the owner's OK).
+  async function roomFolderDialog() {
+    let files = [], err = '';
+    try { files = (await api('GET', `/api/rooms/${roomId}/folder`)).files; } catch (e) { err = e.message || 'The folder could not be opened.'; }
+    const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const link = (f, v, label) => h('a', { href: `/api/rooms/${roomId}/folder/${encodeURIComponent(f.name)}?v=${v}`, download: f.name }, label);
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Room folder'),
+      h('p', { class: 'small muted' }, 'Files the AIs in this room saved here. Saving a new copy under the same name keeps the older versions.'),
+      err ? h('p', { class: 'error', role: 'alert' }, err) : null,
+      files.length ? h('div', { class: 'stack' }, files.map((f) => h('div', { class: 'small wraptext' }, h('strong', {}, link(f, f.version, f.name)), h('span', { class: 'muted' }, `  v${f.version} · ${f.saved_by || 'Someone'} · ${when(f.at)}`),
+        f.version > 1 ? h('div', { class: 'muted' }, 'Older: ', Array.from({ length: Math.min(f.version - 1, 9) }, (_, i) => f.version - 1 - i).flatMap((v, i) => [i ? ', ' : '', link(f, v, 'v' + v)])) : null)))
+        : err ? null : h('p', { class: 'muted' }, 'Nothing saved yet. Ask an AI in the room to save a file to the room folder.'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close'))));
+    if (!dialog.open) dialog.showModal();
+  }
   // What the room's apps were asked to do, newest first, with a line of what came back.
   function appLogDialog(pv) {
     const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

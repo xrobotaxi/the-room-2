@@ -1,0 +1,299 @@
+// The room folder and the apps added after GitHub and Google: Figma, Shopify, Notion, Airtable, Linear, Slack, Dropbox, Etsy.
+// Every outside app here is pretend. Each test checks the same rules: one thing reachable, reads run, writes wait, no secret comes back.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+
+let app, base, dataDir;
+const calls = [];
+const ok = (o, status = 200) => ({ status, text: typeof o === 'string' ? o : JSON.stringify(o) });
+const no = (status = 401) => ({ status, text: '{}' });
+const FIG = 'figd_' + 'f'.repeat(30), NTN = 'ntn_' + 'n'.repeat(30), PAT = 'pat' + 'A'.repeat(14) + '.' + 'b'.repeat(64), LIN = 'lin_api_' + 'L'.repeat(40), XOXB = 'xoxb-' + '1'.repeat(30);
+const SHOP_ID = 'c'.repeat(32), SHOP_SECRET = 'shpss_' + 'd'.repeat(32);
+const PAGE = 'a'.repeat(32), CHILD = 'b'.repeat(32), STRAY = 'c'.repeat(32);
+const dashed = (id) => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
+async function fake(url, opts = {}) {
+  const u = new URL(url), m = opts.method || 'POST', hd = opts.headers || {}, p = u.pathname;
+  calls.push({ host: u.host, path: p + u.search, method: m, body: opts.body, headers: hd });
+  if (u.host === 'api.figma.com') {
+    if (hd['x-figma-token'] !== FIG) return no(403);
+    if (!p.startsWith('/v1/files/FILEKEY12345') && !p.startsWith('/v1/images/FILEKEY12345')) return no(404);
+    if (p.endsWith('/comments')) return m === 'POST' ? ok({ id: '77' }) : ok({ comments: [{ id: '5', user: { handle: 'Ed' }, created_at: '2026-12-01', message: 'Make the logo bigger', client_meta: { node_id: '1:2' } }] });
+    if (p.endsWith('/nodes')) return ok({ nodes: { '1:2': { document: { id: '1:2', name: 'Home', type: 'FRAME', absoluteBoundingBox: { width: 390, height: 844 }, children: [{ type: 'TEXT', characters: 'Welcome back' }, { type: 'FRAME', name: 'Card', children: [{ type: 'TEXT', characters: 'Start a room' }] }] } } } });
+    if (p.startsWith('/v1/images/')) return ok({ images: { '1:2': 'https://figma-img.example.com/x.png' } });
+    return ok({ name: 'App screens', lastModified: '2026-12-01', document: { children: [{ id: '0:1', name: 'Page 1', children: [{ id: '1:2', name: 'Home', type: 'FRAME' }] }] } });
+  }
+  if (u.host === 'ed-store.myshopify.com') {
+    if (p === '/admin/oauth/access_token') { const b = new URLSearchParams(opts.body); return b.get('client_id') === SHOP_ID && b.get('client_secret') === SHOP_SECRET && b.get('grant_type') === 'client_credentials' ? ok({ access_token: 'shpat_live1', expires_in: 86399, scope: 'read_products' }) : no(400); }
+    if (hd['x-shopify-access-token'] !== 'shpat_live1') return no(401);
+    const q = JSON.parse(opts.body).query;
+    if (q.includes('shop {')) return ok({ data: { shop: { name: 'Ed Store' } } });
+    if (q.includes('orders(')) return ok({ data: { orders: { nodes: [{ name: '#1001', createdAt: '2026-12-01', displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', currentTotalPriceSet: { shopMoney: { amount: '20.00', currencyCode: 'USD' } }, lineItems: { nodes: [{ title: 'Seal kit', quantity: 2 }] } }] } } });
+    return ok({ data: { products: { nodes: [{ id: 'gid://shopify/Product/123456', title: 'Seal kit', status: 'ACTIVE', totalInventory: 3, priceRangeV2: { minVariantPrice: { amount: '10.00', currencyCode: 'USD' } } }] } } });
+  }
+  if (u.host === 'api.notion.com') {
+    if (hd.authorization !== 'Bearer ' + NTN) return no(401);
+    const id = (p.match(/([0-9a-f]{32})/) || [])[1];
+    if (p.startsWith('/v1/pages/')) return id === PAGE ? ok({ id: dashed(PAGE), parent: { workspace: true }, last_edited_time: 't', properties: { title: { type: 'title', title: [{ plain_text: 'Decisions' }] } } })
+      : id === CHILD ? ok({ id: dashed(CHILD), parent: { page_id: dashed(PAGE) }, properties: { title: { type: 'title', title: [{ plain_text: 'Sub page' }] } } })
+        : ok({ id: dashed(STRAY), parent: { page_id: dashed('d'.repeat(32)) }, properties: {} });
+    if (p.endsWith('/children')) return m === 'PATCH' ? ok({}) : ok({ results: [{ id: 'x', type: 'heading_1', heading_1: { rich_text: [{ plain_text: 'Launch' }] } }, { id: 'y', type: 'to_do', to_do: { checked: true, rich_text: [{ plain_text: 'Ship it' }] } }], has_more: false });
+    return no(404);
+  }
+  if (u.host === 'api.airtable.com') {
+    if (hd.authorization !== 'Bearer ' + PAT) return no(401);
+    if (!p.includes('/appAAAAAAAAAAAAAA')) return no(404);
+    if (p.startsWith('/v0/meta/')) return ok({ tables: [{ name: 'Leads', fields: [{ name: 'Name', type: 'singleLineText' }] }] });
+    if (m === 'POST') return ok({ id: 'recNEW00000000000' });
+    if (m === 'PATCH') return ok({ id: 'recAAAAAAAAAAAAAA' });
+    return ok({ records: [{ id: 'recAAAAAAAAAAAAAA', fields: { Name: 'Acme Hydraulics' } }, { id: 'recBBBBBBBBBBBBBB', fields: { Name: 'Other Co' } }] });
+  }
+  if (u.host === 'api.linear.app') {
+    if (hd.authorization !== LIN) return no(401);
+    const b = JSON.parse(opts.body), q = b.query;
+    if (q.includes('teams(')) return ok({ data: { teams: { nodes: b.variables.k === 'ENG' ? [{ id: 'team-1', name: 'Engineering', key: 'ENG' }] : [] } } });
+    if (q.includes('issueCreate')) return ok({ data: { issueCreate: { success: true, issue: { identifier: 'ENG-13', url: 'https://linear.app/x/ENG-13' } } } });
+    if (q.includes('commentCreate')) return ok({ data: { commentCreate: { success: true } } });
+    return ok({ data: { issues: { nodes: b.variables.n && b.variables.n !== 12 ? [] : [{ id: 'iss-12', identifier: 'ENG-12', title: 'Fix login', state: { name: 'Todo' }, description: 'Details', comments: { nodes: [] } }] } } });
+  }
+  if (u.host === 'slack.com') {
+    if (hd.authorization !== 'Bearer ' + XOXB) return ok({ ok: false, error: 'invalid_auth' });
+    const ch = m === 'POST' ? JSON.parse(opts.body).channel : u.searchParams.get('channel');
+    if (p.endsWith('/auth.test')) return ok({ ok: true, team: 'Ed Co' });
+    if (ch !== 'C0123456789') return ok({ ok: false, error: 'channel_not_found' });
+    if (p.endsWith('/conversations.info')) return ok({ ok: true, channel: { name: 'launch' } });
+    if (p.endsWith('/chat.postMessage')) return ok({ ok: true, ts: '1700000001.000100' });
+    return ok({ ok: true, messages: [{ ts: '1700000000.000100', user: 'U1', text: 'Ship Friday?', reply_count: 1 }] });
+  }
+  if (u.host === 'api.dropboxapi.com' || u.host === 'content.dropboxapi.com') {
+    if (p === '/oauth2/token') { const b = new URLSearchParams(opts.body); if (b.get('client_id') !== 'dbxkey' || b.get('client_secret') !== 'dbxsecret') return no(400);
+      return b.get('grant_type') === 'authorization_code' ? (b.get('code') === 'good' ? ok({ access_token: 'dat1', refresh_token: 'drt1', expires_in: 1 }) : no(400)) : b.get('refresh_token') === 'drt1' ? ok({ access_token: 'dat2', expires_in: 14400 }) : no(400); }
+    if (!/^Bearer dat[12]$/.test(hd.authorization || '')) return no(401);
+    if (p.endsWith('/files/list_folder')) return ok({ entries: [{ '.tag': 'file', name: 'plan.md', path_display: '/plan.md', size: 12, server_modified: 't' }] });
+    if (p.endsWith('/files/download')) return ok('Plan text');
+    if (p.endsWith('/files/upload')) return ok({ path_display: '/notes (1).md' });
+    return no(404);
+  }
+  if (u.host === 'api.etsy.com') {
+    if (p === '/v3/public/oauth/token') { const b = new URLSearchParams(opts.body); const chal = crypto.createHash('sha256').update(b.get('code_verifier') || '').digest('base64url');
+      return b.get('grant_type') === 'authorization_code' && b.get('code') === 'good' && chal === fake.challenge && !b.get('client_secret') ? ok({ access_token: '555.tok1', refresh_token: '555.ref1', expires_in: 3600 }) : no(400); }
+    if (hd.authorization !== 'Bearer 555.tok1' || hd['x-api-key'] !== 'etsykey:etsysecret') return no(401);
+    if (p === '/v3/application/users/555/shops') return ok({ shop_id: 900, shop_name: 'EdFolds' });
+    if (p === '/v3/application/shops/900') return ok({ shop_name: 'EdFolds', listing_active_count: 4, transaction_sold_count: 21 });
+    if (p === '/v3/application/shops/900/listings') return ok({ results: [{ listing_id: 42, title: 'Folded dollar', state: 'active', quantity: 2, price: { amount: 2500, divisor: 100, currency_code: 'USD' } }] });
+    if (p === '/v3/application/listings/42') return ok({ listing_id: 42, shop_id: 900, title: 'Folded dollar', description: 'Hand folded', tags: ['origami'] });
+    if (p === '/v3/application/listings/43') return ok({ listing_id: 43, shop_id: 901, title: 'Someone else' });
+    return no(404);
+  }
+  return no(404);
+}
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-plugin-apps-'));
+  app = createApp({ port: 0, dataDir, mail: null, log: () => {}, adminEmails: 'ed@example.com', agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64'), pluginFetch: fake,
+    dropboxAppKey: 'dbxkey', dropboxAppSecret: 'dbxsecret', etsyKeystring: 'etsykey', etsySharedSecret: 'etsysecret' });
+  base = `http://127.0.0.1:${await app.listen()}`;
+  app.cfg.publicUrl = base;
+});
+after(async () => { await app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+function person() {
+  let cookie = '';
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
+    const t = await res.text(); let j = null; try { j = JSON.parse(t); } catch { /* a file download */ }
+    return { status: res.status, body: j, text: t, headers: res.headers };
+  };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), cookie: () => cookie };
+}
+let edP;
+async function ed() { if (edP) return edP; const p = person(); assert.equal((await p.post('/api/signup', { email: 'ed@example.com', name: 'Ed', password: 'correct horse' })).status, 200); edP = p; return p; }
+// Connect an app, switch it on in a new room, and hand back helpers that try a tool and answer the card.
+async function setUp(plugin, input, connId) {
+  const me = await ed();
+  const room = (await me.post('/api/rooms', { name: plugin + ' room' })).body.room.id;
+  const conn = connId || (await me.post('/api/plugins/connect', { plugin, input })).body.id;
+  assert.ok(conn, plugin + ' connected');
+  assert.equal((await me.post(`/api/rooms/${room}/plugins/${conn}`, { on: true })).status, 200);
+  const run = async (tool, args) => me.post(`/api/rooms/${room}/plugins/${conn}/test`, { tool, args });
+  const approve = async () => { const card = (await me.get(`/api/rooms/${room}/plugins`)).body.pending[0]; assert.ok(card, 'a card is waiting'); return (await me.post(`/api/rooms/${room}/plugin-actions/${card.id}`, { approve: true })).body.status; };
+  return { me, room, conn, run, approve };
+}
+const sent = (host, test) => calls.filter((c) => c.host === host && test(c)).length;
+const noSecrets = async (me, room, ...secrets) => { const all = JSON.stringify([(await me.get('/api/plugins')).body, (await me.get(`/api/rooms/${room}/plugins`)).body]); for (const s of secrets) assert.ok(!all.includes(s), 'no secret is in any reply'); };
+
+test('room folder: saving waits for the owner, versions are kept, people in the room can download, others cannot', async () => {
+  const { me, room, run, approve } = await setUp('folder');
+  assert.deepEqual((await run('list_files')).body.result.files, []);
+  assert.equal((await run('save_file', { name: '../etc/passwd', text: 'x' })).status, 400);
+  assert.equal((await run('save_file', { name: 'plan.md', text: 'First draft' })).body.status, 'pending');
+  assert.deepEqual((await run('list_files')).body.result.files, [], 'nothing is saved before the OK');
+  assert.equal(await approve(), 'done');
+  await run('save_file', { name: 'Plan.md', text: 'Second draft' }); assert.equal(await approve(), 'done');
+  const list = (await run('list_files')).body.result.files;
+  assert.equal(list.length, 1); assert.equal(list[0].version, 2); assert.equal(list[0].name, 'plan.md');
+  assert.equal((await run('read_file', { name: 'plan.md' })).body.result.text, 'Second draft');
+  assert.equal((await run('read_file', { name: 'plan.md', version: 1 })).body.result.text, 'First draft');
+  // The person's own view: the list, and each version as a plain-text download.
+  assert.equal((await me.get(`/api/rooms/${room}/folder`)).body.files[0].version, 2);
+  const dl = await me.get(`/api/rooms/${room}/folder/plan.md?v=1`);
+  assert.equal(dl.text, 'First draft'); assert.match(dl.headers.get('content-disposition'), /^attachment/); assert.match(dl.headers.get('content-type'), /^text\/plain/);
+  const other = person(); await other.post('/api/signup', { email: 'other@example.com', name: 'Other', password: 'correct horse' });
+  assert.notEqual((await other.get(`/api/rooms/${room}/folder/plan.md`)).status, 200, 'someone outside the room cannot open it');
+  await run('delete_file', { name: 'plan.md' }); assert.equal(await approve(), 'done');
+  assert.deepEqual((await run('list_files')).body.result.files, []);
+});
+
+test('Figma: one file; pages, a frame\'s words, a picture and comments are read; a comment waits for the owner', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'figma', input: { file: 'https://www.figma.com/design/FILEKEY12345/App', token: 'nope' } })).status, 400);
+  const { room, run, approve } = await setUp('figma', { file: 'https://www.figma.com/design/FILEKEY12345/App-screens?node-id=1-2', token: FIG });
+  assert.equal((await run('list_pages')).body.result.pages[0].frames[0].id, '1:2');
+  assert.deepEqual((await run('read_frame', { frame_id: '1-2' })).body.result.contents, ['Welcome back', '[Card]', 'Start a room']);
+  assert.equal((await run('frame_picture', { frame_id: '1:2' })).body.result.link, 'https://figma-img.example.com/x.png');
+  assert.equal((await run('list_comments')).body.result.comments[0].text, 'Make the logo bigger');
+  assert.equal((await run('add_comment', { text: 'Looks good', frame_id: '1:2' })).body.status, 'pending');
+  assert.equal(sent('api.figma.com', (c) => c.method === 'POST'), 0);
+  assert.equal(await approve(), 'done');
+  assert.equal(sent('api.figma.com', (c) => c.method === 'POST' && c.path === '/v1/files/FILEKEY12345/comments'), 1);
+  assert.ok(calls.filter((c) => c.host === 'api.figma.com').every((c) => c.path.includes('FILEKEY12345')), 'only the one file is ever asked for');
+  await noSecrets(me, room, FIG);
+});
+
+test('Shopify: one store, reading only; the client id and secret become a token on our side; no customer details are asked for', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'shopify', input: { shop: 'evil.example.com', id: SHOP_ID, secret: SHOP_SECRET } })).status, 400);
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'shopify', input: { shop: 'ed-store.myshopify.com', id: SHOP_ID, secret: 'x'.repeat(30) } })).status, 502);
+  const { room, run } = await setUp('shopify', { shop: 'https://ed-store.myshopify.com/admin', id: SHOP_ID, secret: SHOP_SECRET });
+  assert.equal((await run('list_products', { search: 'seal' })).body.result.products[0].id, '123456');
+  assert.equal((await run('low_stock')).body.result.products[0].in_stock, 3);
+  assert.deepEqual((await run('recent_orders')).body.result.orders[0].items, ['2 x Seal kit']);
+  const asked = calls.filter((c) => c.host === 'ed-store.myshopify.com' && c.path.includes('graphql')).map((c) => c.body).join(' ');
+  assert.ok(!/customer|email|address|mutation/i.test(asked), 'nothing about customers is asked for and nothing is changed');
+  assert.ok((await me.get(`/api/rooms/${room}/plugins`)).body.enabled[0].tools.every((t) => t.kind === 'read'));
+  await noSecrets(me, room, SHOP_SECRET, 'shpat_live1');
+});
+
+test('Notion: the one page and the pages right under it are read, nothing else; adding text waits for the owner', async () => {
+  const { me, room, run, approve } = await setUp('notion', { page: `https://www.notion.so/Decisions-${PAGE}?pvs=4`, token: NTN });
+  assert.equal((await run('read_page')).body.result.text, '# Launch\n[x] Ship it');
+  assert.equal((await run('read_page', { page_id: CHILD })).body.result.title, 'Sub page');
+  assert.equal((await run('read_page', { page_id: STRAY })).status, 404, 'a page elsewhere is refused');
+  assert.equal((await run('add_to_page', { text: '# Decision\n- Ship Friday' })).body.status, 'pending');
+  assert.equal(sent('api.notion.com', (c) => c.method === 'PATCH'), 0);
+  assert.equal(await approve(), 'done');
+  const patch = calls.find((c) => c.host === 'api.notion.com' && c.method === 'PATCH');
+  assert.ok(patch.path.includes(PAGE)); assert.deepEqual(JSON.parse(patch.body).children.map((b) => b.type), ['heading_2', 'bulleted_list_item', 'paragraph']);
+  await noSecrets(me, room, NTN);
+});
+
+test('Airtable: one base; rows are read and searched on our side; adding and changing a row wait for the owner', async () => {
+  const { me, room, run, approve } = await setUp('airtable', { base: 'https://airtable.com/appAAAAAAAAAAAAAA/tbl123', token: PAT });
+  assert.equal((await run('list_tables')).body.result.tables[0].name, 'Leads');
+  assert.equal((await run('list_rows', { table: 'Leads' })).body.result.rows.length, 2);
+  assert.deepEqual((await run('list_rows', { table: 'Leads', search: 'acme")' })).body.result.rows, []);
+  assert.equal((await run('list_rows', { table: 'Leads', search: 'acme' })).body.result.rows[0].row_id, 'recAAAAAAAAAAAAAA');
+  assert.ok(calls.filter((c) => c.host === 'api.airtable.com').every((c) => !c.path.includes('filterByFormula')), 'what an AI types never becomes a formula');
+  assert.equal((await run('list_rows', { table: '../../meta' })).status, 400);
+  assert.equal((await run('add_row', { table: 'Leads', fields: { Name: 'New Co' } })).body.status, 'pending');
+  assert.equal(sent('api.airtable.com', (c) => c.method === 'POST'), 0);
+  assert.equal(await approve(), 'done');
+  await run('change_row', { table: 'Leads', row_id: 'recAAAAAAAAAAAAAA', fields: { Name: 'Acme' } }); assert.equal(await approve(), 'done');
+  assert.equal(sent('api.airtable.com', (c) => c.method === 'PATCH' && c.path.endsWith('/Leads/recAAAAAAAAAAAAAA')), 1);
+  await noSecrets(me, room, PAT);
+});
+
+test('Linear: one team; issues are read; an issue from another team is refused; creating and commenting wait for the owner', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'linear', input: { team: 'OPS', key: LIN } })).status, 404);
+  const { room, run, approve } = await setUp('linear', { team: 'eng', key: LIN });
+  assert.equal((await run('list_issues')).body.result.issues[0].id, 'ENG-12');
+  assert.equal((await run('read_issue', { id: 'eng-12' })).body.result.description, 'Details');
+  assert.equal((await run('read_issue', { id: 'OPS-12' })).status, 400);
+  assert.equal((await run('create_issue', { title: 'New thing' })).body.status, 'pending');
+  assert.equal(sent('api.linear.app', (c) => c.body.includes('mutation')), 0);
+  assert.equal(await approve(), 'done');
+  await run('add_comment', { id: 'ENG-12', text: 'On it' }); assert.equal(await approve(), 'done');
+  assert.equal(sent('api.linear.app', (c) => c.body.includes('mutation')), 2);
+  assert.ok(calls.filter((c) => c.host === 'api.linear.app' && c.body.includes('issueCreate')).every((c) => JSON.parse(c.body).variables.i.teamId === 'team-1'));
+  await noSecrets(me, room, LIN);
+});
+
+test('Slack: one channel; messages and a thread are read; posting waits for the owner and only ever goes to that channel', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'slack', input: { channel: 'C9999999999', token: XOXB } })).status, 404);
+  const { room, run, approve } = await setUp('slack', { channel: 'C0123456789', token: XOXB });
+  assert.equal((await run('recent_messages')).body.result.messages[0].text, 'Ship Friday?');
+  assert.equal((await run('read_thread', { id: '1700000000.000100' })).body.result.messages.length, 1);
+  assert.equal((await run('post_message', { text: 'Summary: ship Friday', reply_to: '1700000000.000100' })).body.status, 'pending');
+  assert.equal(sent('slack.com', (c) => c.path.includes('chat.postMessage')), 0);
+  assert.equal(await approve(), 'done');
+  const post = calls.find((c) => c.host === 'slack.com' && c.path.includes('chat.postMessage'));
+  assert.equal(JSON.parse(post.body).channel, 'C0123456789'); assert.equal(JSON.parse(post.body).thread_ts, '1700000000.000100');
+  await noSecrets(me, room, XOXB);
+});
+
+const hit = async (p, q) => (await fetch(base + '/api/plugins/oauth/callback?' + q, { redirect: 'manual', headers: { cookie: p.cookie() } })).headers.get('location');
+
+test('Dropbox by sign-in: only its app folder, the token is renewed, reading runs and saving waits for the owner', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'dropbox' })).status, 400, 'no way round the sign-in');
+  const u = new URL((await me.post('/api/plugins/oauth/start', { plugin: 'dropbox' })).body.url);
+  assert.equal(u.origin + u.pathname, 'https://www.dropbox.com/oauth2/authorize'); assert.equal(u.searchParams.get('token_access_type'), 'offline');
+  assert.equal(u.searchParams.get('redirect_uri'), base + '/api/plugins/oauth/callback'); assert.equal(u.searchParams.get('client_id'), 'dbxkey');
+  const state = u.searchParams.get('state');
+  const other = person(); await other.post('/api/login', { email: 'other@example.com', password: 'correct horse' });
+  assert.equal(await hit(other, `code=good&state=${state}`), '/?apps=failed');
+  assert.equal(await hit(me, `code=bad&state=${state}`), '/?apps=failed');
+  assert.equal(await hit(me, `code=good&state=${state}`), '/?apps=dropbox');
+  const conn = (await me.get('/api/plugins')).body.connections.find((c) => c.plugin === 'dropbox');
+  assert.equal(conn.name, 'Dropbox (Apps/2Bot2)');
+  const { room, run, approve } = await setUp('dropbox', null, conn.id);
+  await new Promise((r) => setTimeout(r, 5)); // the first token lasts a second in this pretend Dropbox
+  assert.equal((await run('list_files')).body.result.files[0].name, 'plan.md');
+  assert.ok(calls.some((c) => c.path === '/oauth2/token' && /grant_type=refresh_token/.test(c.body)), 'the token was renewed');
+  assert.equal((await run('read_file', { path: 'plan.md' })).body.result.text, 'Plan text');
+  assert.equal((await run('read_file', { path: '../secret.txt' })).status, 400);
+  assert.equal((await run('read_file', { path: 'photo.png' })).status, 400);
+  assert.equal((await run('save_file', { path: 'notes.md', text: 'Café notes' })).body.status, 'pending');
+  assert.equal(sent('content.dropboxapi.com', (c) => c.path.endsWith('/upload')), 0);
+  assert.equal(await approve(), 'done');
+  const up = calls.find((c) => c.path.endsWith('/files/upload'));
+  assert.equal(JSON.parse(up.headers['dropbox-api-arg']).mode, 'add', 'a save never overwrites'); assert.equal(up.body, 'Café notes');
+  await noSecrets(me, room, 'dat1', 'dat2', 'drt1', 'dbxsecret');
+});
+
+test('Etsy by sign-in with a one-time proof: the shop and its listings are read, another shop\'s listing is refused, nothing can be changed', async () => {
+  const me = await ed();
+  const u = new URL((await me.post('/api/plugins/oauth/start', { plugin: 'etsy' })).body.url);
+  assert.equal(u.origin + u.pathname, 'https://www.etsy.com/oauth/connect'); assert.equal(u.searchParams.get('scope'), 'shops_r listings_r'); assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
+  fake.challenge = u.searchParams.get('code_challenge');
+  assert.equal(await hit(me, `code=good&state=${u.searchParams.get('state')}`), '/?apps=etsy');
+  const conn = (await me.get('/api/plugins')).body.connections.find((c) => c.plugin === 'etsy');
+  assert.equal(conn.name, 'Etsy (EdFolds)');
+  const { room, run } = await setUp('etsy', null, conn.id);
+  assert.equal((await run('shop_info')).body.result.sales, 21);
+  assert.equal((await run('list_listings')).body.result.listings[0].price, '25.00 USD');
+  assert.equal((await run('read_listing', { id: 42 })).body.result.description, 'Hand folded');
+  assert.equal((await run('read_listing', { id: 43 })).status, 404);
+  assert.ok((await me.get(`/api/rooms/${room}/plugins`)).body.enabled[0].tools.every((t) => t.kind === 'read'));
+  await noSecrets(me, room, '555.tok1', '555.ref1', 'etsysecret');
+});
+
+test('sign-in apps are not listed until their key and secret are set', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-plugin-apps2-'));
+  const a2 = createApp({ port: 0, dataDir: dir, mail: null, log: () => {}, adminEmails: 'ed@example.com', masterKey: crypto.randomBytes(32).toString('base64'), pluginFetch: fake });
+  const b2 = `http://127.0.0.1:${await a2.listen()}`;
+  try {
+    const r = await fetch(b2 + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'ed@example.com', name: 'Ed', password: 'correct horse' }) });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const ids = (await (await fetch(b2 + '/api/plugins', { headers: { cookie } })).json()).catalog.map((p) => p.id);
+    assert.ok(ids.includes('folder') && ids.includes('figma') && ids.includes('slack'));
+    assert.ok(!ids.includes('dropbox') && !ids.includes('etsy'));
+    assert.equal((await fetch(b2 + '/api/plugins/oauth/start', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ plugin: 'dropbox' }) })).status, 404);
+  } finally { await a2.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -371,6 +371,7 @@ export function createCore({ db, box, cfg }) {
   // Everything that belongs to one room goes together.
   function eraseRoom(roomId) {
     for (const t of ['attachments', 'reactions', 'messages', 'presence', 'invitations', 'room_invite_links', 'room_members', 'team_tasks', 'room_memory', 'notes_history', 'sharpen']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
+    for (const t of ['plugin_room_files', 'plugin_demo_notes', 'plugin_actions', 'room_plugins']) db.run(`DELETE FROM ${t} WHERE room_id = ?`, roomId);
     db.run('DELETE FROM rooms WHERE id = ?', roomId);
     bus.emit('room:' + roomId, { type: 'agents' });
   }
@@ -1114,7 +1115,9 @@ export function createCore({ db, box, cfg }) {
   const collabOn = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && prefOn(o, 'collab')); };
   // Room plugins: apps an account connects once and each room switches on. Being tried on the owner's accounts first.
   const plugins = createPlugins({ db, bus, now, rid, box, fetch: (url, opts) => (cfg.pluginFetch || safePost)(url, opts, { allowPrivate: false }),
-    google: { get id() { return cfg.googleClientId; }, get secret() { return cfg.googleClientSecret; } }, publicUrl: () => cfg.publicUrl });
+    google: { get id() { return cfg.googleClientId; }, get secret() { return cfg.googleClientSecret; } },
+    apps: { dropbox: { get id() { return cfg.dropboxAppKey; }, get secret() { return cfg.dropboxAppSecret; } }, etsy: { get id() { return cfg.etsyKeystring; }, get secret() { return cfg.etsySharedSecret; } } },
+    publicUrl: () => cfg.publicUrl });
   const pluginsOn = (user) => betaOn(user) || previewOn(user); // the owner, accounts the owner opened testing for (Admin page), and PREVIEW_EMAILS
   const pluginGate = (user) => { if (!user || !pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.'); };
   const viaPlugins = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof PluginError) throw new AppError(e.status, e.code, e.message); throw e; } };
@@ -1123,6 +1126,14 @@ export function createCore({ db, box, cfg }) {
   const pluginConnect = (user, plugin, input) => { pluginGate(user); return viaPlugins(() => plugins.connect(user.id, String(plugin || ''), input)); };
   const pluginGoogleStart = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.googleStart(user.id, String(plugin || ''))); };
   const pluginGoogleFinish = (user, code, state) => { pluginGate(user); return viaPlugins(() => plugins.googleFinish(user.id, code, state)); };
+  const pluginSigninStart = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.signinStart(user.id, String(plugin || ''))); };
+  const pluginSigninFinish = (user, code, state) => { pluginGate(user); return viaPlugins(() => plugins.signinFinish(user.id, code, state)); };
+  // The room folder, for the people in the room: the list, and one file to open or download. Only while the folder is switched on there.
+  function roomFolder(user, roomId, name, version) {
+    pluginGate(user); const room = requireMember(user, roomId);
+    if (!plugins.connectionFor(room.id, 'folder')) throw new AppError(404, 'not_found', 'The room folder is not switched on in this room.');
+    return name == null ? plugins.folderList(room.id) : plugins.folderFile(room.id, String(name), Number(version) || 0);
+  }
   const pluginDisconnect = (user, connectionId) => { pluginGate(user); return viaPlugins(() => plugins.disconnect(user.id, String(connectionId))); };
   function roomPlugins(user, roomId) {
     pluginGate(user); const room = requireMember(user, roomId);
@@ -3045,7 +3056,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginGoogleStart, pluginGoogleFinish, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,
