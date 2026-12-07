@@ -1106,13 +1106,16 @@ export function createCore({ db, box, cfg }) {
   // The room owner's Settings switch turns it on for the rooms they own.
   const collabOn = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && prefOn(o, 'collab')); };
   // Room plugins: apps an account connects once and each room switches on. Being tried on the owner's accounts first.
-  const plugins = createPlugins({ db, bus, now, rid, box, fetch: (url, opts) => (cfg.pluginFetch || safePost)(url, opts, { allowPrivate: false }) });
+  const plugins = createPlugins({ db, bus, now, rid, box, fetch: (url, opts) => (cfg.pluginFetch || safePost)(url, opts, { allowPrivate: false }),
+    google: { get id() { return cfg.googleClientId; }, get secret() { return cfg.googleClientSecret; } }, publicUrl: () => cfg.publicUrl });
   const pluginsOn = (user) => betaOn(user) || previewOn(user); // the owner, accounts the owner opened testing for (Admin page), and PREVIEW_EMAILS
   const pluginGate = (user) => { if (!user || !pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.'); };
   const viaPlugins = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof PluginError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const pluginOwnerOnly = (user, roomId) => { const room = requireMember(user, roomId); if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can do this.'); return room; };
   function pluginsOverview(user) { pluginGate(user); return { catalog: plugins.catalog(), connections: plugins.connections(user.id) }; }
   const pluginConnect = (user, plugin, input) => { pluginGate(user); return viaPlugins(() => plugins.connect(user.id, String(plugin || ''), input)); };
+  const pluginGoogleStart = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.googleStart(user.id, String(plugin || ''))); };
+  const pluginGoogleFinish = (user, code, state) => { pluginGate(user); return viaPlugins(() => plugins.googleFinish(user.id, code, state)); };
   const pluginDisconnect = (user, connectionId) => { pluginGate(user); return viaPlugins(() => plugins.disconnect(user.id, String(connectionId))); };
   function roomPlugins(user, roomId) {
     pluginGate(user); const room = requireMember(user, roomId);
@@ -3035,7 +3038,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginGoogleStart, pluginGoogleFinish, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,

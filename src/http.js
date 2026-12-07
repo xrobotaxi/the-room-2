@@ -414,6 +414,13 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     // Room plugins (being tried on the owner's accounts first; everyone else gets a plain 404).
     if (is('GET', 'plugins')) return send(res, 200, core.pluginsOverview(user));
     if (is('POST', 'plugins', 'connect')) { const b = await readJson(req); return send(res, 200, await core.pluginConnect(user, b.plugin, b.input)); }
+    if (is('POST', 'plugins', 'google', 'start')) return send(res, 200, await core.pluginGoogleStart(user, (await readJson(req)).plugin));
+    // Google sends the person back here. Whatever happens, they land on the site with a short note, never on a raw error.
+    if (is('GET', 'plugins', 'google', 'callback')) {
+      let to = '/?apps=failed';
+      try { if (!url.searchParams.get('error')) { const r = await core.pluginGoogleFinish(user, url.searchParams.get('code'), url.searchParams.get('state')); to = '/?apps=' + encodeURIComponent(r.plugin); } } catch { /* the note says it did not work */ }
+      res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end();
+    }
     if (is('POST', 'plugins', '*', 'disconnect')) { await readJson(req); return send(res, 200, await core.pluginDisconnect(user, parts[1])); }
     if (is('GET', 'rooms', '*', 'plugins')) return send(res, 200, core.roomPlugins(user, parts[1]));
     if (is('POST', 'rooms', '*', 'plugins', '*')) return send(res, 200, await core.setRoomPlugin(user, parts[1], parts[3], (await readJson(req)).on));
