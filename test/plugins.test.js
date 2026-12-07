@@ -11,8 +11,24 @@ let app, base, dataDir;
 // A pretend GitHub: one repository, and it only accepts one token.
 const GOOD = 'github_pat_' + 'A'.repeat(40);
 const ghCalls = []; const ghIssues = [{ number: 1, title: 'First issue', state: 'open', user: { login: 'ed' }, comments: 0, updated_at: '2026-12-01', body: 'Body one' }];
+const gCalls = [];
 async function fakeGitHub(url, opts = {}) {
-  const u = new URL(url); ghCalls.push({ method: opts.method || 'POST', path: u.pathname + u.search, auth: opts.headers?.authorization, body: opts.body });
+  const u = new URL(url);
+  if (u.host !== 'api.github.com') { // Google, ElevenLabs, Higgsfield
+    gCalls.push({ host: u.host, path: u.pathname, method: opts.method || 'POST', auth: opts.headers?.authorization || opts.headers?.['xi-api-key'], body: opts.body });
+    const ok = (o) => ({ status: 200, text: typeof o === 'string' ? o : JSON.stringify(o) });
+    if (u.host === 'oauth2.googleapis.com') { const b = new URLSearchParams(opts.body); return b.get('grant_type') === 'authorization_code' ? (b.get('code') === 'good' ? ok({ access_token: 'at1', refresh_token: 'rt1', expires_in: 1, scope: 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send' }) : { status: 400, text: '{}' }) : ok({ access_token: 'at2', expires_in: 3600 }); }
+    if (u.host === 'gmail.googleapis.com') { if (!/^Bearer at[12]$/.test(opts.headers?.authorization || '')) return { status: 401, text: '{}' };
+      if (u.pathname.endsWith('/messages/send')) return ok({ id: 'sent1' });
+      if (u.pathname.endsWith('/messages')) return ok({ messages: [{ id: 'msg01' }] });
+      return ok({ snippet: 'Hello there', payload: { mimeType: 'text/plain', body: { data: Buffer.from('Full body').toString('base64url') }, headers: [{ name: 'From', value: 'A <a@example.com>' }, { name: 'Subject', value: 'Hi' }, { name: 'Date', value: 'Mon' }] } }); }
+    if (u.host === 'api.elevenlabs.io') { if (opts.headers?.['xi-api-key'] !== 'sk_' + 'e'.repeat(30)) return { status: 401, text: '{}' }; return u.pathname === '/v1/voices' ? ok({ voices: [{ voice_id: 'v1', name: 'Ava', category: 'premade' }] }) : ok({ tier: 'creator', character_count: 5, character_limit: 100 }); }
+    if (u.host === 'api.higgsfield.ai') { if (opts.headers?.authorization !== 'Key keyid123:' + 's'.repeat(24)) return { status: 401, text: '{}' };
+      if (u.pathname.startsWith('/requests/0000')) return { status: 404, text: '{}' };
+      if (u.pathname.startsWith('/requests/')) return ok({ status: 'completed', images: [{ url: 'https://cdn.example.com/i.jpg' }] });
+      return ok({ status: 'queued', request_id: 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff' }); }
+    return { status: 404, text: '{}' };
+  } ghCalls.push({ method: opts.method || 'POST', path: u.pathname + u.search, auth: opts.headers?.authorization, body: opts.body });
   if (opts.headers?.authorization !== 'Bearer ' + GOOD) return { status: 401, text: '{}' };
   const m = opts.method || 'POST', p = u.pathname;
   if (!p.startsWith('/repos/ed/work')) return { status: 404, text: '{}' };
@@ -26,7 +42,7 @@ async function fakeGitHub(url, opts = {}) {
 }
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-plugins-'));
-  app = createApp({ port: 0, dataDir, mail: null, log: () => {}, adminEmails: 'ed@example.com', agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64'), pluginFetch: fakeGitHub });
+  app = createApp({ port: 0, dataDir, mail: null, log: () => {}, adminEmails: 'ed@example.com', agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64'), pluginFetch: fakeGitHub, googleClientId: 'gid', googleClientSecret: 'gsecret' });
   base = `http://127.0.0.1:${await app.listen()}`;
   app.cfg.publicUrl = base;
 });
@@ -39,7 +55,7 @@ function person() {
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), cookie: () => cookie };
 }
 async function signUp(name, email) { const p = person(); assert.equal((await p.post('/api/signup', { email, name, password: 'correct horse' })).status, 200); return p; }
 
@@ -236,4 +252,65 @@ test('GitHub: the token is checked, sealed and never comes back; reads run, an i
   await ed.post(`/api/plugins/${conn}/disconnect`);
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM plugin_connections WHERE id = ?', conn).n, 0, 'disconnecting deletes the sealed token');
   assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'list_issues' })).ok, false);
+});
+
+test('Gmail by Google sign-in: only its own access is asked for, tokens are sealed and refreshed, reading runs and sending waits', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Mail room' })).body.room.id;
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'gmail' })).status, 400, 'no way round the sign-in');
+  const start = await ed.post('/api/plugins/google/start', { plugin: 'gmail' });
+  const u = new URL(start.body.url);
+  assert.equal(u.host, 'accounts.google.com'); assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send');
+  assert.equal(u.searchParams.get('redirect_uri'), base + '/api/plugins/google/callback');
+  const state = u.searchParams.get('state');
+  // Someone else cannot finish Ed's sign-in, and a bad code saves nothing.
+  const other = person(); await other.post('/api/login', { email: 'other@example.com', password: 'correct horse' });
+  const hit = async (p, q) => { const r = await fetch(base + '/api/plugins/google/callback?' + q, { redirect: 'manual', headers: { cookie: p.cookie() } }); return r.headers.get('location'); };
+  assert.equal(await hit(other, `code=good&state=${state}`), '/?apps=failed');
+  assert.equal(await hit(ed, `code=bad&state=${state}`), '/?apps=failed');
+  assert.equal(await hit(ed, `code=good&state=${state}`), '/?apps=gmail');
+  const conn = (await ed.get('/api/plugins')).body.connections.find((c) => c.plugin === 'gmail');
+  const row = app.db.get('SELECT secret_enc FROM plugin_connections WHERE id = ?', conn.id);
+  assert.ok(row.secret_enc && !row.secret_enc.includes('rt1'));
+  await ed.post(`/api/rooms/${room}/plugins/${conn.id}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  await new Promise((r) => setTimeout(r, 5)); // the first token lasts a second in this pretend Google: the call refreshes it
+  const found = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'gmail', tool: 'search_mail', args: { query: 'from:a' } });
+  assert.equal(found.data.result.messages[0].subject, 'Hi');
+  assert.ok(gCalls.some((c) => c.host === 'oauth2.googleapis.com' && /grant_type=refresh_token/.test(c.body)), 'the token was refreshed');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'gmail', tool: 'read_mail', args: { id: 'msg01' } })).data.result.body, 'Full body');
+  const before = gCalls.filter((c) => c.path.endsWith('/send')).length;
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'gmail', tool: 'send_mail', args: { to: 'not an address', subject: 's', body: 'b' } })).ok, false);
+  const w = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'gmail', tool: 'send_mail', args: { to: 'x@example.com', subject: 'Hello', body: 'Body' } });
+  assert.equal(w.data.status, 'waiting_for_approval');
+  assert.equal(gCalls.filter((c) => c.path.endsWith('/send')).length, before, 'nothing sent before the OK');
+  const card = (await ed.get(`/api/rooms/${room}/plugins`)).body.pending[0];
+  assert.deepEqual(card.args, { to: 'x@example.com', subject: 'Hello', body: 'Body' });
+  assert.equal((await ed.post(`/api/rooms/${room}/plugin-actions/${card.id}`, { approve: true })).body.status, 'done');
+  assert.equal(gCalls.filter((c) => c.path.endsWith('/send')).length, before + 1);
+  const all = JSON.stringify([(await ed.get('/api/plugins')).body, (await ed.get(`/api/rooms/${room}/plugins`)).body, (await ed.get(`/api/rooms/${room}`)).body]);
+  assert.ok(!/at1|at2|rt1|gsecret/.test(all), 'no token or secret is in any reply');
+});
+
+test('ElevenLabs and Higgsfield connect with keys; a Higgsfield image costs money so it waits for the owner', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Media room' })).body.room.id;
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'elevenlabs', input: { key: 'sk_' + 'x'.repeat(30) } })).status, 502);
+  const el = (await ed.post('/api/plugins/connect', { plugin: 'elevenlabs', input: { key: 'sk_' + 'e'.repeat(30) } })).body.id;
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'higgsfield', input: { id: 'keyid123', secret: 'w'.repeat(24) } })).status, 502);
+  const hf = (await ed.post('/api/plugins/connect', { plugin: 'higgsfield', input: { id: 'keyid123', secret: 's'.repeat(24) } })).body.id;
+  assert.ok(el && hf);
+  await ed.post(`/api/rooms/${room}/plugins/${el}`, { on: true }); await ed.post(`/api/rooms/${room}/plugins/${hf}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'elevenlabs', tool: 'list_voices' })).data.result.voices[0].name, 'Ava');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'elevenlabs', tool: 'usage' })).data.result.limit, 100);
+  const w = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'make_image', args: { prompt: 'a red kite' } });
+  assert.equal(w.data.status, 'waiting_for_approval');
+  assert.equal(gCalls.filter((c) => c.host === 'api.higgsfield.ai' && c.path.includes('/soul/')).length, 0, 'nothing is spent before the OK');
+  const card = (await ed.get(`/api/rooms/${room}/plugins`)).body.pending[0];
+  await ed.post(`/api/rooms/${room}/plugin-actions/${card.id}`, { approve: true });
+  assert.equal(gCalls.filter((c) => c.host === 'api.higgsfield.ai' && c.path.includes('/soul/')).length, 1);
+  const done = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'check_request', args: { request_id: 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff' } });
+  assert.deepEqual(done.data.result.images, ['https://cdn.example.com/i.jpg']);
+  assert.ok(!JSON.stringify((await ed.get('/api/plugins')).body).includes('s'.repeat(24)));
 });

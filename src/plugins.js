@@ -102,13 +102,181 @@ const GITHUB = {
       show: (r) => 'Comment posted' },
   ],
 };
-PLUGINS.github = GITHUB;
 
-export function createPlugins({ db, bus, now, rid, box, fetch }) {
+// ---- Shared helpers for apps reached over HTTPS ----
+async function callApp(env, app, url, { method = 'GET', headers = {}, body, raw = false } = {}) {
+  let res;
+  try { res = await env.fetch(url, { method, timeoutMs: 20_000, body: body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body), headers: { 'user-agent': '2Bot2', ...(body != null && typeof body !== 'string' ? { 'content-type': 'application/json' } : {}), ...headers } }); }
+  catch { fail(502, 'app_down', `${app} could not be reached. Try again in a moment.`); }
+  if (res.status === 401) fail(502, 'app_auth', `${app} did not accept the saved sign-in. The owner needs to connect ${app} again.`);
+  if (res.status === 403 || res.status === 404) fail(404, 'app_missing', `${app} says that was not found, or this connection is not allowed to do it.`);
+  if (res.status === 429) fail(429, 'app_busy', `${app} says too many requests. Try again in a minute.`);
+  if (res.status < 200 || res.status > 299) fail(502, 'app_error', `${app} answered with an error (${res.status}).`);
+  if (raw) return res.text;
+  try { return res.text ? JSON.parse(res.text) : {}; } catch { fail(502, 'app_big', `${app} sent back more than can be read at once.`); }
+}
+const text = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
+const idOf = (v, what) => { const s = String(v ?? '').trim(); if (!/^[A-Za-z0-9_-]{5,200}$/.test(s)) fail(400, 'bad_args', `Give the ${what} id.`); return s; };
+
+// ---- Google (Gmail, Drive, Calendar): the owner signs in with Google; each app asks only for its own access ----
+const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
+async function googleToken(env) {
+  const s = env.secret || {};
+  if (s.access && s.exp && s.exp > env.now() + 60_000) return s.access;
+  if (!s.refresh) fail(502, 'app_auth', 'The Google sign-in has run out. The owner needs to connect it again.');
+  let res;
+  try { res = await env.fetch(GOOGLE_TOKEN, { method: 'POST', timeoutMs: 15_000, headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.google.id, client_secret: env.google.secret, grant_type: 'refresh_token', refresh_token: s.refresh }).toString() }); }
+  catch { fail(502, 'app_down', 'Google could not be reached. Try again in a moment.'); }
+  let j = {}; try { j = JSON.parse(res.text); } catch { /* handled below */ }
+  if (res.status !== 200 || !j.access_token) fail(502, 'app_auth', 'The Google sign-in has run out. The owner needs to connect it again.');
+  const next = { ...s, access: j.access_token, exp: env.now() + (Number(j.expires_in) || 3000) * 1000 };
+  env.saveSecret(next); env.secret = next;
+  return next.access;
+}
+const g = async (env, url, opts = {}) => callApp(env, 'Google', url, { ...opts, headers: { authorization: 'Bearer ' + await googleToken(env), ...(opts.headers || {}) } });
+const hdr = (m, name) => (m.payload?.headers || []).find((x) => x.name?.toLowerCase() === name)?.value || '';
+const b64 = (s) => { try { return Buffer.from(String(s || ''), 'base64url').toString('utf8'); } catch { return ''; } };
+function mailText(part) { // the plain-text part of a message, wherever it sits
+  if (!part) return '';
+  if (part.mimeType === 'text/plain' && part.body?.data) return b64(part.body.data);
+  for (const p of part.parts || []) { const t = mailText(p); if (t) return t; }
+  return '';
+}
+const EMAIL_RE = /^[^\s@<>,;"]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+const GMAIL = {
+  id: 'gmail', name: 'Gmail', blurb: 'Search and read your mail. Sending an email waits for your OK.', oauth: 'google',
+  scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'],
+  tools: [
+    { name: 'search_mail', kind: 'read', description: 'Search the mailbox, Gmail search words allowed (from:, subject:, newer_than:7d). Gives sender, subject, date and a short preview.',
+      schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
+      check: (a) => { const query = one(a?.query, 200); if (!query) fail(400, 'bad_args', 'Say what to search for.'); return { query }; },
+      run: async (env, a) => {
+        const list = await g(env, `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=6&q=${encodeURIComponent(a.query)}`);
+        const out = [];
+        for (const m of (list.messages || []).slice(0, 6)) {
+          const d = await g(env, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`);
+          out.push({ id: m.id, from: one(hdr(d, 'from'), 120), subject: one(hdr(d, 'subject'), 200), date: one(hdr(d, 'date'), 60), preview: one(d.snippet, 200) });
+        }
+        return { messages: out };
+      },
+      show: (r) => (r.messages.length ? r.messages.map((m) => `${m.from}: ${m.subject}`).join(' · ') : 'No mail found') },
+    { name: 'read_mail', kind: 'read', description: 'Read one email by its id (from search_mail).',
+      schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+      check: (a) => ({ id: idOf(a?.id, 'message') }),
+      run: async (env, a) => { const d = await g(env, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${a.id}?format=full`);
+        return { from: one(hdr(d, 'from'), 120), to: one(hdr(d, 'to'), 200), subject: one(hdr(d, 'subject'), 200), date: one(hdr(d, 'date'), 60), body: text(mailText(d.payload) || d.snippet, 6000) }; },
+      show: (r) => `${r.from}: ${r.subject}` },
+    { name: 'send_mail', kind: 'write', description: 'Send an email from the owner\'s address to one person.',
+      schema: { type: 'object', properties: { to: { type: 'string' }, subject: { type: 'string', maxLength: 200 }, body: { type: 'string', maxLength: 5000 } }, required: ['to', 'subject', 'body'], additionalProperties: false },
+      check: (a) => { const to = String(a?.to ?? '').trim(); if (!EMAIL_RE.test(to)) fail(400, 'bad_args', 'Give one email address to send to.'); const subject = one(a?.subject, 200), body = text(a?.body, 5000); if (!subject || !body) fail(400, 'bad_args', 'Give the subject and the message.'); return { to, subject, body }; },
+      run: async (env, a) => { const raw = Buffer.from(`To: ${a.to}\r\nSubject: =?UTF-8?B?${Buffer.from(a.subject, 'utf8').toString('base64')}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(a.body, 'utf8').toString('base64')}`, 'utf8').toString('base64url');
+        const r = await g(env, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: { raw } }); return { sent: true, id: r.id, to: a.to }; },
+      show: (r) => `Sent to ${r.to}` },
+  ],
+};
+const DRIVE = {
+  id: 'drive', name: 'Google Drive', blurb: 'Search your Drive and read documents. Read only.', oauth: 'google',
+  scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+  tools: [
+    { name: 'search_files', kind: 'read', description: 'Search Drive for files whose name or text matches.',
+      schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
+      check: (a) => { const query = one(a?.query, 120).replace(/['\\]/g, ' '); if (!query.trim()) fail(400, 'bad_args', 'Say what to search for.'); return { query }; },
+      run: async (env, a) => { const r = await g(env, `https://www.googleapis.com/drive/v3/files?pageSize=10&fields=${encodeURIComponent('files(id,name,mimeType,modifiedTime)')}&q=${encodeURIComponent(`fullText contains '${a.query}' and trashed = false`)}`);
+        return { files: (r.files || []).map((f) => ({ id: f.id, name: one(f.name, 200), type: f.mimeType, modified: f.modifiedTime })) }; },
+      show: (r) => (r.files.length ? r.files.map((f) => f.name).join(' · ') : 'No files found') },
+    { name: 'read_file', kind: 'read', description: 'Read the text of a Google Doc, Sheet, Slides or plain text file by its id (from search_files).',
+      schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+      check: (a) => ({ id: idOf(a?.id, 'file') }),
+      run: async (env, a) => { const f = await g(env, `https://www.googleapis.com/drive/v3/files/${a.id}?fields=${encodeURIComponent('id,name,mimeType')}`);
+        const as = { 'application/vnd.google-apps.document': 'text/plain', 'application/vnd.google-apps.spreadsheet': 'text/csv', 'application/vnd.google-apps.presentation': 'text/plain' }[f.mimeType];
+        if (!as && !/^text\/|json$/.test(f.mimeType || '')) fail(400, 'not_text', 'That file is not a document that can be read as text.');
+        const body = await g(env, as ? `https://www.googleapis.com/drive/v3/files/${a.id}/export?mimeType=${encodeURIComponent(as)}` : `https://www.googleapis.com/drive/v3/files/${a.id}?alt=media`, { raw: true });
+        return { name: one(f.name, 200), text: String(body).slice(0, 12_000) }; },
+      show: (r) => `${r.name} (${r.text.length} characters)` },
+  ],
+};
+const when = (v) => { const t = Date.parse(String(v ?? '')); if (!Number.isFinite(t)) fail(400, 'bad_args', 'Give start and end as a date and time, for example 2026-12-09T15:00:00-05:00.'); return new Date(t).toISOString(); };
+const CALENDAR = {
+  id: 'calendar', name: 'Google Calendar', blurb: 'See what is on your calendar. Adding an event waits for your OK.', oauth: 'google',
+  scopes: ['https://www.googleapis.com/auth/calendar.events'],
+  tools: [
+    { name: 'list_events', kind: 'read', description: 'List the events on the main calendar for the coming days (default 7, at most 30).',
+      schema: { type: 'object', properties: { days: { type: 'integer' } }, additionalProperties: false },
+      check: (a) => ({ days: Math.min(30, Math.max(1, Number.isInteger(a?.days) ? a.days : 7)) }),
+      run: async (env, a) => { const from = new Date(env.now()).toISOString(), to = new Date(env.now() + a.days * 86400_000).toISOString();
+        const r = await g(env, `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=25&timeMin=${encodeURIComponent(from)}&timeMax=${encodeURIComponent(to)}`);
+        return { events: (r.items || []).map((e) => ({ title: one(e.summary, 200), start: e.start?.dateTime || e.start?.date, end: e.end?.dateTime || e.end?.date, where: one(e.location, 120) || undefined })) }; },
+      show: (r) => (r.events.length ? r.events.map((e) => `${e.title} (${String(e.start).slice(0, 16).replace('T', ' ')})`).join(' · ') : 'Nothing on the calendar') },
+    { name: 'add_event', kind: 'write', description: 'Add an event to the owner\'s main calendar. No guests are invited.',
+      schema: { type: 'object', properties: { title: { type: 'string', maxLength: 200 }, start: { type: 'string', description: 'Date and time with offset, e.g. 2026-12-09T15:00:00-05:00' }, end: { type: 'string' }, notes: { type: 'string', maxLength: 1000 } }, required: ['title', 'start', 'end'], additionalProperties: false },
+      check: (a) => { const title = one(a?.title, 200); if (!title) fail(400, 'bad_args', 'Give the event a title.'); const start = when(a?.start), end = when(a?.end); if (end <= start) fail(400, 'bad_args', 'The end has to be after the start.'); return { title, start, end, notes: text(a?.notes, 1000) }; },
+      run: async (env, a) => { const r = await g(env, 'https://www.googleapis.com/calendar/v3/calendars/primary/events', { method: 'POST', body: { summary: a.title, description: a.notes || undefined, start: { dateTime: a.start }, end: { dateTime: a.end } } }); return { added: true, title: a.title, start: a.start, link: r.htmlLink }; },
+      show: (r) => `Added "${r.title}"` },
+  ],
+};
+
+// ---- ElevenLabs: an API key the owner pastes. Reading only for now (making audio comes later). ----
+const xi = (env, path) => callApp(env, 'ElevenLabs', 'https://api.elevenlabs.io' + path, { headers: { 'xi-api-key': env.secret.key } });
+const ELEVENLABS = {
+  id: 'elevenlabs', name: 'ElevenLabs', blurb: 'See your voices and how much of your plan is used. Making audio is not included yet.',
+  needs: [{ key: 'key', label: 'ElevenLabs API key', secret: true }],
+  async connect(input, fetch) {
+    const key = String(input?.key ?? '').trim();
+    if (!/^[A-Za-z0-9_-]{20,200}$/.test(key)) fail(400, 'bad_token', 'That does not look like an ElevenLabs API key.');
+    await xi({ fetch, secret: { key } }, '/v1/voices');
+    return { secret: { key }, meta: {} };
+  },
+  tools: [
+    { name: 'list_voices', kind: 'read', description: 'List the voices in the ElevenLabs account.',
+      schema: { type: 'object', properties: {}, additionalProperties: false },
+      run: async (env) => ({ voices: ((await xi(env, '/v1/voices')).voices || []).slice(0, 40).map((v) => ({ id: v.voice_id, name: one(v.name, 80), category: v.category })) }),
+      show: (r) => `${r.voices.length} voices: ${r.voices.slice(0, 8).map((v) => v.name).join(', ')}` },
+    { name: 'usage', kind: 'read', description: 'How many characters of the ElevenLabs plan are used this period.',
+      schema: { type: 'object', properties: {}, additionalProperties: false },
+      run: async (env) => { const s = await xi(env, '/v1/user/subscription'); return { plan: s.tier, used: s.character_count, limit: s.character_limit }; },
+      show: (r) => `${r.used} of ${r.limit} characters used (${r.plan})` },
+  ],
+};
+
+// ---- Higgsfield API: a key id and secret from console.higgsfield.ai. It is billed from the API balance, in dollars, per image or per second of video. ----
+const hf = (env, path, opts = {}) => callApp(env, 'Higgsfield', 'https://api.higgsfield.ai' + path, { ...opts, headers: { authorization: `Key ${env.secret.id}:${env.secret.secret}` } });
+const HF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const hfStart = (path) => async (env, a) => { const r = await hf(env, path, { method: 'POST', body: { prompt: a.prompt } }); return { started: true, request_id: r.request_id, status: r.status, note: 'Use check_request with this request_id in a minute to get the result.' }; };
+const promptOf = (a) => { const prompt = text(a?.prompt, 1500); if (!prompt) fail(400, 'bad_args', 'Describe what to make.'); return { prompt }; };
+const HIGGSFIELD = {
+  id: 'higgsfield', name: 'Higgsfield', blurb: 'Make an image or a short video. Each one costs money from your Higgsfield API balance, so every request waits for your OK.',
+  needs: [{ key: 'id', label: 'Higgsfield API key id' }, { key: 'secret', label: 'Higgsfield API key secret', secret: true }],
+  async connect(input, fetch) {
+    const id = String(input?.id ?? '').trim(), secret = String(input?.secret ?? '').trim();
+    if (!/^[A-Za-z0-9_-]{8,200}$/.test(id) || !/^[A-Za-z0-9_-]{16,300}$/.test(secret)) fail(400, 'bad_token', 'That does not look like a Higgsfield API key id and secret.');
+    // There is no "who am I" call, so ask for the status of a request that cannot exist: a refused key answers 401, a good one "not found".
+    try { await hf({ fetch, secret: { id, secret } }, '/requests/00000000-0000-0000-0000-000000000000/status'); }
+    catch (e) { if (!(e instanceof PluginError) || e.code !== 'app_missing') throw e; }
+    return { secret: { id, secret }, meta: {} };
+  },
+  tools: [
+    { name: 'make_image', kind: 'write', description: 'Make one image from a description (Soul). Costs money from the API balance.',
+      schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 1500 } }, required: ['prompt'], additionalProperties: false }, check: promptOf,
+      run: hfStart('/higgsfield-ai/soul/v2/standard'), show: (r) => `Image started (${r.request_id})` },
+    { name: 'make_video', kind: 'write', description: 'Make one short video from a description (Seedance). Costs money per second from the API balance.',
+      schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 1500 } }, required: ['prompt'], additionalProperties: false }, check: promptOf,
+      run: hfStart('/bytedance/seedance-2.0/text-to-video'), show: (r) => `Video started (${r.request_id})` },
+    { name: 'check_request', kind: 'read', description: 'Check an image or video that was started, by its request_id. Gives the links when it is done.',
+      schema: { type: 'object', properties: { request_id: { type: 'string' } }, required: ['request_id'], additionalProperties: false },
+      check: (a) => { const request_id = String(a?.request_id ?? '').trim(); if (!HF_ID.test(request_id)) fail(400, 'bad_args', 'Give the request_id.'); return { request_id }; },
+      run: async (env, a) => { const r = await hf(env, `/requests/${a.request_id}/status`); return { status: r.status, images: (r.images || []).map((i) => i.url).filter(Boolean).slice(0, 8), video: r.video?.url || null }; },
+      show: (r) => (r.status === 'completed' ? [...r.images, r.video].filter(Boolean).join(' ') || 'Done' : `Status: ${r.status}`) },
+  ],
+};
+Object.assign(PLUGINS, { github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
+
+export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, publicUrl = () => '' }) {
   // The tables are made in db.js.
 
   const ping = (roomId) => bus.emit('room:' + roomId, { type: 'plugins' });
-  const catalog = () => Object.values(PLUGINS).map((p) => ({ id: p.id, name: p.name, blurb: p.blurb, needs: (p.needs || []).map(({ key, label, example, secret }) => ({ key, label, example: example || '', secret: Boolean(secret) })), tools: p.tools.map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
+  const googleOn = () => Boolean(google.id && google.secret);
+  const catalog = () => Object.values(PLUGINS).filter((p) => p.oauth !== 'google' || googleOn()).map((p) => ({ id: p.id, name: p.name, blurb: p.blurb, oauth: p.oauth || null, needs: (p.needs || []).map(({ key, label, example, secret }) => ({ key, label, example: example || '', secret: Boolean(secret) })), tools: p.tools.map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
   const connOf = (id) => db.get('SELECT * FROM plugin_connections WHERE id = ?', id);
   const toolOf = (plugin, name) => PLUGINS[plugin]?.tools.find((t) => t.name === name);
 
@@ -123,8 +291,9 @@ export function createPlugins({ db, bus, now, rid, box, fetch }) {
     const P = PLUGINS[plugin];
     if (!P) fail(404, 'no_plugin', 'There is no such plugin.');
     const have = db.get('SELECT id FROM plugin_connections WHERE user_id = ? AND plugin = ?', userId, plugin);
-    if (have && !P.connect) return { id: have.id };
+    if (have && !P.connect && !P.oauth) return { id: have.id };
     if (have) fail(409, 'already', 'That app is already connected. Disconnect it first to connect it again.');
+    if (P.oauth) fail(400, 'use_signin', `Connect ${P.name} with its sign-in button.`);
     const got = P.connect ? await P.connect(input || {}, fetch) : { secret: null, meta: null };
     const id = rid('pc_', 8);
     db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta) VALUES (?, ?, ?, ?, ?, ?, ?)', id, userId, plugin, 'connected', now(),
@@ -153,7 +322,8 @@ export function createPlugins({ db, bus, now, rid, box, fetch }) {
     return { ok: true };
   }
 
-  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null });
+  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
+    saveSecret: (s) => db.run('UPDATE plugin_connections SET secret_enc = ? WHERE id = ?', box.seal(s), c.id) });
   // What a person sees of a result: one short line the tool writes itself (the full result goes to the AI that asked).
   const shownOf = (a) => { if (!a.result) return ''; const r = JSON.parse(a.result); if (r?.error) return one(r.error, 200); try { return one(toolOf(a.plugin, a.tool)?.show?.(r) ?? '', 300); } catch { return ''; } };
   const shape = (a) => ({ id: a.id, plugin: a.plugin, plugin_name: PLUGINS[a.plugin]?.name || a.plugin, tool: a.tool, kind: a.kind, args: JSON.parse(a.args || '{}'), by: a.by_name, status: a.status,
@@ -223,11 +393,36 @@ export function createPlugins({ db, bus, now, rid, box, fetch }) {
     return { status: after.status, ai_conn: a.ai_conn, by: a.by_name, plugin: a.plugin, tool: a.tool, result: after.result ? JSON.parse(after.result) : null };
   }
 
+  // Signing in with Google for one app. The state is sealed, names the person and the app, and lasts ten minutes.
+  const googleRedirect = () => publicUrl() + '/api/plugins/google/callback';
+  function googleStart(userId, plugin) {
+    const P = PLUGINS[plugin];
+    if (!P || P.oauth !== 'google' || !googleOn()) fail(404, 'no_plugin', 'There is no such plugin.');
+    if (db.get('SELECT id FROM plugin_connections WHERE user_id = ? AND plugin = ?', userId, plugin)) fail(409, 'already', 'That app is already connected.');
+    const state = Buffer.from(box.seal({ u: userId, p: plugin, e: now() + 600_000 }), 'base64').toString('base64url');
+    return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: google.id, redirect_uri: googleRedirect(), response_type: 'code', scope: P.scopes.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state }).toString() };
+  }
+  async function googleFinish(userId, code, state) {
+    let st; try { st = box.open(Buffer.from(String(state || ''), 'base64url').toString('base64')); } catch { fail(400, 'bad_state', 'That sign-in link is not valid. Start again from Connected apps.'); }
+    const P = PLUGINS[st?.p];
+    if (!st || st.u !== userId || !(st.e > now()) || !P || P.oauth !== 'google' || !code) fail(400, 'bad_state', 'That sign-in link is not valid or has run out. Start again from Connected apps.');
+    if (db.get('SELECT id FROM plugin_connections WHERE user_id = ? AND plugin = ?', userId, st.p)) return { plugin: st.p };
+    let res; try { res = await fetch(GOOGLE_TOKEN, { method: 'POST', timeoutMs: 15_000, headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: google.id, client_secret: google.secret, grant_type: 'authorization_code', code: String(code), redirect_uri: googleRedirect() }).toString() }); }
+    catch { fail(502, 'app_down', 'Google could not be reached. Try again in a moment.'); }
+    let j = {}; try { j = JSON.parse(res.text); } catch { /* handled below */ }
+    if (res.status !== 200 || !j.access_token) fail(502, 'app_auth', 'Google did not complete the sign-in. Try again.');
+    const granted = String(j.scope || '').split(' ');
+    if (!P.scopes.every((s) => granted.includes(s))) fail(400, 'no_access', `Google did not give ${P.name} the access it asked for. Try again and leave every box ticked.`);
+    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta) VALUES (?, ?, ?, ?, ?, ?, ?)', rid('pc_', 8), userId, st.p, 'connected', now(),
+      box.seal({ access: j.access_token, refresh: j.refresh_token || null, exp: now() + (Number(j.expires_in) || 3000) * 1000 }), null);
+    return { plugin: st.p };
+  }
   // What an AI is told about the apps on in a room: each tool with its inputs. Loaded only when an AI asks (or one line in its prompt names the apps).
   const describe = (roomId) => db.all('SELECT c.id, c.plugin, c.meta FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?', roomId)
     .map((c) => ({ app: c.plugin, name: titleOf(c), connection: c.id,
       tools: (PLUGINS[c.plugin]?.tools || []).map((t) => ({ tool: t.name, kind: t.kind, needs_approval: t.kind === 'write', description: t.description, inputs: t.schema })) }));
   const connectionFor = (roomId, plugin) => db.get('SELECT c.id FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ? AND c.plugin = ?', roomId, String(plugin || '').toLowerCase())?.id || null;
   const prettyTool = (plugin, tool) => `${PLUGINS[plugin]?.name || plugin}: ${String(tool).replace(/_/g, ' ')}`;
-  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide, describe, connectionFor, prettyTool };
+  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide, describe, connectionFor, prettyTool, googleStart, googleFinish };
 }

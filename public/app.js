@@ -3409,6 +3409,8 @@ const RAIL_ICONS = {
   admin: '<path d="M12 3l8 3v6c0 4.500-3.400 8-8 9-4.600-1-8-4.500-8-9V6z"/>',
 };
 let railEl = null, appsPageEl = null;
+// What an icon opens fills the space beside the strip like a page, instead of a small box in the middle. It goes back to a box when closed.
+dialog.addEventListener('close', () => { dialog.classList.remove('aspage'); railMark(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
 function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? 'apps' : 'home'))); }
@@ -3416,7 +3418,7 @@ function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document
 function ensureRail() {
   if (!state.user?.plugins) return dropRail();
   if (railEl?.isConnected) return railMark();
-  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); onclick(); } });
+  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } });
     b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
     item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),
@@ -3432,16 +3434,16 @@ function ensureRail() {
   document.body.append(railEl); document.body.classList.add('railui'); railMark();
 }
 // Connected apps as a page: a short menu on the left, cards on the right.
-const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'Find a free time. Booking waits for your OK.'],
-  ['ElevenLabs', 'List your voices. Making audio waits for your OK.'], ['Higgsfield', 'See your generations. Making images or video waits for your OK.'], ['Shopify', 'Read orders.']];
-async function openAppsPage() {
+// Shown as Coming soon until the app is in the catalog (the Google ones appear once Google sign-in is set up for apps).
+const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Shopify', 'Read orders.']];
+async function openAppsPage(note = '') {
   closeAppsPage();
-  let tab = 'out', msg = '';
+  let tab = 'out', msg = typeof note === 'string' ? note : '';
   const side = h('div', { class: 'appsside' }), main = h('div', { class: 'appsmain' });
   appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
   document.body.append(appsPageEl); railMark();
   const badge = (t, cls = '') => h('span', { class: 'appbadge ' + cls }, t);
-  const card = (name, sub, right, extra) => h('div', { class: 'appcard2' }, h('div', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1)), h('div', { class: 'grow' }, h('strong', {}, name), h('div', { class: 'muted small' }, sub), extra || null), right || null);
+  const card = (name, sub, right, extra) => h('div', { class: 'appcard2' }, /^(Gmail|Google)/.test(name) ? h('img', { class: 'appicon', src: '/logos/googleg.png', alt: '' }) : h('div', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1)), h('div', { class: 'grow' }, h('strong', {}, name), h('div', { class: 'muted small' }, sub), extra || null), right || null);
   async function draw() {
     if (!appsPageEl) return;
     let ov = { catalog: [], connections: [] }, ins = [];
@@ -3459,6 +3461,7 @@ async function openAppsPage() {
     }
     const have = new Set(ov.connections.map((c) => c.plugin));
     const connectCard = (p) => {
+      if (p.oauth === 'google') return card(p.name, p.blurb, h('button', { type: 'button', onclick: () => go2(async () => { location.href = (await post('/api/plugins/google/start', { plugin: p.id })).url; }) }, 'Sign in with Google'));
       if (!p.needs.length) return card(p.name, p.blurb, h('button', { type: 'button', onclick: () => go2(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect'));
       // Not a password box: browsers fill those with the saved sign-in. A plain box with its letters hidden is left alone.
       const boxes = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
@@ -3474,7 +3477,7 @@ async function openAppsPage() {
       h('div', { class: 'appsgrid' }, ov.connections.map((c) => card(c.name, c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet.',
         h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved token is deleted. You can connect it again later.', 'Disconnect', () => { dialog.close(); go2(() => post(`/api/plugins/${c.id}/disconnect`)); }, () => dialog.close()) }, 'Disconnect')))),
       h('h3', {}, 'Add an app'),
-      h('div', { class: 'appsgrid' }, ov.catalog.filter((p) => !have.has(p.id)).map(connectCard), APPS_SOON.map(([n, s]) => card(n, s, badge('Coming soon', 'soon')))));
+      h('div', { class: 'appsgrid' }, ov.catalog.filter((p) => !have.has(p.id)).map(connectCard), APPS_SOON.filter(([n]) => !ov.catalog.some((p) => p.name === n)).map(([n, s]) => card(n, s, badge('Coming soon', 'soon')))));
   }
   await draw();
 }
@@ -3719,6 +3722,7 @@ async function renderRooms(notice) {
 
 async function renderRoom(roomId, rooms, notice) {
   ensureRail();
+  { const back = new URLSearchParams(location.search).get('apps'); if (back && state.user?.plugins) { history.replaceState(null, '', location.pathname); setTimeout(() => openAppsPage(back === 'failed' ? 'Google did not connect. Try again, and leave every box ticked on Google\'s screen.' : ''), 0); } }
   document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   if (!rooms) rooms = (await api('GET', '/api/rooms')).rooms;
   let view = null;
