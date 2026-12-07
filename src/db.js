@@ -259,6 +259,14 @@ export function openDb(dataDir) {
     if (!s) { s = db.prepare(sql); cache.set(sql, s); }
     return s;
   };
+  // Room plugins (see plugins.js): connections an account holds, the rooms each is switched on in, and the call log with cards waiting for approval.
+  db.exec(`CREATE TABLE IF NOT EXISTS plugin_connections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, plugin TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS plugin_connections_user ON plugin_connections (user_id);
+           CREATE TABLE IF NOT EXISTS room_plugins (room_id TEXT NOT NULL, connection_id TEXT NOT NULL, enabled_by TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (room_id, connection_id));
+           CREATE TABLE IF NOT EXISTS plugin_actions (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, connection_id TEXT NOT NULL, plugin TEXT NOT NULL, tool TEXT NOT NULL, kind TEXT NOT NULL,
+             args TEXT NOT NULL, by_name TEXT NOT NULL, status TEXT NOT NULL, result TEXT, decided_by TEXT, created INTEGER NOT NULL, decided INTEGER);
+           CREATE INDEX IF NOT EXISTS plugin_actions_room ON plugin_actions (room_id, created);
+           CREATE TABLE IF NOT EXISTS plugin_demo_notes (room_id TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT, at INTEGER NOT NULL);`);
   return {
     get: (sql, ...p) => prep(sql).get(...p),
     all: (sql, ...p) => prep(sql).all(...p),
