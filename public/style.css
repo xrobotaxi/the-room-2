@@ -2659,7 +2659,19 @@ body.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.ho
 
 /* With the icon strip, the top bar stays put at the top of the screen (on phones too) and the page scrolls under it. */
 body.railui { padding-top: var(--railtop, 0px); }
-body.railui .topbar { position: fixed; top: 0; left: 0; right: 0; margin-left: 0; z-index: 42; }
+/* :not(#_) makes this win over every theme's own top-bar rule (each theme sets position: relative on it). */
+body.railui:not(#_) .topbar { position: fixed; top: 0; left: 0; right: 0; margin-left: 0; z-index: 42; }
 
 /* Connected apps: the numbered steps on an app's own setup page */
 .appsteps { margin: 0; padding-left: 1.3em; display: grid; gap: .35em; max-width: 46em; }
+/* Heroes puts a filter on the whole page wrapper, which would trap the fixed bar inside it (it then scrolls away). With the strip, the filter goes on the wrapper's children instead. */
+body.railui.appview.heroes #app { filter: none; }
+body.railui.appview.heroes #app > :not(.topbar) { filter: contrast(1.06); }
+/* On a phone the top bar is one tidy row: logo and name on the left, the buttons on the right. The house on the strip already means Rooms. */
+@media (max-width: 640px) {
+  body.railui:not(#_) .topbar { flex-wrap: nowrap; gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  body.railui:not(#_) .topbar > .row { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+  body.railui:not(#_) .topbar > .row:first-child { flex: 1 1 auto; overflow: hidden; }
+  body.railui:not(#_) .topbar .tab { display: none; }
+  body.railui:not(#_) .topbar .plate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
