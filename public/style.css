@@ -2782,3 +2782,27 @@ dialog.aspage .searchall { padding: 12px 8px 0; }
 .searchpage .searchbar input[type=search] { background: transparent; border: 0; box-shadow: none; padding: 0; min-height: 0; }
 .searchpage .searchrooms input[type=checkbox] { accent-color: var(--accent); }
 dialog.aspage .searchmain h2 { font-size: 24px; margin: 0; }
+
+/* Settings: one card per tool, with what it does, an example of it in use, and an on/off switch. */
+.setpagehead { align-items: flex-end; gap: 16px; }
+.setpagehead h2, .setpagehead p { margin: 0; }
+.setgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.setcard { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.setcard.locked { opacity: .72; }
+.setcardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.setcardhead strong { font-size: 15.5px; }
+.setwhat { margin: 0; font-size: 14px; line-height: 1.5; }
+.setexample { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, transparent); display: grid; gap: 3px; align-content: start; }
+.setexample p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.setexlabel { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.setcard > p.small { margin: 0; }
+.settag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.settag.pro { border-color: var(--accent); color: var(--accent); }
+input.switch { appearance: none; -webkit-appearance: none; width: 46px; height: 26px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 13px; background: color-mix(in srgb, var(--ink) 38%, transparent); position: relative; cursor: pointer; flex: none; transition: background .15s; }
+input.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+input.switch:checked { background: var(--accent); }
+input.switch:checked::after { transform: translateX(20px); }
+input.switch:disabled { cursor: not-allowed; opacity: .6; }
+input.switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+dialog.aspage > .dlg.setpage { max-width: 1240px; }
+.setcard > div:last-child { margin-top: auto; }

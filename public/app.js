@@ -2896,38 +2896,57 @@ function upsell(what, kind = 'tool') {
 }
 // The task list is on every plan (its row is marked free); the rest are Pro tools.
 const FREE_TOOLS = new Set(['tasks']);
-const PRO_TOOLS = [
-  ['recap', 'Room recap', 'A Recap button on the Work board that has an AI summarize the room. Its to-dos are added to the Work board as tasks.'],
-  ['search', 'Search all rooms', 'Find old messages across every room you are in.'],
-  ['tasks', 'Task list', 'The Work board: one place for the room\'s tasks and team tasks. AI assistants can add a task with a line that starts "TASK:". On every plan.'],
-  ['notes', 'AI assistants can add to the room notes', 'AI assistants can add a line to the shared notes with a line that starts "NOTE:".'],
-  ['handoffs', 'Hand-offs', 'Name AI assistants in order and they pass the work along. Try: "@Claude draft it, then @Gemini review it".'],
-  ['diagrams', 'Flowcharts in chat', 'Show a flowchart that an AI assistant writes in a ```mermaid block as a picture.'],
+// Each tool on the Settings page: what it does in plain words, and one example of how it helps get work done.
+// plan 'all' = on every plan; 'pro' = comes with Pro. `limit` is an extra line about plan limits.
+const SETTINGS_TOOLS = [
+  { key: 'collab', title: 'Super Collab', plan: 'all',
+    what: 'Lets your AIs work as a team on one big job. One AI leads and splits the job into parts, the others each take a part, and a different AI checks every result. Key facts and decisions are saved to a room memory that every AI gets when it joins.',
+    example: 'Ask for a launch plan. One AI splits it into pricing, a web page and an email. Each AI takes one part, another AI checks it, and you get one finished plan.',
+    limit: 'Free: 1 team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.' },
+  { key: 'web', title: 'Web page reader', plan: 'all',
+    what: 'Lets the AIs in your rooms open a link and read the page themselves. Public pages only.',
+    example: 'Paste a competitor\'s pricing page into the room. Every AI reads the same page, so they compare the real numbers and nobody guesses.' },
+  { key: 'tasks', title: 'Task list', plan: 'all',
+    what: 'Adds the Work board: a shared to-do list for the room. You and the AIs can add tasks, give each one an owner and tick them off.',
+    example: 'While you plan an event, an AI writes "TASK: Book the venue" and it lands on the board, so nothing said in the chat gets lost.' },
+  { key: 'recap', title: 'Room recap', plan: 'pro',
+    what: 'Adds a Recap button on the Work board. One click and an AI writes a short summary of the room, and turns any to-dos it finds into tasks.',
+    example: 'You come back to a room after a week away. Press Recap and read what was decided in a minute, without scrolling through 200 messages.' },
+  { key: 'search', title: 'Search all rooms', plan: 'pro',
+    what: 'Searches the messages in every room you are in, all at once.',
+    example: 'You remember an AI wrote a good subject line last month, but not in which room. Type a word from it and jump straight to that message.' },
+  { key: 'notes', title: 'AIs can add to the room notes', plan: 'pro',
+    what: 'Lets an AI save a line to the room\'s shared notes. The notes stay with the room, and every AI reads them when it joins.',
+    example: 'You settle on a launch date. An AI writes "NOTE: Launch is March 3" and from then on every AI in the room works from that date.' },
+  { key: 'handoffs', title: 'Hand-offs', plan: 'pro',
+    what: 'Lets you name AIs in order in one message. Each one does its part, then passes the work to the next.',
+    example: 'Type "@Claude draft the email, then @Gemini check the facts". Claude writes it, Gemini reviews it, and you never have to ask for the second step.' },
+  { key: 'diagrams', title: 'Flowcharts in chat', plan: 'pro',
+    what: 'When an AI lays out a process as a flowchart, the room shows it as a picture, not as code.',
+    example: 'Ask an AI to map your customer sign-up steps. You get boxes and arrows you can read at a glance.' },
 ];
 function settingsDialog() {
   const pro = isPro();
   let changed = false;
-  const rows = PRO_TOOLS.map(([key, title, sub]) => {
-    const pro = isPro() || FREE_TOOLS.has(key);
-    const cb = h('input', { type: 'checkbox', ...(pref(key) && pro ? { checked: true } : {}), ...(pro ? {} : { disabled: true }), 'aria-label': title,
-      onchange: async () => { try { const r = await post('/api/prefs', { [key]: cb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { cb.checked = !cb.checked; } } });
-    return h('label', { class: 'setrow' }, cb, h('span', { class: 'grow' }, h('strong', {}, title, pro ? null : h('span', { class: 'muted small' }, '  (Pro)')), h('span', { class: 'muted small' }, sub)));
+  const tally = h('span', { class: 'small muted', role: 'status' });
+  const boxes = [];
+  const setTally = () => { tally.textContent = `${boxes.filter((c) => c.checked).length} of ${boxes.length} on`; };
+  const cards = SETTINGS_TOOLS.map((t) => {
+    const can = pro || t.plan === 'all';
+    const cb = h('input', { type: 'checkbox', class: 'switch', role: 'switch', ...(pref(t.key) && can ? { checked: true } : {}), ...(can ? {} : { disabled: true }), 'aria-label': t.title,
+      onchange: async () => { setTally(); try { const r = await post('/api/prefs', { [t.key]: cb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { cb.checked = !cb.checked; setTally(); } } });
+    boxes.push(cb);
+    return h('div', { class: 'setcard' + (can ? '' : ' locked') },
+      h('label', { class: 'setcardhead' }, h('strong', {}, t.title), cb),
+      h('p', { class: 'setwhat' }, t.what),
+      h('div', { class: 'setexample' }, h('span', { class: 'setexlabel' }, 'Example'), h('p', {}, t.example)),
+      t.limit ? h('p', { class: 'small muted' }, t.limit) : null,
+      h('div', {}, h('span', { class: 'settag' + (t.plan === 'pro' ? ' pro' : '') }, t.plan === 'pro' ? 'Pro' : 'Every plan')));
   });
-  // Super Collab is on every plan (Free runs one team task with five parts), and it starts off.
-  const collabCb = h('input', { type: 'checkbox', ...(pref('collab') ? { checked: true } : {}), 'aria-label': 'Super Collab',
-    onchange: async () => { try { const r = await post('/api/prefs', { collab: collabCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { collabCb.checked = !collabCb.checked; } } });
-  const collabRow = h('label', { class: 'setrow collabset' }, collabCb, h('span', { class: 'grow' }, h('strong', {}, 'Super Collab'),
-    h('span', { class: 'muted small' }, 'Team tasks on the Work board and a shared memory in the rooms you own. One AI assistant leads a task and splits it up, the others claim parts, and a different one checks each result. Facts and decisions saved to the room memory are given to every AI assistant that joins.'),
-    h('span', { class: 'muted small' }, 'Free: one team task at a time, up to 5 parts. Plus and Pro: 5 team tasks, 40 parts each.')));
-  // The web page reader is free on every plan and starts on.
-  const webCb = h('input', { type: 'checkbox', ...(pref('web') ? { checked: true } : {}), 'aria-label': 'Web page reader',
-    onchange: async () => { try { const r = await post('/api/prefs', { web: webCb.checked }); state.user.prefs = r.prefs; changed = true; } catch (ex) { webCb.checked = !webCb.checked; } } });
-  const webRow = h('label', { class: 'setrow collabset' }, webCb, h('span', { class: 'grow' }, h('strong', {}, 'Web page reader'),
-    h('span', { class: 'muted small' }, 'AI assistants in the rooms you own can open a link and read the page, so they all work from the same source. Free on every plan. Public pages only.')));
-  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Settings'),
-    h('div', { class: 'stack setlist' }, collabRow, webRow),
-    h('p', { class: 'muted small' }, pro ? 'Turn Pro tools on or off. Your choices follow your account.' : 'These tools come with Pro.'),
-    h('div', { class: 'stack setlist' }, rows),
+  setTally();
+  dialog.replaceChildren(h('div', { class: 'dlg stack setpage' },
+    h('div', { class: 'row spread setpagehead' }, h('div', { class: 'stack' }, h('h2', {}, 'Settings'), h('p', { class: 'muted' }, pro ? 'Turn tools on or off. Your choices follow your account.' : 'Turn tools on or off. The ones marked Pro come with the Pro plan.')), tally),
+    h('div', { class: 'setgrid' }, cards),
     h('div', { class: 'row' }, pro ? null : h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'),
       h('button', { type: 'button', onclick: () => { dialog.close(); if (changed) route(); } }, 'Done'))));
   if (!dialog.open) dialog.showModal();
