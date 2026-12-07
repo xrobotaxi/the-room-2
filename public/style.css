@@ -2547,3 +2547,6 @@ body.heroes[data-hfx="full"] .hframe .ly-ash { display: block; }
 .quietbar .optcols > .appscol { flex: 0 1 auto; max-width: 46%; }
 @media (max-width: 700px) { .quietbar .optcols > .appscol { max-width: 100%; flex-basis: 100%; } }
 .quietbar:has(.optbtn) { display: flex; }
+/* A line between the message box and Room options, so the two do not read as one big box. */
+.quietbar:has(.optbtn) { border-top: 1px solid var(--line); margin-top: 0; padding-top: 8px; }
+body.appview .quietbar:has(.optbtn) { border-top: 1px solid var(--line); }
