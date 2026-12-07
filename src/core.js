@@ -1341,6 +1341,7 @@ export function createCore({ db, box, cfg }) {
     const p = PROVIDERS[provider];
     if (!p) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.');
     if (p.api && !apiEnabled(user)) throw new AppError(403, 'api_off', 'API-key assistants are not turned on for this account yet.');
+    if (p.tester && !pluginsOn(user)) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.'); // cards still being tried on the owner's accounts
     // Setups that were started and never connected, and are over an hour old, are cleared so they do not pile up unseen. They do not count toward the limit.
     db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 3600000);
     const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND (first_seen IS NOT NULL OR last_seen IS NOT NULL)', user.id).n;
