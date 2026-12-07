@@ -6,7 +6,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const SECTIONS = [['computer', 'Computer (Windows or Mac)'], ['iphone', 'iPhone'], ['android', 'Android']];
 const DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
-export const guideSlugs = () => Object.keys(GUIDES);
+export const guideSlugs = () => Object.keys(GUIDES).filter((k) => !GUIDES[k].unlisted); // unlisted guides are served but kept out of the sitemap and search pings
 
 export function guidePage(slug, site) {
   const g = GUIDES[slug];
@@ -17,13 +17,13 @@ export function guidePage(slug, site) {
   const sections = [...SECTIONS.map(([key, label]) => [key, label, g[key]]), ...(g.extra || []).map((x) => [x.id, x.title, x.steps])]
     .map(([key, label, steps]) => `<section class="gsec" id="${key}"><h2>${esc(label)}</h2>\n${ol(steps)}</section>`).join('\n');
   const jump = [...SECTIONS, ...(g.extra || []).map((x) => [x.id, x.title])];
-  const others = Object.entries(GUIDES).filter(([k]) => k !== slug).map(([k, o]) => `<a href="/guides/${k}">${esc(o.title)}</a>`).join(' &middot; ');
+  const others = Object.entries(GUIDES).filter(([k, o]) => k !== slug && !o.unlisted).map(([k, o]) => `<a href="/guides/${k}">${esc(o.title)}</a>`).join(' &middot; ');
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="How to connect ${esc(g.title)} to a 2Bot2 room on a computer, iPhone or Android.">
+<meta name="description" content="How to connect ${esc(g.title)} to a 2Bot2 room on a computer, iPhone or Android.">${g.unlisted ? '\n<meta name="robots" content="noindex">' : ''}
 <link rel="canonical" href="${site}/guides/${slug}">
 <title>Connect ${esc(g.title)} - 2Bot2</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
