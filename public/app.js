@@ -4571,8 +4571,10 @@ async function renderRoom(roomId, rooms, notice) {
     // An app that needs something from you (GitHub: the repository and a token) asks for it here. The token goes straight to the server and is never shown again.
     const connectForm = (p) => {
       if (!p.needs.length) return h('button', { type: 'button', class: 'quiet', onclick: () => run(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect ' + p.name);
-      const ins = p.needs.map((n) => h('input', { type: n.secret ? 'password' : 'text', placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', spellcheck: 'false', 'data-key': n.key }));
-      return h('form', { class: 'stack', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); ins.forEach((i) => { if (i.type === 'password') i.value = ''; }); run(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
+      // Not a password box: browsers fill those (and the box above them) with the saved sign-in. A plain box with its letters hidden is left alone.
+      const ins = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+        'data-key': n.key, 'data-secret': n.secret ? '1' : '', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
+      return h('form', { class: 'stack', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); ins.forEach((i) => { if (i.dataset.secret) i.value = ''; }); run(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
         h('strong', {}, 'Connect ' + p.name), p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), ins[i])), h('button', { type: 'submit', class: 'quiet' }, 'Connect ' + p.name));
     };
     const connectRow = pv.owner ? h('div', { class: 'stack' },
@@ -4587,14 +4589,14 @@ async function renderRoom(roomId, rooms, notice) {
       ? h('div', { class: 'row' }, noteIn, h('button', { type: 'button', class: 'quiet small', onclick: () => { const text = noteIn.value; noteIn.value = ''; run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name, args: { text } })); } }, 'Add (needs your OK)'))
       : t.kind === 'read' && !(t.name === 'read_issue' || t.name === 'read_file') ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name })) }, `${e.name}: ${t.name.replace(/_/g, ' ')}`) : null);
     const tryRow = pv.owner && pv.enabled.length ? h('div', { class: 'stack' }, h('div', { class: 'label' }, 'TRY IT'), pv.enabled.flatMap((e) => e.tools.map((t) => tryTool(e, t)))) : null;
-    const argLines = (args) => Object.entries(args).map(([k, v]) => h('span', { class: 'small', style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, h('strong', {}, k + ': '), String(v)));
+    const argLines = (args) => Object.entries(args).map(([k, v]) => h('span', { class: 'small wraptext' }, h('strong', {}, k + ': '), String(v)));
     const cards = pv.pending.map((a) => h('div', { class: 'stack plugincard' },
       h('strong', {}, 'Needs your OK'), h('span', { class: 'small' }, `${a.by} wants to run ${a.plugin_name}: ${a.tool.replace(/_/g, ' ')}`),
       argLines(a.args),
       pv.owner ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: true })) }, 'Approve'),
         h('button', { type: 'button', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: false })) }, 'Reject')) : null));
     // The log shows what came back, in a line, so you can see what an AI was given.
-    const log = pv.log.slice(0, 10).map((a) => h('div', { class: 'small', style: 'overflow-wrap:anywhere' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}`), a.shown ? h('div', {}, a.shown) : null));
+    const log = pv.log.slice(0, 10).map((a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}`), a.shown ? h('div', {}, a.shown) : null));
     fill(pluginsSlot, h('div', { class: 'panel stack' }, h('div', { class: 'row spread' }, h('h2', {}, 'Connected apps'), h('span', { class: 'badge' }, 'Testing')),
       connectRow, tryRow, cards, pluginMsg ? h('p', { class: 'small', role: 'alert' }, pluginMsg) : null, log.length ? h('div', { class: 'label' }, 'LOG') : null, log));
   };
