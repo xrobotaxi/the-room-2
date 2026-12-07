@@ -3215,6 +3215,7 @@ async function deleteAccountDialog(back = '') {
 // ---------- owner-only Accounts page ----------
 // Every account on the site, and a way to give an account a plan without payment (your own accounts, family, partners).
 async function renderAdmin() {
+  ensureRail();
   document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   const err = h('p', { class: 'error', role: 'alert' });
   const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading...'));
@@ -3415,16 +3416,16 @@ let railSwitching = 0; // how many such closes are still to be announced (quick 
 dialog.addEventListener('close', () => { if (railSwitching > 0) { railSwitching--; return; } dialog.classList.remove('aspage'); railMark(); });
 // A page opened from the strip must not lock the strip: a modal dialog makes everything else on the screen unclickable.
 // So as a page it opens as an ordinary (non-modal) dialog, and Escape closes it by hand.
-dialog.showModal = function () { return this.classList.contains('aspage') ? this.show() : HTMLDialogElement.prototype.showModal.call(this); };
+dialog.showModal = function () { if (!this.classList.contains('aspage')) return HTMLDialogElement.prototype.showModal.call(this); this.show(); this.scrollTop = 0; document.activeElement?.blur?.(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.open && dialog.classList.contains('aspage')) dialog.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
-function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? 'apps' : 'home'))); }
+function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? 'apps' : location.pathname === '/admin' ? 'admin' : 'home'))); }
 function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); }
 function ensureRail() {
   if (!state.user?.plugins) return dropRail();
   if (railEl?.isConnected) return railMark();
-  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); const page = !['home', 'apps', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } });
+  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); const page = !['home', 'apps', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) { railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); dialog.scrollTop = 0; } } });
     b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
     item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),

@@ -2608,3 +2608,11 @@ button.approw:hover { background: rgba(127, 127, 127, .1); }
 .appshead .appicon.big { width: 56px; height: 56px; border-radius: 14px; font-size: 22px; }
 .appsmain .appform { max-width: 460px; }
 @media (max-width: 800px) { .applist.two { grid-template-columns: minmax(0, 1fr); } }
+
+/* Pages opened from the icon strip use the width of the screen: cards sit in columns instead of one narrow stack. */
+dialog.aspage { height: auto; }
+dialog.aspage > .dlg { max-width: 1240px; padding-bottom: 56px; }
+dialog.aspage > .dlg:has(> .themecard) { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; align-items: stretch; }
+dialog.aspage > .dlg:has(> .themecard) > :not(.themecard) { grid-column: 1 / -1; }
+dialog.aspage .trophylist { max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+dialog.aspage .trophylist > h3 { grid-column: 1 / -1; margin: 10px 0 0; }
