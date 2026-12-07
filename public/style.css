@@ -2643,3 +2643,11 @@ body.railui .topbar .acctbtn { transform: scale(.82); transform-origin: center; 
 dialog.aspage .searchrooms { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 18px; }
 dialog.aspage .searchres { max-height: none; overflow: visible; }
 dialog.aspage .searchrooms > .row.spread { grid-column: 1 / -1; }
+
+/* Themes: each tile carries its own switches right under it. */
+.themecell { display: flex; flex-direction: column; gap: 8px; }
+.themeopts { padding: 0 6px 6px; gap: 6px; }
+.themeopts .row { align-items: flex-start; gap: 8px; }
+.themeopts input[type=checkbox] { width: auto; flex: none; margin-top: 3px; }
+dialog.aspage > .dlg:has(.themecell) { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; align-items: start; }
+dialog.aspage > .dlg:has(.themecell) > :not(.themecell) { grid-column: 1 / -1; }
