@@ -2587,7 +2587,7 @@ dialog.aspage { position: fixed; inset: 0 0 0 56px; margin: 0; width: auto; max-
 dialog.aspage::backdrop { background: transparent; }
 dialog.aspage > .dlg { max-width: 860px; margin: 0 auto; padding: 36px 32px; }
 dialog.aspage > .dlg > h2:first-child { font-size: 28px; }
-img.appicon { object-fit: contain; padding: 8px; box-sizing: border-box; background: #fff; }
+img.appicon { object-fit: contain; padding: 8px; box-sizing: border-box; background: #000; border: 1px solid rgba(255, 255, 255, .14); }
 
 dialog.aspage { z-index: 38; }
 
@@ -2598,7 +2598,7 @@ dialog.aspage { z-index: 38; }
 .approw.off { cursor: default; opacity: .75; }
 button.approw:hover { background: rgba(127, 127, 127, .1); }
 .approw .appicon, .appshead .appicon { width: 36px; height: 36px; flex: none; border-radius: 9px; background: rgba(127, 127, 127, .22); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
-.approw img.appicon, .appshead img.appicon { padding: 7px; background: #fff; box-sizing: border-box; object-fit: contain; }
+.approw img.appicon, .appshead img.appicon { padding: 7px; background: #000; border: 1px solid rgba(255, 255, 255, .14); box-sizing: border-box; object-fit: contain; }
 .approw .grow { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .approw .grow .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .approw .appadd { font-size: 20px; color: var(--muted); padding: 0 8px; }
