@@ -2588,3 +2588,5 @@ dialog.aspage::backdrop { background: transparent; }
 dialog.aspage > .dlg { max-width: 860px; margin: 0 auto; padding: 36px 32px; }
 dialog.aspage > .dlg > h2:first-child { font-size: 28px; }
 img.appicon { object-fit: contain; padding: 8px; box-sizing: border-box; background: #fff; }
+
+dialog.aspage { z-index: 38; }
