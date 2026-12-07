@@ -4600,7 +4600,7 @@ async function renderRoom(roomId, rooms, notice) {
 
   // Room plugins: connect an app once on your account, switch it on per room. Writes wait here for your OK.
   let pluginMsg = '';
-  const appsSlot = h('div', { class: 'quietbar' }); // sits under the message box with the room's other switches
+  const appsSlot = h('div', { class: 'qcol appscol' }); // sits under the message box with the room's other switches
   const loadPlugins = async () => {
     if (!state.user?.plugins || state.room?.id !== roomId) return;
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
@@ -4631,7 +4631,8 @@ async function renderRoom(roomId, rooms, notice) {
     if (workOpen && !workDictating && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
     drawTyping();
     neonMap(view);
-    fill(quietSlot, sharpLine(), quietLine(), themeShareLine());
+    // Two columns: the room's own switches on the left, its connected apps to their right (below them on a narrow screen).
+    fill(quietSlot, h('div', { class: 'qcol' }, sharpLine(), quietLine(), themeShareLine()), appsSlot);
     drawNeeds();
     // Calling (owner test rooms with other people in them): your own logo calls everyone, someone else's calls just them.
     const vv = view.room.voice, canCall = Boolean(vv) && view.members.length > 1;
@@ -4748,7 +4749,7 @@ async function renderRoom(roomId, rooms, notice) {
       themeSlot,
       list,
       needSlot,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, appsSlot, dimBar),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, dimBar),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now
