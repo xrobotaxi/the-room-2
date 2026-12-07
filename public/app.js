@@ -3096,47 +3096,68 @@ function textWithDiagrams(text) {
   return parts;
 }
 
-function themesDialog() {
+// The four colours that make up each look, shown as small squares under its picture.
+const THEME_COLORS = {
+  standard: ['#0d0e13', '#1b1c24', '#f4f4f6', '#c8202f'], future: ['#070b18', '#1d3a7a', '#3b82f6', '#7dd3fc'], neon: ['#2a0b45', '#ff4fa8', '#ffb347', '#22d3ee'],
+  tokyo: ['#04090f', '#14525a', '#2ec4b6', '#ffb347'], rain: ['#03090d', '#0b2430', '#fa299e', '#2ee7ff'], matrix: ['#000000', '#021a0a', '#00a82b', '#00ff41'],
+  heroes: ['#08080a', '#48484d', '#c9c9c9', '#ff2b2b'], hiphop: ['#05060a', '#3a2010', '#8a4a14', '#c9a227'], horror: ['#060506', '#3a0d10', '#e8a24a', '#e9e2d3'],
+};
+let themeSel = ''; // the theme being looked at on the Themes page (not necessarily the one in use)
+function themesDialog(show) {
   const current = packName() || (futureOn() ? 'future' : 'standard');
-  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), 'data-theme': id, onclick: () => { dialog.close(); if (locked) return upsell(title, 'theme'); endShared(); onpick(); } },
-    h('span', { class: 'swatch ' + swatch }), h('span', { class: 'grow' }, h('strong', {}, title, locked ? h('span', { class: 'muted small' }, '  (Pro)') : null, current === id ? h('span', { class: 'planbadge' }, 'On') : null), h('span', { class: 'muted small' }, sub)));
-  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Themes'),
-    h('p', { class: 'muted small' }, isPro() ? 'Pick a look for your whole room. Everyone in the room keeps their own.' : 'Themes come with Pro. Inside a Pro member\'s room you can show their theme.'),
-    card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packName()) setPack(''); if (futureOn()) document.querySelector('.futurebtn')?.click(); }), // Future is a switch of its own, so Standard turns it off too
-    card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
-    card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
-    !state.user?.beta ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
-    !state.user?.beta ? null : card('rain', 'Neon Downpour', 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', 'sw-rain', () => setPack('rain'), !isPro()),
-    onPhone() ? null : card('matrix', 'Digital Rain', 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', 'sw-matrix', () => setPack('matrix'), !isPro()),
-    !state.user?.beta ? null : card('heroes', 'Heroes (private)', 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', 'sw-heroes', () => setPack('heroes'), !isPro()),
-    !state.user?.beta ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
-    card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
-    heroesOn() ? h('div', { class: 'stack themeopts', 'data-for': 'heroes' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
-      h('div', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: heroesFx() === v ? 'primary' : '', onclick: () => { try { localStorage.setItem('hfx', v); } catch { /* storage unavailable */ } document.body.dataset.hfx = v; themesDialog(); } }, t))),
-      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hsfx', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hsfx', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Heroes sound effects (the speaker button still mutes them)')),
-      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hrumble', 'off') === 'on', onchange: (e) => { try { localStorage.setItem('hrumble', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Quiet background rumble (off unless you turn it on)')),
-      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hmusic', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hmusic', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Background music (very quiet; the speaker button and Off also silence it)'))) : null,
-    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
-  // Each theme's own switches sit right under its tile, whether or not that theme is the one showing.
-  const tick = (checked, label, onchange) => h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked, onchange }), h('span', {}, label.charAt(0).toUpperCase() + label.slice(1)));
-  const pref = (k, d, label, sync) => tick(scaresPref(k, d), label.replace(/^[A-Za-z ]+: /, (m) => (/^(Haunted Hours|Cyber Tokyo|Neon Downpour): $/.test(m) ? '' : m)), (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } sync(); });
+  const pro = isPro(), beta = Boolean(state.user?.beta);
+  const all = [
+    { id: 'standard', title: 'Standard', sub: 'The normal look. Light or dark follows the moon button.', pick: () => { if (packName()) setPack(''); if (futureOn()) document.querySelector('.futurebtn')?.click(); } }, // Future is a switch of its own, so Standard turns it off too
+    { id: 'future', title: 'Future', sub: 'Starfield, hyperspace and glowing edges.', locked: !pro, pick: () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); } },
+    { id: 'neon', title: 'Neon Coast', sub: 'Sunset sky, striped sun, palms and a neon grid. Always dark.', locked: !pro, pick: () => setPack('neon') },
+    { id: 'tokyo', title: 'Cyber Tokyo Rain', sub: 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', locked: !pro, hide: !beta, pick: () => setPack('tokyo') },
+    { id: 'rain', title: 'Neon Downpour', sub: 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', locked: !pro, hide: !beta, pick: () => setPack('rain') },
+    { id: 'matrix', title: 'Digital Rain', sub: 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', locked: !pro, hide: onPhone(), pick: () => setPack('matrix') },
+    { id: 'heroes', title: 'Heroes (private)', sub: 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', locked: !pro, hide: !beta, pick: () => setPack('heroes') },
+    { id: 'hiphop', title: 'Old School Hip Hop', sub: 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', locked: !pro, hide: !beta, pick: () => setPack('hiphop') },
+    { id: 'horror', title: 'Haunted Hours', sub: 'A dark house after midnight: fog, candlelight, grain and something watching.', locked: !pro, pick: () => setPack('horror') },
+  ].filter((t) => !t.hide);
+  if (typeof show === 'string') themeSel = show;
+  const sel = all.find((t) => t.id === themeSel) || all.find((t) => t.id === current) || all[0];
+  themeSel = sel.id;
+  const again = () => themesDialog(sel.id);
+  const onBadge = () => h('span', { class: 'planbadge' }, 'On');
+  // One switch row: the words on the left, the on/off switch on the right.
+  const tick = (checked, label, onchange) => h('label', { class: 'themeopt' }, h('span', {}, label.charAt(0).toUpperCase() + label.slice(1)), h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked, onchange }));
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } };
+  const pref = (k, d, label, sync) => tick(scaresPref(k, d), label, (e) => { store(k, e.target.checked ? 'on' : 'off'); sync(); });
   const full = horrorFx() === 'on';
   const OPTS = {
-    horror: [
-      tick(full, 'Full effects: sudden movement, flicker, a low rumble and something watching. I understand this theme can startle. Untick for the calm version.', (e) => { try { localStorage.setItem('horrorfx', e.target.checked ? 'on' : 'calm'); } catch { /* storage unavailable */ } if (horrorOn()) applyPack(); themesDialog(); }),
+    horror: () => [
+      tick(full, 'Full effects: sudden movement, flicker, a low rumble and something watching. This theme can startle. Switch off for the calm version.', (e) => { store('horrorfx', e.target.checked ? 'on' : 'calm'); if (horrorOn()) applyPack(); again(); }),
       ...(full ? [
-        tick(ouijaPref(), 'Haunted Hours: a spirit writes new messages with a Ouija planchette'.replace('Haunted Hours: ', ''), (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } }),
-        ...[['scares', true, 'Haunted Hours: extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then'], ['jscare', false, 'Haunted Hours: the jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) => pref(k, d, label, () => hauntSync(true))),
+        tick(ouijaPref(), 'A spirit writes new messages with a Ouija planchette', (e) => store('ouija', e.target.checked ? 'on' : 'off')),
+        ...[['scares', true, 'Extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Quiet breathing, whispers and creaks now and then'], ['jscare', false, 'The jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) => pref(k, d, label, () => hauntSync(true))),
         horrorOn() ? h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
           jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null) : null] : [])],
-    tokyo: [['tkfx', true, 'Extra animations (a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Rain and distant thunder sound']].map(([k, d, label]) => pref(k, d, label, () => tokyoSync(true))),
-    rain: [['rainsee', true, 'Falling rain over the whole screen'], ['rainhear', true, 'The sound of rain']].map(([k, d, label]) => pref(k, d, label, () => rainSync(true))),
+    tokyo: () => [['tkfx', true, 'Extra animations (a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Rain and distant thunder sound']].map(([k, d, label]) => pref(k, d, label, () => tokyoSync(true))),
+    rain: () => [['rainsee', true, 'Falling rain over the whole screen'], ['rainhear', true, 'The sound of rain']].map(([k, d, label]) => pref(k, d, label, () => rainSync(true))),
+    heroes: () => (heroesOn() ? [
+      h('div', { class: 'themeopt' }, h('span', {}, 'Effects. Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
+        h('span', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: 'small' + (heroesFx() === v ? ' primary' : ''), onclick: () => { store('hfx', v); document.body.dataset.hfx = v; again(); } }, t)))),
+      tick(heroesPref('hsfx', 'on') !== 'off', 'Sound effects (the speaker button still mutes them)', (e) => store('hsfx', e.target.checked ? 'on' : 'off')),
+      tick(heroesPref('hrumble', 'off') === 'on', 'Quiet background rumble', (e) => store('hrumble', e.target.checked ? 'on' : 'off')),
+      tick(heroesPref('hmusic', 'on') !== 'off', 'Background music (very quiet)', (e) => store('hmusic', e.target.checked ? 'on' : 'off'))] : [h('p', { class: 'small muted' }, 'Turn Heroes on to see its switches.')]),
   };
-  for (const tile of [...dialog.querySelectorAll('.themecard[data-theme]')]) {
-    const id = tile.dataset.theme, own = dialog.querySelector(`.themeopts[data-for="${id}"]`);
-    const opts = OPTS[id] ? h('div', { class: 'stack themeopts' }, OPTS[id]) : own;
-    const cell = h('div', { class: 'themecell' }); tile.replaceWith(cell); cell.append(tile); if (opts) cell.append(opts);
-  }
+  const opts = OPTS[sel.id] ? OPTS[sel.id]() : [];
+  const use = () => { dialog.close(); if (sel.locked) return upsell(sel.title, 'theme'); endShared(); sel.pick(); };
+  const list = all.map((t) => h('button', { type: 'button', class: 'themerow' + (t.id === sel.id ? ' on' : ''), 'data-theme': t.id, 'aria-pressed': String(t.id === sel.id), onclick: () => themesDialog(t.id) },
+    h('span', { class: 'tthumb tp-' + t.id, 'aria-hidden': 'true' }), h('span', { class: 'grow' }, t.title), current === t.id ? onBadge() : t.locked ? h('span', { class: 'muted small' }, 'Pro') : null));
+  dialog.replaceChildren(h('div', { class: 'dlg themepage' },
+    h('div', { class: 'themeside' }, h('h2', {}, 'Themes'), h('div', { class: 'themelist' }, list)),
+    h('div', { class: 'thememain stack' },
+      h('div', { class: 'tprev tp-' + sel.id, role: 'img', 'aria-label': sel.title + ' wallpaper' }),
+      h('div', { class: 'tcolors', 'aria-label': 'The colours of ' + sel.title }, (THEME_COLORS[sel.id] || []).map((c) => { const sq = h('span', { class: 'tcolor', title: c }); sq.style.background = c; return sq; }), h('span', { class: 'small muted' }, 'The colours of this look')),
+      h('div', { class: 'row spread themehead' }, h('div', { class: 'stack' }, h('h3', {}, sel.title, current === sel.id ? onBadge() : null), h('p', { class: 'muted' }, sel.sub)),
+        current === sel.id ? h('button', { type: 'button', disabled: true }, 'In use') : h('button', { type: 'button', class: 'primary', onclick: use }, sel.locked ? 'Get this theme (Pro)' : 'Use this theme')),
+      opts.length ? h('div', { class: 'themeoptlist' }, h('div', { class: 'label' }, 'OPTIONS'), opts) : null,
+      h('p', { class: 'muted small' }, pro ? 'A theme changes the look of your whole room. Everyone in the room keeps their own.' : 'Themes come with Pro. Inside a Pro member\'s room you can show their theme.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))));
   if (!dialog.open) dialog.showModal();
 }
 applyPack();
