@@ -2539,3 +2539,11 @@ body.heroes[data-hfx="full"] .hframe .ly-ash { display: block; }
 .quietbar > .qcol:first-child { flex: 1 1 300px; }
 .quietbar > .appscol { flex: 0 1 auto; max-width: 46%; }
 @media (max-width: 700px) { .quietbar > .appscol { max-width: 100%; flex-basis: 100%; } }
+
+/* Room options (testing): the switches under the message box, behind one small button. */
+.quietbar .optbtn { flex: 0 0 auto; padding: 2px 6px; margin-left: -6px; }
+.quietbar .optcols { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px 40px; align-items: flex-start; }
+.quietbar .optcols > .qcol:first-child { flex: 1 1 300px; }
+.quietbar .optcols > .appscol { flex: 0 1 auto; max-width: 46%; }
+@media (max-width: 700px) { .quietbar .optcols > .appscol { max-width: 100%; flex-basis: 100%; } }
+.quietbar:has(.optbtn) { display: flex; }
