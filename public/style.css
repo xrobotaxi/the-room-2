@@ -2682,3 +2682,42 @@ body.railui.appview.heroes #app > :not(.topbar) { filter: contrast(1.06); }
 
 /* About me as a page: the picture row and the character count line up with the text box instead of running the full width. */
 dialog.aspage > .dlg.aboutpage > * { max-width: 900px; }
+
+/* Your AIs: the team page on the strip. A card per AI with its logo, status and a three-step track; smaller tiles for AIs to add. */
+.aismain { max-width: 1180px; }
+.aistats { display: flex; gap: 12px; flex-wrap: wrap; }
+.aistat { display: flex; align-items: baseline; gap: 8px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.aistat strong { font-size: 22px; }
+.aistat.good strong { color: #2fbf71; }
+.aistat.wait strong { color: #e0a13a; }
+.aigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.aigrid.small { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.aicard, .aiadd { display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; cursor: pointer; transition: border-color .12s, transform .12s; }
+.aicard { flex-wrap: wrap; }
+.aicard:hover, .aiadd:hover { border-color: var(--muted); transform: translateY(-1px); }
+.aicard > .av { width: 48px; height: 48px; }
+.aiadd { padding: 10px 12px; border-radius: 12px; }
+.aiadd > .av { width: 34px; height: 34px; }
+.aicard .grow, .aiadd .grow { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.aicard .aitrack { flex-basis: 100%; }
+.aistatus { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; }
+.aistatus i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.aistatus.good i { background: #2fbf71; }
+.aistatus.wait i { background: #e0a13a; }
+.aitrack { display: flex; align-items: center; gap: 6px; }
+.aistep { display: inline-flex; align-items: center; gap: 8px; }
+.aistep b { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; border: 1px solid var(--line); color: var(--muted); flex: none; }
+.aistep.done b { background: #2fbf71; border-color: #2fbf71; color: #06210f; }
+.aibar { flex: 1; height: 2px; min-width: 14px; background: var(--line); border-radius: 2px; }
+.aibar.done { background: #2fbf71; }
+.aitrack.words { max-width: 620px; }
+.aitrack.words .aistep { font-size: 14px; }
+.aitrack.words .aistep:not(.done) span { color: var(--muted); }
+.aifacts { display: grid; gap: 10px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.aifact { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: baseline; }
+.aiways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; max-width: 760px; }
+.aiway { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 4px; }
+.aismain .appshead > .av { width: 56px; height: 56px; flex: none; }
+.aiback { align-self: flex-start; }
+.appbadge.wait { color: #e0a13a; border-color: rgba(224, 161, 58, .5); }
+@media (max-width: 640px) { .aifact { grid-template-columns: 1fr; gap: 2px; } }

@@ -3430,10 +3430,11 @@ const RAIL_ICONS = {
   trophies: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3M12 13v4M9 20h6"/>',
   plan: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',
   about: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.600-6 8-6s8 2 8 6"/>',
+  ais: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4.500V8M9.500 13h.01M14.500 13h.01M9.500 16h5M3 12.500v3M21 12.500v3"/><circle cx="12" cy="3.500" r="1"/>',
   usage: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
   admin: '<path d="M12 3l8 3v6c0 4.500-3.400 8-8 9-4.600-1-8-4.500-8-9V6z"/>',
 };
-let railEl = null, appsPageEl = null;
+let railEl = null, appsPageEl = null, appsPageKey = 'apps'; // one full page at a time sits beside the strip: Connected apps or Your AIs
 // What an icon opens fills the space beside the strip like a page, instead of a small box in the middle. It goes back to a box when closed.
 // Switching from one page to the next closes the dialog first; that close is announced a moment later, and must not undo the page that is opening.
 let railSwitching = 0; // how many such closes are still to be announced (quick clicks can stack them)
@@ -3444,16 +3445,17 @@ dialog.showModal = function () { if (!this.classList.contains('aspage')) return 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.open && dialog.classList.contains('aspage')) dialog.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
-function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? 'apps' : location.pathname === '/admin' ? 'admin' : 'home'))); }
+function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? appsPageKey : location.pathname === '/admin' ? 'admin' : 'home'))); }
 function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); document.body.style.removeProperty('--railtop'); }
 function ensureRail() {
   if (!state.user?.plugins) return dropRail();
   if (railEl?.isConnected) { railMark(); return setTimeout(railTop, 0); }
-  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps') closeAppsPage(); const page = !['home', 'apps', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) { railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); dialog.scrollTop = 0; } } });
+  const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps' && key !== 'ais') closeAppsPage(); const page = !['home', 'apps', 'ais', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'ais', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) { railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); dialog.scrollTop = 0; } } });
     b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
     item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),
     item('search', 'Search all rooms', searchDialog),
+    item('ais', 'Your AIs: set up and manage', openAisPage),
     item('apps', 'Connected apps', openAppsPage),
     item('settings', 'Settings', settingsDialog),
     item('themes', 'Themes', themesDialog),
@@ -3481,6 +3483,84 @@ function appIcon(name, extra = '') {
   const hit = APP_ICONS.find(([re]) => re.test(name));
   return hit ? h('img', { class: 'appicon' + extra, src: `/logos/apps/${hit[1]}.svg`, alt: '' }) : h('span', { class: 'appicon' + extra, 'aria-hidden': 'true' }, name.slice(0, 1));
 }
+// Your AIs as a page: the team you have set up, and every AI you could add. Each one opens its own page with what it
+// needs and where its setup stands. The setting up itself is the same steps as Connect an AI in a room.
+async function openAisPage() {
+  closeAppsPage();
+  let detail = null; // { agent } or { provider }
+  const main = h('div', { class: 'appsmain aismain' });
+  const me = h('section', { class: 'appspage', 'aria-label': 'Your AIs' }, main);
+  appsPageKey = 'ais'; appsPageEl = me; document.body.append(me); railMark();
+  const prov = (id) => state.providers.find((p) => p.id === id);
+  const keyKind = (a) => Boolean(prov(a.provider)?.api);
+  // Where one AI's setup stands, as three steps: added, connected, and one-click summon where that AI has it.
+  const stepsOf = (a) => { const p = prov(a.provider), one = p && !p.api && p.one_click?.status !== 'none';
+    return [['Added', true], [keyKind(a) ? 'Key saved' : 'Connected', a.connected], ...(one ? [['One-click summon', Boolean(a.armed?.length)]] : [])]; };
+  const track = (a, words) => h('div', { class: 'aitrack' + (words ? ' words' : '') }, ...stepsOf(a).flatMap(([label, done], i) => [i ? h('i', { class: 'aibar' + (done ? ' done' : '') }) : null,
+    h('span', { class: 'aistep' + (done ? ' done' : ''), title: label + (done ? ': done' : ': not yet') }, h('b', {}, done ? '✓' : String(i + 1)), words ? h('span', {}, label) : null)]).filter(Boolean));
+  const statusOf = (a) => (!a.connected ? ['wait', keyKind(a) ? 'Needs its API key' : 'Setup not finished'] : ['good', 'Ready to summon']);
+  const seen = (a) => (a.last_seen ? 'Last heard from ' + new Date(a.last_seen).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Has not called in yet');
+  const back = () => h('button', { type: 'button', class: 'quiet small linkish aiback', onclick: () => { detail = null; draw(); } }, '‹  Your AIs');
+  const guideLink = (p) => (p?.guide ? h('a', { href: p.guide.url, target: '_blank', rel: 'noopener' }, `Open the full ${p.name} guide (new tab)`) : null);
+  const fact = (k, v) => (v ? h('div', { class: 'aifact' }, h('span', { class: 'muted small' }, k), h('span', {}, v)) : null);
+  async function draw() {
+    if (appsPageEl !== me) return;
+    let agents = [];
+    try { agents = (await api('GET', '/api/connections')).agents || []; } catch { /* shown as an empty team */ }
+    if (appsPageEl !== me) return;
+    const again = () => draw();
+    if (detail?.agent) { // one of your AIs
+      const a = agents.find((x) => x.id === detail.agent); if (!a) { detail = null; return draw(); }
+      const p = prov(a.provider), [cls, words] = statusOf(a), one = p && !p.api && p.one_click?.status !== 'none';
+      return fill(main, back(),
+        h('div', { class: 'appshead' }, avatar(a.label, 'ai', a.provider), h('div', { class: 'grow' }, h('h1', {}, a.label), h('p', { class: 'muted' }, a.provider_name + (p?.vendor && !p.api ? ' · ' + p.vendor : ''))), h('span', { class: 'appbadge ' + cls }, words)),
+        track(a, true),
+        h('div', { class: 'aifacts' }, fact('Kind', keyKind(a) ? 'Runs on an API key. Starts fresh each time, with no memory of you.' : 'Your own assistant, with its memory of you.'), fact('Activity', seen(a)), a.connected && a.connector ? fact('Connection', connectorLine(a)) : null),
+        h('h3', {}, 'What to do next'),
+        !a.connected ? h('p', {}, keyKind(a) ? 'Save its API key to finish.' : 'It has been added, but the assistant has not called in yet. Finish the steps to connect it.')
+          : one && !a.armed?.length ? h('p', {}, `${a.label} is ready. With one-click summon on, pressing Summon brings it in without you pasting anything.`)
+            : h('p', {}, `Nothing. Open a room and press Summon to bring ${a.label} in.`),
+        h('div', { class: 'row' },
+          !a.connected ? h('button', { type: 'button', class: 'primary', onclick: () => openSetup({ agent: a, refresh: again }) }, 'Finish setup') : null,
+          a.connected && one && !a.armed?.length ? h('button', { type: 'button', class: 'primary', onclick: () => openOneClick(a, again) }, 'Turn on one-click summon') : null,
+          h('button', { type: 'button', onclick: () => openManage(a, again) }, 'Manage (rename, new link, remove)')),
+        guideLink(p) ? h('p', { class: 'small' }, guideLink(p)) : null);
+    }
+    if (detail?.provider) { // an AI you could add
+      const p = prov(detail.provider); if (!p) { detail = null; return draw(); }
+      const v = state.providers.find((x) => x.pair === p.id);
+      return fill(main, back(),
+        h('div', { class: 'appshead' }, avatar(p.name, 'ai', p.id), h('div', { class: 'grow' }, h('h1', {}, p.name), h('p', { class: 'muted' }, p.vendor)), h('span', { class: 'appbadge' }, 'Not added yet')),
+        p.guide ? h('div', { class: 'aifacts' }, fact('What you need', p.guide.plan), fact('Where you add it', p.guide.where), p.guide.checked ? fact('Guide last checked', p.guide.checked) : null)
+          : h('p', { class: 'muted' }, 'Any assistant that can use a custom connector (MCP). You get a private link to paste into it.'),
+        h('h3', {}, 'Two ways to bring it in'),
+        h('div', { class: 'aiways' },
+          h('div', { class: 'aiway' }, h('strong', {}, 'With its memory'), h('p', { class: 'small muted' }, `Your own ${p.name}, the one that already knows you. You paste one private link into it, once. 2Bot2 never sees your password for it.`)),
+          v ? h('div', { class: 'aiway' }, h('strong', {}, 'API key, no memory'), h('p', { class: 'small muted' }, 'Starts fresh every time. Uses your own API key, and the vendor bills your account.')) : null),
+        h('p', { class: 'small muted' }, 'Nothing is created until you confirm on the next screen.'),
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => openSetup({ provider: p, refresh: again }) }, `Set up ${p.name}`)),
+        h('p', { class: 'small' }, guideLink(p), p.signup ? [guideLink(p) ? '  ·  ' : '', h('a', { href: p.signup, target: '_blank', rel: 'noopener noreferrer' }, p.signup_text || `No ${p.name} account yet? Create one`)] : null));
+    }
+    // The front page: your team first, then everything you could add.
+    const ready = agents.filter((a) => a.connected).length, todo = agents.length - ready;
+    const have = new Set(agents.map((a) => prov(a.provider)?.pair || a.provider));
+    const more = state.providers.filter((p) => !p.pair && !have.has(p.id) && p.id !== 'other'), other = prov('other');
+    const stat = (n, label, cls = '') => h('div', { class: 'aistat ' + cls }, h('strong', {}, String(n)), h('span', { class: 'small muted' }, label));
+    const mine = (a) => { const [cls, words] = statusOf(a);
+      return h('button', { type: 'button', class: 'aicard', onclick: () => { detail = { agent: a.id }; draw(); } }, avatar(a.label, 'ai', a.provider),
+        h('span', { class: 'grow' }, h('strong', {}, a.label), h('span', { class: 'small muted' }, keyKind(a) ? 'API key, no memory' : 'With its memory'), h('span', { class: 'small aistatus ' + cls }, h('i', {}), words)), track(a)); };
+    const add = (p) => h('button', { type: 'button', class: 'aiadd', onclick: () => { detail = { provider: p.id }; draw(); } }, avatar(p.name, 'ai', p.id), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'small muted' }, p.vendor)), h('span', { class: 'appadd', 'aria-hidden': 'true' }, '+'));
+    fill(main, h('h1', {}, 'Your AIs'),
+      h('p', { class: 'muted' }, 'Set an AI up once here and you can summon it into any room. Each one keeps its own account and its own memory of you.'),
+      h('div', { class: 'aistats' }, stat(ready, ready === 1 ? 'ready to summon' : 'ready to summon', 'good'), todo ? stat(todo, todo === 1 ? 'setup to finish' : 'setups to finish', 'wait') : null, stat(more.length + (other ? 1 : 0), 'more you can add')),
+      h('h3', {}, 'Your team'),
+      agents.length ? h('p', { class: 'small muted' }, 'The dots under each AI show its setup: added, connected, and one-click summon where that AI has it. Click an AI to open its page.') : null,
+      agents.length ? h('div', { class: 'aigrid' }, agents.map(mine)) : h('p', { class: 'muted' }, 'No AIs yet. Pick one below to set it up. It takes a few minutes, once.'),
+      h('h3', {}, agents.length ? 'Add another' : 'Pick your first AI'),
+      h('div', { class: 'aigrid small' }, more.map(add), other ? add(other) : null));
+  }
+  draw();
+}
 // Connected apps as a page: a short menu on the left, cards on the right.
 // Shown as Coming soon until the app is in the catalog (the Google ones appear once Google sign-in is set up for apps).
 const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Dropbox', 'A folder made for 2Bot2. Saving a file waits for your OK.'], ['Etsy', 'See your shop and its listings.']];
@@ -3488,7 +3568,7 @@ async function openAppsPage(note = '') {
   closeAppsPage();
   let tab = 'out', detail = null, msg = typeof note === 'string' ? note : '';
   const side = h('div', { class: 'appsside' }), main = h('div', { class: 'appsmain' });
-  appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
+  appsPageKey = 'apps'; appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
   document.body.append(appsPageEl); railMark();
   const badge = (t, cls = '') => h('span', { class: 'appbadge ' + cls }, t);
   // An AI that signed in shows the same black and white logo it has everywhere else on the site.
@@ -5039,7 +5119,7 @@ function stepsList(steps, forms = {}) {
     s.form && forms[s.form] ? forms[s.form]() : null)));
 }
 
-async function openSetup({ agent = null, refresh }) {
+async function openSetup({ agent = null, refresh, provider = null }) {
   let chosen = agent ? state.providers.find((p) => p.id === agent.provider) : null;
   const err = h('p', { class: 'error', role: 'alert' });
   const body = h('div', { class: 'dlg stack' });
@@ -5048,7 +5128,7 @@ async function openSetup({ agent = null, refresh }) {
   const stop = () => { clearInterval(poll); poll = null; };
   dialog.addEventListener('close', () => { stop(); refresh(); }, { once: true });
 
-  function choose() {
+  function choose(first = null) {
     let busy = false;
     const start = async (p) => {
       if (busy) return;
@@ -5097,6 +5177,7 @@ async function openSetup({ agent = null, refresh }) {
       h('p', { class: 'muted' }, 'Pick the assistant you already use. It keeps its own memory of you; 2Bot2 never sees your password for it.'),
       grid, err,
       h('div', { class: 'row' }, h('button', { onclick: () => dialog.close() }, 'Cancel')));
+    if (first) pick(first); // opened from an AI's own page: go straight to that AI
   }
 
   function apiKeyForm(created, next) {
@@ -5184,7 +5265,7 @@ async function openSetup({ agent = null, refresh }) {
   if (agent) {
     // The private link is shown only once, so finishing setup later means making a new one.
     try { steps(await post(`/api/connections/${agent.id}/new-link`)); } catch (ex) { body.replaceChildren(h('p', { class: 'error' }, ex.message)); }
-  } else choose();
+  } else choose(provider);
   if (!dialog.open) dialog.showModal();
 }
 
