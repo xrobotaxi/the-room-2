@@ -31,7 +31,7 @@ export function guidePage(slug, site) {
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28"> 2Bot2</a>
+  <a class="brand" href="/"><span class="logo" aria-hidden="true"><span><span></span></span></span> 2Bot2</a>
   <nav aria-label="Pages"><a href="/pricing">Pricing</a><a href="/docs" aria-current="page">Setup guide</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
 </header>
 <main>
