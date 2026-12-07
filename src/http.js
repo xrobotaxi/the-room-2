@@ -387,7 +387,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     }
     if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
     if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));
-    if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog({ api: core.apiEnabled(user) }), on_call_message: ON_CALL_MESSAGE });
+    if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog({ api: core.apiEnabled(user), tester: core.pluginsOn(user) }), on_call_message: ON_CALL_MESSAGE });
     if (is('GET', 'rooms')) return send(res, 200, { rooms: core.listRooms(user) });
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
     if (is('GET', 'account', 'delete-check')) return send(res, 200, { ...core.deleteCheck(user), google: google.enabled() });

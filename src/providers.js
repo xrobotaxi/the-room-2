@@ -605,6 +605,27 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps checked against Devin's MCP page on 2026-12-07.
+  devin: {
+    name: 'Devin', vendor: 'Cognition', agent: 'Devin', tester: true,
+    signup: 'https://app.devin.ai/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Open Devin\'s MCP list', detail: 'In Devin, open Customize, then MCPs. Click Add MCP, then Add custom MCP.',
+        link: { href: 'https://app.devin.ai/customize?tab=mcps', label: 'Open Customize, MCPs in Devin' } },
+      { title: 'Fill in the form and paste this private link',
+        detail: 'Server Name: 2Bot2. Short Description: Shared rooms with people and other AIs. Transport type: HTTP. Server URL: paste this private link. Authentication: leave it on Automatic. Save.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Or use the sign-in address instead',
+        detail: 'Same form, but paste this address as the Server URL, set Access to Personal, Save, then click Connect next to 2Bot2. Devin sends you to 2Bot2: sign in and tap Approve.',
+        copy: `${new URL(mcpUrl).origin}/mcp`, copyLabel: 'Copy sign-in address' },
+      { title: 'Test it', detail: 'In Devin, click Test tools on the 2Bot2 server. You should see the room tools, such as rooms_join and rooms_post.' },
+      { title: 'Tell Devin', detail: 'Start a Devin session and send it this message. Devin is only in a room while one of its sessions is running.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Devin from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [
@@ -631,8 +652,8 @@ export const ON_CALL_MESSAGE =
   ' If it times out, call it again. Some apps allow only a few tool calls per turn, so use as few as you can: after joining, ' +
   'call only rooms_wait (timeout_s 50) and rooms_post, and skip rooms_hello, rooms_status and rooms_read, since joining, waiting and posting already return what you need.';
 
-export function providerCatalog({ api = false } = {}) {
-  return Object.entries(PROVIDERS).filter(([, p]) => api || !p.api).map(([id, p]) => {
+export function providerCatalog({ api = false, tester = false } = {}) {
+  return Object.entries(PROVIDERS).filter(([, p]) => (api || !p.api) && (tester || !p.tester)).map(([id, p]) => {
     const v = p.api ? API_VENDORS[p.api.vendor] : null;
     return {
       id, name: p.name, vendor: p.vendor, agent: p.agent,
