@@ -680,6 +680,7 @@ const BTN_ICONS = {
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   spark: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/><path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  cup: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3M12 13v4M9 20h6"/>',
   link: '<path d="M9 15l6-6"/><path d="M11 6l.463-.536a5 5 0 0 1 7.071 7.072l-.534.464"/><path d="M13 18l-.397.534a5.068 5.068 0 0 1-7.127 0 4.972 4.972 0 0 1 0-7.071l.524-.463"/>',
 };
 const btnIcon = (name) => {
@@ -2173,6 +2174,21 @@ function trophiesDialog() {
     h('p', { class: 'muted small' }, `Every theme has its own: ${Object.keys(TROPHY_THEMES).filter(trophyVisible).map((k) => TROPHY_THEMES[k]).join(', ')}. Some are hidden.`),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
   const mine = state.user.trophies || {}, got = TV().filter((t) => mine[t.id]).length;
+  if (state.user?.plugins) { // the trophy case: earned ones as medals on a shelf, then what is left to earn
+    const all = TV(), won = all.filter((t) => mine[t.id]).sort((x, y) => new Date(mine[y.id]) - new Date(mine[x.id]));
+    const todo = all.filter((t) => !mine[t.id] && !t.secret), hidden = all.filter((t) => !mine[t.id] && t.secret);
+    const medal = (t) => h('div', { class: 'tmedal' }, h('span', { class: 'tmedalring' }, btnIcon('cup')), h('strong', {}, t.name), h('span', { class: 'muted small' }, TROPHY_THEMES[t.theme]), h('span', { class: 'small tgold' }, ago(mine[t.id])));
+    const row = (t) => h('div', { class: 'ttodo' }, btnIcon('lock'), h('span', { class: 'grow' }, h('strong', {}, t.name), h('span', { class: 'muted small' }, t.hint)), h('span', { class: 'muted small ttheme' }, TROPHY_THEMES[t.theme]));
+    dialog.replaceChildren(h('div', { class: 'dlg stack trophypage' },
+      h('div', { class: 'row spread' }, h('div', { class: 'stack' }, h('h2', {}, 'Trophies'), h('p', { class: 'muted small' }, 'Each theme has its own. You earn a trophy while you are in that theme. Some are hidden.')),
+        h('div', { class: 'ttotal', 'aria-label': `${got} of ${all.length} earned` }, h('strong', {}, String(got)), h('span', {}, '/' + all.length), h('em', {}, 'earned'))),
+      h('div', { class: 'tcase' }, h('div', { class: 'label' }, 'YOUR TROPHY CASE'),
+        won.length ? h('div', { class: 'tshelf' }, won.map(medal)) : h('p', { class: 'muted' }, 'Nothing here yet. Turn on a theme and look around to earn your first one.')),
+      todo.length ? h('div', { class: 'stack' }, h('div', { class: 'label' }, 'STILL TO EARN'), h('div', { class: 'ttodolist' }, todo.map(row))) : null,
+      hidden.length ? h('div', { class: 'thidden' }, btnIcon('lock'), h('span', {}, h('strong', {}, hidden.length === 1 ? '1 hidden trophy' : hidden.length + ' hidden trophies'), hidden.length === 1 ? ' is out there. ' : ' are out there. ', 'Clues: ', hidden.map((t) => t.hint).join(' · '))) : null,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => document.querySelector('.railbtn[data-key=themes]')?.click() }, 'Open Themes'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+    if (!dialog.open) dialog.showModal(); return;
+  }
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `Trophies  ${got}/${TV().length}`),
     h('p', { class: 'muted small' }, 'Each theme has its own. You earn a trophy while you are in that theme. Some are hidden.'),
     h('div', { class: 'stack trophylist' }, Object.keys(TROPHY_THEMES).filter(trophyVisible).flatMap((th) => [

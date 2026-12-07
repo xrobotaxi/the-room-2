@@ -2843,3 +2843,19 @@ dialog.aspage .themelist { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 dialog.aspage .thememain { padding: 30px 40px; max-width: 980px; gap: 16px; }
 @media (max-width: 760px) { dialog.aspage > .dlg.themepage { grid-template-columns: minmax(0, 1fr); } dialog.aspage .themeside { border-right: 0; border-bottom: 1px solid var(--line); padding: 16px 12px; } dialog.aspage .themelist { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } dialog.aspage .thememain { padding: 18px 16px; } .themehead { flex-direction: column; }
   .themerow { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px; font-size: 12px; text-align: center; position: relative; } .themerow .tthumb { width: 100%; height: auto; aspect-ratio: 16 / 9; } .themerow .grow { white-space: normal; line-height: 1.25; } .themerow .planbadge { position: absolute; top: 10px; right: 10px; } }
+
+/* Trophies as a trophy case: earned ones as gold medals on a shelf, then what is left to earn. */
+dialog.aspage > .dlg.trophypage { max-width: 1040px; }
+.trophypage h2 { margin: 0; } .trophypage .row.spread { align-items: flex-start; }
+.ttotal { text-align: right; line-height: 1; flex: none; } .ttotal strong { font-size: 32px; } .ttotal span { font-size: 18px; color: var(--muted); } .ttotal em { display: block; font-style: normal; font-size: 12px; color: var(--muted); margin-top: 5px; }
+.tcase { border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px 22px; background: color-mix(in srgb, var(--ink) 4%, transparent); display: grid; gap: 16px; }
+.tshelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 22px 12px; }
+.tmedal { display: grid; justify-items: center; text-align: center; gap: 3px; } .tmedal strong { margin-top: 8px; font-size: 14px; }
+.tmedalring { width: 74px; height: 74px; border-radius: 50%; border: 2px solid #e0b040; background: radial-gradient(circle at 35% 30%, #3a2f12, #17140c); color: #e0b040; display: flex; align-items: center; justify-content: center; }
+.tmedalring svg { width: 34px; height: 34px; } .tgold { color: #b8860b; } :root[data-theme="dark"] .tgold, body.railui.appview .tgold { color: #e0b040; }
+.ttodolist { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.ttodo { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.ttodo .bicon, .thidden .bicon { color: var(--muted); flex: none; } .ttodo .bicon svg, .thidden .bicon svg { width: 18px; height: 18px; display: block; }
+.ttodo .grow { display: grid; gap: 2px; min-width: 0; } .ttodo strong { font-size: 14px; } .ttodo .ttheme { flex: none; max-width: 90px; text-align: right; }
+.thidden { display: flex; align-items: flex-start; gap: 10px; padding: 13px 16px; border: 1px dashed var(--line); border-radius: 11px; color: var(--muted); font-size: 13.5px; } .thidden strong { color: var(--ink); }
+@media (max-width: 760px) { .tshelf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tcase { padding: 16px 12px 18px; } .ttodo .ttheme { display: none; } }
