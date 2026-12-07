@@ -173,7 +173,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     const push = (e) => { if (open && !res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
     // Events the page acts on directly pass through; everything else just tells it to refresh.
     // Every event first checks the person is still a member: someone removed from the room stops getting anything.
-    const PASS = new Set(['message', 'message_edited', 'message_deleted', 'room', 'voice']);
+    const PASS = new Set(['message', 'message_edited', 'message_deleted', 'room', 'voice', 'plugins']);
     const onRoom = (e) => {
       if (!open) return;
       if (!core.isMember(user.id, room.id)) { push({ type: 'removed' }); stop(); return; }
