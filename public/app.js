@@ -2951,34 +2951,45 @@ function recapDialog(roomId, addToNotes, onDone) {
 function searchDialog() {
   if (!isPro()) return upsell('Search across rooms');
   const input = h('input', { type: 'search', placeholder: 'Search every room you are in', 'aria-label': 'Search messages', maxlength: 100, autocomplete: 'off' });
-  const list = h('div', { class: 'searchres stack' }, h('p', { class: 'muted small' }, 'Type at least 2 letters.'));
+  const hint = (t) => h('p', { class: 'muted small' }, t);
+  const count = h('div', { class: 'searchcount small muted', role: 'status' });
+  const list = h('div', { class: 'searchres stack' }, hint('Type at least 2 letters.'));
   let timer = null, seq = 0;
   // Which rooms to look in: all ticked to start with. Untick the ones you do not want.
   const picks = new Map(); // room id -> checkbox
+  const tally = h('span', { class: 'small muted' });
   const roomsBox = h('div', { class: 'searchrooms' }, h('span', { class: 'muted small' }, 'Loading your rooms…'));
-  const run = () => input.dispatchEvent(new Event('input'));
+  const setTally = () => { tally.textContent = picks.size ? `${[...picks.values()].filter((c) => c.checked).length} of ${picks.size}` : ''; };
+  const run = () => { setTally(); input.dispatchEvent(new Event('input')); };
+  const setAll = (on) => () => { picks.forEach((c) => { c.checked = on; }); run(); };
   api('GET', '/api/rooms').then(({ rooms }) => {
     const row = (r) => { const cb = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Search ' + r.name, onchange: run }); picks.set(r.id, cb); return h('label', { class: 'checkrow small' }, cb, h('span', {}, r.name)); };
-    const all = h('button', { type: 'button', class: 'quiet small', onclick: () => { const on = [...picks.values()].some((c) => !c.checked); picks.forEach((c) => { c.checked = on; }); run(); } }, 'All / none');
-    fill(roomsBox, h('div', { class: 'row spread' }, h('span', { class: 'muted small' }, 'Rooms to search'), rooms.length > 1 ? all : null), rooms.map(row));
+    fill(roomsBox, rooms.map(row), rooms.length > 1 ? h('div', { class: 'row searchall' }, h('button', { type: 'button', class: 'small', onclick: setAll(true) }, 'Select all'), h('button', { type: 'button', class: 'small', onclick: setAll(false) }, 'Clear')) : null);
+    setTally();
   }).catch(() => fill(roomsBox));
   const mark = (text, q) => { const out = [], low = text.toLowerCase(), ql = q.toLowerCase(); let i = 0; for (let j = low.indexOf(ql); j >= 0; j = low.indexOf(ql, i)) { out.push(text.slice(i, j), h('mark', {}, text.slice(j, j + q.length))); i = j + q.length; } out.push(text.slice(i)); return out; };
   input.addEventListener('input', () => {
     clearTimeout(timer); const q = input.value.trim();
-    if (q.length < 2) { fill(list, h('p', { class: 'muted small' }, 'Type at least 2 letters.')); return; }
+    if (q.length < 2) { count.textContent = ''; fill(list, hint('Type at least 2 letters.')); return; }
     timer = setTimeout(async () => {
       const mine = ++seq;
       try {
         const chosen = [...picks].filter(([, c]) => c.checked).map(([id]) => id);
-        if (picks.size && !chosen.length) { fill(list, h('p', { class: 'muted small' }, 'Tick at least one room to search.')); return; }
+        if (picks.size && !chosen.length) { count.textContent = ''; fill(list, hint('Tick at least one room to search.')); return; }
         const { results } = await post('/api/search', { q, rooms: picks.size ? chosen : undefined }); if (mine !== seq) return;
+        fill(count, h('strong', {}, `${results.length} ${results.length === 1 ? 'result' : 'results'}`), ` for "${q}"`);
         fill(list, results.length ? results.map((r) => h('a', { class: 'sres', href: '/room/' + r.room_id, onclick: (e) => { e.preventDefault(); dialog.close(); go('/room/' + r.room_id); } },
-          h('span', { class: 'sresmeta' }, h('strong', {}, r.room), ' · ', r.from, ' · ', ago(r.at)), h('span', { class: 'sressnip' }, mark(r.snippet, q))))
-          : h('p', { class: 'muted small' }, 'Nothing found.'));
-      } catch (ex) { fill(list, h('p', { class: 'error' }, ex.message)); }
+          h('span', { class: 'sresmeta' }, h('strong', {}, r.room), h('span', { class: 'muted' }, `${r.from} · ${ago(r.at)}`)), h('span', { class: 'sressnip' }, mark(r.snippet, q))))
+          : hint('Nothing found. Try another word, or tick more rooms.'));
+      } catch (ex) { count.textContent = ''; fill(list, h('p', { class: 'error' }, ex.message)); }
     }, 300);
   });
-  dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Search all rooms'), input, roomsBox, list, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'))));
+  const bar = h('label', { class: 'searchbar' }, h('span', { class: 'searchico', 'aria-hidden': 'true' }), input);
+  bar.firstChild.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
+  // Two parts: the rooms to look in, and the search itself. As a page they sit side by side; in the small window they stack.
+  dialog.replaceChildren(h('div', { class: 'dlg searchpage' },
+    h('div', { class: 'searchside' }, h('div', { class: 'row spread searchsidehead' }, h('strong', {}, 'Rooms'), tally), roomsBox),
+    h('div', { class: 'searchmain stack' }, h('h2', {}, 'Search all rooms'), bar, count, list, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')))));
   if (!dialog.open) dialog.showModal();
   input.focus();
 }

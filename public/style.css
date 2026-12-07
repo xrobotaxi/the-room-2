@@ -2751,3 +2751,34 @@ body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):
 
 /* With the strip, the Setup guide link leaves the top bar: Your AIs links each AI's guide, and the rooms panel still links the whole guide. */
 body.railui .topbar .tablink { display: none; }
+
+/* Search: the rooms to look in on one side, the search bar and results on the other. In the small window the two parts stack. */
+.searchpage { display: flex; flex-direction: column-reverse; gap: 14px; }
+.searchsidehead { padding: 0 2px 6px; }
+.searchall { gap: 8px; padding-top: 8px; }
+.searchall button { flex: 1; }
+.searchbar { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.searchbar:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.searchico { display: inline-flex; color: var(--muted); flex: none; }
+.searchbar input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; box-shadow: none; padding: 0; font-size: 17px; font-weight: 500; color: inherit; }
+.searchcount:empty { display: none; }
+.searchcount strong { color: var(--ink); }
+.searchpage .sres { gap: 5px; padding: 13px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.searchpage .sres:hover { border-color: var(--muted); }
+.searchpage .sresmeta { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; }
+.searchpage .sresmeta .muted { font-size: 12.5px; }
+.searchpage .sressnip { font-size: 15px; line-height: 1.45; }
+.searchpage mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; padding: 0 3px; border-radius: 3px; }
+dialog.aspage > .dlg.searchpage { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 0; padding: 0; max-width: none; min-height: 100%; align-items: stretch; }
+dialog.aspage .searchside { border-right: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent); padding: 24px 14px; }
+dialog.aspage .searchmain { padding: 28px 36px; max-width: 900px; gap: 16px; }
+dialog.aspage .searchpage .searchrooms { display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; }
+dialog.aspage .searchpage .searchrooms .checkrow { min-height: 30px; padding: 0 8px; border-radius: 8px; }
+dialog.aspage .searchpage .searchrooms .checkrow:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+dialog.aspage .searchpage .searchrooms .checkrow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.aspage .searchsidehead { padding: 0 8px 8px; }
+dialog.aspage .searchall { padding: 12px 8px 0; }
+@media (max-width: 760px) { dialog.aspage > .dlg.searchpage { grid-template-columns: minmax(0, 1fr); } dialog.aspage .searchside { order: 2; border-right: 0; border-top: 1px solid var(--line); } dialog.aspage .searchmain { padding: 20px 16px; } }
+.searchpage .searchbar input[type=search] { background: transparent; border: 0; box-shadow: none; padding: 0; min-height: 0; }
+.searchpage .searchrooms input[type=checkbox] { accent-color: var(--accent); }
+dialog.aspage .searchmain h2 { font-size: 24px; margin: 0; }
