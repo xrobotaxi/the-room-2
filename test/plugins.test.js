@@ -12,6 +12,7 @@ let app, base, dataDir;
 const GOOD = 'github_pat_' + 'A'.repeat(40);
 const ghCalls = []; const ghIssues = [{ number: 1, title: 'First issue', state: 'open', user: { login: 'ed' }, comments: 0, updated_at: '2026-12-01', body: 'Body one' }];
 const gCalls = [];
+const ghBranches = { main: 'm1' }, ghTrees = [], ghCommits = [], ghPulls = [];
 async function fakeGitHub(url, opts = {}) {
   const u = new URL(url);
   if (u.host !== 'api.github.com') { // Google, ElevenLabs, Higgsfield
@@ -32,7 +33,21 @@ async function fakeGitHub(url, opts = {}) {
   if (opts.headers?.authorization !== 'Bearer ' + GOOD) return { status: 401, text: '{}' };
   const m = opts.method || 'POST', p = u.pathname;
   if (!p.startsWith('/repos/ed/work')) return { status: 404, text: '{}' };
-  if (m === 'GET' && p === '/repos/ed/work') return { status: 200, text: JSON.stringify({ full_name: 'ed/work', private: true }) };
+  if (m === 'GET' && p === '/repos/ed/work') return { status: 200, text: JSON.stringify({ full_name: 'ed/work', private: true, default_branch: 'main' }) };
+  // Code: branches, commits and pull requests.
+  const J = (o, status = 200) => ({ status, text: JSON.stringify(o) });
+  if (m === 'GET' && p.startsWith('/repos/ed/work/git/ref/heads/')) { const b = decodeURIComponent(p.split('/heads/')[1]); return ghBranches[b] ? J({ object: { sha: ghBranches[b] } }) : { status: 404, text: '{}' }; }
+  if (m === 'POST' && p === '/repos/ed/work/git/refs') { const b = JSON.parse(opts.body); ghBranches[b.ref.replace('refs/heads/', '')] = b.sha; return J({}, 201); }
+  if (m === 'GET' && p.startsWith('/repos/ed/work/git/commits/')) return J({ tree: { sha: 'tree-of-' + p.split('/').pop() } });
+  if (m === 'POST' && p === '/repos/ed/work/git/trees') { ghTrees.push(JSON.parse(opts.body)); return J({ sha: 'tree-' + ghTrees.length }, 201); }
+  if (m === 'POST' && p === '/repos/ed/work/git/commits') { ghCommits.push(JSON.parse(opts.body)); return J({ sha: 'commit-' + ghCommits.length }, 201); }
+  if (m === 'PATCH' && p.startsWith('/repos/ed/work/git/refs/heads/')) { ghBranches[decodeURIComponent(p.split('/heads/')[1])] = JSON.parse(opts.body).sha; return J({}); }
+  if (m === 'POST' && p === '/repos/ed/work/pulls') { const b = JSON.parse(opts.body); if (ghPulls.some((x) => x.head.ref === b.head)) return { status: 422, text: '{}' }; ghPulls.push({ number: 7, title: b.title, state: 'open', head: { ref: b.head }, base: b.base, body: b.body, html_url: 'https://github.com/ed/work/pull/7', user: { login: 'ed' } }); return J(ghPulls[0], 201); }
+  if (m === 'GET' && p === '/repos/ed/work/pulls') return J(ghPulls);
+  if (m === 'GET' && p === '/repos/ed/work/pulls/7') return J({ ...ghPulls[0], mergeable: true });
+  if (m === 'GET' && p === '/repos/ed/work/pulls/7/files') return J([{ filename: 'site/index.html', status: 'added', additions: 3, deletions: 0, patch: '+<h1>Hello</h1>' }]);
+  if (m === 'GET' && p === '/repos/ed/work/contents') return J([{ name: 'README.md', type: 'file', size: 12 }, { name: 'site', type: 'dir' }]);
+  if (m === 'GET' && p === '/repos/ed/work/contents/site/index.html' && u.searchParams.get('ref') === 'ai/home-page') return { status: 200, text: '<h1>Hello</h1>' };
   if (m === 'GET' && p === '/repos/ed/work/issues') return { status: 200, text: JSON.stringify(ghIssues) };
   if (m === 'GET' && p === '/repos/ed/work/issues/1') return { status: 200, text: JSON.stringify(ghIssues[0]) };
   if (m === 'GET' && p === '/repos/ed/work/contents/README.md') return { status: 200, text: 'Hello readme' };
@@ -313,4 +328,43 @@ test('ElevenLabs and Higgsfield connect with keys; a Higgsfield image costs mone
   const done = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'check_request', args: { request_id: 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff' } });
   assert.deepEqual(done.data.result.images, ['https://cdn.example.com/i.jpg']);
   assert.ok(!JSON.stringify((await ed.get('/api/plugins')).body).includes('s'.repeat(24)));
+});
+
+test('GitHub code: an AI saves a file on its own branch and opens a pull request, each after the owner\'s OK; never the main branch, never .github', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Code room' })).body.room.id;
+  const conn = (await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: GOOD } })).body.id;
+  await ed.post(`/api/rooms/${room}/plugins/${conn}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  const call = (tool, args) => bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool, args });
+  const approve = async () => { const card = (await ed.get(`/api/rooms/${room}/plugins`)).body.pending[0]; return (await ed.post(`/api/rooms/${room}/plugin-actions/${card.id}`, { approve: true })).body.status; };
+  assert.deepEqual((await call('list_files')).data.result.entries.map((e) => e.name + ':' + e.kind), ['README.md:file', 'site:folder']);
+  assert.equal((await call('save_file', { branch: 'ai/x', path: '.github/workflows/run.yml', text: 'x' })).ok, false);
+  assert.equal((await call('save_file', { branch: 'ai/x', path: '../outside.txt', text: 'x' })).ok, false);
+  assert.equal((await call('save_file', { branch: 'bad..name', path: 'a.txt', text: 'x' })).ok, false);
+  // Saving to main is asked for, the owner even approves it, and it still does not happen.
+  await call('save_file', { branch: 'main', path: 'index.html', text: 'x' });
+  assert.equal(await approve(), 'failed');
+  assert.equal(ghCommits.length, 0); assert.equal(ghBranches.main, 'm1');
+  const w = await call('save_file', { branch: 'ai/home-page', path: 'site/index.html', text: '<h1>Hello</h1>', message: 'Add the home page' });
+  assert.equal(w.data.status, 'waiting_for_approval');
+  assert.equal(ghCommits.length, 0, 'nothing is written before the OK');
+  assert.equal(await approve(), 'done');
+  assert.equal(ghBranches['ai/home-page'], 'commit-1'); assert.equal(ghBranches.main, 'm1', 'the main branch is untouched');
+  assert.deepEqual(ghTrees[0], { base_tree: 'tree-of-m1', tree: [{ path: 'site/index.html', mode: '100644', type: 'blob', content: '<h1>Hello</h1>' }] });
+  assert.match(ghCommits[0].message, /^Add the home page\n\nSaved by Claude in 2Bot2/); assert.deepEqual(ghCommits[0].parents, ['m1']);
+  assert.equal((await call('read_file', { path: 'site/index.html', branch: 'ai/home-page' })).data.result.text, '<h1>Hello</h1>');
+  // A second save lands on top of the first, on the same branch.
+  await call('save_file', { branch: 'ai/home-page', path: 'site/about.html', text: 'About' }); assert.equal(await approve(), 'done');
+  assert.deepEqual(ghCommits[1].parents, ['commit-1']);
+  await call('open_pull_request', { branch: 'main', title: 'No' }); assert.equal(await approve(), 'failed');
+  assert.equal((await call('open_pull_request', { branch: 'ai/home-page', title: 'Home page' })).data.status, 'waiting_for_approval');
+  assert.equal(ghPulls.length, 0);
+  assert.equal(await approve(), 'done');
+  assert.equal(ghPulls[0].base, 'main'); assert.equal(ghPulls[0].head.ref, 'ai/home-page');
+  assert.equal((await call('list_pull_requests')).data.result.pull_requests[0].number, 7);
+  assert.equal((await call('read_pull_request', { number: 7 })).data.result.files[0].lines, '+<h1>Hello</h1>');
+  await call('open_pull_request', { branch: 'ai/home-page', title: 'Again' }); assert.equal(await approve(), 'failed', 'a second pull request for the same branch is refused plainly');
+  assert.ok(!(await ed.get(`/api/rooms/${room}/plugins`)).body.enabled[0].tools.some((t) => /merge|delete/.test(t.name)), 'there is no tool to merge or delete');
+  assert.ok(ghCalls.every((c) => c.path.startsWith('/repos/ed/work')));
 });
