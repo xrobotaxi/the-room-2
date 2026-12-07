@@ -3059,11 +3059,11 @@ function textWithDiagrams(text) {
 
 function themesDialog() {
   const current = packName() || (futureOn() ? 'future' : 'standard');
-  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), onclick: () => { dialog.close(); if (locked) return upsell(title, 'theme'); endShared(); onpick(); } },
+  const card = (id, title, sub, swatch, onpick, locked) => h('button', { type: 'button', class: 'themecard' + (current === id ? ' on' : ''), 'data-theme': id, onclick: () => { dialog.close(); if (locked) return upsell(title, 'theme'); endShared(); onpick(); } },
     h('span', { class: 'swatch ' + swatch }), h('span', { class: 'grow' }, h('strong', {}, title, locked ? h('span', { class: 'muted small' }, '  (Pro)') : null, current === id ? h('span', { class: 'planbadge' }, 'On') : null), h('span', { class: 'muted small' }, sub)));
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Themes'),
     h('p', { class: 'muted small' }, isPro() ? 'Pick a look for your whole room. Everyone in the room keeps their own.' : 'Themes come with Pro. Inside a Pro member\'s room you can show their theme.'),
-    card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packName()) setPack(''); }),
+    card('standard', 'Standard', 'The normal look. Light or dark follows the moon button.', 'sw-standard', () => { if (packName()) setPack(''); if (futureOn()) document.querySelector('.futurebtn')?.click(); }), // Future is a switch of its own, so Standard turns it off too
     card('future', 'Future', 'Starfield, hyperspace and glowing edges.', 'sw-future', () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); }, !isPro()),
     card('neon', 'Neon Coast', 'Sunset sky, striped sun, palms and a neon grid. Always dark.', 'sw-neon', () => setPack('neon'), !isPro()),
     !state.user?.beta ? null : card('tokyo', 'Cyber Tokyo Rain', 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', 'sw-tokyo', () => setPack('tokyo'), !isPro()),
@@ -3072,18 +3072,32 @@ function themesDialog() {
     !state.user?.beta ? null : card('heroes', 'Heroes (private)', 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', 'sw-heroes', () => setPack('heroes'), !isPro()),
     !state.user?.beta ? null : card('hiphop', 'Old School Hip Hop', 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', 'sw-hiphop', () => setPack('hiphop'), !isPro()),
     card('horror', 'Haunted Hours', 'A dark house after midnight: fog, candlelight, grain and something watching.', 'sw-horror', () => setPack('horror'), !isPro()),
-    horrorOn() && horrorFx() === 'on' ? h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ouijaPref(), onchange: (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Haunted Hours: a spirit writes new messages with a Ouija planchette')) : null,
-    ...(horrorOn() && horrorFx() === 'on' ? [
-      ...[['scares', true, 'Haunted Hours: extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then'], ['jscare', false, 'Haunted Hours: the jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) =>
-        h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: scaresPref(k, d), onchange: (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } hauntSync(true); } }), h('span', {}, label))),
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
-        jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null)] : []),
-    heroesOn() ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
+    heroesOn() ? h('div', { class: 'stack themeopts', 'data-for': 'heroes' }, h('p', { class: 'small muted' }, 'Heroes effects: Full is everything. Lite drops the film grain, red alarm glow and screen jolts. Off keeps only the art and the power colours.'),
       h('div', { class: 'row' }, ...[['off', 'Off'], ['lite', 'Lite'], ['full', 'Full']].map(([v, t]) => h('button', { type: 'button', class: heroesFx() === v ? 'primary' : '', onclick: () => { try { localStorage.setItem('hfx', v); } catch { /* storage unavailable */ } document.body.dataset.hfx = v; themesDialog(); } }, t))),
       h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hsfx', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hsfx', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Heroes sound effects (the speaker button still mutes them)')),
       h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hrumble', 'off') === 'on', onchange: (e) => { try { localStorage.setItem('hrumble', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Quiet background rumble (off unless you turn it on)')),
       h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: heroesPref('hmusic', 'on') !== 'off', onchange: (e) => { try { localStorage.setItem('hmusic', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } } }), h('span', {}, 'Background music (very quiet; the speaker button and Off also silence it)'))) : null,
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+  // Each theme's own switches sit right under its tile, whether or not that theme is the one showing.
+  const tick = (checked, label, onchange) => h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked, onchange }), h('span', {}, label.charAt(0).toUpperCase() + label.slice(1)));
+  const pref = (k, d, label, sync) => tick(scaresPref(k, d), label.replace(/^[A-Za-z ]+: /, (m) => (/^(Haunted Hours|Cyber Tokyo|Neon Downpour): $/.test(m) ? '' : m)), (e) => { try { localStorage.setItem(k, e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } sync(); });
+  const full = horrorFx() === 'on';
+  const OPTS = {
+    horror: [
+      tick(full, 'Full effects: sudden movement, flicker, a low rumble and something watching. I understand this theme can startle. Untick for the calm version.', (e) => { try { localStorage.setItem('horrorfx', e.target.checked ? 'on' : 'calm'); } catch { /* storage unavailable */ } if (horrorOn()) applyPack(); themesDialog(); }),
+      ...(full ? [
+        tick(ouijaPref(), 'Haunted Hours: a spirit writes new messages with a Ouija planchette'.replace('Haunted Hours: ', ''), (e) => { try { localStorage.setItem('ouija', e.target.checked ? 'on' : 'off'); } catch { /* storage unavailable */ } }),
+        ...[['scares', true, 'Haunted Hours: extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Haunted Hours: scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Haunted Hours: quiet breathing, whispers and creaks now and then'], ['jscare', false, 'Haunted Hours: the jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) => pref(k, d, label, () => hauntSync(true))),
+        horrorOn() ? h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
+          jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null) : null] : [])],
+    tokyo: [['tkfx', true, 'Extra animations (a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Rain and distant thunder sound']].map(([k, d, label]) => pref(k, d, label, () => tokyoSync(true))),
+    rain: [['rainsee', true, 'Falling rain over the whole screen'], ['rainhear', true, 'The sound of rain']].map(([k, d, label]) => pref(k, d, label, () => rainSync(true))),
+  };
+  for (const tile of [...dialog.querySelectorAll('.themecard[data-theme]')]) {
+    const id = tile.dataset.theme, own = dialog.querySelector(`.themeopts[data-for="${id}"]`);
+    const opts = OPTS[id] ? h('div', { class: 'stack themeopts' }, OPTS[id]) : own;
+    const cell = h('div', { class: 'themecell' }); tile.replaceWith(cell); cell.append(tile); if (opts) cell.append(opts);
+  }
   if (!dialog.open) dialog.showModal();
 }
 applyPack();
