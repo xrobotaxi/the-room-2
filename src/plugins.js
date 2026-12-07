@@ -47,22 +47,34 @@ const REPO_RE = /^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
 const GH_TOKEN_RE = /^(github_pat_[A-Za-z0-9_]{20,255}|ghp_[A-Za-z0-9]{20,255})$/;
 const many = (s, max) => String(s ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 const num = (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 1e7) fail(400, 'bad_args', 'Give the issue number.'); return n; };
-async function gh(env, method, path, body) {
+async function gh(env, method, path, body, accept) {
   let res;
   try {
     res = await env.fetch(GH + path, { method, timeoutMs: 15_000, body: body ? JSON.stringify(body) : '',
-      headers: { authorization: 'Bearer ' + env.secret.token, accept: path.includes('/contents/') ? 'application/vnd.github.raw' : 'application/vnd.github+json',
+      headers: { authorization: 'Bearer ' + env.secret.token, accept: accept || (path.includes('/contents/') ? 'application/vnd.github.raw' : 'application/vnd.github+json'),
         'user-agent': '2Bot2', 'x-github-api-version': '2022-11-28', ...(body ? { 'content-type': 'application/json' } : {}) } });
   } catch { fail(502, 'app_down', 'GitHub could not be reached. Try again in a moment.'); }
   if (res.status === 401) fail(502, 'app_auth', 'GitHub did not accept the saved token. The owner needs to connect GitHub again.');
   if (res.status === 403 || res.status === 404) fail(404, 'app_missing', 'GitHub says that was not found, or the token is not allowed to do it.');
+  if (res.status === 422) fail(409, 'app_refused', 'GitHub would not do that. It usually means it already exists, or there is nothing new on that branch.');
   if (res.status < 200 || res.status > 299) fail(502, 'app_error', `GitHub answered with an error (${res.status}).`);
   return res.text;
 }
-const ghJson = async (env, method, path, body) => { try { return JSON.parse(await gh(env, method, path, body)); } catch (e) { if (e instanceof PluginError) throw e; fail(502, 'app_big', 'GitHub sent back more than can be read at once.'); } };
+const ghJson = async (env, method, path, body, accept) => { try { return JSON.parse(await gh(env, method, path, body, accept)); } catch (e) { if (e instanceof PluginError) throw e; fail(502, 'app_big', 'GitHub sent back more than can be read at once.'); } };
+// Writing code: an AI never writes to the repository's main branch. It saves files on a branch of its own and opens a pull
+// request; merging stays with the owner, on GitHub. Each step waits for the owner's OK like any other change.
+const ghPath = (v) => { const path = String(v ?? '').trim().replace(/^\/+/, ''); if (!path || path.length > 300 || path.split('/').some((x) => x === '..' || x === '.' || !x) || /[^\w .\-/()+@]/.test(path)) fail(400, 'bad_args', 'Give the path of a file in the repository.'); return path; };
+const ghEnc = (path) => path.split('/').map(encodeURIComponent).join('/');
+const ghBranch = (v) => { const b = String(v ?? '').trim(); if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/.test(b) || b.includes('..') || b.includes('//') || /[/.]$/.test(b) || b.endsWith('.lock')) fail(400, 'bad_args', 'Give the branch a simple name, for example ai/home-page.'); return b; };
+const ghMain = async (env) => env.meta.main || (env.meta.main = (await ghJson(env, 'GET', `/repos/${env.meta.repo}`)).default_branch || 'main');
+const ghTip = async (env, branch) => { try { return (await ghJson(env, 'GET', `/repos/${env.meta.repo}/git/ref/heads/${ghEnc(branch)}`)).object?.sha || null; } catch (e) { if (e instanceof PluginError && e.code === 'app_missing') return null; throw e; } };
+const prOut = (p) => ({ number: p.number, title: one(p.title, 200), state: p.merged_at ? 'merged' : p.state, branch: p.head?.ref, by: p.user?.login, updated: p.updated_at, link: p.html_url });
 const issueOut = (i) => ({ number: i.number, title: one(i.title, 200), state: i.state, by: i.user?.login, comments: i.comments, updated: i.updated_at });
 const GITHUB = {
-  id: 'github', name: 'GitHub', blurb: 'One GitHub repository. AIs can read its issues and files. Creating an issue or a comment waits for your OK.',
+  id: 'github', name: 'GitHub', blurb: 'One GitHub repository. AIs can read its issues, files and pull requests. Creating an issue or a comment, saving a file on a branch, and opening a pull request each wait for your OK. Merging stays with you.',
+  steps: ['On GitHub, click your picture at the top right, then Settings, then Developer settings, then Personal access tokens, then Fine-grained tokens.', 'Click Generate new token. Name it 2Bot2. Under Repository access choose Only select repositories and pick the one repository.',
+    'Under Repository permissions set Contents, Issues and Pull requests to Read and write. Leave everything else on No access.', 'Click Generate token and copy it (it starts with github_pat_). GitHub shows it once.', 'Paste it below with the repository name.',
+    'Already connected with an older token? Open that token on GitHub, click Edit, and set Contents and Pull requests to Read and write. You do not need to connect again.'],
   needs: [{ key: 'repo', label: 'Repository, as owner/name', example: 'xrobotaxi/2bot2-workspace' }, { key: 'token', label: 'Fine-grained token for that repository only', secret: true }],
   // Checks what the owner typed, and proves the token works on that repository before anything is saved.
   async connect(input, fetch) {
@@ -70,7 +82,7 @@ const GITHUB = {
     if (!REPO_RE.test(repo)) fail(400, 'bad_repo', 'Write the repository as owner/name, for example xrobotaxi/2bot2-workspace.');
     if (!GH_TOKEN_RE.test(token)) fail(400, 'bad_token', 'That does not look like a GitHub token. It starts with github_pat_.');
     const r = await ghJson({ fetch, secret: { token } }, 'GET', `/repos/${repo}`);
-    return { secret: { token }, meta: { repo: r.full_name || repo, private: Boolean(r.private) } };
+    return { secret: { token }, meta: { repo: r.full_name || repo, private: Boolean(r.private), main: r.default_branch || 'main' } };
   },
   tools: [
     { name: 'list_issues', kind: 'read', description: 'List the open issues in the repository (or closed, or all).',
@@ -87,11 +99,30 @@ const GITHUB = {
         return { ...issueOut(i), body: many(i.body, 4000), latest_comments: c.map((x) => ({ by: x.user?.login, at: x.created_at, body: many(x.body, 1500) })) };
       },
       show: (r) => `#${r.number} ${r.title}` },
-    { name: 'read_file', kind: 'read', description: 'Read a text file from the repository, for example README.md.',
-      schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false },
-      check: (a) => { const path = String(a?.path ?? '').trim().replace(/^\/+/, ''); if (!path || path.length > 300 || path.split('/').some((s) => s === '..' || s === '.' || !s) || /[^\w .\-/()+@]/.test(path)) fail(400, 'bad_args', 'Give the path of a file in the repository.'); return { path }; },
-      run: async (env, a) => ({ repo: env.meta.repo, path: a.path, text: (await gh(env, 'GET', `/repos/${env.meta.repo}/contents/${a.path.split('/').map(encodeURIComponent).join('/')}`)).slice(0, 12_000) }),
+    { name: 'read_file', kind: 'read', description: 'Read a text file from the repository, for example README.md. Give branch to read it from a branch instead of the main one.',
+      schema: { type: 'object', properties: { path: { type: 'string' }, branch: { type: 'string' } }, required: ['path'], additionalProperties: false },
+      check: (a) => ({ path: ghPath(a?.path), ...(a?.branch ? { branch: ghBranch(a.branch) } : {}) }),
+      run: async (env, a) => ({ repo: env.meta.repo, path: a.path, ...(a.branch ? { branch: a.branch } : {}), text: (await gh(env, 'GET', `/repos/${env.meta.repo}/contents/${ghEnc(a.path)}${a.branch ? '?ref=' + encodeURIComponent(a.branch) : ''}`)).slice(0, 12_000) }),
       show: (r) => `${r.path} (${r.text.length} characters)` },
+    { name: 'list_files', kind: 'read', description: 'List the files and folders in one folder of the repository. Leave folder out for the top level. Give branch to look at a branch.',
+      schema: { type: 'object', properties: { folder: { type: 'string' }, branch: { type: 'string' } }, additionalProperties: false },
+      check: (a) => ({ folder: a?.folder && String(a.folder).replace(/^\/+|\/+$/g, '') ? ghPath(String(a.folder).replace(/\/+$/, '')) : '', ...(a?.branch ? { branch: ghBranch(a.branch) } : {}) }),
+      run: async (env, a) => { const r = await ghJson(env, 'GET', `/repos/${env.meta.repo}/contents${a.folder ? '/' + ghEnc(a.folder) : ''}${a.branch ? '?ref=' + encodeURIComponent(a.branch) : ''}`, null, 'application/vnd.github+json');
+        if (!Array.isArray(r)) fail(400, 'bad_args', 'That is a file, not a folder. Use read_file.');
+        return { folder: a.folder || '/', entries: r.slice(0, 80).map((e) => ({ name: one(e.name, 120), kind: e.type === 'dir' ? 'folder' : 'file', size: e.size || 0 })) }; },
+      show: (r) => (r.entries.length ? r.entries.slice(0, 12).map((e) => e.name + (e.kind === 'folder' ? '/' : '')).join(' · ') : 'Empty folder') },
+    { name: 'list_pull_requests', kind: 'read', description: 'List the pull requests in the repository: open ones, or closed, or all.',
+      schema: { type: 'object', properties: { state: { type: 'string', enum: ['open', 'closed', 'all'] } }, additionalProperties: false },
+      check: (a) => ({ state: ['open', 'closed', 'all'].includes(a?.state) ? a.state : 'open' }),
+      run: async (env, a) => ({ repo: env.meta.repo, pull_requests: (await ghJson(env, 'GET', `/repos/${env.meta.repo}/pulls?state=${a.state}&per_page=15`)).map(prOut) }),
+      show: (r) => (r.pull_requests.length ? r.pull_requests.map((p) => `#${p.number} ${p.title}`).join(' · ') : 'No pull requests') },
+    { name: 'read_pull_request', kind: 'read', description: 'Read one pull request: what it says and which files it changes, with the changed lines.',
+      schema: { type: 'object', properties: { number: { type: 'integer' } }, required: ['number'], additionalProperties: false },
+      check: (a) => ({ number: num(a?.number) }),
+      run: async (env, a) => { const p = await ghJson(env, 'GET', `/repos/${env.meta.repo}/pulls/${a.number}`);
+        let files = null; try { files = (await ghJson(env, 'GET', `/repos/${env.meta.repo}/pulls/${a.number}/files?per_page=20`)).map((f) => ({ path: f.filename, change: f.status, added: f.additions, removed: f.deletions, lines: many(f.patch, 2500) })); } catch (e) { if (!(e instanceof PluginError) || e.code !== 'app_big') throw e; }
+        return { ...prOut(p), body: many(p.body, 3000), can_merge: p.mergeable, files: files || 'The changes are too large to show here. Read the files on the branch instead.' }; },
+      show: (r) => `#${r.number} ${r.title}` },
     { name: 'create_issue', kind: 'write', description: 'Create a new issue in the repository.',
       schema: { type: 'object', properties: { title: { type: 'string', maxLength: 200 }, body: { type: 'string', maxLength: 4000 } }, required: ['title'], additionalProperties: false },
       check: (a) => { const title = one(a?.title, 200); if (!title) fail(400, 'bad_args', 'Give the issue a title.'); return { title, body: many(a?.body, 4000) }; },
@@ -102,6 +133,30 @@ const GITHUB = {
       check: (a) => { const body = many(a?.body, 4000); if (!body) fail(400, 'bad_args', 'Write the comment.'); return { number: num(a?.number), body }; },
       run: async (env, a) => { const c = await ghJson(env, 'POST', `/repos/${env.meta.repo}/issues/${a.number}/comments`, { body: a.body + `\n\n(Posted by ${env.byName} in 2Bot2, approved by the repository's owner.)` }); return { posted: true, link: c.html_url }; },
       show: (r) => 'Comment posted' },
+    { name: 'save_file', kind: 'write', description: 'Save one text file on a branch (never the main branch). The branch is made from the main branch if it does not exist yet. Then use open_pull_request.',
+      schema: { type: 'object', properties: { branch: { type: 'string' }, path: { type: 'string' }, text: { type: 'string', maxLength: 60000 }, message: { type: 'string', maxLength: 200 } }, required: ['branch', 'path', 'text'], additionalProperties: false },
+      check: (a) => { const path = ghPath(a?.path); if (/^\.github(\/|$)/i.test(path)) fail(400, 'bad_args', 'Files under .github cannot be changed from here.');
+        const text = String(a?.text ?? '').replace(/\r\n/g, '\n').slice(0, 60_000); if (!text.trim()) fail(400, 'bad_args', 'Give the file some text.');
+        return { branch: ghBranch(a?.branch), path, text, message: one(a?.message, 200) || `Update ${path}` }; },
+      run: async (env, a) => {
+        const repo = env.meta.repo, main = await ghMain(env);
+        if (a.branch === main) fail(400, 'bad_args', `Files cannot be saved straight to ${main}. Use a branch of your own, for example ai/${a.path.split('/').pop().replace(/\.[^.]*$/, '') || 'change'}.`);
+        let tip = await ghTip(env, a.branch), made = false;
+        if (!tip) { const from = await ghTip(env, main); if (!from) fail(404, 'app_missing', 'GitHub did not find the main branch. An empty repository needs a first file added on GitHub.');
+          await ghJson(env, 'POST', `/repos/${repo}/git/refs`, { ref: 'refs/heads/' + a.branch, sha: from }); tip = from; made = true; }
+        const base = (await ghJson(env, 'GET', `/repos/${repo}/git/commits/${tip}`)).tree?.sha;
+        const tree = await ghJson(env, 'POST', `/repos/${repo}/git/trees`, { base_tree: base, tree: [{ path: a.path, mode: '100644', type: 'blob', content: a.text }] });
+        const commit = await ghJson(env, 'POST', `/repos/${repo}/git/commits`, { message: `${a.message}\n\nSaved by ${env.byName} in 2Bot2, approved by the repository's owner.`, tree: tree.sha, parents: [tip] });
+        await ghJson(env, 'PATCH', `/repos/${repo}/git/refs/heads/${ghEnc(a.branch)}`, { sha: commit.sha });
+        return { saved: true, branch: a.branch, path: a.path, new_branch: made };
+      },
+      show: (r) => `Saved ${r.path} on ${r.branch}` },
+    { name: 'open_pull_request', kind: 'write', description: 'Open a pull request from a branch into the main branch, so the owner can review and merge it on GitHub.',
+      schema: { type: 'object', properties: { branch: { type: 'string' }, title: { type: 'string', maxLength: 200 }, body: { type: 'string', maxLength: 4000 } }, required: ['branch', 'title'], additionalProperties: false },
+      check: (a) => { const title = one(a?.title, 200); if (!title) fail(400, 'bad_args', 'Give the pull request a title.'); return { branch: ghBranch(a?.branch), title, body: many(a?.body, 4000) }; },
+      run: async (env, a) => { const main = await ghMain(env); if (a.branch === main) fail(400, 'bad_args', 'Give the branch the files were saved on.');
+        const p = await ghJson(env, 'POST', `/repos/${env.meta.repo}/pulls`, { title: a.title, head: a.branch, base: main, body: a.body + `\n\n(Opened by ${env.byName} in 2Bot2, approved by the repository's owner.)` }); return { opened: true, number: p.number, link: p.html_url }; },
+      show: (r) => `Opened pull request #${r.number}` },
   ],
 };
 
