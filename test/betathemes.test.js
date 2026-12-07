@@ -48,8 +48,10 @@ test('the owner opens the testing themes for one account; that account gets them
 });
 
 test('the owner marks accounts VIP; it is counted, only the owner can set it, and the account itself is unchanged', async () => {
-  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
-  const other = person(); await other.post('/api/login', { email: 'other@example.com', password: 'correct horse' });
+  const ed = person(); const edIn = await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const other = person(); const otherIn = await other.post('/api/login', { email: 'other@example.com', password: 'correct horse' });
+  // Signing in answers with the same account details as /api/me, so the phone app knows an admin straight away.
+  assert.equal(edIn.body.user.admin, true); assert.equal(otherIn.body.user.admin, false);
   const id = (await other.get('/api/me')).body.user.id;
   assert.equal((await other.post(`/api/admin/accounts/${id}/vip`, { on: true })).status, 404);
   const r = await ed.post(`/api/admin/accounts/${id}/vip`, { on: true });
