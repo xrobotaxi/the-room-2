@@ -46,3 +46,15 @@ test('the owner opens the testing themes for one account; that account gets them
   await ed.post(`/api/admin/accounts/${id}/beta`, { on: false });
   assert.equal((await isaiah.get('/api/me')).body.user.beta, false);
 });
+
+test('the owner marks accounts VIP; it is counted, only the owner can set it, and the account itself is unchanged', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const other = person(); await other.post('/api/login', { email: 'other@example.com', password: 'correct horse' });
+  const id = (await other.get('/api/me')).body.user.id;
+  assert.equal((await other.post(`/api/admin/accounts/${id}/vip`, { on: true })).status, 404);
+  const r = await ed.post(`/api/admin/accounts/${id}/vip`, { on: true });
+  assert.equal(r.status, 200); assert.equal(r.body.totals.vip, 1); assert.equal(r.body.accounts.find((a) => a.id === id).vip, true);
+  assert.equal((await other.get('/api/me')).body.user.vip, undefined, 'the account is not told');
+  assert.equal((await ed.post(`/api/admin/accounts/${id}/vip`, { on: false })).body.totals.vip, 0);
+  assert.equal((await ed.post('/api/admin/accounts/u_nope/vip', { on: true })).status, 404);
+});

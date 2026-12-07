@@ -241,7 +241,7 @@ export function createCore({ db, box, cfg }) {
   function requireAdmin(user) { if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); }
   function adminAccounts(user) {
     requireAdmin(user);
-    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.beta_themes, u.sub_status, u.plan AS paid_plan, u.plan_period,
+    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.beta_themes, u.vip, u.sub_status, u.plan AS paid_plan, u.plan_period,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id AND m.role = 'owner') AS rooms_owned,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id) AS rooms_in,
         (SELECT COUNT(*) FROM connections c WHERE c.user_id = u.id) AS assistants,
@@ -250,12 +250,12 @@ export function createCore({ db, box, cfg }) {
     const accounts = rows.map((r) => {
       const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status) && (r.paid_plan === 'plus' || r.paid_plan === 'pro') ? r.paid_plan : null;
       return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null,
-        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais), beta_themes: Boolean(r.beta_themes),
+        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais), beta_themes: Boolean(r.beta_themes), vip: Boolean(r.vip),
         paid: paid ? `${paid} ${r.plan_period || ''}`.trim() + (r.sub_status === 'trialing' ? ' (free month)' : r.sub_status === 'past_due' ? ' (payment failed)' : '') : null,
         rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, admin: (cfg.adminEmails || []).includes(String(r.email).toLowerCase()) };
     });
     const count = (p) => accounts.filter((a) => a.plan === p).length;
-    return { accounts, totals: { accounts: accounts.length, free: count('free'), plus: count('plus'), pro: count('pro'), paying: accounts.filter((a) => a.paid).length,
+    return { accounts, totals: { accounts: accounts.length, free: count('free'), plus: count('plus'), pro: count('pro'), paying: accounts.filter((a) => a.paid).length, vip: accounts.filter((a) => a.vip).length,
       new_7d: accounts.filter((a) => Date.parse(a.created) > now() - 7 * DAY).length, active_7d: accounts.filter((a) => a.last_active && Date.parse(a.last_active) > now() - 7 * DAY).length } };
   }
   // Owner switch: a Pro person whose Pro AIs (and recap) are off. They keep every other Pro feature and their own bots and keys.
@@ -263,6 +263,13 @@ export function createCore({ db, box, cfg }) {
   const PRO_AIS_OFF = () => new AppError(403, 'pro_ais_off', 'Pro AIs are not available on this account.');
   // Testing themes: the owner can open them for one other account. Only those themes; nothing else changes for that account.
   const betaOn = (user) => Boolean(user) && (isAdmin(user) || Boolean(db.get('SELECT beta_themes FROM users WHERE id = ?', user.id)?.beta_themes));
+  // The owner's VIP mark: a label for the Accounts page only. It gives the account nothing and the account never sees it.
+  function setVip(user, id, on) {
+    requireAdmin(user);
+    if (!db.get('SELECT 1 FROM users WHERE id = ?', id)) throw new AppError(404, 'not_found', 'No such account.');
+    db.run('UPDATE users SET vip = ? WHERE id = ?', on ? 1 : 0, id);
+    return adminAccounts(user);
+  }
   function setBetaThemes(user, id, on) {
     requireAdmin(user);
     if (!db.get('SELECT 1 FROM users WHERE id = ?', id)) throw new AppError(404, 'not_found', 'No such account.');
@@ -3037,7 +3044,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginGoogleStart, pluginGoogleFinish, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,

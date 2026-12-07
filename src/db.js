@@ -180,6 +180,7 @@ export function openDb(dataDir) {
   // account was last used, for the owner's Accounts page.
   addCol('users', 'plan_comp', 'TEXT');
   addCol('users', 'no_pro_ais', 'INTEGER DEFAULT 0');
+  addCol('users', 'vip', 'INTEGER DEFAULT 0'); // the owner's own mark on an account (friends, family, our accounts); changes nothing for that account
   addCol('users', 'beta_themes', 'INTEGER DEFAULT 0'); // testing themes (Cyber Tokyo Rain, Neon Downpour, Old School Hip Hop, Heroes) for one account, set by the owner
   addCol('users', 'last_active', 'INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS push_tokens (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL);
