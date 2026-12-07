@@ -90,6 +90,7 @@ export function createApp(options = {}) {
     // API-key assistants are open to every account. API_AI_OFF=1 switches them off for everyone (an emergency switch).
     apiAiOff: options.apiAiOff ?? /^(1|true|yes)$/i.test(String(process.env.API_AI_OFF || '')),
     apiAiEmails: String(options.apiAiEmails ?? process.env.API_AI_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+    pluginFetch: options.pluginFetch ?? null, // tests only: replaces the outside call to a connected app (GitHub)
     apiFetch: options.apiFetch ?? null, // tests only: replaces the outside call to the AI vendor
     // Billing (Stripe). Off until STRIPE_SECRET_KEY is set. Until BILLING_PUBLIC=1 only the DIAGNOSTIC_EMAILS accounts can
     // see or buy plans, so test keys on the live site never let real visitors subscribe with a test card.
