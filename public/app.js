@@ -3442,7 +3442,7 @@ function ensureRail() {
 const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Shopify', 'Read orders.']];
 async function openAppsPage(note = '') {
   closeAppsPage();
-  let tab = 'out', msg = typeof note === 'string' ? note : '';
+  let tab = 'out', detail = null, msg = typeof note === 'string' ? note : '';
   const side = h('div', { class: 'appsside' }), main = h('div', { class: 'appsmain' });
   appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
   document.body.append(appsPageEl); railMark();
@@ -3454,34 +3454,51 @@ async function openAppsPage(note = '') {
     try { ov = await api('GET', '/api/plugins'); } catch { /* nothing to show */ }
     try { ins = (await api('GET', '/api/oauth/apps')).apps; } catch { /* nothing to show */ }
     if (!appsPageEl) return;
-    const nav = (k, label) => h('button', { type: 'button', class: 'appsnav' + (tab === k ? ' on' : ''), onclick: () => { tab = k; msg = ''; draw(); } }, label);
+    const nav = (k, label) => h('button', { type: 'button', class: 'appsnav' + (tab === k ? ' on' : ''), onclick: () => { tab = k; detail = null; msg = ''; draw(); } }, label);
     fill(side, h('h2', {}, 'Connected apps'), nav('out', 'Apps your AIs can use'), nav('in', 'AIs signed in to 2Bot2'),
-      ov.connections.length ? h('div', { class: 'label' }, 'CONNECTED') : null, ov.connections.map((c) => h('div', { class: 'muted small appsconn' }, c.name)));
+      ov.connections.length ? h('div', { class: 'label' }, 'CONNECTED') : null, ov.connections.map((c) => h('button', { type: 'button', class: 'appsnav small', onclick: () => { tab = 'out'; detail = c.plugin; msg = ''; draw(); } }, c.name)));
     const go2 = async (fn) => { msg = ''; try { await fn(); } catch (ex) { msg = ex.message || 'That did not work.'; } if (pluginsChanged) pluginsChanged(); draw(); };
     if (tab === 'in') {
       return fill(main, h('h1', {}, 'AIs signed in to 2Bot2'), h('p', { class: 'muted' }, 'Apps you approved with sign-in, like ChatGPT or Claude. Each has its own access, so disconnecting one never affects another.'),
         h('div', { class: 'appsgrid' }, ins.length ? ins.map((a) => card(a.app, 'Can: ' + a.access, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${a.app}?`, `${a.app} loses access right away and leaves every room. You can connect it again later.`, 'Disconnect', () => { dialog.close(); go2(() => post(`/api/oauth/apps/${a.id}/revoke`)); }, () => dialog.close()) }, 'Disconnect')))
           : h('p', { class: 'muted' }, 'No apps have signed in yet.')), msg ? h('p', { class: 'error', role: 'alert' }, msg) : null);
     }
-    const have = new Set(ov.connections.map((c) => c.plugin));
-    const connectCard = (p) => {
-      if (p.oauth === 'google') return card(p.name, p.blurb, h('button', { type: 'button', onclick: () => go2(async () => { location.href = (await post('/api/plugins/google/start', { plugin: p.id })).url; }) }, 'Sign in with Google'));
-      if (!p.needs.length) return card(p.name, p.blurb, h('button', { type: 'button', onclick: () => go2(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect'));
-      // Not a password box: browsers fill those with the saved sign-in. A plain box with its letters hidden is left alone.
-      const boxes = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
-        'data-key': n.key, 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
-      const form = h('form', { class: 'stack appform', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(boxes.map((i) => [i.dataset.key, i.value])); go2(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
-        p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), boxes[i])), h('div', { class: 'row' }, h('button', { type: 'submit' }, 'Connect ' + p.name)));
-      return card(p.name, p.blurb, null, form);
-    };
+    // A short row per app. Clicking one opens that app's own page, where it is connected, set up or disconnected.
+    const connOf = (id) => ov.connections.find((c) => c.plugin === id);
+    const row = (name, sub, right, onclick) => h(onclick ? 'button' : 'div', { class: 'approw' + (onclick ? '' : ' off'), ...(onclick ? { type: 'button', onclick } : {}) },
+      /^(Gmail|Google)/.test(name) ? h('img', { class: 'appicon', src: '/logos/googleg.png', alt: '' }) : h('span', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1)),
+      h('span', { class: 'grow' }, h('strong', {}, name), h('span', { class: 'muted small' }, sub)), right || null);
+    const p = detail ? ov.catalog.find((x) => x.id === detail) : null;
+    if (p) {
+      const c = connOf(p.id);
+      let setup;
+      if (c) setup = h('div', { class: 'stack' }, h('p', {}, badge('Connected', 'good'), '  ', c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet. Tick its box under Room options in a room.'),
+        h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved sign-in is deleted. You can connect it again later.', 'Disconnect', () => { dialog.close(); go2(() => post(`/api/plugins/${c.id}/disconnect`)); }, () => dialog.close()) }, 'Disconnect')));
+      else if (p.oauth === 'google') setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(async () => { location.href = (await post('/api/plugins/google/start', { plugin: p.id })).url; }) }, 'Sign in with Google'));
+      else if (!p.needs.length) setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect'));
+      else {
+        // Not a password box: browsers fill those with the saved sign-in. A plain box with its letters hidden is left alone.
+        const boxes = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+          'data-key': n.key, 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
+        setup = h('form', { class: 'stack appform', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(boxes.map((i) => [i.dataset.key, i.value])); go2(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
+          p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), boxes[i])), h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Connect ' + p.name)));
+      }
+      return fill(main, h('button', { type: 'button', class: 'quiet appsback', onclick: () => { detail = null; msg = ''; draw(); } }, '← Connected apps'),
+        h('div', { class: 'appshead' }, /^(Gmail|Google)/.test(p.name) ? h('img', { class: 'appicon big', src: '/logos/googleg.png', alt: '' }) : h('span', { class: 'appicon big', 'aria-hidden': 'true' }, p.name.slice(0, 1)), h('div', {}, h('h1', {}, c ? c.name : p.name), h('p', { class: 'muted' }, p.blurb))),
+        msg ? h('p', { class: 'error', role: 'alert' }, msg) : null,
+        h('h3', {}, c ? 'Connection' : 'Connect'), setup,
+        h('h3', {}, 'What your AIs can do with it'),
+        h('div', { class: 'stack' }, p.tools.map((t) => h('div', { class: 'small' }, h('strong', {}, t.name.replace(/_/g, ' ')), '  ', badge(t.kind === 'write' ? 'Waits for your OK' : 'Runs right away', t.kind === 'write' ? 'soon' : 'good'), h('div', { class: 'muted' }, t.description)))));
+    }
+    const mine = ov.catalog.filter((x) => connOf(x.id)), rest = ov.catalog.filter((x) => !connOf(x.id));
     fill(main, h('h1', {}, 'Apps your AIs can use ', badge('Testing')),
       h('p', { class: 'muted' }, 'Connect an app once. Switch it on per room under Room options. Reading runs right away; anything that changes something waits for your OK.'),
       msg ? h('p', { class: 'error', role: 'alert' }, msg) : null,
-      ov.connections.length ? h('h3', {}, 'Connected') : null,
-      h('div', { class: 'appsgrid' }, ov.connections.map((c) => card(c.name, c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet.',
-        h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved token is deleted. You can connect it again later.', 'Disconnect', () => { dialog.close(); go2(() => post(`/api/plugins/${c.id}/disconnect`)); }, () => dialog.close()) }, 'Disconnect')))),
+      mine.length ? h('h3', {}, 'Your apps') : null,
+      h('div', { class: 'applist' }, mine.map((x) => row(connOf(x.id).name, connOf(x.id).rooms.length ? `On in ${connOf(x.id).rooms.length} ${connOf(x.id).rooms.length === 1 ? 'room' : 'rooms'}` : 'Connected · not on in any room yet', badge('Connected', 'good'), () => { detail = x.id; msg = ''; draw(); }))),
       h('h3', {}, 'Add an app'),
-      h('div', { class: 'appsgrid' }, ov.catalog.filter((p) => !have.has(p.id)).map(connectCard), APPS_SOON.filter(([n]) => !ov.catalog.some((p) => p.name === n)).map(([n, s]) => card(n, s, badge('Coming soon', 'soon')))));
+      h('div', { class: 'applist two' }, rest.map((x) => row(x.name, x.blurb, h('span', { class: 'appadd', 'aria-hidden': 'true' }, '+'), () => { detail = x.id; msg = ''; draw(); })),
+        APPS_SOON.filter(([n]) => !ov.catalog.some((x) => x.name === n)).map(([n, s]) => row(n, s, badge('Coming soon', 'soon')))));
   }
   await draw();
 }
