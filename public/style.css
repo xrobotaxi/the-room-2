@@ -2630,3 +2630,12 @@ dialog.aspage .trophylist { display: block; columns: 300px; column-gap: 14px; }
 dialog.aspage .trophylist > * { break-inside: avoid; margin: 0 0 8px; }
 dialog.aspage .trophylist > h3 { break-after: avoid; margin: 6px 0 6px; }
 dialog.aspage > .dlg > p, dialog.aspage > .dlg > .setlist, dialog.aspage > .dlg > form, dialog.aspage > .dlg > textarea { max-width: 900px; }
+
+/* The top bar goes straight across, logo at the far left; the icon strip and its pages sit under it. */
+body.railui .topbar { margin-left: -56px; position: sticky; top: 0; z-index: 42; }
+.rail { top: var(--railtop, 0px); }
+.appspage { top: var(--railtop, 0px); }
+dialog.aspage { inset: var(--railtop, 0px) 0 0 56px; }
+/* With Themes on the strip, the Future shortcut in the top bar is not needed; the account button is a little smaller. */
+body.railui .topbar .futurebtn { display: none; }
+body.railui .topbar .acctbtn { transform: scale(.82); transform-origin: center; }
