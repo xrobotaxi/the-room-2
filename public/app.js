@@ -3445,7 +3445,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.o
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
 function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? 'apps' : location.pathname === '/admin' ? 'admin' : 'home'))); }
-function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); }
+function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); document.body.style.removeProperty('--railtop'); }
 function ensureRail() {
   if (!state.user?.plugins) return dropRail();
   if (railEl?.isConnected) { railMark(); return setTimeout(railTop, 0); }
@@ -3465,7 +3465,14 @@ function ensureRail() {
   document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0);
 }
 // The top bar runs straight across the screen; the strip and the pages it opens start right under it.
-function railTop() { if (!railEl) return; const bar = document.querySelector('.topbar'); document.body.style.setProperty('--railtop', (bar ? Math.round(bar.getBoundingClientRect().height) : 0) + 'px'); }
+let railBarSeen = null;
+const railBarWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => railTop()) : null; // on a phone the bar wraps to two lines, so its height changes
+function railTop() {
+  if (!railEl) return;
+  const bar = document.querySelector('.topbar');
+  if (bar && bar !== railBarSeen && railBarWatch) { railBarWatch.disconnect(); railBarWatch.observe(bar); railBarSeen = bar; }
+  document.body.style.setProperty('--railtop', (bar ? Math.round(bar.getBoundingClientRect().height) : 0) + 'px');
+}
 addEventListener('resize', railTop);
 new MutationObserver(railTop).observe(app, { childList: true }); // the bar is drawn after the strip is asked for, and again on every page change
 // Each app's own mark where we have the file (public/logos/apps, from the Simple Icons set); a letter tile otherwise.
