@@ -4485,7 +4485,14 @@ async function renderRoom(roomId, rooms, notice) {
     const rows = [], sh = view.room.sharpen;
     // An AI asked to change something in a connected app: say who and what, and answer it right here.
     for (const a of pluginPending) {
-      const answer = (approve) => async (e) => { e.target.disabled = true; try { await post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve }); } catch (ex) { err.textContent = ex.message; } loadPlugins(); };
+      // The click shows at once: the buttons give way to "Approving…" while the app answers, which can take a few seconds.
+      const answer = (approve) => async (e) => {
+        const row = e.target.closest('.needrow'); row.querySelectorAll('button').forEach((b) => b.remove());
+        row.append(h('span', { class: 'muted small' }, approve ? 'Approving…' : 'Rejecting…'));
+        pluginPending = pluginPending.filter((x) => x.id !== a.id); // a redraw in the meantime does not bring the buttons back
+        try { await post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve }); } catch (ex) { err.textContent = ex.message; }
+        loadPlugins();
+      };
       const what = Object.entries(a.args || {}).map(([k, v]) => `${k}: ${String(v).length > 120 ? String(v).slice(0, 120) + '…' : v}`).join(' · ');
       rows.push(h('div', { class: 'needrow' }, h('span', { class: 'grow wraptext' }, h('strong', {}, `${a.by} needs your OK: `), `${a.plugin_name}, ${a.tool.replace(/_/g, ' ')}. `, what ? h('span', { class: 'muted' }, what) : null),
         h('button', { type: 'button', class: 'small primary', onclick: answer(true) }, 'Approve'),
@@ -4603,8 +4610,8 @@ async function renderRoom(roomId, rooms, notice) {
     const cards = pv.pending.map((a) => h('div', { class: 'stack plugincard' },
       h('strong', {}, 'Needs your OK'), h('span', { class: 'small' }, `${a.by} wants to run ${a.plugin_name}: ${a.tool.replace(/_/g, ' ')}`),
       argLines(a.args),
-      pv.owner ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: true })) }, 'Approve'),
-        h('button', { type: 'button', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: false })) }, 'Reject')) : null));
+      pv.owner ? h('div', { class: 'row' }, ...[[true, 'Approve', 'primary', 'Approving…'], [false, 'Reject', '', 'Rejecting…']].map(([approve, label, cls, busy]) =>
+        h('button', { type: 'button', class: cls, onclick: (e) => { const box = e.target.parentElement; box.replaceChildren(h('span', { class: 'muted small' }, busy)); run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve })); } }, label))) : null));
     // The log shows what came back, in a line, so you can see what an AI was given.
     const log = pv.log.slice(0, 10).map((a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}`), a.shown ? h('div', {}, a.shown) : null));
     pluginPending = pv.owner ? pv.pending : []; drawNeeds();
