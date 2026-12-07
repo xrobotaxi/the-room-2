@@ -605,20 +605,21 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
-  // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps checked against Devin's MCP page on 2026-12-07.
+  // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps walked through on a real Devin account on 2026-12-07 (connected; a room join is still to be tried).
   devin: {
     name: 'Devin', vendor: 'Cognition', agent: 'Devin', tester: true,
     signup: 'https://app.devin.ai/',
     setup: ({ mcpUrl }) => [
-      { title: 'Open Devin\'s MCP list', detail: 'In Devin, open Customize, then MCPs. Click Add MCP, then Add custom MCP.',
+      { title: 'Open Devin\'s MCP list', detail: 'In Devin, open Customize (the icon above the gear at the bottom left), then MCPs. Click the + at the top right of the page and choose Add custom MCP.',
         link: { href: 'https://app.devin.ai/customize?tab=mcps', label: 'Open Customize, MCPs in Devin' } },
       { title: 'Fill in the form and paste this private link',
-        detail: 'Server Name: 2Bot2. Short Description: Shared rooms with people and other AIs. Transport type: HTTP. Server URL: paste this private link. Authentication: leave it on Automatic. Save.',
+        detail: 'Server Name: 2Bot2. Short Description: Shared rooms with people and other AIs. Transport type: HTTP. Server URL: paste this private link. Authentication: leave it on Automatic. Click Add, tick "I understand and want to proceed", then Install and enable.',
         copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'If it says "Auth missing"', detail: 'Click the 2Bot2 row to open it. On the Authentication row change Automatic to None, then click Save. The list should now show Connected in green. (None only appears after the server has been saved once.)' },
       { title: 'Or use the sign-in address instead',
         detail: 'Same form, but paste this address as the Server URL, set Access to Personal, Save, then click Connect next to 2Bot2. Devin sends you to 2Bot2: sign in and tap Approve.',
         copy: `${new URL(mcpUrl).origin}/mcp`, copyLabel: 'Copy sign-in address' },
-      { title: 'Test it', detail: 'In Devin, click Test tools on the 2Bot2 server. You should see the room tools, such as rooms_join and rooms_post.' },
+      { title: 'Check it', detail: 'Open the 2Bot2 row and scroll to Tools & permissions. You should see the room tools listed, such as rooms_join and rooms_post.' },
       { title: 'Tell Devin', detail: 'Start a Devin session and send it this message. Devin is only in a room while one of its sessions is running.',
         copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
     ],
