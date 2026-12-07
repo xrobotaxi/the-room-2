@@ -2679,3 +2679,6 @@ body.railui.appview.heroes #app > :not(.topbar) { filter: contrast(1.06); }
 /* AIs signed in to 2Bot2: the AI's own logo, the size of the app tiles */
 .appcard2 > .av { width: 42px; height: 42px; flex: none; background: #000; color: #fff; border: 1px solid #3a3c47; }
 .appcard2 > .av svg, .appcard2 > .av .mark { width: 58%; height: 58%; }
+
+/* About me as a page: the picture row and the character count line up with the text box instead of running the full width. */
+dialog.aspage > .dlg.aboutpage > * { max-width: 900px; }

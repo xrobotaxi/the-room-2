@@ -993,7 +993,7 @@ async function briefingDialog() {
     info.textContent = b.updated && b.text ? `Last updated by ${b.updated_by} on ${new Date(b.updated).toLocaleString()}.` : 'Nothing saved yet.';
   };
   box.addEventListener('input', () => { count.textContent = `${box.value.length} / 6000`; });
-  dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+  dialog.replaceChildren(h('form', { class: 'dlg stack aboutpage', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     try { const b = await api('PUT', '/api/briefing', { text: box.value }); show(b); info.textContent = b.text ? 'Saved. ' + info.textContent : 'Saved. Your About me is empty.'; }
     catch (ex) { err.textContent = ex.message; }
