@@ -8,9 +8,25 @@ import path from 'node:path';
 import { createApp } from '../src/app.js';
 
 let app, base, dataDir;
+// A pretend GitHub: one repository, and it only accepts one token.
+const GOOD = 'github_pat_' + 'A'.repeat(40);
+const ghCalls = []; const ghIssues = [{ number: 1, title: 'First issue', state: 'open', user: { login: 'ed' }, comments: 0, updated_at: '2026-12-01', body: 'Body one' }];
+async function fakeGitHub(url, opts = {}) {
+  const u = new URL(url); ghCalls.push({ method: opts.method || 'POST', path: u.pathname + u.search, auth: opts.headers?.authorization, body: opts.body });
+  if (opts.headers?.authorization !== 'Bearer ' + GOOD) return { status: 401, text: '{}' };
+  const m = opts.method || 'POST', p = u.pathname;
+  if (!p.startsWith('/repos/ed/work')) return { status: 404, text: '{}' };
+  if (m === 'GET' && p === '/repos/ed/work') return { status: 200, text: JSON.stringify({ full_name: 'ed/work', private: true }) };
+  if (m === 'GET' && p === '/repos/ed/work/issues') return { status: 200, text: JSON.stringify(ghIssues) };
+  if (m === 'GET' && p === '/repos/ed/work/issues/1') return { status: 200, text: JSON.stringify(ghIssues[0]) };
+  if (m === 'GET' && p === '/repos/ed/work/contents/README.md') return { status: 200, text: 'Hello readme' };
+  if (m === 'POST' && p === '/repos/ed/work/issues') { const b = JSON.parse(opts.body); ghIssues.push({ number: 2, title: b.title, state: 'open', user: { login: 'ed' }, comments: 0, body: b.body }); return { status: 201, text: JSON.stringify({ number: 2, html_url: 'https://github.com/ed/work/issues/2' }) }; }
+  if (m === 'POST' && p === '/repos/ed/work/issues/1/comments') return { status: 201, text: JSON.stringify({ html_url: 'https://github.com/ed/work/issues/1#c' }) };
+  return { status: 404, text: '{}' };
+}
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-plugins-'));
-  app = createApp({ port: 0, dataDir, mail: null, log: () => {}, adminEmails: 'ed@example.com', agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64') });
+  app = createApp({ port: 0, dataDir, mail: null, log: () => {}, adminEmails: 'ed@example.com', agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64'), pluginFetch: fakeGitHub });
   base = `http://127.0.0.1:${await app.listen()}`;
   app.cfg.publicUrl = base;
 });
@@ -173,4 +189,50 @@ test('a Pro-style AI reply with a PLUGIN line uses an app; a write waits and a b
   assert.equal((await ed.get(`/api/rooms/${room}/plugins`)).body.pending.length, 1, 'a bad line adds nothing');
   await bot.tool('rooms_post', { room, text: 'PLUGIN: other list_notes' });
   assert.equal((await ed.get(`/api/rooms/${room}/plugins`)).body.pending.length, 1);
+});
+
+test('GitHub: the token is checked, sealed and never comes back; reads run, an issue waits for the owner; only the one repository is reachable', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'GitHub room' })).body.room.id;
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'not a repo', token: GOOD } })).status, 400);
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: 'hunter2' } })).status, 400);
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: 'github_pat_' + 'B'.repeat(40) } })).status, 502, 'a token GitHub refuses is not saved');
+  assert.equal((await ed.get('/api/plugins')).body.connections.filter((c) => c.plugin === 'github').length, 0);
+  const conn = (await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: GOOD } })).body.id;
+  assert.ok(conn);
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: GOOD } })).status, 409);
+
+  // The token is sealed in the database and is in no reply.
+  const row = app.db.get('SELECT secret_enc, meta FROM plugin_connections WHERE id = ?', conn);
+  assert.ok(row.secret_enc && !row.secret_enc.includes(GOOD) && !row.meta.includes(GOOD));
+  const overview = JSON.stringify((await ed.get('/api/plugins')).body);
+  assert.ok(overview.includes('ed/work') && !overview.includes(GOOD));
+
+  await ed.post(`/api/rooms/${room}/plugins/${conn}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  const list = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'list_issues' });
+  assert.equal(list.data.result.issues[0].title, 'First issue');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'read_issue', args: { number: 1 } })).data.result.body, 'Body one');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'read_file', args: { path: 'README.md' } })).data.result.text, 'Hello readme');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'read_file', args: { path: '../../other/repo' } })).ok, false, 'no climbing out of the repository');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'read_file', args: { path: 'missing.txt' } })).ok, false);
+
+  const before = ghCalls.filter((c) => c.method === 'POST').length;
+  const w = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'create_issue', args: { title: 'From the AI', body: 'Please look' } });
+  assert.equal(w.data.status, 'waiting_for_approval');
+  assert.equal(ghCalls.filter((c) => c.method === 'POST').length, before, 'nothing was sent to GitHub yet');
+  const view = (await ed.get(`/api/rooms/${room}/plugins`)).body;
+  assert.deepEqual(view.pending[0].args, { title: 'From the AI', body: 'Please look' });
+  assert.equal((await ed.post(`/api/rooms/${room}/plugin-actions/${view.pending[0].id}`, { approve: true })).body.status, 'done');
+  assert.equal(ghIssues[1].title, 'From the AI');
+  assert.match(ghIssues[1].body, /Created by Claude in 2Bot2/);
+  const after = (await ed.get(`/api/rooms/${room}/plugins`)).body;
+  assert.ok(after.log.some((a) => a.shown === 'Created issue #2'), 'the log shows what happened');
+  assert.ok(after.log.some((a) => /#1 First issue/.test(a.shown)), 'and what an AI was given');
+  assert.ok(ghCalls.every((c) => c.path.startsWith('/repos/ed/work')), 'every call stayed inside the one repository');
+  assert.ok(!JSON.stringify(after).includes(GOOD) && !JSON.stringify((await ed.get(`/api/rooms/${room}`)).body).includes(GOOD));
+
+  await ed.post(`/api/plugins/${conn}/disconnect`);
+  assert.equal(app.db.get('SELECT COUNT(*) AS n FROM plugin_connections WHERE id = ?', conn).n, 0, 'disconnecting deletes the sealed token');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool: 'list_issues' })).ok, false);
 });

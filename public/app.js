@@ -4566,25 +4566,35 @@ async function renderRoom(roomId, rooms, notice) {
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
     const run = async (fn) => { pluginMsg = ''; try { await fn(); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
     const when = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    let cat = { catalog: [] }; if (pv.owner) { try { cat = await api('GET', '/api/plugins'); } catch { /* shown as nothing to connect */ } }
+    const have = new Set(pv.mine.map((c) => c.plugin));
+    // An app that needs something from you (GitHub: the repository and a token) asks for it here. The token goes straight to the server and is never shown again.
+    const connectForm = (p) => {
+      if (!p.needs.length) return h('button', { type: 'button', class: 'quiet', onclick: () => run(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect ' + p.name);
+      const ins = p.needs.map((n) => h('input', { type: n.secret ? 'password' : 'text', placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', spellcheck: 'false', 'data-key': n.key }));
+      return h('form', { class: 'stack', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); ins.forEach((i) => { if (i.type === 'password') i.value = ''; }); run(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
+        h('strong', {}, 'Connect ' + p.name), p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), ins[i])), h('button', { type: 'submit', class: 'quiet' }, 'Connect ' + p.name));
+    };
     const connectRow = pv.owner ? h('div', { class: 'stack' },
-      pv.mine.length ? pv.mine.map((c) => h('label', { class: 'setrow' },
+      pv.mine.map((c) => h('div', { class: 'stack' }, h('label', { class: 'setrow' },
         h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), 'aria-label': 'Use ' + c.name + ' in this room', onchange: (e) => run(() => post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked })) }),
-        h('span', { class: 'grow' }, h('strong', {}, c.name), h('span', { class: 'muted small' }, 'Let the AIs in this room use it'))))
-        : h('p', { class: 'muted small' }, 'No apps connected yet.'),
-      pv.mine.length ? null : h('button', { type: 'button', class: 'quiet', onclick: () => run(() => post('/api/plugins/connect', { plugin: 'demo' })) }, 'Connect Demo notes'),
-      pv.mine.length ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(async () => { for (const c of pv.mine) await post(`/api/plugins/${c.id}/disconnect`); }) }, 'Disconnect my apps') : null)
+        h('span', { class: 'grow' }, h('strong', {}, c.name), h('span', { class: 'muted small' }, 'Let the AIs in this room use it'))),
+        h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/plugins/${c.id}/disconnect`)) }, 'Disconnect ' + c.name))),
+      cat.catalog.filter((p) => !have.has(p.id)).map(connectForm))
       : h('p', { class: 'muted small' }, pv.enabled.length ? 'On in this room: ' + pv.enabled.map((e) => e.name).join(', ') : 'No apps are on in this room.');
     const noteIn = h('input', { type: 'text', maxlength: 300, placeholder: 'A demo note', 'aria-label': 'Demo note text' });
-    const tryRow = pv.owner && pv.enabled.length ? h('div', { class: 'stack' }, h('div', { class: 'label' }, 'TRY IT'),
-      pv.enabled.flatMap((e) => e.tools.map((t) => t.kind === 'read'
-        ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name })) }, t.description)
-        : h('div', { class: 'row' }, noteIn, h('button', { type: 'button', class: 'quiet small', onclick: () => { const text = noteIn.value; noteIn.value = ''; run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name, args: { text } })); } }, 'Add (needs your OK)'))))) : null;
+    const tryTool = (e, t) => (e.plugin === 'demo' && t.name === 'add_note'
+      ? h('div', { class: 'row' }, noteIn, h('button', { type: 'button', class: 'quiet small', onclick: () => { const text = noteIn.value; noteIn.value = ''; run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name, args: { text } })); } }, 'Add (needs your OK)'))
+      : t.kind === 'read' && !(t.name === 'read_issue' || t.name === 'read_file') ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name })) }, `${e.name}: ${t.name.replace(/_/g, ' ')}`) : null);
+    const tryRow = pv.owner && pv.enabled.length ? h('div', { class: 'stack' }, h('div', { class: 'label' }, 'TRY IT'), pv.enabled.flatMap((e) => e.tools.map((t) => tryTool(e, t)))) : null;
+    const argLines = (args) => Object.entries(args).map(([k, v]) => h('span', { class: 'small', style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, h('strong', {}, k + ': '), String(v)));
     const cards = pv.pending.map((a) => h('div', { class: 'stack plugincard' },
       h('strong', {}, 'Needs your OK'), h('span', { class: 'small' }, `${a.by} wants to run ${a.plugin_name}: ${a.tool.replace(/_/g, ' ')}`),
-      h('span', { class: 'muted small' }, JSON.stringify(a.args)),
+      argLines(a.args),
       pv.owner ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: true })) }, 'Approve'),
         h('button', { type: 'button', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: false })) }, 'Reject')) : null));
-    const log = pv.log.slice(0, 8).map((a) => h('div', { class: 'muted small' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}${a.tool === 'list_notes' && a.result ? ' (' + (a.result.notes || []).length + ' notes)' : ''}`));
+    // The log shows what came back, in a line, so you can see what an AI was given.
+    const log = pv.log.slice(0, 10).map((a) => h('div', { class: 'small', style: 'overflow-wrap:anywhere' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}`), a.shown ? h('div', {}, a.shown) : null));
     fill(pluginsSlot, h('div', { class: 'panel stack' }, h('div', { class: 'row spread' }, h('h2', {}, 'Connected apps'), h('span', { class: 'badge' }, 'Testing')),
       connectRow, tryRow, cards, pluginMsg ? h('p', { class: 'small', role: 'alert' }, pluginMsg) : null, log.length ? h('div', { class: 'label' }, 'LOG') : null, log));
   };
