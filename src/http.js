@@ -426,6 +426,23 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       try { if (!url.searchParams.get('error')) { const r = await core.pluginGoogleFinish(user, url.searchParams.get('code'), url.searchParams.get('state')); to = '/?apps=' + encodeURIComponent(r.plugin); } } catch { /* the note says it did not work */ }
       res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end();
     }
+    if (is('POST', 'plugins', 'oauth', 'start')) return send(res, 200, await core.pluginSigninStart(user, (await readJson(req)).plugin));
+    // Dropbox and Etsy send the person back here, the same way.
+    if (is('GET', 'plugins', 'oauth', 'callback')) {
+      let to = '/?apps=failed';
+      try { if (!url.searchParams.get('error')) { const r = await core.pluginSigninFinish(user, url.searchParams.get('code'), url.searchParams.get('state')); to = '/?apps=' + encodeURIComponent(r.plugin); } } catch { /* the note says it did not work */ }
+      res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end();
+    }
+    // The room folder for the people in the room: the list, and one file as a plain-text download (never run as a page).
+    if (is('GET', 'rooms', '*', 'folder')) return send(res, 200, core.roomFolder(user, parts[1], null));
+    if (is('GET', 'rooms', '*', 'folder', '*')) {
+      let name; try { name = decodeURIComponent(parts[3]); } catch { throw new AppError(404, 'not_found', 'Not found.'); }
+      const f = core.roomFolder(user, parts[1], name, url.searchParams.get('v'));
+      const safe = f.name.replace(/[^\w .()-]/g, '_');
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox",
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}; filename="${safe}"` });
+      return res.end(f.text);
+    }
     if (is('POST', 'plugins', '*', 'disconnect')) { await readJson(req); return send(res, 200, await core.pluginDisconnect(user, parts[1])); }
     if (is('GET', 'rooms', '*', 'plugins')) return send(res, 200, core.roomPlugins(user, parts[1]));
     if (is('POST', 'rooms', '*', 'plugins', '*')) return send(res, 200, await core.setRoomPlugin(user, parts[1], parts[3], (await readJson(req)).on));

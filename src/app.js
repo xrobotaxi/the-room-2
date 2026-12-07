@@ -71,6 +71,11 @@ export function createApp(options = {}) {
     googleClientId: String(options.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '').trim(),
     googleClientSecret: String(options.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
     googleFetch: options.googleFetch || null,
+    // Room plugins that sign in through an app we register once (off, and not listed, until both values are set).
+    dropboxAppKey: String(options.dropboxAppKey ?? process.env.DROPBOX_APP_KEY ?? '').trim(),
+    dropboxAppSecret: String(options.dropboxAppSecret ?? process.env.DROPBOX_APP_SECRET ?? '').trim(),
+    etsyKeystring: String(options.etsyKeystring ?? process.env.ETSY_KEYSTRING ?? '').trim(),
+    etsySharedSecret: String(options.etsySharedSecret ?? process.env.ETSY_SHARED_SECRET ?? '').trim(),
     // Sign in with Apple (off until all four are set): the Services ID, Team ID, Key ID and the contents of the .p8 key.
     appleClientId: String(options.appleClientId ?? process.env.APPLE_CLIENT_ID ?? '').trim(),
     appleTeamId: String(options.appleTeamId ?? process.env.APPLE_TEAM_ID ?? '').trim(),

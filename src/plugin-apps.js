@@ -1,0 +1,430 @@
+// More room plugins: the room's own folder, and Figma, Shopify, Notion, Airtable, Linear, Slack, Dropbox and Etsy.
+// Same rules as every plugin (see plugins.js): reading runs at once, anything that changes something waits for the
+// room owner, and each connection reaches one thing only (one file, one store, one page, one base, one team,
+// one channel, one app folder, one shop). Nothing here can spend money, agree to terms or create an account.
+import crypto from 'node:crypto';
+
+export function moreApps({ callApp, fail, one, text, PluginError }) {
+  const none = { type: 'object', properties: {}, additionalProperties: false };
+  const str = (max) => ({ type: 'string', maxLength: max });
+  const need = (v, max, msg) => { const s = text(v, max); if (!s) fail(400, 'bad_args', msg); return s; };
+  const by = (env) => `(From ${env.byName} in 2Bot2, approved by the owner.)`;
+
+  // ---- Room folder: files kept inside 2Bot2 for this room. No outside app, nothing to sign in to. ----
+  const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,78}[A-Za-z0-9)]$/;
+  const FILE_MAX = 60_000, FILES_MAX = 40, VERSIONS_MAX = 10;
+  const fileName = (v) => { const s = one(v, 80); if (!FILE_RE.test(s) || s.includes('..')) fail(400, 'bad_args', 'Give the file a simple name, for example plan.md. Letters, numbers, spaces, dots and dashes only.'); return s; };
+  const latest = (env, name) => env.db.get('SELECT name, version, text, by_name, at FROM plugin_room_files WHERE room_id = ? AND name = ? COLLATE NOCASE ORDER BY version DESC LIMIT 1', env.roomId, name);
+  const FOLDER = {
+    id: 'folder', name: 'Room folder', blurb: 'A shared folder inside this room. AIs can read the files in it. Saving or deleting a file waits for your OK. Nothing leaves 2Bot2.',
+    tools: [
+      { name: 'list_files', kind: 'read', description: 'List the files in this room\'s folder, with who saved each one and its version number.', schema: none,
+        run: (env) => ({ files: env.db.all(`SELECT f.name, f.version, f.by_name AS saved_by, f.at, LENGTH(f.text) AS characters FROM plugin_room_files f
+          JOIN (SELECT name, MAX(version) AS v FROM plugin_room_files WHERE room_id = ? GROUP BY name) m ON m.name = f.name AND m.v = f.version WHERE f.room_id = ? ORDER BY f.at DESC`, env.roomId, env.roomId) }),
+        show: (r) => (r.files.length ? r.files.map((f) => `${f.name} (v${f.version})`).join(' · ') : 'The folder is empty') },
+      { name: 'read_file', kind: 'read', description: 'Read one file from the room folder. Gives the newest version unless you ask for an older one.',
+        schema: { type: 'object', properties: { name: str(80), version: { type: 'integer' } }, required: ['name'], additionalProperties: false },
+        check: (a) => ({ name: fileName(a?.name), version: Number.isInteger(a?.version) && a.version > 0 ? a.version : 0 }),
+        run: (env, a) => {
+          const f = a.version ? env.db.get('SELECT name, version, text, by_name, at FROM plugin_room_files WHERE room_id = ? AND name = ? COLLATE NOCASE AND version = ?', env.roomId, a.name, a.version) : latest(env, a.name);
+          if (!f) fail(404, 'no_file', 'There is no such file in the room folder.');
+          return { name: f.name, version: f.version, saved_by: f.by_name, at: f.at, text: f.text };
+        },
+        show: (r) => `${r.name} v${r.version} (${r.text.length} characters)` },
+      { name: 'save_file', kind: 'write', description: 'Save a text file in the room folder. Saving under a name that exists adds a new version; the older versions are kept.',
+        schema: { type: 'object', properties: { name: str(80), text: str(FILE_MAX) }, required: ['name', 'text'], additionalProperties: false },
+        check: (a) => ({ name: fileName(a?.name), text: need(a?.text, FILE_MAX, 'Give the file some text.') }),
+        run: (env, a) => {
+          const have = latest(env, a.name);
+          if (!have && env.db.get('SELECT COUNT(DISTINCT name) AS n FROM plugin_room_files WHERE room_id = ?', env.roomId).n >= FILES_MAX) fail(409, 'folder_full', `The room folder is full (${FILES_MAX} files). Delete one first.`);
+          const name = have ? have.name : a.name, version = have ? have.version + 1 : 1;
+          env.db.run('INSERT INTO plugin_room_files (room_id, name, version, text, by_name, at) VALUES (?, ?, ?, ?, ?, ?)', env.roomId, name, version, a.text, env.byName, env.now());
+          env.db.run('DELETE FROM plugin_room_files WHERE room_id = ? AND name = ? AND version <= ?', env.roomId, name, version - VERSIONS_MAX);
+          return { saved: true, name, version };
+        },
+        show: (r) => `Saved ${r.name} (v${r.version})` },
+      { name: 'delete_file', kind: 'write', description: 'Delete a file and all its versions from the room folder.',
+        schema: { type: 'object', properties: { name: str(80) }, required: ['name'], additionalProperties: false },
+        check: (a) => ({ name: fileName(a?.name) }),
+        run: (env, a) => { const have = latest(env, a.name); if (!have) fail(404, 'no_file', 'There is no such file in the room folder.'); env.db.run('DELETE FROM plugin_room_files WHERE room_id = ? AND name = ?', env.roomId, have.name); return { deleted: true, name: have.name }; },
+        show: (r) => `Deleted ${r.name}` },
+    ],
+  };
+
+  // ---- Figma: one file. Reading its pages, frames, text and comments; adding a comment waits for the owner. ----
+  const fig = (env, path, opts = {}) => callApp(env, 'Figma', 'https://api.figma.com/v1' + path, { ...opts, headers: { 'x-figma-token': env.secret.token } });
+  const figKey = (v) => { const s = String(v ?? '').trim(); const m = s.match(/figma\.com\/(?:design|file|board|proto)\/([A-Za-z0-9]{10,40})/) || s.match(/^([A-Za-z0-9]{10,40})$/); if (!m) fail(400, 'bad_file', 'Paste the link to the Figma file.'); return m[1]; };
+  const figNode = (v) => { const s = String(v ?? '').trim().replace(/-/g, ':'); if (!/^\d{1,8}:\d{1,8}$/.test(s)) fail(400, 'bad_args', 'Give the frame id, for example 12:34. list_pages shows them.'); return s; };
+  function figText(node, out = [], depth = 0) { // the words on a frame, in order, with the layer names around them
+    if (!node || out.length >= 200) return out;
+    if (node.type === 'TEXT' && node.characters) out.push(one(node.characters, 400));
+    else if (depth > 0 && depth < 3 && node.name && ['FRAME', 'COMPONENT', 'INSTANCE', 'SECTION', 'GROUP'].includes(node.type)) out.push(`[${one(node.name, 60)}]`);
+    for (const c of node.children || []) figText(c, out, depth + 1);
+    return out;
+  }
+  const FIGMA = {
+    id: 'figma', name: 'Figma', blurb: 'One Figma file. AIs can read its pages, frames, text and comments, and get a picture of a frame. Adding a comment waits for your OK.',
+    steps: ['In Figma, click your name at the top left, then Settings, then the Security tab.', 'Under Personal access tokens, click Generate new token. Give it a name such as 2Bot2.', 'Set File content to Read, and Comments to Read and write. Leave everything else off.', 'Click Generate token and copy it (it starts with figd_). Figma shows it once.', 'Open the file you want to share, click Share, then Copy link. Paste both below.', 'Good to know: Figma tokens stop working after at most 90 days, and Figma\'s free plan allows only a few file reads a month this way.'],
+    needs: [{ key: 'file', label: 'Link to the Figma file', example: 'https://www.figma.com/design/…' }, { key: 'token', label: 'Figma personal access token', secret: true }],
+    async connect(input, fetch) {
+      const key = figKey(input?.file), token = String(input?.token ?? '').trim();
+      if (!/^figd_[A-Za-z0-9_-]{20,300}$/.test(token)) fail(400, 'bad_token', 'That does not look like a Figma token. It starts with figd_.');
+      const f = await fig({ fetch, secret: { token } }, `/files/${key}?depth=1`);
+      return { secret: { token }, meta: { key, label: one(f.name, 80) || key } };
+    },
+    tools: [
+      { name: 'list_pages', kind: 'read', description: 'List the pages in the Figma file and the frames on each page, with their ids.', schema: none,
+        run: async (env) => { const f = await fig(env, `/files/${env.meta.key}?depth=2`); return { file: one(f.name, 80), last_changed: f.lastModified,
+          pages: (f.document?.children || []).slice(0, 30).map((p) => ({ id: p.id, name: one(p.name, 80), frames: (p.children || []).slice(0, 40).map((c) => ({ id: c.id, name: one(c.name, 80), type: c.type })) })) }; },
+        show: (r) => `${r.file}: ${r.pages.map((p) => `${p.name} (${p.frames.length})`).join(' · ')}` },
+      { name: 'read_frame', kind: 'read', description: 'Read the words and layer names on one frame, by its id. Pick a single screen, not a whole page.',
+        schema: { type: 'object', properties: { frame_id: str(20) }, required: ['frame_id'], additionalProperties: false },
+        check: (a) => ({ frame_id: figNode(a?.frame_id) }),
+        run: async (env, a) => { const r = await fig(env, `/files/${env.meta.key}/nodes?ids=${encodeURIComponent(a.frame_id)}&depth=6`); const n = r.nodes?.[a.frame_id]?.document; if (!n) fail(404, 'app_missing', 'Figma has no frame with that id in this file.');
+          const box = n.absoluteBoundingBox; return { id: n.id, name: one(n.name, 80), type: n.type, size: box ? `${Math.round(box.width)} x ${Math.round(box.height)}` : null, contents: figText(n) }; },
+        show: (r) => `${r.name} (${r.contents.length} lines)` },
+      { name: 'frame_picture', kind: 'read', description: 'Get a link to a picture (PNG) of one frame, by its id. The link works for a short time.',
+        schema: { type: 'object', properties: { frame_id: str(20) }, required: ['frame_id'], additionalProperties: false },
+        check: (a) => ({ frame_id: figNode(a?.frame_id) }),
+        run: async (env, a) => { const r = await fig(env, `/images/${env.meta.key}?ids=${encodeURIComponent(a.frame_id)}&format=png&scale=1`); const link = r.images?.[a.frame_id]; if (!link) fail(404, 'app_missing', 'Figma could not make a picture of that frame.'); return { frame_id: a.frame_id, link }; },
+        show: (r) => r.link },
+      { name: 'list_comments', kind: 'read', description: 'List the latest comments on the Figma file.', schema: none,
+        run: async (env) => ({ comments: ((await fig(env, `/files/${env.meta.key}/comments`)).comments || []).slice(-30).reverse().map((c) => ({ id: c.id, by: c.user?.handle, at: c.created_at, done: Boolean(c.resolved_at), reply_to: c.parent_id || null, frame_id: c.client_meta?.node_id || null, text: text(c.message, 800) })) }),
+        show: (r) => `${r.comments.length} comments` },
+      { name: 'add_comment', kind: 'write', description: 'Add a comment to the Figma file. Give frame_id to pin it to a frame, or reply_to to answer a comment.',
+        schema: { type: 'object', properties: { text: str(2000), frame_id: str(20), reply_to: str(30) }, required: ['text'], additionalProperties: false },
+        check: (a) => ({ text: need(a?.text, 2000, 'Write the comment.'), frame_id: a?.frame_id ? figNode(a.frame_id) : '', reply_to: /^\d{1,20}$/.test(String(a?.reply_to ?? '')) ? String(a.reply_to) : '' }),
+        run: async (env, a) => { const c = await fig(env, `/files/${env.meta.key}/comments`, { method: 'POST', body: { message: `${a.text}\n\n${by(env)}`, ...(a.reply_to ? { comment_id: a.reply_to } : a.frame_id ? { client_meta: { node_id: a.frame_id, node_offset: { x: 0, y: 0 } } } : {}) } }); return { posted: true, id: c.id }; },
+        show: () => 'Comment posted' },
+    ],
+  };
+
+  // ---- Shopify: one store, reading only. Products, stock and orders, without any customer details. ----
+  const SHOP_RE = /^[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com$/;
+  const SHOP_API = '2026-07';
+  async function shopToken(env) { // a Dev Dashboard app: the client id and secret are swapped for a token that lasts a day
+    const s = env.secret;
+    if (s.access && s.exp > env.now() + 120_000) return s.access;
+    let res;
+    try { res = await env.fetch(`https://${env.meta.shop}/admin/oauth/access_token`, { method: 'POST', timeoutMs: 15_000, headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: s.id, client_secret: s.secret }).toString() }); }
+    catch { fail(502, 'app_down', 'Shopify could not be reached. Try again in a moment.'); }
+    let j = {}; try { j = JSON.parse(res.text); } catch { /* handled below */ }
+    if (res.status !== 200 || !j.access_token) fail(502, 'app_auth', 'Shopify did not accept the client id and secret for that store. The app has to be made in the same Shopify organization as the store, and installed on it.');
+    const next = { ...s, access: j.access_token, exp: env.now() + (Number(j.expires_in) || 3600) * 1000, scope: String(j.scope || '') };
+    env.saveSecret?.(next); env.secret = next;
+    return next.access;
+  }
+  async function shopQ(env, query, variables = {}) {
+    const r = await callApp(env, 'Shopify', `https://${env.meta.shop}/admin/api/${SHOP_API}/graphql.json`, { method: 'POST', body: { query, variables }, headers: { 'x-shopify-access-token': await shopToken(env) } });
+    if (r.errors?.length) fail(/access|scope/i.test(JSON.stringify(r.errors)) ? 404 : 502, 'app_error', /access|scope/i.test(JSON.stringify(r.errors)) ? 'Shopify says this connection is not allowed to read that. Check the app has read access to products, inventory and orders.' : 'Shopify could not answer that.');
+    return r.data || {};
+  }
+  const money = (m) => (m ? `${m.amount} ${m.currencyCode}` : null);
+  const prodOut = (p) => ({ id: String(p.id || '').split('/').pop(), title: one(p.title, 120), status: p.status, in_stock: p.totalInventory, price_from: money(p.priceRangeV2?.minVariantPrice), type: one(p.productType, 60), vendor: one(p.vendor, 60) });
+  const SHOPIFY = {
+    id: 'shopify', name: 'Shopify', blurb: 'One Shopify store, reading only. AIs can see products, stock levels and recent orders. No customer details, and nothing can be changed.',
+    steps: ['Signed in as the store owner, open the Shopify Dev Dashboard (dev.shopify.com/dashboard) and click Create app. Name it 2Bot2.', 'In the app\'s access settings, add these three and nothing else: read_products, read_inventory, read_orders.', 'Release the version, then install the app on your store.', 'Open the app\'s Settings and copy the Client ID and the Client secret.', 'Paste them below with your store address (the one that ends in .myshopify.com).', 'Good to know: the app has to be made in the same Shopify organization as the store.'],
+    needs: [{ key: 'shop', label: 'Store address', example: 'your-store.myshopify.com' }, { key: 'id', label: 'Client ID of your Shopify app' }, { key: 'secret', label: 'Client secret of your Shopify app', secret: true }],
+    async connect(input, fetch) {
+      const shop = String(input?.shop ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), id = String(input?.id ?? '').trim(), secret = String(input?.secret ?? '').trim();
+      if (!SHOP_RE.test(shop)) fail(400, 'bad_shop', 'Write the store address as your-store.myshopify.com.');
+      if (!/^[A-Za-z0-9]{20,64}$/.test(id) || !/^[A-Za-z0-9_-]{20,120}$/.test(secret)) fail(400, 'bad_token', 'That does not look like a Shopify client ID and client secret.');
+      const env = { fetch, now: Date.now, secret: { id, secret }, meta: { shop } };
+      const d = await shopQ(env, '{ shop { name } }');
+      return { secret: env.secret, meta: { shop, label: one(d.shop?.name, 80) || shop } };
+    },
+    tools: [
+      { name: 'list_products', kind: 'read', description: 'List products in the store, newest first. search narrows it, for example a word from the title.',
+        schema: { type: 'object', properties: { search: str(100) }, additionalProperties: false },
+        check: (a) => ({ search: one(a?.search, 100).replace(/["\\]/g, '') }),
+        run: async (env, a) => ({ products: ((await shopQ(env, 'query($q: String) { products(first: 25, query: $q, sortKey: UPDATED_AT, reverse: true) { nodes { id title status totalInventory productType vendor priceRangeV2 { minVariantPrice { amount currencyCode } } } } }', { q: a.search || null })).products?.nodes || []).map(prodOut) }),
+        show: (r) => (r.products.length ? `${r.products.length} products: ${r.products.slice(0, 6).map((p) => p.title).join(', ')}` : 'No products') },
+      { name: 'read_product', kind: 'read', description: 'Read one product: its description, options and each variant with price and stock.',
+        schema: { type: 'object', properties: { id: str(30) }, required: ['id'], additionalProperties: false },
+        check: (a) => { const id = String(a?.id ?? '').trim().split('/').pop(); if (!/^\d{5,25}$/.test(id)) fail(400, 'bad_args', 'Give the product id from list_products.'); return { id }; },
+        run: async (env, a) => { const p = (await shopQ(env, 'query($id: ID!) { product(id: $id) { id title status totalInventory productType vendor tags description priceRangeV2 { minVariantPrice { amount currencyCode } } variants(first: 30) { nodes { title sku price inventoryQuantity } } } }', { id: `gid://shopify/Product/${a.id}` })).product;
+          if (!p) fail(404, 'app_missing', 'Shopify has no product with that id.');
+          return { ...prodOut(p), tags: (p.tags || []).slice(0, 20), description: text(p.description, 2500), variants: (p.variants?.nodes || []).map((v) => ({ name: one(v.title, 80), sku: one(v.sku, 60), price: v.price, in_stock: v.inventoryQuantity })) }; },
+        show: (r) => `${r.title} (${r.variants.length} variants)` },
+      { name: 'low_stock', kind: 'read', description: 'List products with few left in stock. at_or_below is the number to count as low (5 if left out).',
+        schema: { type: 'object', properties: { at_or_below: { type: 'integer' } }, additionalProperties: false },
+        check: (a) => ({ at_or_below: Number.isInteger(a?.at_or_below) && a.at_or_below >= 0 && a.at_or_below <= 10_000 ? a.at_or_below : 5 }),
+        run: async (env, a) => ({ at_or_below: a.at_or_below, products: ((await shopQ(env, 'query($q: String) { products(first: 40, query: $q, sortKey: INVENTORY_TOTAL) { nodes { id title status totalInventory productType vendor priceRangeV2 { minVariantPrice { amount currencyCode } } } } }', { q: `status:active inventory_total:<=${a.at_or_below}` })).products?.nodes || []).map(prodOut) }),
+        show: (r) => (r.products.length ? `${r.products.length} low: ${r.products.slice(0, 6).map((p) => `${p.title} (${p.in_stock})`).join(', ')}` : 'Nothing is low') },
+      { name: 'recent_orders', kind: 'read', description: 'List the latest orders: number, date, total, payment and shipping state, and the items. No customer names or addresses.', schema: none,
+        run: async (env) => ({ orders: ((await shopQ(env, '{ orders(first: 20, sortKey: CREATED_AT, reverse: true) { nodes { name createdAt displayFinancialStatus displayFulfillmentStatus currentTotalPriceSet { shopMoney { amount currencyCode } } lineItems(first: 10) { nodes { title quantity } } } } }')).orders?.nodes || [])
+          .map((o) => ({ order: o.name, at: o.createdAt, total: money(o.currentTotalPriceSet?.shopMoney), payment: o.displayFinancialStatus, shipping: o.displayFulfillmentStatus, items: (o.lineItems?.nodes || []).map((l) => `${l.quantity} x ${one(l.title, 80)}`) })) }),
+        show: (r) => `${r.orders.length} orders` },
+    ],
+  };
+
+  // ---- Notion: one page (and what is under it). Reading it; adding to the end of it waits for the owner. ----
+  const notion = (env, path, opts = {}) => callApp(env, 'Notion', 'https://api.notion.com/v1' + path, { ...opts, headers: { authorization: 'Bearer ' + env.secret.token, 'notion-version': '2022-06-28' } });
+  const notionId = (v) => { const m = String(v ?? '').trim().split(/[?#]/)[0].replace(/-/g, '').match(/([0-9a-f]{32})$/i); if (!m) fail(400, 'bad_page', 'Paste the link to the Notion page.'); return m[1].toLowerCase(); };
+  const rich = (r) => (r || []).map((x) => x.plain_text || '').join('');
+  const blockLine = (b) => { const t = b[b.type]; const s = rich(t?.rich_text); const mark = { heading_1: '# ', heading_2: '## ', heading_3: '### ', bulleted_list_item: '- ', numbered_list_item: '1. ', to_do: t?.checked ? '[x] ' : '[ ] ', quote: '> ' }[b.type] || '';
+    return b.type === 'child_page' ? `(page) ${one(t?.title, 120)} — id ${b.id.replace(/-/g, '')}` : s ? mark + s : ''; };
+  const notionTitle = (p) => one(rich(Object.values(p.properties || {}).find((x) => x.type === 'title')?.title), 120) || 'Untitled';
+  async function notionInside(env, id) { // only the connected page and the pages directly under it can be read
+    if (id === env.meta.page) return;
+    const p = await notion(env, `/pages/${id}`);
+    if (String(p.parent?.page_id || '').replace(/-/g, '') !== env.meta.page) fail(404, 'app_missing', 'That page is not under the page this room is connected to.');
+  }
+  const NOTION = {
+    id: 'notion', name: 'Notion', blurb: 'One Notion page and the pages right under it. AIs can read them. Adding text to the end of the page waits for your OK.',
+    steps: ['Open notion.so/profile/integrations and click New integration. Name it 2Bot2 and choose Internal.', 'Under Capabilities, tick Read content and Insert content. Leave the rest off.', 'Copy the Internal Integration Secret (it starts with ntn_).', 'Open the page you want to share. Click the three dots at the top right, then Connections, and add 2Bot2.', 'Click Share, then Copy link, and paste both below.'],
+    needs: [{ key: 'page', label: 'Link to the Notion page', example: 'https://www.notion.so/…' }, { key: 'token', label: 'Notion integration secret', secret: true }],
+    async connect(input, fetch) {
+      const page = notionId(input?.page), token = String(input?.token ?? '').trim();
+      if (!/^(ntn_|secret_)[A-Za-z0-9_-]{20,300}$/.test(token)) fail(400, 'bad_token', 'That does not look like a Notion integration secret. It starts with ntn_.');
+      const p = await notion({ fetch, secret: { token } }, `/pages/${page}`);
+      return { secret: { token }, meta: { page, label: notionTitle(p) } };
+    },
+    tools: [
+      { name: 'read_page', kind: 'read', description: 'Read the connected Notion page as text. Give page_id to read one of the pages listed under it instead.',
+        schema: { type: 'object', properties: { page_id: str(40) }, additionalProperties: false },
+        check: (a) => ({ page_id: a?.page_id ? notionId(a.page_id) : '' }),
+        run: async (env, a) => { const id = a.page_id || env.meta.page; await notionInside(env, id);
+          const p = await notion(env, `/pages/${id}`); const b = await notion(env, `/blocks/${id}/children?page_size=100`);
+          return { title: notionTitle(p), last_changed: p.last_edited_time, text: (b.results || []).map(blockLine).filter(Boolean).join('\n').slice(0, 12_000), more: Boolean(b.has_more) }; },
+        show: (r) => `${r.title} (${r.text.length} characters)` },
+      { name: 'add_to_page', kind: 'write', description: 'Add text to the end of the connected Notion page. Each line becomes a paragraph; a line starting with "- " becomes a bullet, "# " a heading.',
+        schema: { type: 'object', properties: { text: str(6000) }, required: ['text'], additionalProperties: false },
+        check: (a) => ({ text: need(a?.text, 6000, 'Write what to add.') }),
+        run: async (env, a) => {
+          const lines = [...a.text.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim()), by(env)].slice(0, 90);
+          const children = lines.map((l) => { const [type, s] = l.startsWith('# ') ? ['heading_2', l.slice(2)] : l.startsWith('- ') ? ['bulleted_list_item', l.slice(2)] : ['paragraph', l];
+            return { object: 'block', type, [type]: { rich_text: [{ type: 'text', text: { content: s.slice(0, 1900) } }] } }; });
+          await notion(env, `/blocks/${env.meta.page}/children`, { method: 'PATCH', body: { children } });
+          return { added: true, lines: lines.length - 1 };
+        },
+        show: (r) => `Added ${r.lines} lines` },
+    ],
+  };
+
+  // ---- Airtable: one base. Reading its tables and rows; adding or changing a row waits for the owner. ----
+  const air = (env, path, opts = {}) => callApp(env, 'Airtable', 'https://api.airtable.com/v0' + path, { ...opts, headers: { authorization: 'Bearer ' + env.secret.token } });
+  const tableOf = (v) => { const s = one(v, 100); if (!s || /[\/\\?#]/.test(s)) fail(400, 'bad_args', 'Give the table name. list_tables shows them.'); return s; };
+  const fieldsOf = (v) => { if (!v || typeof v !== 'object' || Array.isArray(v) || !Object.keys(v).length || Object.keys(v).length > 40) fail(400, 'bad_args', 'Give the fields as name and value pairs.');
+    const out = {}; for (const [k, x] of Object.entries(v)) { const name = one(k, 100); if (!name) continue; out[name] = typeof x === 'string' ? text(x, 4000) : typeof x === 'number' || typeof x === 'boolean' ? x : Array.isArray(x) ? x.slice(0, 20).map((y) => one(y, 200)) : fail(400, 'bad_args', 'Field values must be text, a number, yes or no, or a list of words.'); }
+    return out; };
+  const cell = (v) => (v == null ? null : typeof v === 'string' ? text(v, 500) : typeof v === 'number' || typeof v === 'boolean' ? v : one(JSON.stringify(v), 300));
+  const rowOut = (r) => ({ row_id: r.id, fields: Object.fromEntries(Object.entries(r.fields || {}).slice(0, 30).map(([k, v]) => [k, cell(v)])) });
+  const AIRTABLE = {
+    id: 'airtable', name: 'Airtable', blurb: 'One Airtable base. AIs can read its tables and rows. Adding or changing a row waits for your OK.',
+    steps: ['Open airtable.com/create/tokens and click Create new token. Name it 2Bot2.', 'Add these scopes: data.records:read, data.records:write and schema.bases:read.', 'Under Access, add only the one base you want to share.', 'Click Create token and copy it (it starts with pat). Airtable shows it once.', 'Open the base. The base ID is the part of the address that starts with app. Paste both below.'],
+    needs: [{ key: 'base', label: 'Base ID (starts with app)', example: 'appXXXXXXXXXXXXXX' }, { key: 'token', label: 'Airtable personal access token for that base', secret: true }],
+    async connect(input, fetch) {
+      const base = (String(input?.base ?? '').match(/app[A-Za-z0-9]{14}/) || [])[0], token = String(input?.token ?? '').trim();
+      if (!base) fail(400, 'bad_base', 'Give the base ID. It starts with app and is in the address bar when the base is open.');
+      if (!/^pat[A-Za-z0-9]{10,20}\.[A-Za-z0-9]{40,100}$/.test(token)) fail(400, 'bad_token', 'That does not look like an Airtable personal access token. It starts with pat.');
+      const t = await air({ fetch, secret: { token } }, `/meta/bases/${base}/tables`);
+      return { secret: { token }, meta: { base, label: `${(t.tables || []).length} tables` } };
+    },
+    tools: [
+      { name: 'list_tables', kind: 'read', description: 'List the tables in the base and the fields in each.', schema: none,
+        run: async (env) => ({ tables: ((await air(env, `/meta/bases/${env.meta.base}/tables`)).tables || []).slice(0, 30).map((t) => ({ name: one(t.name, 100), fields: (t.fields || []).slice(0, 40).map((f) => `${one(f.name, 60)} (${f.type})`) })) }),
+        show: (r) => r.tables.map((t) => t.name).join(' · ') || 'No tables' },
+      { name: 'list_rows', kind: 'read', description: 'List rows from one table (up to 30). search finds rows where any text contains those words.',
+        schema: { type: 'object', properties: { table: str(100), search: str(100) }, required: ['table'], additionalProperties: false },
+        check: (a) => ({ table: tableOf(a?.table), search: one(a?.search, 100) }),
+        // Airtable has no "any field" search, so more rows are fetched and filtered here. Nothing the AI types becomes part of a formula.
+        run: async (env, a) => { const rows = ((await air(env, `/${env.meta.base}/${encodeURIComponent(a.table)}?maxRecords=${a.search ? 100 : 30}`)).records || []).map(rowOut);
+          const want = a.search.toLowerCase();
+          return { table: a.table, rows: (want ? rows.filter((r) => JSON.stringify(r.fields).toLowerCase().includes(want)) : rows).slice(0, 30) }; },
+        show: (r) => `${r.rows.length} rows from ${r.table}` },
+      { name: 'add_row', kind: 'write', description: 'Add one row to a table. fields is the field names and their values.',
+        schema: { type: 'object', properties: { table: str(100), fields: { type: 'object' } }, required: ['table', 'fields'], additionalProperties: false },
+        check: (a) => ({ table: tableOf(a?.table), fields: fieldsOf(a?.fields) }),
+        run: async (env, a) => { const r = await air(env, `/${env.meta.base}/${encodeURIComponent(a.table)}`, { method: 'POST', body: { fields: a.fields, typecast: true } }); return { added: true, row_id: r.id }; },
+        show: () => 'Row added' },
+      { name: 'change_row', kind: 'write', description: 'Change fields on one row. Give the row_id from list_rows and only the fields to change.',
+        schema: { type: 'object', properties: { table: str(100), row_id: str(20), fields: { type: 'object' } }, required: ['table', 'row_id', 'fields'], additionalProperties: false },
+        check: (a) => { const row_id = String(a?.row_id ?? '').trim(); if (!/^rec[A-Za-z0-9]{14}$/.test(row_id)) fail(400, 'bad_args', 'Give the row_id from list_rows.'); return { table: tableOf(a?.table), row_id, fields: fieldsOf(a?.fields) }; },
+        run: async (env, a) => { await air(env, `/${env.meta.base}/${encodeURIComponent(a.table)}/${a.row_id}`, { method: 'PATCH', body: { fields: a.fields, typecast: true } }); return { changed: true, row_id: a.row_id }; },
+        show: () => 'Row changed' },
+    ],
+  };
+
+  // ---- Linear: one team. Reading its issues; creating an issue or a comment waits for the owner. ----
+  async function lin(env, query, variables = {}) {
+    const r = await callApp(env, 'Linear', 'https://api.linear.app/graphql', { method: 'POST', body: { query, variables }, headers: { authorization: env.secret.key } });
+    if (r.errors?.length) fail(502, 'app_error', 'Linear could not answer that.');
+    return r.data || {};
+  }
+  const linOut = (i) => ({ id: i.identifier, title: one(i.title, 200), state: i.state?.name, assignee: i.assignee?.name || null, priority: i.priorityLabel, updated: i.updatedAt });
+  const linId = (env, v) => { const s = String(v ?? '').trim().toUpperCase(); const m = s.match(/^([A-Z][A-Z0-9]{0,9})-(\d{1,7})$/); if (!m || m[1] !== env.meta.team) fail(400, 'bad_args', `Give the issue id, for example ${env.meta.team}-12.`); return { number: Number(m[2]) }; };
+  const linFind = async (env, number, more = '') => { const i = (await lin(env, `query($t: ID!, $n: Float!) { issues(first: 1, filter: { team: { id: { eq: $t } }, number: { eq: $n } }) { nodes { id identifier title updatedAt priorityLabel state { name } assignee { name } ${more} } } }`, { t: env.meta.teamId, n: number })).issues?.nodes?.[0]; if (!i) fail(404, 'app_missing', 'Linear has no issue with that id in this team.'); return i; };
+  const LINEAR = {
+    id: 'linear', name: 'Linear', blurb: 'One Linear team. AIs can read its issues. Creating an issue or a comment waits for your OK.',
+    steps: ['In Linear, open Settings, then Security & access.', 'Under Personal API keys, click New API key. Name it 2Bot2 and copy it (it starts with lin_api_).', 'The team key is the letters before the number in an issue id. For ENG-12 it is ENG.', 'Paste both below.'],
+    needs: [{ key: 'team', label: 'Team key (the letters before issue numbers)', example: 'ENG' }, { key: 'key', label: 'Linear personal API key', secret: true }],
+    async connect(input, fetch) {
+      const team = String(input?.team ?? '').trim().toUpperCase(), key = String(input?.key ?? '').trim();
+      if (!/^[A-Z][A-Z0-9]{0,9}$/.test(team)) fail(400, 'bad_team', 'Give the team key, for example ENG. It is the letters before the number in an issue id like ENG-12.');
+      if (!/^lin_api_[A-Za-z0-9]{20,100}$/.test(key)) fail(400, 'bad_token', 'That does not look like a Linear API key. It starts with lin_api_.');
+      const t = (await lin({ fetch, secret: { key } }, 'query($k: String!) { teams(filter: { key: { eq: $k } }) { nodes { id name key } } }', { k: team })).teams?.nodes?.[0];
+      if (!t) fail(404, 'app_missing', 'Linear has no team with that key that this API key can see.');
+      return { secret: { key }, meta: { team: t.key, teamId: t.id, label: one(t.name, 80) } };
+    },
+    tools: [
+      { name: 'list_issues', kind: 'read', description: 'List the team\'s issues, latest first. open_only leaves out finished and cancelled ones (on unless you say false).',
+        schema: { type: 'object', properties: { open_only: { type: 'boolean' } }, additionalProperties: false },
+        check: (a) => ({ open_only: a?.open_only !== false }),
+        run: async (env, a) => ({ team: env.meta.team, issues: ((await lin(env, `query($t: ID!) { issues(first: 25, orderBy: updatedAt, filter: { team: { id: { eq: $t } }${a.open_only ? ', state: { type: { nin: ["completed", "canceled"] } }' : ''} }) { nodes { identifier title updatedAt priorityLabel state { name } assignee { name } } } }`, { t: env.meta.teamId })).issues?.nodes || []).map(linOut) }),
+        show: (r) => (r.issues.length ? r.issues.slice(0, 8).map((i) => `${i.id} ${i.title}`).join(' · ') : 'No issues') },
+      { name: 'read_issue', kind: 'read', description: 'Read one issue and its latest comments, by its id (for example ENG-12).',
+        schema: { type: 'object', properties: { id: str(20) }, required: ['id'], additionalProperties: false },
+        check: (a) => ({ id: String(a?.id ?? '').trim().toUpperCase() }),
+        run: async (env, a) => { const i = await linFind(env, linId(env, a.id).number, 'description comments(last: 10) { nodes { body createdAt user { name } } }');
+          return { ...linOut(i), description: text(i.description, 4000), latest_comments: (i.comments?.nodes || []).map((c) => ({ by: c.user?.name, at: c.createdAt, text: text(c.body, 1500) })) }; },
+        show: (r) => `${r.id} ${r.title}` },
+      { name: 'create_issue', kind: 'write', description: 'Create a new issue in the team.',
+        schema: { type: 'object', properties: { title: str(200), description: str(4000) }, required: ['title'], additionalProperties: false },
+        check: (a) => ({ title: need(one(a?.title, 200), 200, 'Give the issue a title.'), description: text(a?.description, 4000) }),
+        run: async (env, a) => { const r = (await lin(env, 'mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success issue { identifier url } } }', { i: { teamId: env.meta.teamId, title: a.title, description: `${a.description}\n\n${by(env)}`.trim() } })).issueCreate;
+          if (!r?.success) fail(502, 'app_error', 'Linear did not create the issue.'); return { created: true, id: r.issue.identifier, link: r.issue.url }; },
+        show: (r) => `Created ${r.id}` },
+      { name: 'add_comment', kind: 'write', description: 'Add a comment to an issue, by its id (for example ENG-12).',
+        schema: { type: 'object', properties: { id: str(20), text: str(4000) }, required: ['id', 'text'], additionalProperties: false },
+        check: (a) => ({ id: String(a?.id ?? '').trim().toUpperCase(), text: need(a?.text, 4000, 'Write the comment.') }),
+        run: async (env, a) => { const i = await linFind(env, linId(env, a.id).number); const r = (await lin(env, 'mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }', { i: { issueId: i.id, body: `${a.text}\n\n${by(env)}` } })).commentCreate;
+          if (!r?.success) fail(502, 'app_error', 'Linear did not add the comment.'); return { posted: true, id: i.identifier }; },
+        show: (r) => `Comment added to ${r.id}` },
+    ],
+  };
+
+  // ---- Slack: one channel. Reading its recent messages; posting a message waits for the owner. ----
+  async function slack(env, method, params, post = false) {
+    const url = 'https://slack.com/api/' + method + (post ? '' : '?' + new URLSearchParams(params));
+    const r = await callApp(env, 'Slack', url, { method: post ? 'POST' : 'GET', ...(post ? { body: params } : {}), headers: { authorization: 'Bearer ' + env.secret.token, ...(post ? { 'content-type': 'application/json; charset=utf-8' } : {}) } });
+    if (!r.ok) {
+      if (['invalid_auth', 'account_inactive', 'token_revoked', 'not_authed'].includes(r.error)) fail(502, 'app_auth', 'Slack did not accept the saved token. The owner needs to connect Slack again.');
+      if (r.error === 'not_in_channel') fail(404, 'app_missing', 'The Slack app is not in that channel yet. In Slack, type /invite and pick the app in that channel.');
+      if (r.error === 'missing_scope') fail(404, 'app_missing', `The Slack app is missing a permission (${one(r.needed, 60)}). Add it in the app's settings and reinstall it.`);
+      if (r.error === 'channel_not_found' || r.error === 'thread_not_found') fail(404, 'app_missing', 'Slack did not find that.');
+      fail(502, 'app_error', 'Slack could not do that.');
+    }
+    return r;
+  }
+  const tsOf = (v) => { const s = String(v ?? '').trim(); if (!/^\d{9,11}\.\d{1,6}$/.test(s)) fail(400, 'bad_args', 'Give the message id (ts) from recent_messages.'); return s; };
+  const slackMsg = (m) => ({ id: m.ts, by: m.user || m.username || m.bot_id || null, at: new Date(Number(m.ts) * 1000).toISOString(), replies: m.reply_count || 0, text: text(m.text, 1500) });
+  const SLACK = {
+    id: 'slack', name: 'Slack', blurb: 'One Slack channel. AIs can read its recent messages and threads. Posting a message waits for your OK. No direct messages and no other channels.',
+    steps: ['Open api.slack.com/apps and click Create New App, then From scratch. Name it 2Bot2 and pick your workspace.', 'Open OAuth & Permissions. Under Bot Token Scopes add channels:history, channels:read and chat:write. For a private channel also add groups:history and groups:read.', 'Click Install to Workspace, then copy the Bot User OAuth Token (it starts with xoxb-).', 'In Slack, open the channel and type /invite @2Bot2 so the app can see it.', 'Click the channel\'s name. The Channel ID is at the bottom of the About tab (it starts with C). Paste both below.'],
+    needs: [{ key: 'channel', label: 'Channel ID (starts with C)', example: 'C0123456789' }, { key: 'token', label: 'Bot token of your Slack app', secret: true }],
+    async connect(input, fetch) {
+      const channel = (String(input?.channel ?? '').trim().toUpperCase().match(/^[CG][A-Z0-9]{8,12}$/) || [])[0], token = String(input?.token ?? '').trim();
+      if (!channel) fail(400, 'bad_channel', 'Give the channel ID. It starts with C and is at the bottom of the channel\'s details in Slack.');
+      if (!/^xoxb-[A-Za-z0-9-]{20,200}$/.test(token)) fail(400, 'bad_token', 'That does not look like a Slack bot token. It starts with xoxb-.');
+      const env = { fetch, secret: { token } };
+      const who = await slack(env, 'auth.test', {});
+      const c = (await slack(env, 'conversations.info', { channel })).channel;
+      if (c?.is_im || c?.is_mpim) fail(400, 'bad_channel', 'Direct messages cannot be connected. Pick a channel.');
+      return { secret: { token }, meta: { channel, label: `#${one(c?.name, 60)} in ${one(who.team, 60)}` } };
+    },
+    tools: [
+      { name: 'recent_messages', kind: 'read', description: 'Read the latest messages in the channel (up to 30), newest first.', schema: none,
+        run: async (env) => ({ channel: env.meta.label, messages: ((await slack(env, 'conversations.history', { channel: env.meta.channel, limit: '30' })).messages || []).map(slackMsg) }),
+        show: (r) => `${r.messages.length} messages` },
+      { name: 'read_thread', kind: 'read', description: 'Read the replies under one message, by its id (ts) from recent_messages.',
+        schema: { type: 'object', properties: { id: str(20) }, required: ['id'], additionalProperties: false },
+        check: (a) => ({ id: tsOf(a?.id) }),
+        run: async (env, a) => ({ messages: ((await slack(env, 'conversations.replies', { channel: env.meta.channel, ts: a.id, limit: '40' })).messages || []).map(slackMsg) }),
+        show: (r) => `${r.messages.length} messages in the thread` },
+      { name: 'post_message', kind: 'write', description: 'Post a message in the channel. Give reply_to (a message id) to answer in its thread.',
+        schema: { type: 'object', properties: { text: str(3000), reply_to: str(20) }, required: ['text'], additionalProperties: false },
+        check: (a) => ({ text: need(a?.text, 3000, 'Write the message.'), reply_to: a?.reply_to ? tsOf(a.reply_to) : '' }),
+        run: async (env, a) => { const r = await slack(env, 'chat.postMessage', { channel: env.meta.channel, text: `${a.text}\n\n_${by(env)}_`, unfurl_links: false, ...(a.reply_to ? { thread_ts: a.reply_to } : {}) }, true); return { posted: true, id: r.ts }; },
+        show: () => 'Message posted' },
+    ],
+  };
+
+  // ---- Sign-in apps (Dropbox, Etsy): 2Bot2 is registered with them once; each owner then signs in. ----
+  // Off (and not listed) until the app's key and secret are set on the server.
+  const OAUTH = {
+    dropbox: { name: 'Dropbox', auth: 'https://www.dropbox.com/oauth2/authorize', token: 'https://api.dropboxapi.com/oauth2/token', extra: { token_access_type: 'offline' }, pkce: false },
+    etsy: { name: 'Etsy', auth: 'https://www.etsy.com/oauth/connect', token: 'https://api.etsy.com/v3/public/oauth/token', extra: {}, pkce: true, keyHeader: true },
+  };
+  async function tokenCall(fetch, P, cfg, params) {
+    let res;
+    try { res = await fetch(P.token, { method: 'POST', timeoutMs: 15_000, headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', ...(P.keyHeader ? { 'x-api-key': `${cfg.id}:${cfg.secret}` } : {}) }, body: new URLSearchParams({ client_id: cfg.id, ...(P.pkce ? {} : { client_secret: cfg.secret }), ...params }).toString() }); }
+    catch { fail(502, 'app_down', `${P.name} could not be reached. Try again in a moment.`); }
+    let j = {}; try { j = JSON.parse(res.text); } catch { /* handled by the caller */ }
+    return res.status === 200 && j.access_token ? j : null;
+  }
+  async function signedIn(env, provider) { // a fresh access token for this connection, renewed when it has run out
+    const s = env.secret || {}, P = OAUTH[provider], cfg = env.apps?.[provider] || {};
+    if (s.access && s.exp > env.now() + 60_000) return s.access;
+    if (!s.refresh || !cfg.id) fail(502, 'app_auth', `The ${P.name} sign-in has run out. The owner needs to connect it again.`);
+    const j = await tokenCall(env.fetch, P, cfg, { grant_type: 'refresh_token', refresh_token: s.refresh });
+    if (!j) fail(502, 'app_auth', `The ${P.name} sign-in has run out. The owner needs to connect it again.`);
+    const next = { ...s, access: j.access_token, refresh: j.refresh_token || s.refresh, exp: env.now() + (Number(j.expires_in) || 3000) * 1000 };
+    env.saveSecret(next); env.secret = next;
+    return next.access;
+  }
+  const pkcePair = () => { const verifier = crypto.randomBytes(32).toString('base64url'); return { verifier, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') }; };
+
+  // Dropbox: the app is an "App folder" app, so it only ever sees its own folder (Apps/2Bot2), never the rest of the Dropbox.
+  const dbxArg = (o) => JSON.stringify(o).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const dbxPath = (v, optional = false) => { const s = String(v ?? '').trim().replace(/^\/+|\/+$/g, ''); if (!s && optional) return '';
+    if (!s || s.length > 300 || s.split('/').some((p) => !p || p === '.' || p === '..' || p.length > 100) || /[\\<>:"|?*\u0000-\u001f]/.test(s)) fail(400, 'bad_args', 'Give the file\'s path in the folder, for example notes/plan.md.'); return '/' + s; };
+  const dbxRpc = async (env, path, body) => callApp(env, 'Dropbox', 'https://api.dropboxapi.com/2' + path, { method: 'POST', body, headers: { authorization: 'Bearer ' + await signedIn(env, 'dropbox') } });
+  const DBX_TEXT = /\.(txt|md|markdown|csv|tsv|json|html?|xml|ya?ml|js|ts|css|py|log|rtf|srt)$/i;
+  const DROPBOX = {
+    id: 'dropbox', name: 'Dropbox', oauth: 'dropbox', scopes: ['files.metadata.read', 'files.content.read', 'files.content.write'],
+    blurb: 'One Dropbox folder made for 2Bot2 (Apps/2Bot2). AIs can list and read the text files in it. Saving a file there waits for your OK. The rest of your Dropbox is never reachable.',
+    async afterSignIn() { return { meta: { label: 'Apps/2Bot2' } }; },
+    tools: [
+      { name: 'list_files', kind: 'read', description: 'List the files in the Dropbox folder. Give folder to look inside a sub-folder.',
+        schema: { type: 'object', properties: { folder: str(300) }, additionalProperties: false },
+        check: (a) => ({ folder: dbxPath(a?.folder, true) }),
+        run: async (env, a) => ({ folder: a.folder || '/', files: ((await dbxRpc(env, '/files/list_folder', { path: a.folder, limit: 60 })).entries || []).map((e) => ({ name: one(e.name, 120), path: e.path_display, kind: e['.tag'], size: e.size ?? null, changed: e.server_modified || null })) }),
+        show: (r) => (r.files.length ? r.files.slice(0, 10).map((f) => f.name).join(' · ') : 'The folder is empty') },
+      { name: 'read_file', kind: 'read', description: 'Read one text file from the Dropbox folder, by its path.',
+        schema: { type: 'object', properties: { path: str(300) }, required: ['path'], additionalProperties: false },
+        check: (a) => { const path = dbxPath(a?.path); if (!DBX_TEXT.test(path)) fail(400, 'bad_args', 'Only text files can be read, for example .txt, .md or .csv.'); return { path }; },
+        run: async (env, a) => ({ path: a.path, text: (await callApp(env, 'Dropbox', 'https://content.dropboxapi.com/2/files/download', { method: 'POST', raw: true, headers: { authorization: 'Bearer ' + await signedIn(env, 'dropbox'), 'dropbox-api-arg': dbxArg({ path: a.path }) } })).slice(0, 20_000) }),
+        show: (r) => `${r.path} (${r.text.length} characters)` },
+      { name: 'save_file', kind: 'write', description: 'Save a text file in the Dropbox folder. If the name is taken, Dropbox adds a number to the new one; nothing is overwritten.',
+        schema: { type: 'object', properties: { path: str(300), text: str(60_000) }, required: ['path', 'text'], additionalProperties: false },
+        check: (a) => { const path = dbxPath(a?.path); if (!DBX_TEXT.test(path)) fail(400, 'bad_args', 'Give the file a text ending, for example .md or .txt.'); return { path, text: need(a?.text, 60_000, 'Give the file some text.') }; },
+        run: async (env, a) => { const r = await callApp(env, 'Dropbox', 'https://content.dropboxapi.com/2/files/upload', { method: 'POST', body: a.text, headers: { authorization: 'Bearer ' + await signedIn(env, 'dropbox'), 'content-type': 'application/octet-stream', 'dropbox-api-arg': dbxArg({ path: a.path, mode: 'add', autorename: true, mute: true }) } }); return { saved: true, path: r.path_display || a.path }; },
+        show: (r) => `Saved ${r.path}` },
+    ],
+  };
+
+  // Etsy: the owner's own shop, reading only. Listings and shop numbers; no buyers and no orders.
+  const etsy = async (env, path) => callApp(env, 'Etsy', 'https://api.etsy.com/v3/application' + path, { headers: { authorization: 'Bearer ' + await signedIn(env, 'etsy'), 'x-api-key': `${env.apps.etsy.id}:${env.apps.etsy.secret}` } });
+  const etsyMoney = (p) => (p && p.divisor ? `${(p.amount / p.divisor).toFixed(2)} ${p.currency_code}` : null);
+  const listingOut = (l) => ({ id: l.listing_id, title: one(l.title, 140), state: l.state, price: etsyMoney(l.price), in_stock: l.quantity, views: l.views, favorites: l.num_favorers, link: l.url });
+  const ETSY = {
+    id: 'etsy', name: 'Etsy', oauth: 'etsy', scopes: ['shops_r', 'listings_r'],
+    blurb: 'Your Etsy shop, reading only. AIs can see the shop\'s numbers and its listings. No buyers, no orders, and nothing can be changed.',
+    async afterSignIn(env) { // the first part of an Etsy token is the signed-in person's number
+      const userId = String(env.secret.access).split('.')[0]; if (!/^\d{1,15}$/.test(userId)) fail(502, 'app_auth', 'Etsy did not complete the sign-in. Try again.');
+      const r = await etsy(env, `/users/${userId}/shops`); const shop = Array.isArray(r) ? r[0] : r.results ? r.results[0] : r;
+      if (!shop?.shop_id) fail(404, 'app_missing', 'That Etsy account has no shop.');
+      return { meta: { shopId: shop.shop_id, label: one(shop.shop_name, 80) } };
+    },
+    tools: [
+      { name: 'shop_info', kind: 'read', description: 'The shop\'s name, how many listings are live, and its sales, favourites and review numbers.', schema: none,
+        run: async (env) => { const s = await etsy(env, `/shops/${env.meta.shopId}`); return { name: one(s.shop_name, 80), title: one(s.title, 200), live_listings: s.listing_active_count, sales: s.transaction_sold_count, favorites: s.num_favorers, reviews: s.review_count, stars: s.review_average, on_holiday: Boolean(s.is_vacation), link: s.url }; },
+        show: (r) => `${r.name}: ${r.live_listings} listings, ${r.sales} sales` },
+      { name: 'list_listings', kind: 'read', description: 'List the shop\'s listings (up to 25): title, price, stock, views and favourites. state is active (the default), draft, inactive, expired or sold_out.',
+        schema: { type: 'object', properties: { state: { type: 'string', enum: ['active', 'draft', 'inactive', 'expired', 'sold_out'] } }, additionalProperties: false },
+        check: (a) => ({ state: ['active', 'draft', 'inactive', 'expired', 'sold_out'].includes(a?.state) ? a.state : 'active' }),
+        run: async (env, a) => ({ state: a.state, listings: ((await etsy(env, `/shops/${env.meta.shopId}/listings?state=${a.state}&limit=25&sort_on=updated&sort_order=desc`)).results || []).map(listingOut) }),
+        show: (r) => (r.listings.length ? `${r.listings.length} ${r.state}: ${r.listings.slice(0, 5).map((l) => l.title).join(', ')}` : `No ${r.state} listings`) },
+      { name: 'read_listing', kind: 'read', description: 'Read one listing in full: description, tags and materials. Give the id from list_listings.',
+        schema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
+        check: (a) => { const id = Number(a?.id); if (!Number.isInteger(id) || id < 1 || id > 1e13) fail(400, 'bad_args', 'Give the listing id from list_listings.'); return { id }; },
+        run: async (env, a) => { const l = await etsy(env, `/listings/${a.id}`); if (l.shop_id !== env.meta.shopId) fail(404, 'app_missing', 'That listing is not in the connected shop.');
+          return { ...listingOut(l), tags: (l.tags || []).slice(0, 13), materials: (l.materials || []).slice(0, 13), description: text(l.description, 3000) }; },
+        show: (r) => r.title },
+    ],
+  };
+
+  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY }, OAUTH, tokenCall, pkcePair };
+}

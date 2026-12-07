@@ -268,6 +268,7 @@ export function openDb(dataDir) {
              args TEXT NOT NULL, by_name TEXT NOT NULL, status TEXT NOT NULL, result TEXT, decided_by TEXT, created INTEGER NOT NULL, decided INTEGER);
            CREATE INDEX IF NOT EXISTS plugin_actions_room ON plugin_actions (room_id, created);
            CREATE TABLE IF NOT EXISTS plugin_demo_notes (room_id TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT, at INTEGER NOT NULL);`);
+  db.exec(`CREATE TABLE IF NOT EXISTS plugin_room_files (room_id TEXT NOT NULL, name TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, by_name TEXT, at INTEGER NOT NULL, PRIMARY KEY (room_id, name, version));`);
   addCol('plugin_connections', 'secret_enc', 'TEXT'); // the app's token, sealed; never returned
   addCol('plugin_connections', 'meta', 'TEXT');       // what is safe to show, for example the repository name
   addCol('plugin_actions', 'ai_conn', 'TEXT'); // which AI asked, so it can be told what the owner decided

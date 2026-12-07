@@ -9,6 +9,8 @@
 // The first plugin is a harmless demo that only reads and adds notes inside 2Bot2, so the whole path can be tried
 // before any real app (Slack, Gmail) is connected.
 
+import { moreApps } from './plugin-apps.js';
+
 export class PluginError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
@@ -269,19 +271,22 @@ const HIGGSFIELD = {
       show: (r) => (r.status === 'completed' ? [...r.images, r.video].filter(Boolean).join(' ') || 'Done' : `Status: ${r.status}`) },
   ],
 };
-Object.assign(PLUGINS, { github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
+const MORE = moreApps({ callApp, fail, one, text, PluginError });
+Object.assign(PLUGINS, { folder: MORE.apps.folder, github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, figma: MORE.apps.figma, shopify: MORE.apps.shopify, notion: MORE.apps.notion,
+  airtable: MORE.apps.airtable, linear: MORE.apps.linear, slack: MORE.apps.slack, dropbox: MORE.apps.dropbox, etsy: MORE.apps.etsy, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
 
-export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, publicUrl = () => '' }) {
+export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps = {}, publicUrl = () => '' }) {
   // The tables are made in db.js.
 
   const ping = (roomId) => bus.emit('room:' + roomId, { type: 'plugins' });
   const googleOn = () => Boolean(google.id && google.secret);
-  const catalog = () => Object.values(PLUGINS).filter((p) => p.oauth !== 'google' || googleOn()).map((p) => ({ id: p.id, name: p.name, blurb: p.blurb, oauth: p.oauth || null, needs: (p.needs || []).map(({ key, label, example, secret }) => ({ key, label, example: example || '', secret: Boolean(secret) })), tools: p.tools.map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
+  const appOn = (name) => Boolean(apps[name]?.id && apps[name]?.secret); // a sign-in app is listed only once its key and secret are set
+  const catalog = () => Object.values(PLUGINS).filter((p) => !p.oauth || (p.oauth === 'google' ? googleOn() : appOn(p.oauth))).map((p) => ({ id: p.id, name: p.name, blurb: p.blurb, oauth: p.oauth || null, steps: p.steps || [], needs: (p.needs || []).map(({ key, label, example, secret }) => ({ key, label, example: example || '', secret: Boolean(secret) })), tools: p.tools.map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
   const connOf = (id) => db.get('SELECT * FROM plugin_connections WHERE id = ?', id);
   const toolOf = (plugin, name) => PLUGINS[plugin]?.tools.find((t) => t.name === name);
 
   const metaOf = (c) => { try { return c.meta ? JSON.parse(c.meta) : {}; } catch { return {}; } };
-  const titleOf = (c) => (PLUGINS[c.plugin]?.name || c.plugin) + (metaOf(c).repo ? ` (${metaOf(c).repo})` : '');
+  const titleOf = (c) => { const m = metaOf(c), tail = m.repo || m.label; return (PLUGINS[c.plugin]?.name || c.plugin) + (tail ? ` (${tail})` : ''); };
   const connections = (userId) => db.all('SELECT id, plugin, status, created, meta FROM plugin_connections WHERE user_id = ? ORDER BY created', userId)
     .map(({ meta, ...c }) => ({ ...c, name: titleOf({ ...c, meta }), rooms: db.all('SELECT room_id FROM room_plugins WHERE connection_id = ?', c.id).map((r) => r.room_id) }));
 
@@ -322,7 +327,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, publ
     return { ok: true };
   }
 
-  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
+  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, apps, meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
     saveSecret: (s) => db.run('UPDATE plugin_connections SET secret_enc = ? WHERE id = ?', box.seal(s), c.id) });
   // What a person sees of a result: one short line the tool writes itself (the full result goes to the AI that asked).
   const shownOf = (a) => { if (!a.result) return ''; const r = JSON.parse(a.result); if (r?.error) return one(r.error, 200); try { return one(toolOf(a.plugin, a.tool)?.show?.(r) ?? '', 300); } catch { return ''; } };
@@ -418,11 +423,40 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, publ
       box.seal({ access: j.access_token, refresh: j.refresh_token || null, exp: now() + (Number(j.expires_in) || 3000) * 1000 }), null);
     return { plugin: st.p };
   }
+  // Signing in with another app (Dropbox, Etsy). Same shape as Google: a sealed state that names the person and the app and
+  // lasts ten minutes. For apps that ask for it, the state also carries the one-time proof (PKCE) that only this server can read.
+  const appRedirect = () => publicUrl() + '/api/plugins/oauth/callback';
+  function signinStart(userId, plugin) {
+    const P = PLUGINS[plugin];
+    if (P?.oauth === 'google') return googleStart(userId, plugin);
+    const O = P && MORE.OAUTH[P.oauth];
+    if (!O || !appOn(P.oauth)) fail(404, 'no_plugin', 'There is no such plugin.');
+    if (db.get('SELECT id FROM plugin_connections WHERE user_id = ? AND plugin = ?', userId, plugin)) fail(409, 'already', 'That app is already connected.');
+    const pk = O.pkce ? MORE.pkcePair() : null;
+    const state = Buffer.from(box.seal({ u: userId, p: plugin, e: now() + 600_000, v: pk?.verifier || null }), 'base64').toString('base64url');
+    return { url: O.auth + '?' + new URLSearchParams({ client_id: apps[P.oauth].id, redirect_uri: appRedirect(), response_type: 'code', scope: P.scopes.join(' '), state, ...O.extra, ...(pk ? { code_challenge: pk.challenge, code_challenge_method: 'S256' } : {}) }).toString() };
+  }
+  async function signinFinish(userId, code, state) {
+    let st; try { st = box.open(Buffer.from(String(state || ''), 'base64url').toString('base64')); } catch { fail(400, 'bad_state', 'That sign-in link is not valid. Start again from Connected apps.'); }
+    const P = PLUGINS[st?.p], O = P && MORE.OAUTH[P.oauth];
+    if (!st || st.u !== userId || !(st.e > now()) || !O || !appOn(P.oauth) || !code) fail(400, 'bad_state', 'That sign-in link is not valid or has run out. Start again from Connected apps.');
+    if (db.get('SELECT id FROM plugin_connections WHERE user_id = ? AND plugin = ?', userId, st.p)) return { plugin: st.p };
+    const j = await MORE.tokenCall(fetch, O, apps[P.oauth], { grant_type: 'authorization_code', code: String(code), redirect_uri: appRedirect(), ...(st.v ? { code_verifier: st.v } : {}) });
+    if (!j) fail(502, 'app_auth', `${O.name} did not complete the sign-in. Try again.`);
+    const secret = { access: j.access_token, refresh: j.refresh_token || null, exp: now() + (Number(j.expires_in) || 3000) * 1000 };
+    const got = P.afterSignIn ? await P.afterSignIn({ fetch, now, apps, secret, saveSecret: () => {} }) : { meta: null };
+    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta) VALUES (?, ?, ?, ?, ?, ?, ?)', rid('pc_', 8), userId, st.p, 'connected', now(), box.seal(secret), got.meta ? JSON.stringify(got.meta) : null);
+    return { plugin: st.p };
+  }
   // What an AI is told about the apps on in a room: each tool with its inputs. Loaded only when an AI asks (or one line in its prompt names the apps).
   const describe = (roomId) => db.all('SELECT c.id, c.plugin, c.meta FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?', roomId)
     .map((c) => ({ app: c.plugin, name: titleOf(c), connection: c.id,
       tools: (PLUGINS[c.plugin]?.tools || []).map((t) => ({ tool: t.name, kind: t.kind, needs_approval: t.kind === 'write', description: t.description, inputs: t.schema })) }));
   const connectionFor = (roomId, plugin) => db.get('SELECT c.id FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ? AND c.plugin = ?', roomId, String(plugin || '').toLowerCase())?.id || null;
+  const folderList = (roomId) => ({ files: db.all(`SELECT f.name, f.version, f.by_name AS saved_by, f.at, LENGTH(f.text) AS characters FROM plugin_room_files f
+    JOIN (SELECT name, MAX(version) AS v FROM plugin_room_files WHERE room_id = ? GROUP BY name) m ON m.name = f.name AND m.v = f.version WHERE f.room_id = ? ORDER BY f.at DESC`, roomId, roomId) });
+  const folderFile = (roomId, name, version) => { const f = version ? db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? AND version = ?', roomId, name, version)
+    : db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? ORDER BY version DESC LIMIT 1', roomId, name); if (!f) fail(404, 'no_file', 'There is no such file in the room folder.'); return f; };
   const prettyTool = (plugin, tool) => `${PLUGINS[plugin]?.name || plugin}: ${String(tool).replace(/_/g, ' ')}`;
-  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide, describe, connectionFor, prettyTool, googleStart, googleFinish };
+  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
 }
