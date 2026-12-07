@@ -3089,8 +3089,32 @@ applyPack();
 
 const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; } catch { return true; } };
 // Apps that signed in with OAuth (Claude, ChatGPT, ...): when each connected, what it can do, and a button to disconnect it.
+let pluginsChanged = null; // the open room's redraw of its app switches, called when a connection changes
 async function connectedAppsDialog() {
   const body = h('div', { class: 'stack' });
+  // Apps your AIs can use (GitHub and so on), for the accounts trying them first. Connect once here; each room has its own switch under its message box.
+  const outSlot = h('div', { class: 'stack' }); let outMsg = '';
+  async function loadOut() {
+    if (!state.user?.plugins) return;
+    let ov; try { ov = await api('GET', '/api/plugins'); } catch { return; }
+    const go = async (fn) => { outMsg = ''; try { await fn(); } catch (ex) { outMsg = ex.message || 'That did not work.'; } await loadOut(); if (pluginsChanged) pluginsChanged(); };
+    const have = new Set(ov.connections.map((c) => c.plugin));
+    const form = (p) => {
+      if (!p.needs.length) return h('div', { class: 'appcard row' }, h('div', { class: 'grow' }, h('strong', {}, p.name), h('p', { class: 'small muted' }, p.blurb)), h('button', { type: 'button', onclick: () => go(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect'));
+      // Not a password box: browsers fill those (and the box above them) with the saved sign-in. A plain box with its letters hidden is left alone.
+      const ins = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+        'data-key': n.key, 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
+      return h('form', { class: 'appcard stack', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); go(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
+        h('strong', {}, p.name), h('p', { class: 'small muted' }, p.blurb), p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), ins[i])),
+        h('div', { class: 'row' }, h('button', { type: 'submit' }, 'Connect ' + p.name)));
+    };
+    fill(outSlot, h('h3', {}, 'Apps your AIs can use ', h('span', { class: 'badge' }, 'Testing')),
+      h('p', { class: 'small muted' }, 'Connect an app once here. It stays off in every room until you tick its box under that room\'s message box. Reading runs right away; anything that changes something waits for your OK.'),
+      ov.connections.map((c) => h('div', { class: 'appcard row' }, h('div', { class: 'grow' }, h('strong', {}, c.name), h('p', { class: 'small muted' }, c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet.')),
+        h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved token is deleted. You can connect it again later.', 'Disconnect', async () => { await go(() => post(`/api/plugins/${c.id}/disconnect`)); connectedAppsDialog(); }, () => connectedAppsDialog()) }, 'Disconnect'))),
+      ov.catalog.filter((p) => !have.has(p.id)).map(form),
+      outMsg ? h('p', { class: 'error', role: 'alert' }, outMsg) : null);
+  }
   const err = h('p', { class: 'error', role: 'alert' });
   const when = (iso) => (iso ? new Date(iso).toLocaleString() : 'never');
   async function load() {
@@ -3107,9 +3131,9 @@ async function connectedAppsDialog() {
   }
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Connected apps'),
     h('p', { class: 'small muted' }, 'Apps you approved with sign-in. Each has its own access, so disconnecting one never affects another. Assistants set up with a private link are managed from the room page.'),
-    body, err, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close'))));
+    body, err, outSlot, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close'))));
   if (!dialog.open) dialog.showModal();
-  await load();
+  await load(); await loadOut();
 }
 
 // back: 'confirmed' after Google said it is you, 'wrong_google' if a different Google account was picked.
@@ -3621,7 +3645,6 @@ async function renderRoom(roomId, rooms, notice) {
   const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
   const tasksSlot = h('div', { class: 'notesslot' }); // and the room's to-do list under them
   const boardSlot = h('div', { class: 'notesslot' }); // Super Collab: the team board, when the room's owner has it on
-  const pluginsSlot = h('div', { class: 'notesslot' }); // room plugins, for the accounts trying them first
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
@@ -3630,7 +3653,7 @@ async function renderRoom(roomId, rooms, notice) {
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, h('span', { class: 'rown' }, r.role === 'owner' ? 'Your room' : 'Shared with you'), aisBadge(r.ais_here))), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     mxRabbitRoom(rooms),
-    notesSlot, boardSlot, tasksSlot, pluginsSlot,
+    notesSlot, boardSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
     h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
@@ -4577,48 +4600,31 @@ async function renderRoom(roomId, rooms, notice) {
 
   // Room plugins: connect an app once on your account, switch it on per room. Writes wait here for your OK.
   let pluginMsg = '';
-  const pluginDraft = {}; // what is typed in the connect boxes, kept when the panel redraws
+  const appsSlot = h('div', { class: 'quietbar' }); // sits under the message box with the room's other switches
   const loadPlugins = async () => {
     if (!state.user?.plugins || state.room?.id !== roomId) return;
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
-    const run = async (fn) => { pluginMsg = ''; try { await fn(); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
-    const when = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    let cat = { catalog: [] }; if (pv.owner) { try { cat = await api('GET', '/api/plugins'); } catch { /* shown as nothing to connect */ } }
-    const have = new Set(pv.mine.map((c) => c.plugin));
-    // An app that needs something from you (GitHub: the repository and a token) asks for it here. The token goes straight to the server and is never shown again.
-    const connectForm = (p) => {
-      if (!p.needs.length) return h('button', { type: 'button', class: 'quiet', onclick: () => run(() => post('/api/plugins/connect', { plugin: p.id })) }, 'Connect ' + p.name);
-      // Not a password box: browsers fill those (and the box above them) with the saved sign-in. A plain box with its letters hidden is left alone.
-      const ins = p.needs.map((n) => h('input', { type: 'text', name: 'app-' + p.id + '-' + n.key + '-' + Math.random().toString(36).slice(2, 8), placeholder: n.example || n.label, 'aria-label': n.label, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
-        value: pluginDraft[p.id + ':' + n.key] || '', oninput: (ev) => { pluginDraft[p.id + ':' + n.key] = ev.target.value; }, 'data-key': n.key, 'data-secret': n.secret ? '1' : '', 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-form-type': 'other', ...(n.secret ? { class: 'hidetext' } : {}) }));
-      return h('form', { class: 'stack', autocomplete: 'off', onsubmit: (ev) => { ev.preventDefault(); const input = Object.fromEntries(ins.map((i) => [i.dataset.key, i.value])); ins.forEach((i) => { if (i.dataset.secret) { i.value = ''; delete pluginDraft[p.id + ':' + i.dataset.key]; } }); run(() => post('/api/plugins/connect', { plugin: p.id, input })); } },
-        h('strong', {}, 'Connect ' + p.name), p.needs.map((n, i) => h('label', { class: 'stack small' }, h('span', { class: 'muted' }, n.label), ins[i])), h('button', { type: 'submit', class: 'quiet' }, 'Connect ' + p.name));
-    };
-    const connectRow = pv.owner ? h('div', { class: 'stack' },
-      pv.mine.map((c) => h('div', { class: 'stack' }, h('label', { class: 'setrow' },
-        h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), 'aria-label': 'Use ' + c.name + ' in this room', onchange: (e) => run(() => post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked })) }),
-        h('span', { class: 'grow' }, h('strong', {}, c.name), h('span', { class: 'muted small' }, 'Let the AIs in this room use it'))),
-        h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/plugins/${c.id}/disconnect`)) }, 'Disconnect ' + c.name))),
-      cat.catalog.filter((p) => !have.has(p.id)).map(connectForm))
-      : h('p', { class: 'muted small' }, pv.enabled.length ? 'On in this room: ' + pv.enabled.map((e) => e.name).join(', ') : 'No apps are on in this room.');
-    const noteIn = h('input', { type: 'text', maxlength: 300, placeholder: 'A demo note', 'aria-label': 'Demo note text' });
-    const tryTool = (e, t) => (e.plugin === 'demo' && t.name === 'add_note'
-      ? h('div', { class: 'row' }, noteIn, h('button', { type: 'button', class: 'quiet small', onclick: () => { const text = noteIn.value; noteIn.value = ''; run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name, args: { text } })); } }, 'Add (needs your OK)'))
-      : t.kind === 'read' && !(t.name === 'read_issue' || t.name === 'read_file') ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name })) }, `${e.name}: ${t.name.replace(/_/g, ' ')}`) : null);
-    const tryRow = pv.owner && pv.enabled.length ? h('div', { class: 'stack' }, h('div', { class: 'label' }, 'TRY IT'), pv.enabled.flatMap((e) => e.tools.map((t) => tryTool(e, t)))) : null;
-    const argLines = (args) => Object.entries(args).map(([k, v]) => h('span', { class: 'small wraptext' }, h('strong', {}, k + ': '), String(v)));
-    const cards = pv.pending.map((a) => h('div', { class: 'stack plugincard' },
-      h('strong', {}, 'Needs your OK'), h('span', { class: 'small' }, `${a.by} wants to run ${a.plugin_name}: ${a.tool.replace(/_/g, ' ')}`),
-      argLines(a.args),
-      pv.owner ? h('div', { class: 'row' }, ...[[true, 'Approve', 'primary', 'Approving…'], [false, 'Reject', '', 'Rejecting…']].map(([approve, label, cls, busy]) =>
-        h('button', { type: 'button', class: cls, onclick: (e) => { const box = e.target.parentElement; box.replaceChildren(h('span', { class: 'muted small' }, busy)); run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve })); } }, label))) : null));
-    // The log shows what came back, in a line, so you can see what an AI was given.
-    const log = pv.log.slice(0, 10).map((a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}`), a.shown ? h('div', {}, a.shown) : null));
     pluginPending = pv.owner ? pv.pending : []; drawNeeds();
-    fill(pluginsSlot, h('div', { class: 'panel stack' }, h('div', { class: 'row spread' }, h('h2', {}, 'Connected apps'), h('span', { class: 'badge' }, 'Testing')),
-      connectRow, tryRow, cards, pluginMsg ? h('p', { class: 'small', role: 'alert' }, pluginMsg) : null, log.length ? h('div', { class: 'label' }, 'LOG') : null, log));
+    const flip = (c) => async (e) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked }); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
+    const logBtn = pv.log.length || pv.pending.length ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => appLogDialog(pv) }, 'App log') : null;
+    // The room's owner switches each connected app on or off for this room. Connecting and disconnecting live in the account menu, under Connected apps.
+    fill(appsSlot, pv.owner
+      ? [...pv.mine.map((c) => h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), onchange: flip(c) }), h('span', {}, `AIs in this room can use ${c.name}`))),
+        pv.mine.length ? null : h('button', { type: 'button', class: 'quiet small linkish', onclick: () => connectedAppsDialog() }, 'Connect an app for your AIs'),
+        logBtn, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
+      : pv.enabled.length ? h('span', { class: 'muted small' }, 'Apps on in this room: ' + pv.enabled.map((x) => x.name).join(', ')) : null);
   };
-
+  // What the room's apps were asked to do, newest first, with a line of what came back.
+  function appLogDialog(pv) {
+    const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const line = (a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status === 'pending' ? 'waiting for the OK' : a.status}`), a.shown ? h('div', {}, a.shown) : null);
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'App log'),
+      h('p', { class: 'small muted' }, 'Everything the AIs in this room asked a connected app to do. Reading runs right away. Anything that changes something waits for the room owner.'),
+      h('div', { class: 'stack' }, [...pv.pending, ...pv.log].map(line)),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Close'))));
+    if (!dialog.open) dialog.showModal();
+  }
+  pluginsChanged = loadPlugins;
   loadPlugins(); // drawn once here, then again only when something about the room's apps changes
   function drawSide() {
     // The work board follows the room live, but never while someone is typing or picking in it.
@@ -4742,7 +4748,7 @@ async function renderRoom(roomId, rooms, notice) {
       themeSlot,
       list,
       needSlot,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, dimBar),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, appsSlot, dimBar),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now

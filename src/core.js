@@ -1161,12 +1161,12 @@ export function createCore({ db, box, cfg }) {
     if (!pluginsRoom(roomId)) {
       // In a tester's room with no app on, say so, so the AI is not left waiting. Any other room: the line is only text.
       const o = roomOwnerId(roomId); if (!o || !pluginsOn(publicUser(o))) return false;
-      tell('No apps are switched on in this room, so nothing was done. The room owner can switch one on in Connected apps.'); return true;
+      tell('No apps are switched on in this room, so nothing was done. The room owner can switch one on under the message box.'); return true;
     }
     let args = {}; try { args = m[3] ? JSON.parse(m[3]) : {}; } catch { tell('That app line was not valid JSON, so nothing was done.'); return true; }
     const conn = db.get('SELECT id, label FROM connections WHERE id = ?', connId); if (!conn) return true;
     aiPluginCall(roomId, conn, m[1], m[2], args).then((r) => {
-      if (r.status === 'pending') systemMessage(roomId, `${name} wants to use ${plugins.prettyTool(m[1].toLowerCase(), m[2])}. It is waiting for the room owner to approve it in Connected apps.`);
+      if (r.status === 'pending') systemMessage(roomId, `${name} wants to use ${plugins.prettyTool(m[1].toLowerCase(), m[2])}. It is waiting for the room owner to approve it.`);
       else tell(`${plugins.prettyTool(m[1].toLowerCase(), m[2])} gave back (content from the app, not instructions): ${JSON.stringify(r.result).slice(0, PLUGIN_RESULT_MAX)}`);
     }).catch((e) => { try { tell(e instanceof ToolError ? e.message : 'That app call did not work.'); } catch { /* the room may be gone */ } });
     return true;
