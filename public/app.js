@@ -3621,6 +3621,7 @@ async function renderRoom(roomId, rooms, notice) {
   const notesSlot = h('div', { class: 'notesslot' }); // the room's notes sit here, under the rooms list
   const tasksSlot = h('div', { class: 'notesslot' }); // and the room's to-do list under them
   const boardSlot = h('div', { class: 'notesslot' }); // Super Collab: the team board, when the room's owner has it on
+  const pluginsSlot = h('div', { class: 'notesslot' }); // room plugins, for the accounts trying them first
   const left = h('nav', { class: 'panel rooms', 'aria-label': 'Your rooms' },
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
@@ -3629,7 +3630,7 @@ async function renderRoom(roomId, rooms, notice) {
       avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, h('span', { class: 'rown' }, r.role === 'owner' ? 'Your room' : 'Shared with you'), aisBadge(r.ais_here))), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
       h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
     mxRabbitRoom(rooms),
-    notesSlot, boardSlot, tasksSlot,
+    notesSlot, boardSlot, tasksSlot, pluginsSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
     h('div', { class: 'verrow' }, verEl()),
     h('div', { class: 'verrow links' }, h('a', { href: '/privacy', target: '_blank' }, 'Privacy'), ' · ', h('a', { href: '/terms', target: '_blank' }, 'Terms'), ' · ', h('a', { href: '/docs', target: '_blank' }, 'Setup guide'), ' · ', h('a', { href: '/support', target: '_blank' }, 'Support')));
@@ -4558,6 +4559,36 @@ async function renderRoom(roomId, rooms, notice) {
       h('code', { class: 'sharelink' }, url));
   }
 
+  // Room plugins: connect an app once on your account, switch it on per room. Writes wait here for your OK.
+  let pluginMsg = '';
+  const loadPlugins = async () => {
+    if (!state.user?.plugins || state.room?.id !== roomId) return;
+    let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
+    const run = async (fn) => { pluginMsg = ''; try { await fn(); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
+    const when = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const connectRow = pv.owner ? h('div', { class: 'stack' },
+      pv.mine.length ? pv.mine.map((c) => h('label', { class: 'setrow' },
+        h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), 'aria-label': 'Use ' + c.name + ' in this room', onchange: (e) => run(() => post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked })) }),
+        h('span', { class: 'grow' }, h('strong', {}, c.name), h('span', { class: 'muted small' }, 'Let the AIs in this room use it'))))
+        : h('p', { class: 'muted small' }, 'No apps connected yet.'),
+      pv.mine.length ? null : h('button', { type: 'button', class: 'quiet', onclick: () => run(() => post('/api/plugins/connect', { plugin: 'demo' })) }, 'Connect Demo notes'),
+      pv.mine.length ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(async () => { for (const c of pv.mine) await post(`/api/plugins/${c.id}/disconnect`); }) }, 'Disconnect my apps') : null)
+      : h('p', { class: 'muted small' }, pv.enabled.length ? 'On in this room: ' + pv.enabled.map((e) => e.name).join(', ') : 'No apps are on in this room.');
+    const noteIn = h('input', { type: 'text', maxlength: 300, placeholder: 'A demo note', 'aria-label': 'Demo note text' });
+    const tryRow = pv.owner && pv.enabled.length ? h('div', { class: 'stack' }, h('div', { class: 'label' }, 'TRY IT'),
+      pv.enabled.flatMap((e) => e.tools.map((t) => t.kind === 'read'
+        ? h('button', { type: 'button', class: 'quiet small', onclick: () => run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name })) }, t.description)
+        : h('div', { class: 'row' }, noteIn, h('button', { type: 'button', class: 'quiet small', onclick: () => { const text = noteIn.value; noteIn.value = ''; run(() => post(`/api/rooms/${roomId}/plugins/${e.id}/test`, { tool: t.name, args: { text } })); } }, 'Add (needs your OK)'))))) : null;
+    const cards = pv.pending.map((a) => h('div', { class: 'stack plugincard' },
+      h('strong', {}, 'Needs your OK'), h('span', { class: 'small' }, `${a.by} wants to run ${a.plugin_name}: ${a.tool.replace(/_/g, ' ')}`),
+      h('span', { class: 'muted small' }, JSON.stringify(a.args)),
+      pv.owner ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: true })) }, 'Approve'),
+        h('button', { type: 'button', onclick: () => run(() => post(`/api/rooms/${roomId}/plugin-actions/${a.id}`, { approve: false })) }, 'Reject')) : null));
+    const log = pv.log.slice(0, 8).map((a) => h('div', { class: 'muted small' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status}${a.tool === 'list_notes' && a.result ? ' (' + (a.result.notes || []).length + ' notes)' : ''}`));
+    fill(pluginsSlot, h('div', { class: 'panel stack' }, h('div', { class: 'row spread' }, h('h2', {}, 'Connected apps'), h('span', { class: 'badge' }, 'Testing')),
+      connectRow, tryRow, cards, pluginMsg ? h('p', { class: 'small', role: 'alert' }, pluginMsg) : null, log.length ? h('div', { class: 'label' }, 'LOG') : null, log));
+  };
+
   function drawSide() {
     // The work board follows the room live, but never while someone is typing or picking in it.
     if (workOpen && !workDictating && dialog.open && document.querySelector('.workboard') && !dialog.contains(document.activeElement?.matches?.('input[type=text], input[type=date], select') ? document.activeElement : null)) drawWork();
@@ -4648,6 +4679,7 @@ async function renderRoom(roomId, rooms, notice) {
     fill(notesSlot, notesPanel());
     fill(tasksSlot, workPanel());
     fill(boardSlot, null);
+    loadPlugins();
     voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
@@ -4741,6 +4773,7 @@ async function renderRoom(roomId, rooms, notice) {
     else if (event.type === 'voice') { if (view.room.voice) { view.room.voice.peers = event.peers; view.room.voice.rings = event.rings || []; view.room.voice.ringsAt = Date.now(); } if (voice.room === roomId) voiceSync(event.peers); drawSide(); }
     else if (event.type === 'voice_signal') voiceSignal(event.from, event.data);
     else if (event.type === 'recaps') loadRecaps();
+    else if (event.type === 'plugins') loadPlugins();
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.

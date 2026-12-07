@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './providers.js';
 import { createCollab, BoardError, COLLAB_NOTE } from './collab.js';
 import { createSharpen, JUST_ANSWER } from './sharpen.js';
+import { createPlugins, PluginError } from './plugins.js';
 import { createReader, ReadError } from './webread.js';
 import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote } from './apiai.js';
 
@@ -1103,6 +1104,24 @@ export function createCore({ db, box, cfg }) {
       WHERE p.room_id = ? AND p.left_at IS NULL AND c.revoked IS NULL ORDER BY p.joined, c.id`, roomId);
   // The room owner's Settings switch turns it on for the rooms they own.
   const collabOn = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && prefOn(o, 'collab')); };
+  // Room plugins: apps an account connects once and each room switches on. Being tried on the owner's accounts first.
+  const plugins = createPlugins({ db, bus, now, rid });
+  const pluginsOn = (user) => betaOn(user) || previewOn(user); // the owner, accounts the owner opened testing for (Admin page), and PREVIEW_EMAILS
+  const pluginGate = (user) => { if (!user || !pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.'); };
+  const viaPlugins = (fn) => { try { return fn(); } catch (e) { if (e instanceof PluginError) throw new AppError(e.status, e.code, e.message); throw e; } };
+  const pluginOwnerOnly = (user, roomId) => { const room = requireMember(user, roomId); if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can do this.'); return room; };
+  function pluginsOverview(user) { pluginGate(user); return { catalog: plugins.catalog(), connections: plugins.connections(user.id) }; }
+  const pluginConnect = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.connect(user.id, String(plugin || ''))); };
+  const pluginDisconnect = (user, connectionId) => { pluginGate(user); return viaPlugins(() => plugins.disconnect(user.id, String(connectionId))); };
+  function roomPlugins(user, roomId) {
+    pluginGate(user); const room = requireMember(user, roomId);
+    return { ...plugins.roomView(room.id), owner: room.role === 'owner', mine: room.role === 'owner' ? plugins.connections(user.id).map((c) => ({ id: c.id, plugin: c.plugin, name: c.name, on: c.rooms.includes(room.id) })) : [] };
+  }
+  function setRoomPlugin(user, roomId, connectionId, on) { pluginGate(user); const room = pluginOwnerOnly(user, roomId); return viaPlugins(() => plugins.setRoom(room.id, user.id, String(connectionId), Boolean(on))); }
+  // A person trying a plugin by hand, to see the cards and the log work before any AI uses it.
+  function testPluginCall(user, roomId, connectionId, tool, args) { pluginGate(user); const room = pluginOwnerOnly(user, roomId); return viaPlugins(() => plugins.call({ roomId: room.id, connectionId: String(connectionId), tool: String(tool || ''), args, byName: `${user.name} (test)` })); }
+  function decidePluginAction(user, roomId, actionId, approve) { pluginGate(user); const room = requireMember(user, roomId); return viaPlugins(() => plugins.decide(room.id, user.id, String(actionId), Boolean(approve))); }
+
   // A board line with nobody to wake is addressed to no one ('-'), so it is logged in the room without waking every AI.
   const collab = createCollab({ db, bus, now, rid, presentAis, enabled: collabOn, limited: (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && onFree(o)); },
     say: (roomId, text, to) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body: text, toIds: to || ['-'] }) });
@@ -2966,6 +2985,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    pluginsOn, pluginsOverview, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,

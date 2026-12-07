@@ -354,7 +354,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
     if (is('POST', 'plan')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.choosePlan(user, (await readJson(req)).plan)); }
-    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user), beta: core.betaOn(user) } : null });
+    if (is('GET', 'me')) return send(res, 200, { user: user ? { ...user, usage_meter: core.usageEnabled(user), diagnostics: core.diagnosticsEnabled(user), admin: core.isAdmin(user), beta: core.betaOn(user), plugins: core.pluginsOn(user) } : null });
     if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
     if (is('POST', 'admin', 'accounts', '*', 'beta')) return send(res, 200, core.setBetaThemes(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'proais')) return send(res, 200, core.setProAisOff(user, parts[2], Boolean((await readJson(req)).off)));
@@ -411,6 +411,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'members', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeMember(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'theme')) return send(res, 200, core.setRoomTheme(user, parts[1], (await readJson(req)).theme));
     if (is('POST', 'rooms', '*', 'theme-share')) return send(res, 200, core.setThemeShare(user, parts[1], (await readJson(req)).on));
+    // Room plugins (being tried on the owner's accounts first; everyone else gets a plain 404).
+    if (is('GET', 'plugins')) return send(res, 200, core.pluginsOverview(user));
+    if (is('POST', 'plugins', 'connect')) return send(res, 200, core.pluginConnect(user, (await readJson(req)).plugin));
+    if (is('POST', 'plugins', '*', 'disconnect')) { await readJson(req); return send(res, 200, core.pluginDisconnect(user, parts[1])); }
+    if (is('GET', 'rooms', '*', 'plugins')) return send(res, 200, core.roomPlugins(user, parts[1]));
+    if (is('POST', 'rooms', '*', 'plugins', '*')) return send(res, 200, core.setRoomPlugin(user, parts[1], parts[3], (await readJson(req)).on));
+    if (is('POST', 'rooms', '*', 'plugins', '*', 'test')) { const b = await readJson(req); return send(res, 200, core.testPluginCall(user, parts[1], parts[3], b.tool, b.args)); }
+    if (is('POST', 'rooms', '*', 'plugin-actions', '*')) return send(res, 200, core.decidePluginAction(user, parts[1], parts[3], (await readJson(req)).approve));
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'messages', '*', 'react')) return send(res, 200, core.react(user, parts[1], parts[3], (await readJson(req)).emoji));
