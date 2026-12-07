@@ -2384,6 +2384,15 @@ function neonLive(m) {
 // License plate beside the logo: the room's name on a plate of its own.
 // Each room gets its own neon colour (pink, cyan, orange, violet or lime), the same one every time.
 const NEONHUES = ['#ff4fa8', '#19e3ff', '#ff9a3d', '#a678ff', '#9dff6b'];
+// Standard look: a room's circle takes the New York subway colour of the first letter or number in its name. Lines running
+// today use the MTA's colours; H, K, V and 9 use the colours they had when they ran; the rest (I, O, P, U, X, Y, 0, 8) were
+// never lines, so they get colours the subway does not use. Light colours carry a black letter.
+const SUBWAY = {"1": "#EE352E", "2": "#EE352E", "3": "#EE352E", "4": "#00933C", "5": "#00933C", "6": "#00933C", "7": "#B933AD", "A": "#0039A6", "C": "#0039A6", "E": "#0039A6", "B": "#FF6319", "D": "#FF6319", "F": "#FF6319", "M": "#FF6319", "G": "#6CBE45", "J": "#996633", "Z": "#996633", "L": "#A7A9AC", "N": "#FCCC0A", "Q": "#FCCC0A", "R": "#FCCC0A", "W": "#FCCC0A", "S": "#808183", "T": "#00ADD0", "H": "#0039A6", "K": "#0039A6", "V": "#FF6319", "9": "#EE352E", "I": "#E0559B", "O": "#3D4E8A", "P": "#8E2A4B", "U": "#8A8F2A", "X": "#2B2D36", "Y": "#5AB4E5", "0": "#F08A7B", "8": "#C9A66B"};
+const SUBWAY_DARK = new Set(["#5AB4E5", "#6CBE45", "#A7A9AC", "#C9A66B", "#F08A7B", "#FCCC0A"]);
+function subwayHue(el, name) {
+  const ch = (String(name || '').trim().match(/[A-Za-z0-9]/) || [''])[0].toUpperCase(), c = SUBWAY[ch] || '#5d6070';
+  el.style.setProperty('--mc', c); el.style.setProperty('--mt', SUBWAY_DARK.has(c) ? '#111' : '#fff'); return el;
+}
 function withHue(el, id) { let x = 7; for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) >>> 0; el.style.setProperty('--rc', NEONHUES[x % NEONHUES.length]); return el; }
 const plateEl = (name) => h('span', { class: 'plate', 'aria-hidden': 'true' }, h('span', { class: 'ptop' }, '★ SUNSHINE STATE ★'), h('span', { class: 'pname' }, name || ''));
 // A two-second "cruise ship" postcard when you step into a room.
@@ -3899,9 +3908,9 @@ async function renderRoom(roomId, rooms, notice) {
     h('button', { class: 'wide', onclick: newRoomDialog }, '+   New room'),
     pref('search') ? h('button', { type: 'button', class: 'quiet wide searchbtn', onclick: searchDialog }, 'Search all rooms', isPro() ? null : h('span', { class: 'muted small' }, '  (Pro)')) : null,
     h('div', { class: 'label' }, 'YOUR ROOMS'),
-    rooms.map((r) => withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (r.ais_here > 0 ? ' busy' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
-      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, h('span', { class: 'rown' }, r.role === 'owner' ? 'Your room' : 'Shared with you'), aisBadge(r.ais_here))), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
-      h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id)),
+    rooms.map((r) => subwayHue(withHue(h('a', { class: 'roomlink' + (r.id === roomId ? ' on' : '') + (r.ais_here > 0 ? ' busy' : '') + (/^\s*interstellar\s*$/i.test(r.name) ? ' cargo' : '') + dangerClass(r, roomId), title: r.name, 'data-room': r.id, href: '/room/' + r.id, onclick: (e) => { e.preventDefault(); go('/room/' + r.id); } },
+      avatar(r.name, 'shape'), h('span', { class: 'grow' }, h('span', { class: 'rname' }, r.name), h('span', { class: 'rsub' }, h('span', { class: 'rown' }, r.role === 'owner' ? 'Your room' : 'Shared with you'), h('span', { class: 'rlast' }, r.last ? `${r.last.from}: ${r.last.text}` : 'No messages yet'), aisBadge(r.ais_here))), ...(/^\s*interstellar\s*$/i.test(r.name) ? [h('span', { class: 'clight', 'aria-hidden': 'true' }), h('span', { class: 'cdoor l', 'aria-hidden': 'true' }), h('span', { class: 'cdoor r', 'aria-hidden': 'true' })] : []), ...(isDangerName(r.name) ? [h('span', { class: 'dlight', 'aria-hidden': 'true' }), h('span', { class: 'ddoor l', 'aria-hidden': 'true' }), h('span', { class: 'ddoor r', 'aria-hidden': 'true' })] : []),
+      h('span', { class: 'dot here' + (r.id === roomId ? ' on' : ''), title: r.id === roomId ? 'You are in this room' : '', role: 'img', 'aria-label': r.id === roomId ? 'You are in this room' : 'Not open' })), r.id), r.name)),
     mxRabbitRoom(rooms),
     notesSlot, boardSlot, tasksSlot,
     rooms.some((r) => r.role === 'owner') ? h('button', { class: 'quiet wide delrooms', onclick: deleteRoomsDialog }, rooms.filter((r) => r.role === 'owner').length === 1 ? 'Delete room' : 'Delete rooms') : null,
