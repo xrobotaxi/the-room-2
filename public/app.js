@@ -3488,7 +3488,6 @@ function appIcon(name, extra = '') {
 async function openAisPage() {
   closeAppsPage();
   let detail = null; // { agent } or { provider }
-  let helpOpen = false; // the explainer for the setup dots
   const main = h('div', { class: 'appsmain aismain' });
   const me = h('section', { class: 'appspage', 'aria-label': 'Your AIs' }, main);
   appsPageKey = 'ais'; appsPageEl = me; document.body.append(me); railMark();
@@ -3516,6 +3515,13 @@ async function openAisPage() {
       return fill(main, back(),
         h('div', { class: 'appshead' }, avatar(a.label, 'ai', a.provider), h('div', { class: 'grow' }, h('h1', {}, a.label), h('p', { class: 'muted' }, a.provider_name + (p?.vendor && !p.api ? ' · ' + p.vendor : ''))), h('span', { class: 'appbadge ' + cls }, words)),
         track(a, true),
+        // What each stage means, for this AI: the same dots as on its card, in words.
+        h('div', { class: 'aihelp' }, h('strong', {}, 'What these steps mean'),
+          ...stepsOf(a).map(([label, done], i) => h('div', { class: 'aihelprow' }, h('span', { class: 'aistep' + (done ? ' done' : '') }, h('b', {}, done ? '✓' : String(i + 1))),
+            h('span', {}, h('strong', {}, label + (done ? ' (done). ' : ' (still to do). ')), i === 0 ? 'You picked this AI and 2Bot2 set it up on your account.'
+              : i === 1 ? (keyKind(a) ? 'Its API key is saved, so it can be summoned into a room.' : 'The AI used its private link and called in. Once this is done it can be summoned into a room.')
+                : 'Pressing Summon brings it in by itself, with no message to paste. Until this is on, you paste a short join message to the AI each time.'))),
+          !one ? h('p', { class: 'small muted' }, keyKind(a) ? 'An AI on an API key answers on its own, so it has no one-click step. Two steps is all of them.' : `${a.provider_name} does not offer one-click summon, so it has two steps and is finished at two. ChatGPT, Claude and Grok have a third.`) : null),
         h('div', { class: 'aifacts' }, fact('Kind', keyKind(a) ? 'Runs on an API key. Starts fresh each time, with no memory of you.' : 'Your own assistant, with its memory of you.'), fact('Activity', seen(a)), a.connected && a.connector ? fact('Connection', connectorLine(a)) : null),
         h('h3', {}, 'What to do next'),
         !a.connected ? h('p', {}, keyKind(a) ? 'Save its API key to finish.' : 'It has been added, but the assistant has not called in yet. Finish the steps to connect it.')
@@ -3554,12 +3560,7 @@ async function openAisPage() {
     fill(main, h('h1', {}, 'Your AIs'),
       h('p', { class: 'muted' }, 'Set an AI up once here and you can summon it into any room. Each one keeps its own account and its own memory of you.'),
       h('div', { class: 'aistats' }, stat(ready, ready === 1 ? 'ready to summon' : 'ready to summon', 'good'), todo ? stat(todo, todo === 1 ? 'setup to finish' : 'setups to finish', 'wait') : null, stat(more.length + (other ? 1 : 0), 'more you can add')),
-      h('div', { class: 'row aiteamhead' }, h('h3', {}, 'Your team'), h('button', { type: 'button', class: 'aihelpbtn small', 'aria-expanded': String(helpOpen), onclick: () => { helpOpen = !helpOpen; draw(); } }, h('b', { 'aria-hidden': 'true' }, '?'), helpOpen ? 'Hide help' : 'Help')),
-      helpOpen ? h('div', { class: 'aihelp' }, h('strong', {}, 'What the dots under each AI mean'),
-        h('div', { class: 'aihelprow' }, h('span', { class: 'aistep done' }, h('b', {}, '1')), h('span', {}, h('strong', {}, 'Added. '), 'You picked this AI and 2Bot2 made its private link.')),
-        h('div', { class: 'aihelprow' }, h('span', { class: 'aistep done' }, h('b', {}, '2')), h('span', {}, h('strong', {}, 'Connected. '), 'The AI used that link and called in. It can now be summoned into a room. For an AI on an API key, this step is saving the key.')),
-        h('div', { class: 'aihelprow' }, h('span', { class: 'aistep done' }, h('b', {}, '3')), h('span', {}, h('strong', {}, 'One-click summon. '), 'Pressing Summon brings the AI in by itself, with no message to paste. Only some AIs can do this (ChatGPT, Claude and Grok today), so the others have two dots and are finished at two.')),
-        h('p', { class: 'small muted' }, 'A green check means that step is done. A number means it is still to do. Click an AI to open its page, where a button does the next step.')) : null,
+      h('h3', {}, 'Your team'),
       agents.length ? h('div', { class: 'aigrid' }, agents.map(mine)) : h('p', { class: 'muted' }, 'No AIs yet. Pick one below to set it up. It takes a few minutes, once.'),
       h('h3', {}, agents.length ? 'Add another' : 'Pick your first AI'),
       h('div', { class: 'aigrid small' }, more.map(add), other ? add(other) : null));
