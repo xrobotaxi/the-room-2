@@ -3488,6 +3488,7 @@ function appIcon(name, extra = '') {
 async function openAisPage() {
   closeAppsPage();
   let detail = null; // { agent } or { provider }
+  let helpOpen = false; // the explainer for the setup dots
   const main = h('div', { class: 'appsmain aismain' });
   const me = h('section', { class: 'appspage', 'aria-label': 'Your AIs' }, main);
   appsPageKey = 'ais'; appsPageEl = me; document.body.append(me); railMark();
@@ -3553,8 +3554,12 @@ async function openAisPage() {
     fill(main, h('h1', {}, 'Your AIs'),
       h('p', { class: 'muted' }, 'Set an AI up once here and you can summon it into any room. Each one keeps its own account and its own memory of you.'),
       h('div', { class: 'aistats' }, stat(ready, ready === 1 ? 'ready to summon' : 'ready to summon', 'good'), todo ? stat(todo, todo === 1 ? 'setup to finish' : 'setups to finish', 'wait') : null, stat(more.length + (other ? 1 : 0), 'more you can add')),
-      h('h3', {}, 'Your team'),
-      agents.length ? h('p', { class: 'small muted' }, 'The dots under each AI show its setup: added, connected, and one-click summon where that AI has it. Click an AI to open its page.') : null,
+      h('div', { class: 'row aiteamhead' }, h('h3', {}, 'Your team'), h('button', { type: 'button', class: 'aihelpbtn small', 'aria-expanded': String(helpOpen), onclick: () => { helpOpen = !helpOpen; draw(); } }, h('b', { 'aria-hidden': 'true' }, '?'), helpOpen ? 'Hide help' : 'Help')),
+      helpOpen ? h('div', { class: 'aihelp' }, h('strong', {}, 'What the dots under each AI mean'),
+        h('div', { class: 'aihelprow' }, h('span', { class: 'aistep done' }, h('b', {}, '1')), h('span', {}, h('strong', {}, 'Added. '), 'You picked this AI and 2Bot2 made its private link.')),
+        h('div', { class: 'aihelprow' }, h('span', { class: 'aistep done' }, h('b', {}, '2')), h('span', {}, h('strong', {}, 'Connected. '), 'The AI used that link and called in. It can now be summoned into a room. For an AI on an API key, this step is saving the key.')),
+        h('div', { class: 'aihelprow' }, h('span', { class: 'aistep done' }, h('b', {}, '3')), h('span', {}, h('strong', {}, 'One-click summon. '), 'Pressing Summon brings the AI in by itself, with no message to paste. Only some AIs can do this (ChatGPT, Claude and Grok today), so the others have two dots and are finished at two.')),
+        h('p', { class: 'small muted' }, 'A green check means that step is done. A number means it is still to do. Click an AI to open its page, where a button does the next step.')) : null,
       agents.length ? h('div', { class: 'aigrid' }, agents.map(mine)) : h('p', { class: 'muted' }, 'No AIs yet. Pick one below to set it up. It takes a few minutes, once.'),
       h('h3', {}, agents.length ? 'Add another' : 'Pick your first AI'),
       h('div', { class: 'aigrid small' }, more.map(add), other ? add(other) : null));
