@@ -2744,3 +2744,6 @@ body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):
 body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink.busy .rlast { display: none; }
 body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .grow { min-width: 0; }
 body.railui.appview:not(.future):not(.neon):not(.tokyo):not(.rain):not(.matrix):not(.horror):not(.heroes):not(.hiphop) .roomlink .rsub { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* With the strip, the Setup guide link leaves the top bar: Your AIs links each AI's guide, and the rooms panel still links the whole guide. */
+body.railui .topbar .tablink { display: none; }
