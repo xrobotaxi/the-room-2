@@ -342,8 +342,11 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
 
   const metaOf = (c) => { try { return c.meta ? JSON.parse(c.meta) : {}; } catch { return {}; } };
   const titleOf = (c) => { const m = metaOf(c), tail = m.repo || m.label; return (PLUGINS[c.plugin]?.name || c.plugin) + (tail ? ` (${tail})` : ''); };
-  const connections = (userId) => db.all('SELECT id, plugin, status, created, meta FROM plugin_connections WHERE user_id = ? ORDER BY created', userId)
-    .map(({ meta, ...c }) => ({ ...c, name: titleOf({ ...c, meta }), rooms: db.all('SELECT room_id FROM room_plugins WHERE connection_id = ?', c.id).map((r) => r.room_id) }));
+  // The second lock: an app's change tools exist for AIs only while its owner has switched changes on for it. Off for every newly connected app.
+  const writesOn = (c) => c?.writes === 1;
+  const toolsFor = (c) => (PLUGINS[c.plugin]?.tools || []).filter((t) => t.kind !== 'write' || writesOn(c));
+  const connections = (userId) => db.all('SELECT id, plugin, status, created, meta, writes FROM plugin_connections WHERE user_id = ? ORDER BY created', userId)
+    .map(({ meta, writes, ...c }) => ({ ...c, writes: writes === 1, can_write: (PLUGINS[c.plugin]?.tools || []).some((t) => t.kind === 'write'), name: titleOf({ ...c, meta }), rooms: db.all('SELECT room_id FROM room_plugins WHERE connection_id = ?', c.id).map((r) => r.room_id) }));
 
   // Connecting. An app that needs something from the owner (a token) checks it against the real app first.
   // The token is sealed before it is stored and is never returned, logged or shown to anyone again.
@@ -356,9 +359,19 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (P.oauth) fail(400, 'use_signin', `Connect ${P.name} with its sign-in button.`);
     const got = P.connect ? await P.connect(input || {}, fetch) : { secret: null, meta: null };
     const id = rid('pc_', 8);
-    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta) VALUES (?, ?, ?, ?, ?, ?, ?)', id, userId, plugin, 'connected', now(),
+    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta, writes) VALUES (?, ?, ?, ?, ?, ?, ?, 0)', id, userId, plugin, 'connected', now(),
       got.secret ? box.seal(got.secret) : null, got.meta ? JSON.stringify(got.meta) : null);
     return { id };
+  }
+
+  // Switching changes off cancels anything from this app still waiting for approval, in every room.
+  function setWrites(userId, connectionId, on) {
+    const c = connOf(connectionId);
+    if (!c || c.user_id !== userId) fail(404, 'no_connection', 'That connection was not found.');
+    db.run('UPDATE plugin_connections SET writes = ? WHERE id = ?', on ? 1 : 0, connectionId);
+    if (!on) db.run("UPDATE plugin_actions SET status = 'cancelled', decided = ? WHERE connection_id = ? AND status = 'pending'", now(), connectionId);
+    for (const r of db.all('SELECT room_id FROM room_plugins WHERE connection_id = ?', connectionId)) ping(r.room_id);
+    return { id: connectionId, writes: Boolean(on) };
   }
 
   // Disconnecting stops the plugin in every room straight away and cancels anything still waiting for approval.
@@ -396,8 +409,8 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
   // What a room shows: the plugins switched on for it, the cards waiting for approval, and the log.
   function roomView(roomId) {
     expire(roomId);
-    const on = db.all(`SELECT c.id, c.plugin, c.user_id, c.meta FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?`, roomId)
-      .map((c) => ({ id: c.id, plugin: c.plugin, name: titleOf(c), tools: (PLUGINS[c.plugin]?.tools || []).map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
+    const on = db.all(`SELECT c.id, c.plugin, c.user_id, c.meta, c.writes FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?`, roomId)
+      .map((c) => ({ id: c.id, plugin: c.plugin, name: titleOf(c), writes: writesOn(c), tools: toolsFor(c).map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
     const actions = db.all('SELECT * FROM plugin_actions WHERE room_id = ? ORDER BY created DESC LIMIT ?', roomId, KEEP_LOG).map(shape);
     return { enabled: on, pending: actions.filter((a) => a.status === 'pending'), log: actions.filter((a) => a.status !== 'pending') };
   }
@@ -412,6 +425,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     const clean = t.check ? t.check(args) : {};
     const row = { id: rid('pa_', 8), room_id: roomId, connection_id: connectionId, plugin: c.plugin, tool, kind: t.kind, args: JSON.stringify(clean), by_name: one(byName, 60) || 'Someone', created: now() };
     if (t.kind === 'write') {
+      if (!writesOn(c)) fail(403, 'writes_off', `Changes are switched off for ${PLUGINS[c.plugin]?.name || 'this app'}. Its owner can turn on "Let AIs ask to make changes" on the app's page in 2Bot2. Until then it can only be read.`);
       if (db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND status = 'pending'", roomId).n >= 10) fail(429, 'too_many', 'Too many requests are already waiting for the owner. Wait until some are answered.');
       db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, created, ai_conn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
         row.id, roomId, connectionId, c.plugin, tool, 'write', row.args, row.by_name, row.created, aiConn);
@@ -441,6 +455,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (!c || c.user_id !== userId) fail(403, 'not_yours', 'Only the person who connected this plugin can answer this.');
     if (a.status !== 'pending') fail(409, 'already', 'That request was already answered or has expired.');
     if (!approve) { db.run("UPDATE plugin_actions SET status = 'rejected', decided_by = ?, decided = ? WHERE id = ?", userId, now(), actionId); ping(roomId); return { status: 'rejected', ai_conn: a.ai_conn, by: a.by_name, plugin: a.plugin, tool: a.tool, result: null }; }
+    if (!writesOn(c)) { db.run("UPDATE plugin_actions SET status = 'cancelled', decided = ? WHERE id = ?", now(), actionId); ping(roomId); fail(409, 'writes_off', 'Changes are switched off for this app, so this request was cancelled.'); }
     const t = toolOf(a.plugin, a.tool);
     try {
       const result = await t.run(envFor(c, roomId, a.by_name), JSON.parse(a.args));
@@ -474,7 +489,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (res.status !== 200 || !j.access_token) fail(502, 'app_auth', 'Google did not complete the sign-in. Try again.');
     const granted = String(j.scope || '').split(' ');
     if (!P.scopes.every((s) => granted.includes(s))) fail(400, 'no_access', `Google did not give ${P.name} the access it asked for. Try again and leave every box ticked.`);
-    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta) VALUES (?, ?, ?, ?, ?, ?, ?)', rid('pc_', 8), userId, st.p, 'connected', now(),
+    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta, writes) VALUES (?, ?, ?, ?, ?, ?, ?, 0)', rid('pc_', 8), userId, st.p, 'connected', now(),
       box.seal({ access: j.access_token, refresh: j.refresh_token || null, exp: now() + (Number(j.expires_in) || 3000) * 1000 }), null);
     return { plugin: st.p };
   }
@@ -500,18 +515,18 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (!j) fail(502, 'app_auth', `${O.name} did not complete the sign-in. Try again.`);
     const secret = { access: j.access_token, refresh: j.refresh_token || null, exp: now() + (Number(j.expires_in) || 3000) * 1000 };
     const got = P.afterSignIn ? await P.afterSignIn({ fetch, now, apps, secret, saveSecret: () => {} }) : { meta: null };
-    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta) VALUES (?, ?, ?, ?, ?, ?, ?)', rid('pc_', 8), userId, st.p, 'connected', now(), box.seal(secret), got.meta ? JSON.stringify(got.meta) : null);
+    db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta, writes) VALUES (?, ?, ?, ?, ?, ?, ?, 0)', rid('pc_', 8), userId, st.p, 'connected', now(), box.seal(secret), got.meta ? JSON.stringify(got.meta) : null);
     return { plugin: st.p };
   }
   // What an AI is told about the apps on in a room: each tool with its inputs. Loaded only when an AI asks (or one line in its prompt names the apps).
-  const describe = (roomId) => db.all('SELECT c.id, c.plugin, c.meta FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?', roomId)
+  const describe = (roomId) => db.all('SELECT c.id, c.plugin, c.meta, c.writes FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?', roomId)
     .map((c) => ({ app: c.plugin, name: titleOf(c), connection: c.id,
-      tools: (PLUGINS[c.plugin]?.tools || []).map((t) => ({ tool: t.name, kind: t.kind, needs_approval: t.kind === 'write', description: t.description, inputs: t.schema })) }));
+      tools: toolsFor(c).map((t) => ({ tool: t.name, kind: t.kind, needs_approval: t.kind === 'write', description: t.description, inputs: t.schema })) }));
   const connectionFor = (roomId, plugin) => db.get('SELECT c.id FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ? AND c.plugin = ?', roomId, String(plugin || '').toLowerCase())?.id || null;
   const folderList = (roomId) => ({ files: db.all(`SELECT f.name, f.version, f.by_name AS saved_by, f.at, LENGTH(f.text) AS characters FROM plugin_room_files f
     JOIN (SELECT name, MAX(version) AS v FROM plugin_room_files WHERE room_id = ? GROUP BY name) m ON m.name = f.name AND m.v = f.version WHERE f.room_id = ? ORDER BY f.at DESC`, roomId, roomId) });
   const folderFile = (roomId, name, version) => { const f = version ? db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? AND version = ?', roomId, name, version)
     : db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? ORDER BY version DESC LIMIT 1', roomId, name); if (!f) fail(404, 'no_file', 'There is no such file in the room folder.'); return f; };
   const prettyTool = (plugin, tool) => `${PLUGINS[plugin]?.name || plugin}: ${String(tool).replace(/_/g, ' ')}`;
-  return { catalog, connections, connect, disconnect, setRoom, roomView, call, decide, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
+  return { catalog, connections, connect, disconnect, setWrites, setRoom, roomView, call, decide, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
 }

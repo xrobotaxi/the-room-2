@@ -271,6 +271,8 @@ export function openDb(dataDir) {
   db.exec(`CREATE TABLE IF NOT EXISTS plugin_room_files (room_id TEXT NOT NULL, name TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, by_name TEXT, at INTEGER NOT NULL, PRIMARY KEY (room_id, name, version));`);
   addCol('plugin_connections', 'secret_enc', 'TEXT'); // the app's token, sealed; never returned
   addCol('plugin_connections', 'meta', 'TEXT');       // what is safe to show, for example the repository name
+  addCol('plugin_connections', 'writes', 'INTEGER'); // 1 when the owner lets AIs ask to make changes with this app; 0 means reading only
+  db.exec("UPDATE plugin_connections SET writes = CASE WHEN plugin = 'shopify' THEN 0 ELSE 1 END WHERE writes IS NULL"); // apps connected before the switch existed keep working as they did
   addCol('plugin_actions', 'ai_conn', 'TEXT'); // which AI asked, so it can be told what the owner decided
   return {
     get: (sql, ...p) => prep(sql).get(...p),

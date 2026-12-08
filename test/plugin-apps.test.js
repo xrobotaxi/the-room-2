@@ -32,6 +32,10 @@ async function fake(url, opts = {}) {
     if (hd['x-shopify-access-token'] !== 'shpat_live1') return no(401);
     const q = JSON.parse(opts.body).query;
     if (q.includes('shop {')) return ok({ data: { shop: { name: 'Ed Store' } } });
+    if (q.includes('productUpdate(')) return ok({ data: { productUpdate: { product: { id: 'gid://shopify/Product/123456', title: JSON.parse(opts.body).variables.product.title || 'Seal kit', status: 'ACTIVE' }, userErrors: [] } } });
+    if (q.includes('productVariantsBulkUpdate(')) return shopWriteScope ? ok({ data: { productVariantsBulkUpdate: { productVariants: [{ id: 'gid://shopify/ProductVariant/9', price: '12.50' }], userErrors: [] } } }) : ok({ errors: [{ message: 'Access denied for productVariantsBulkUpdate field. Required access: `write_products` access scope.' }] });
+    if (q.includes('inventorySetQuantities(')) return ok({ data: { inventorySetQuantities: { userErrors: JSON.parse(opts.body).variables.input.quantities[0].quantity === 99 ? [{ field: ['input'], message: 'The quantity changed since it was read.' }] : [] } } });
+    if (q.includes('product(id:')) return ok({ data: { product: { id: 'gid://shopify/Product/123456', title: 'Seal kit', variants: { nodes: [{ id: 'gid://shopify/ProductVariant/9', title: 'Default Title', price: '10.00', inventoryQuantity: 3, inventoryItem: { id: 'gid://shopify/InventoryItem/7', tracked: true, inventoryLevels: { nodes: [{ location: { id: 'gid://shopify/Location/1', name: 'Shop' }, quantities: [{ quantity: 3 }] }] } } }] } } } });
     if (q.includes('orders(')) return ok({ data: { orders: { nodes: [{ name: '#1001', createdAt: '2026-12-01', displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', currentTotalPriceSet: { shopMoney: { amount: '20.00', currencyCode: 'USD' } }, lineItems: { nodes: [{ title: 'Seal kit', quantity: 2 }] } }] } } });
     return ok({ data: { products: { nodes: [{ id: 'gid://shopify/Product/123456', title: 'Seal kit', status: 'ACTIVE', totalInventory: 3, priceRangeV2: { minVariantPrice: { amount: '10.00', currencyCode: 'USD' } } }] } } });
   }
@@ -110,13 +114,14 @@ function person() {
   };
   return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), cookie: () => cookie };
 }
-let edP;
+let edP, shopWriteScope = true;
 async function ed() { if (edP) return edP; const p = person(); assert.equal((await p.post('/api/signup', { email: 'ed@example.com', name: 'Ed', password: 'correct horse' })).status, 200); edP = p; return p; }
 // Connect an app, switch it on in a new room, and hand back helpers that try a tool and answer the card.
 async function setUp(plugin, input, connId) {
   const me = await ed();
   const room = (await me.post('/api/rooms', { name: plugin + ' room' })).body.room.id;
   const conn = connId || (await me.post('/api/plugins/connect', { plugin, input })).body.id;
+  await me.post(`/api/plugins/${conn}/writes`, { on: true });
   assert.ok(conn, plugin + ' connected');
   assert.equal((await me.post(`/api/rooms/${room}/plugins/${conn}`, { on: true })).status, 200);
   const run = async (tool, args) => me.post(`/api/rooms/${room}/plugins/${conn}/test`, { tool, args });
@@ -164,17 +169,47 @@ test('Figma: one file; pages, a frame\'s words, a picture and comments are read;
   await noSecrets(me, room, FIG);
 });
 
-test('Shopify: one store, reading only; the client id and secret become a token on our side; no customer details are asked for', async () => {
+test('Shopify: one store; reading runs; changes are off until the owner allows them and then each waits for approval; no customer details', async () => {
   const me = await ed();
   assert.equal((await me.post('/api/plugins/connect', { plugin: 'shopify', input: { shop: 'evil.example.com', id: SHOP_ID, secret: SHOP_SECRET } })).status, 400);
   assert.equal((await me.post('/api/plugins/connect', { plugin: 'shopify', input: { shop: 'ed-store.myshopify.com', id: SHOP_ID, secret: 'x'.repeat(30) } })).status, 502);
-  const { room, run } = await setUp('shopify', { shop: 'https://ed-store.myshopify.com/admin', id: SHOP_ID, secret: SHOP_SECRET });
+  const { room, run, conn, approve } = await setUp('shopify', { shop: 'https://ed-store.myshopify.com/admin', id: SHOP_ID, secret: SHOP_SECRET });
   assert.equal((await run('list_products', { search: 'seal' })).body.result.products[0].id, '123456');
   assert.equal((await run('low_stock')).body.result.products[0].in_stock, 3);
   assert.deepEqual((await run('recent_orders')).body.result.orders[0].items, ['2 x Seal kit']);
-  const asked = calls.filter((c) => c.host === 'ed-store.myshopify.com' && c.path.includes('graphql')).map((c) => c.body).join(' ');
-  assert.ok(!/customer|email|address|mutation/i.test(asked), 'nothing about customers is asked for and nothing is changed');
-  assert.ok((await me.get(`/api/rooms/${room}/plugins`)).body.enabled[0].tools.every((t) => t.kind === 'read'));
+  const graph = () => calls.filter((c) => c.host === 'ed-store.myshopify.com' && c.path.includes('graphql')).map((c) => c.body);
+  assert.ok(!/customer|email|address|mutation/i.test(graph().join(' ')), 'nothing about customers is asked for and nothing is changed');
+  // Changes are a second lock. Switched off: the change tools are not offered and a request is refused before any card is made.
+  assert.equal((await me.post(`/api/plugins/${conn}/writes`, { on: false })).body.writes, false);
+  assert.ok((await me.get(`/api/rooms/${room}/plugins`)).body.enabled[0].tools.every((t) => t.kind === 'read'), 'with changes off only reading is offered');
+  const refused = await run('set_price', { id: '123456', price: 12.5 });
+  assert.equal(refused.status, 403); assert.equal(refused.body.error.code, 'writes_off');
+  assert.equal((await me.get(`/api/rooms/${room}/plugins`)).body.pending.length, 0, 'no card is made while changes are off');
+  // Switched on: each change still waits for the owner, and nothing is sent to Shopify before the approval.
+  await me.post(`/api/plugins/${conn}/writes`, { on: true });
+  assert.deepEqual((await me.get(`/api/rooms/${room}/plugins`)).body.enabled[0].tools.filter((t) => t.kind === 'write').map((t) => t.name), ['edit_product', 'set_price', 'set_stock']);
+  assert.equal((await run('set_price', { id: '123456', price: 12.5 })).body.status, 'pending');
+  assert.ok(!/mutation/.test(graph().join(' ')), 'nothing is changed before the approval');
+  assert.equal(await approve(), 'done');
+  const priced = JSON.parse(graph().find((b) => b.includes('productVariantsBulkUpdate')));
+  assert.deepEqual(priced.variables.variants, [{ id: 'gid://shopify/ProductVariant/9', price: '12.50' }]);
+  assert.equal((await run('set_stock', { id: '123456', in_stock: 8 })).body.status, 'pending'); assert.equal(await approve(), 'done');
+  const stocked = JSON.parse(graph().find((b) => b.includes('inventorySetQuantities')));
+  assert.deepEqual(stocked.variables.input.quantities, [{ inventoryItemId: 'gid://shopify/InventoryItem/7', locationId: 'gid://shopify/Location/1', quantity: 8, changeFromQuantity: 3 }], 'the stock change names the number it expects to replace');
+  assert.ok(stocked.query.includes('@idempotent(key: $key)') && stocked.variables.key);
+  assert.equal((await run('edit_product', { id: '123456', title: 'Seal kit XL', description: 'Fits <all> pumps.\n\nTwo sizes.', status: 'draft' })).body.status, 'pending'); assert.equal(await approve(), 'done');
+  const edited = JSON.parse(graph().find((b) => b.includes('productUpdate'))).variables.product;
+  assert.equal(edited.title, 'Seal kit XL'); assert.equal(edited.status, 'DRAFT'); assert.equal(edited.descriptionHtml, '<p>Fits &lt;all&gt; pumps.</p><p>Two sizes.</p>');
+  assert.equal((await run('edit_product', { id: '123456' })).status, 400, 'a change that changes nothing is refused');
+  assert.equal((await run('set_price', { id: '123456', price: -1 })).status, 400);
+  // What Shopify refuses is reported, not hidden: a stale stock number, and an app without permission to change things.
+  await run('set_stock', { id: '123456', in_stock: 99 }); assert.equal(await approve(), 'failed');
+  shopWriteScope = false; await run('set_price', { id: '123456', price: 15 }); assert.equal(await approve(), 'failed'); shopWriteScope = true;
+  assert.match((await me.get(`/api/rooms/${room}/plugins`)).body.log[0].shown, /write_products/, 'the owner is told which permission the Shopify app is missing');
+  // Switching changes off cancels what is still waiting.
+  await run('set_price', { id: '123456', price: 20 }); await me.post(`/api/plugins/${conn}/writes`, { on: false });
+  assert.equal((await me.get(`/api/rooms/${room}/plugins`)).body.pending.length, 0);
+  assert.ok(!/customer|email|address|order|refund/i.test(graph().filter((b) => b.includes('mutation')).join(' ')), 'no change touches customers, orders or refunds');
   await noSecrets(me, room, SHOP_SECRET, 'shpat_live1');
 });
 

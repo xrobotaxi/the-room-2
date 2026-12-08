@@ -2860,3 +2860,7 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 .ttodo .grow { display: grid; gap: 2px; min-width: 0; } .ttodo strong { font-size: 14px; } .ttodo .ttheme { flex: none; max-width: 90px; text-align: right; }
 .thidden { display: flex; align-items: flex-start; gap: 10px; padding: 13px 16px; border: 1px dashed var(--line); border-radius: 11px; color: var(--muted); font-size: 13.5px; } .thidden strong { color: var(--ink); }
 @media (max-width: 760px) { .tshelf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tcase { padding: 16px 12px 18px; } .ttodo .ttheme { display: none; } }
+
+/* The second lock on an app's page: changes are off until the owner allows them. */
+.appwrites { display: flex; align-items: center; gap: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; max-width: 640px; cursor: pointer; }
+.appwrites .grow { display: grid; gap: 3px; min-width: 0; }

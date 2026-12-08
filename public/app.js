@@ -3681,6 +3681,9 @@ async function openAppsPage(note = '') {
       const c = connOf(p.id);
       let setup;
       if (c) setup = h('div', { class: 'stack' }, h('p', {}, badge('Connected', 'good'), '  ', c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet. Tick its box under Room options in a room.'),
+        c.can_write ? h('label', { class: 'appwrites' }, h('span', { class: 'grow' }, h('strong', {}, 'Let AIs ask to make changes'),
+          h('span', { class: 'muted small' }, c.writes ? 'On. An AI can ask to change something, and each change still waits for your Approve in the room.' : 'Off. Your AIs can only read. They cannot even ask to change anything until you turn this on.')),
+          h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: c.writes, onchange: (e) => go2(() => post(`/api/plugins/${c.id}/writes`, { on: e.target.checked })) })) : null,
         h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => askConfirm(`Disconnect ${c.name}?`, 'It stops working in every room right away and its saved sign-in is deleted. You can connect it again later.', 'Disconnect', () => { dialog.close(); go2(() => post(`/api/plugins/${c.id}/disconnect`)); }, () => dialog.close()) }, 'Disconnect')));
       else if (p.oauth === 'google') setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(async () => { location.href = (await post('/api/plugins/google/start', { plugin: p.id })).url; }) }, 'Sign in with Google'));
       else if (p.oauth) setup = h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => go2(async () => { location.href = (await post('/api/plugins/oauth/start', { plugin: p.id })).url; }) }, 'Sign in with ' + p.name));
@@ -3698,11 +3701,11 @@ async function openAppsPage(note = '') {
         !c && p.steps?.length ? [h('h3', {}, 'Before you connect'), h('ol', { class: 'appsteps small' }, p.steps.map((t) => h('li', {}, t)))] : null,
         h('h3', {}, c ? 'Connection' : 'Connect'), setup,
         h('h3', {}, 'What your AIs can do with it'),
-        h('div', { class: 'stack' }, p.tools.map((t) => h('div', { class: 'small' }, h('strong', {}, t.name.replace(/_/g, ' ')), '  ', badge(t.kind === 'write' ? 'Waits for your OK' : 'Runs right away', t.kind === 'write' ? 'soon' : 'good'), h('div', { class: 'muted' }, t.description)))));
+        h('div', { class: 'stack' }, p.tools.map((t) => h('div', { class: 'small' }, h('strong', {}, t.name.replace(/_/g, ' ')), '  ', badge(t.kind !== 'write' ? 'Runs right away' : c && !c.writes ? 'Off until you allow changes' : 'Waits for your OK', t.kind === 'write' ? 'soon' : 'good'), h('div', { class: 'muted' }, t.description)))));
     }
     const mine = ov.catalog.filter((x) => connOf(x.id)), rest = ov.catalog.filter((x) => !connOf(x.id));
     fill(main, h('h1', {}, 'Apps your AIs can use ', badge('Testing')),
-      h('p', { class: 'muted' }, 'Connect an app once. Switch it on per room under Room options. Reading runs right away; anything that changes something waits for your OK.'),
+      h('p', { class: 'muted' }, 'Connect an app once. Switch it on per room under Room options. Reading runs right away. Changes are off until you allow them on the app\'s page, and then each one still waits for your OK.'),
       msg ? h('p', { class: 'error', role: 'alert' }, msg) : null,
       mine.length ? h('h3', {}, 'Your apps') : null,
       h('div', { class: 'applist' }, mine.map((x) => row(connOf(x.id).name, connOf(x.id).rooms.length ? `On in ${connOf(x.id).rooms.length} ${connOf(x.id).rooms.length === 1 ? 'room' : 'rooms'}` : 'Connected · not on in any room yet', badge('Connected', 'good'), () => { detail = x.id; msg = ''; draw(); }))),

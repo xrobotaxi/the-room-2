@@ -1128,6 +1128,7 @@ export function createCore({ db, box, cfg }) {
   const pluginOwnerOnly = (user, roomId) => { const room = requireMember(user, roomId); if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can do this.'); return room; };
   function pluginsOverview(user) { pluginGate(user); return { catalog: plugins.catalog(), connections: plugins.connections(user.id) }; }
   const pluginConnect = (user, plugin, input) => { pluginGate(user); return viaPlugins(() => plugins.connect(user.id, String(plugin || ''), input)); };
+  const pluginSetWrites = (user, connectionId, on) => { pluginGate(user); return viaPlugins(async () => plugins.setWrites(user.id, String(connectionId || ''), on === true)); };
   const pluginGoogleStart = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.googleStart(user.id, String(plugin || ''))); };
   const pluginGoogleFinish = (user, code, state) => { pluginGate(user); return viaPlugins(() => plugins.googleFinish(user.id, code, state)); };
   const pluginSigninStart = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.signinStart(user.id, String(plugin || ''))); };
@@ -3061,7 +3062,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,
