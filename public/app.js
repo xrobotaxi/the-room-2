@@ -2303,19 +2303,22 @@ async function appleOn(idx) {
     await loadMusicKit();
     await window.MusicKit.configure({ developerToken: token, app: { name: '2Bot2', build: '1' } });
     const mk = window.MusicKit.getInstance();
+    console.info('[apple music] configured, authorized =', mk.isAuthorized);
     if (!mk.isAuthorized) await mk.authorize();
+    console.info('[apple music] authorized =', mk.isAuthorized);
     if (tag()?.dataset.fm !== String(idx)) { appleBusy = false; return; } // tuned away while signing in
     const r = await mk.api.music('/v1/me/library/songs', { limit: 100 });
     const ids = (r?.data?.data || []).map((x) => x.attributes?.playParams?.catalogId || x.attributes?.playParams?.id).filter(Boolean);
+    console.info('[apple music] library songs:', ids.length);
     if (!ids.length) return fail('NO SONGS FOUND', 'ADD SOME TO YOUR LIBRARY');
     for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     await mk.setQueue({ songs: ids });
     mk.volume = 0.6;
     if (!mk.__twobot) mk.__twobot = true, mk.addEventListener('mediaItemDidChange', (e) => { if (radioPlayer?.apple !== mk) return; const it = e.item || mk.nowPlayingItem; appleNow = it ? `${it.title || ''}${it.artistName ? ' - ' + it.artistName : ''}`.toUpperCase().slice(0, 60) : ''; const tg = tag(); if (tg && tg.dataset.fm === String(idx)) tg.dataset.st = stLabel(idx); });
     radioPlayer = { apple: mk, idx };
-    await mk.play();
+    await mk.play(); console.info('[apple music] playing');
     appleBusy = false;
-  } catch (e) { fail('APPLE MUSIC', /authoriz|denied|cancel/i.test(String(e?.message || e)) ? 'SIGN-IN CANCELLED' : 'COULD NOT START'); }
+  } catch (e) { const why = String(e?.message || e?.name || e?.errorCode || e); console.warn('[apple music]', e); fail('APPLE MUSIC', (/authoriz|denied|cancel/i.test(why) ? 'SIGN-IN CANCELLED: ' : 'ERROR: ') + why.toUpperCase().slice(0, 50)); }
 }
 function radioOn(idx) {
   radioOff();
