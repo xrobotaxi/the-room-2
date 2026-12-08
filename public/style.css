@@ -217,6 +217,7 @@ button.wide { width: 100%; padding: 13px 14px; border-radius: 10px; background: 
 .mark.m-perplexity { --m: url(/logos/perplexity.png); }
 .mark.m-cursor { --m: url(/logos/cursor.png); }
 .mark.m-devin { --m: url(/logos/devin.png); }
+.mark.m-huggingface { --m: url(/logos/huggingface.png); }
 .av .mark.m-minimax { --m: url(/logos/minimax.png); width: 72%; height: 72%; }
 .av.shape { background: linear-gradient(135deg, #d5d6dc, #6d6f7a); color: #14151b; }
 body.appview .chat { display: flex; flex-direction: column; padding: 0; border-right: 1px solid var(--line); min-height: 0; position: sticky; top: 12px; height: calc(100vh - 90px); }

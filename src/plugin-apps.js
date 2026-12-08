@@ -310,6 +310,43 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     ],
   };
 
+  // ---- Hugging Face: the public Hub. Searching models, datasets, Spaces and papers, and reading a model's card. No sign-in, nothing private, nothing that changes anything. ----
+  const HUB = 'https://huggingface.co';
+  const hubGet = (env, path, raw = false) => callApp(env, 'Hugging Face', HUB + path, { raw });
+  const hubQ = (v) => { const s = one(v, 120); if (!s) fail(400, 'bad_args', 'Give some words to search for.'); return s; };
+  const hubId = (v) => { const s = String(v ?? '').trim().replace(/^https?:\/\/huggingface\.co\/(?:datasets\/|spaces\/)?/, '').replace(/\/+$/, ''); if (!/^[A-Za-z0-9][\w.-]{0,95}\/[A-Za-z0-9][\w.-]{0,95}$/.test(s)) fail(400, 'bad_args', 'Give the name as owner/name, for example Qwen/Qwen3-8B.'); return s; };
+  const hubRow = (kind) => (r) => ({ name: one(r.id, 200), likes: r.likes || 0, ...(kind === 'space' ? { sdk: r.sdk || null } : { downloads: r.downloads || 0 }), ...(r.pipeline_tag ? { task: r.pipeline_tag } : {}), tags: (r.tags || []).filter((t) => !/^(region|base_model|license):/.test(t)).slice(0, 8),
+    link: `${HUB}/${kind === 'dataset' ? 'datasets/' : kind === 'space' ? 'spaces/' : ''}${r.id}` });
+  const hubList = (kind, route) => async (env, a) => ({ results: (await hubGet(env, `/api/${route}?search=${encodeURIComponent(a.query)}&sort=${kind === 'space' ? 'likes' : 'downloads'}&direction=-1&limit=10${a.task && kind === 'model' ? '&pipeline_tag=' + encodeURIComponent(a.task) : ''}`)).slice(0, 10).map(hubRow(kind)) });
+  const HUGGINGFACE = {
+    id: 'huggingface', name: 'Hugging Face', blurb: 'The public Hugging Face Hub. AIs can search models, datasets, Spaces (small apps) and research papers, and read a model\'s description. Read only, public pages only, nothing to sign in to.',
+    tools: [
+      { name: 'search_models', kind: 'read', description: 'Search Hugging Face models by name or topic, most downloaded first. Give task (for example text-generation, text-to-image, automatic-speech-recognition) to narrow it.',
+        schema: { type: 'object', properties: { query: str(120), task: str(60) }, required: ['query'], additionalProperties: false },
+        check: (a) => ({ query: hubQ(a?.query), task: /^[a-z0-9-]{3,60}$/.test(String(a?.task ?? '')) ? a.task : '' }),
+        run: hubList('model', 'models'), show: (r) => (r.results.length ? r.results.slice(0, 6).map((m) => m.name).join(' · ') : 'No models found') },
+      { name: 'search_datasets', kind: 'read', description: 'Search Hugging Face datasets by name or topic, most downloaded first.',
+        schema: { type: 'object', properties: { query: str(120) }, required: ['query'], additionalProperties: false },
+        check: (a) => ({ query: hubQ(a?.query) }),
+        run: hubList('dataset', 'datasets'), show: (r) => (r.results.length ? r.results.slice(0, 6).map((m) => m.name).join(' · ') : 'No datasets found') },
+      { name: 'search_spaces', kind: 'read', description: 'Search Hugging Face Spaces (small apps people have published, such as demos and tools), most liked first.',
+        schema: { type: 'object', properties: { query: str(120) }, required: ['query'], additionalProperties: false },
+        check: (a) => ({ query: hubQ(a?.query) }),
+        run: hubList('space', 'spaces'), show: (r) => (r.results.length ? r.results.slice(0, 6).map((m) => m.name).join(' · ') : 'No Spaces found') },
+      { name: 'search_papers', kind: 'read', description: 'Search research papers on Hugging Face by topic. Gives the title, a short summary and a link.',
+        schema: { type: 'object', properties: { query: str(120) }, required: ['query'], additionalProperties: false },
+        check: (a) => ({ query: hubQ(a?.query) }),
+        run: async (env, a) => ({ results: ((await hubGet(env, `/api/papers/search?q=${encodeURIComponent(a.query)}&limit=8`)) || []).slice(0, 8).map((r) => { const p = r.paper || r; return { id: one(p.id, 30), title: one(p.title, 300), summary: one(p.ai_summary || p.summary, 500), published: p.publishedAt || r.publishedAt || null, upvotes: p.upvotes || 0, link: `${HUB}/papers/${one(p.id, 30)}` }; }) }),
+        show: (r) => (r.results.length ? r.results.slice(0, 4).map((m) => m.title).join(' · ') : 'No papers found') },
+      { name: 'get_model', kind: 'read', description: 'Get details about one model (owner/name): what it is for, downloads, likes, license, and the start of its description page.',
+        schema: { type: 'object', properties: { name: str(200) }, required: ['name'], additionalProperties: false },
+        check: (a) => ({ name: hubId(a?.name) }),
+        run: async (env, a) => { const m = await hubGet(env, `/api/models/${a.name}`); let card = ''; try { card = text(await hubGet(env, `/${a.name}/raw/main/README.md`, true), 3000); } catch { /* no description page */ }
+          return { name: one(m.id, 200), task: m.pipeline_tag || null, library: m.library_name || null, downloads: m.downloads || 0, likes: m.likes || 0, license: ((m.tags || []).find((t) => t.startsWith('license:')) || '').slice(8) || null, updated: m.lastModified || null, description: card, link: `${HUB}/${a.name}` }; },
+        show: (r) => `${r.name}${r.task ? ' (' + r.task + ')' : ''}` },
+    ],
+  };
+
   // ---- Linear: one team. Reading its issues; creating an issue or a comment waits for the owner. ----
   async function lin(env, query, variables = {}) {
     const r = await callApp(env, 'Linear', 'https://api.linear.app/graphql', { method: 'POST', body: { query, variables }, headers: { authorization: env.secret.key } });
@@ -489,5 +526,5 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     ],
   };
 
-  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY }, OAUTH, tokenCall, pkcePair };
+  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY, huggingface: HUGGINGFACE }, OAUTH, tokenCall, pkcePair };
 }
