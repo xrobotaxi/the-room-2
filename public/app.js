@@ -3430,7 +3430,7 @@ async function renderAdmin() {
       })));
   };
   app.replaceChildren(h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2')), h('div', { class: 'row' }, themeToggle())),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(), '2Bot2'), h('a', { class: 'tab tablink', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')), h('div', { class: 'row' }, themeToggle(), accountMenu())),
     h('main', { class: 'planpage adminpage' }, h('h1', {}, 'Accounts'), err, body));
   try { draw(await api('GET', '/api/admin/accounts')); } catch (ex) { fill(body, h('p', { class: 'error' }, ex.message)); }
 }
