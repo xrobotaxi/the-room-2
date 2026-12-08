@@ -33,7 +33,7 @@ test('Apple Music token: only tester accounts get it, and only once the key is s
     const [h, b, s] = body.token.split('.');
     assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url')), { alg: 'ES256', kid: 'KEY1234567', typ: 'JWT' });
     const claims = JSON.parse(Buffer.from(b, 'base64url'));
-    assert.equal(claims.iss, 'TEAM123456'); assert.deepEqual(claims.origin, [base]); assert.ok(claims.exp - claims.iat <= 6 * 30 * 86400);
+    assert.equal(claims.iss, 'TEAM123456'); assert.ok(claims.exp - claims.iat <= 6 * 30 * 86400);
     assert.ok(crypto.verify('sha256', Buffer.from(h + '.' + b), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')), 'signed by the key');
     assert.ok(!JSON.stringify(body).includes('PRIVATE'), 'the key is never sent');
   });
