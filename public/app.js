@@ -839,8 +839,19 @@ function needsNudge(a) {
   if (a.state === 'away' && a.call_back?.auto && !a.call_back.gave_up) return false; // 2Bot2 calls it back by itself
   return a.state === 'away' || a.state === 'summoned' || (a.state === 'available' && a.connected && !a.on_call);
 }
+function nudgeAll(list, roomId) {
+  if (!state.user?.plugins || !list.some(needsNudge)) return null;
+  const label = 'Copy this join message to your AI application';
+  const btn = h('button', { type: 'button', class: 'quiet small nudgebtn nudgeall', title: 'Copies one message. Paste it into the AI in its own app.', onclick: async () => {
+    try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in your AI application'; }
+    catch { btn.textContent = 'Could not copy'; }
+    setTimeout(() => { btn.textContent = label; }, 2600);
+  } }, label);
+  return btn;
+}
 function nudgeButton(a, roomId) {
-  if (!needsNudge(a)) return null;
+  if (state.user?.plugins || !needsNudge(a)) return null; // testers get one button under the whole list (nudgeAll)
+
   const btn = h('button', { type: 'button', class: 'quiet small nudgebtn', title: `Copies one message. Paste it into ${a.label} in its own app.`, onclick: async () => {
     try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in ' + a.label; }
     catch { btn.textContent = 'Could not copy'; }
@@ -5402,7 +5413,7 @@ async function renderRoom(roomId, rooms, notice) {
     voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
-        rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
+        rosterGroups(), nudgeAll(mine, roomId), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         // With no assistant set up to call, Summon is a plain button like the ones under it (it opens Choose assistants). It turns red once there is someone to summon.
