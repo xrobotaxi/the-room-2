@@ -4933,7 +4933,20 @@ async function renderRoom(roomId, rooms, notice) {
         : mine.length ? box.form : h('p', { class: 'muted small' }, 'Set up an AI first (Your AIs), then you can give it scheduled work here.'),
       schedMsg ? h('p', { class: 'error', role: 'alert' }, schedMsg) : null);
   };
+  // The Work board window has two pages for accounts trying the new layout: the board itself and the room's options (which used to sit under the message box).
+  let workTab = 'board';
+  const workHead = () => {
+    const close = h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close');
+    if (!state.user?.plugins) return h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), close);
+    const tab = (id, label) => h('button', { type: 'button', class: 'wbtab' + (workTab === id ? ' on' : ''), role: 'tab', 'aria-selected': workTab === id ? 'true' : 'false', onclick: () => { workTab = id; drawWork(); } }, label);
+    return h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('board', 'Work board'), tab('options', 'Room options')), h('p', { class: 'muted small' }, view.room.name)), close);
+  };
   function drawWork() {
+    if (workTab === 'options' && state.user?.plugins) {
+      dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard wbopts' }, workHead(),
+        h('div', { class: 'optcols' }, h('div', { class: 'qcol stack' }, h('h3', {}, 'This room'), sharpLine(), quietLine(), smartLine(), themeShareLine()), appsSlot)));
+      return markWorkDark();
+    }
     const can = true, today = workToday(); // every plan can edit tasks; recaps stay Pro
     const tasks = (view.room.tasks || []).map((t) => ({ ...t, late: Boolean(t.due && !t.done && t.due < today) }));
     const b = view.room.board, kidsOf = (id) => (b ? b.tasks.filter((t) => t.parent === id) : []);
@@ -5015,7 +5028,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'wbname' }, h('button', { type: 'button', class: 'wbopen', onclick: fromWork(() => boardTaskDialog(t.id)), 'aria-label': `Open ${t.id} ${t.title}` }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), kid ? null : h('span', { class: 'bchip' }, 'AI team')), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
       h('div', { class: 'wbprog' }, workBar(kid ? partPct(t) : t.pct, t.status === 'verified' ? 'ok' : ''), h('span', { class: 'muted small' }, (kid ? partPct(t) : t.pct) + '%')), h('span', {}), h('span', {})); };
     dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard' },
-      h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')),
+      workHead(),
       h('div', { class: 'wbtiles' }, tile(n, n === 1 ? 'Task' : 'Tasks'), tile(count((u) => u.status === 'done'), 'Done', 'ok'), tile(count((u) => u.status === 'doing'), 'In progress'), tile(count((u) => u.status === 'todo'), 'To do'), tile(count((u) => u.late), 'Late', count((u) => u.late) ? 'bad' : '')),
       h('div', { class: 'wbtotal' }, h('div', { class: 'row spread' }, h('strong', {}, 'Overall progress'), h('strong', {}, overall + '%')), workBar(overall, overall === 100 && n ? 'ok' : '')),
       who.size ? h('div', { class: 'stack' }, h('h3', {}, 'Who is doing what'), h('div', { class: 'wbwho' }, [...who].sort((x, y) => y[1].open - x[1].open).map(([name, w]) => h('div', { class: 'wbwhorow' },
@@ -5056,7 +5069,7 @@ async function renderRoom(roomId, rooms, notice) {
     el.classList.toggle('wbdark', !!m && (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 128);
   };
   function workDialog() {
-    workOpen = true; drawWork();
+    workOpen = true; workTab = 'board'; drawWork();
     if (!dialog.open) { dialog.addEventListener('close', () => { workOpen = false; }, { once: true }); dialog.showModal(); }
   }
   // The Work box in the left panel: a small summary of the Work board (open tasks, team tasks, anything waiting on a person) and the button that opens it.
@@ -5201,6 +5214,11 @@ async function renderRoom(roomId, rooms, notice) {
     const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), smartLine(), themeShareLine()), appsSlot];
     if (!state.user?.plugins) return fill(quietSlot, ...cols);
     document.body.classList.add('optsui'); // the look being tried with it: the message box keeps its outline all the time
+    // The options now live on their own page of the Work board window, so nothing is drawn under the message box.
+    fill(quietSlot);
+    if (workOpen && dialog.open && workTab === 'options' && document.querySelector('.wbopts') && !dialog.contains(document.activeElement?.matches?.('input[type=text], select') ? document.activeElement : null)) drawWork();
+    return;
+    // eslint-disable-next-line no-unreachable
     const on = [sharpOn() ? 'Sharpen my idea' : null, view.room.quiet ? 'Quiet room' : null, ...appsOnNames.map((n) => n + ' on')].filter(Boolean);
     fill(quietSlot, h('button', { type: 'button', class: 'quiet small optbtn', 'aria-expanded': optsOpen ? 'true' : 'false', onclick: () => { optsOpen = !optsOpen; try { localStorage.setItem('roomopts', optsOpen ? '1' : '0'); } catch { /* storage unavailable */ } drawOpts(); } },
       (optsOpen ? '▴ ' : '▾ ') + 'Room options', on.length ? h('span', { class: 'muted' }, ' · ' + on.join(' · ')) : null),
@@ -5371,7 +5389,7 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'chathead' },
         h('div', { class: 'titlerow' }, titleEl),
         h('div', { class: 'titletools' }, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
-          workShown() ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null),
+          workShown() || state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null),
         taglineEl, hud, heatEl),
       themeSlot,
       list,

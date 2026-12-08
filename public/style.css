@@ -2901,3 +2901,12 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 .promptrow { display: flex; gap: 8px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); } .promptrow .grow { flex: 1; min-width: 0; } .promptrow button { flex: none; }
 .promptpeek { overflow-wrap: anywhere; } .promptform textarea { width: 100%; box-sizing: border-box; }
 .attachmenu .menuitem span:last-child { white-space: nowrap; }
+
+/* Work board window: the Work board / Room options pages */
+.wbtabs { display: flex; gap: 18px; align-items: baseline; }
+.wbtab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0 0 2px; font: inherit; font-size: 1.25rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.wbtab.on { color: inherit; border-bottom-color: var(--accent); }
+.wbtab:hover { color: inherit; }
+.wbopts { min-height: min(70vh, 640px); align-content: start; }
+.wbopts .optcols { display: flex; flex-wrap: wrap; gap: 16px 40px; align-items: flex-start; }
+.wbopts .optcols > .qcol { flex: 1 1 300px; }
