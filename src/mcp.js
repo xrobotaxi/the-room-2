@@ -89,10 +89,14 @@ export const FEATURES = ['server_cursor', 'greeting', 'summon_timings', 'tools_v
 // The handshake field. The tool list itself carries the value to send back, so a session working from an old cached
 // copy of the list sends an old value (or none), and the room can tell without guessing.
 const TOOLS_VERSION = { type: 'string', enum: [TOOL_SCHEMA], description: `The version of the tool list this client holds: ${TOOL_SCHEMA}.` };
+// Optional and outside the versioned tool list, like client: an AI that knows exactly what it is says so, and the room logs which model did which work.
+const MODEL = str('Optional: your exact model name and version, for example "Claude Fable 5.2" or "GPT-5.5", only if you know it for certain. Leave it out rather than guess.');
 export const TOOLS = BASE_TOOLS.map((t) => {
   if (t.name === 'rooms_hello') return { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, tools_version: TOOLS_VERSION,
-    client: str('Optional: the name and version of the program you are running in, if you know it.') } } };
+    client: str('Optional: the name and version of the program you are running in, if you know it.'), model: MODEL } } };
   if (t.name === 'rooms_join') return { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, tools_version: TOOLS_VERSION } } };
+  if (t.name === 'rooms_board') return { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, model: MODEL,
+    skill: { type: 'string', enum: ['coding', 'research', 'writing', 'math', 'analysis', 'design', 'planning', 'other'], description: 'For add: the kind of work this part is, so it can be offered to the AI best at it.' } } } };
   return t;
 });
 

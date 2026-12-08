@@ -467,6 +467,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'plugins', '*')) return send(res, 200, await core.setRoomPlugin(user, parts[1], parts[3], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'plugins', '*', 'test')) { const b = await readJson(req); return send(res, 200, await core.testPluginCall(user, parts[1], parts[3], b.tool, b.args)); }
     if (is('POST', 'rooms', '*', 'plugin-actions', '*')) return send(res, 200, await core.decidePluginAction(user, parts[1], parts[3], (await readJson(req)).approve));
+    if (is('POST', 'rooms', '*', 'smart')) return send(res, 200, core.setSmart(user, parts[1], (await readJson(req)).on));
+    if (is('GET', 'smart', 'results')) return send(res, 200, core.smartResults(user));
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'messages', '*', 'react')) return send(res, 200, core.react(user, parts[1], parts[3], (await readJson(req)).emoji));

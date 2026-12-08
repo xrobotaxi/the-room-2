@@ -2873,3 +2873,11 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 .quietbar .applinks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .quietbar .optcols > .appscol:has(.appchecks) { max-width: 100%; }
 @media (max-width: 900px) { .quietbar .appchecks { grid-template-rows: none; grid-auto-flow: row; grid-auto-columns: auto; } }
+
+/* Smart Roles: the team strip on the Work board and the results tables */
+.wbsmartteam { display: flex; flex-wrap: wrap; gap: 8px; }
+.wbsmartai { display: flex; flex-direction: column; gap: 2px; border: 1px solid rgba(127, 127, 127, .3); border-radius: 8px; padding: 6px 10px; min-width: 140px; }
+.smartdlg { max-width: min(900px, 94vw); }
+.smarttblwrap { overflow-x: auto; }
+.smarttbl { border-collapse: collapse; width: 100%; }
+.smarttbl th, .smarttbl td { text-align: left; padding: 4px 8px; border-bottom: 1px solid rgba(127, 127, 127, .25); vertical-align: top; }

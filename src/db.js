@@ -228,6 +228,15 @@ export function openDb(dataDir) {
   db.exec(`CREATE TABLE IF NOT EXISTS sharpen (room_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, user_name TEXT NOT NULL, asker_id TEXT NOT NULL, asker_name TEXT NOT NULL,
              body TEXT NOT NULL, audience TEXT NOT NULL, stage TEXT NOT NULL, created INTEGER NOT NULL, asked INTEGER);`);
   addCol('team_tasks', 'confirmed', 'INTEGER');
+  // Smart Roles: the kind of work a part is, when it was taken, each room's switch, the model an AI says it is, and the work log (see smart.js).
+  addCol('team_tasks', 'skill', 'TEXT'); addCol('team_tasks', 'claimed', 'INTEGER');
+  addCol('rooms', 'smart', 'INTEGER');
+  addCol('connections', 'model_reported', 'TEXT'); addCol('connections', 'model_reported_at', 'INTEGER');
+  db.exec(`CREATE TABLE IF NOT EXISTS work_log (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, user_id TEXT, task_id TEXT NOT NULL, task_num INTEGER, title TEXT, skill TEXT NOT NULL, role TEXT NOT NULL,
+             conn_id TEXT NOT NULL, ai_name TEXT, provider TEXT, model TEXT, model_source TEXT, tools TEXT, claimed_at INTEGER, done_at INTEGER, verified_at INTEGER, sent_back INTEGER NOT NULL DEFAULT 0,
+             outcome TEXT NOT NULL, verifier_name TEXT, verifier_kind TEXT, verifier_model TEXT);
+           CREATE INDEX IF NOT EXISTS work_log_user ON work_log (user_id, skill);
+           CREATE UNIQUE INDEX IF NOT EXISTS work_log_task ON work_log (task_id, conn_id);`);
   db.exec('UPDATE team_tasks SET confirmed = 1 WHERE confirmed IS NULL'); // team tasks made before plans needed confirming keep going
   db.exec(`CREATE TABLE IF NOT EXISTS room_memory (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT,
              created INTEGER NOT NULL, retired INTEGER, replaced_by INTEGER);
