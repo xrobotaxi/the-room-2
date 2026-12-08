@@ -2267,18 +2267,60 @@ const LIVE = [
   { name: 'BEAT BLENDER', by: 'SomaFM', url: 'https://ice1.somafm.com/beatblender-128-mp3' },
   { name: 'RADIO PARADISE', by: 'Radio Paradise', url: 'https://stream.radioparadise.com/mp3-192' },
 ];
-const DIAL = STATIONS.length + LIVE.length;
+const APPLE_IDX = STATIONS.length + LIVE.length; // the last dial position: your own Apple Music, on tester accounts for now
+const dialSize = () => APPLE_IDX + (state.user?.plugins ? 1 : 0);
+// The label shown on the dial for the station at idx, if it has one beyond its name (the live ones and Apple Music).
+const stLabel = (i) => (i === APPLE_IDX ? 'MY APPLE MUSIC' + (appleNow ? '  \u00B7  ' + appleNow : '') : i >= STATIONS.length ? `${LIVE[i - STATIONS.length].name}  \u00B7  ${LIVE[i - STATIONS.length].by}` : '');
+let appleNow = '', appleBusy = false;
 let radioPlayer = null;
 const fmHeard = new Set();
 function radioOff() {
   if (!radioPlayer) return;
+  if (radioPlayer.apple) { const mk = radioPlayer.apple; radioPlayer = null; appleNow = ''; try { mk.stop(); } catch { /* ignore */ } return; }
   if (radioPlayer.audio) { const a = radioPlayer.audio; radioPlayer = null; try { a.pause(); a.removeAttribute('src'); a.load(); } catch { /* ignore */ } return; }
   const { timer, master, ac } = radioPlayer; radioPlayer = null; clearInterval(timer);
   try { master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(0.0001, ac.currentTime, 0.08); setTimeout(() => master.disconnect(), 600); } catch { /* ignore */ }
 }
+// Your own Apple Music (MusicKit, from Apple's own script). You sign in to Apple in a small window the first time; it plays your library songs shuffled,
+// through your own subscription. Nothing is sent to 2Bot2 except the request for the site's developer token. Tester accounts only for now.
+let musicKitLoad = null;
+function loadMusicKit() {
+  if (window.MusicKit) return Promise.resolve();
+  musicKitLoad = musicKitLoad || new Promise((ok, no) => {
+    document.addEventListener('musickitloaded', () => ok(), { once: true });
+    const sc = document.createElement('script'); sc.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js'; sc.async = true; sc.onerror = () => { musicKitLoad = null; no(new Error('load')); };
+    document.head.append(sc); setTimeout(() => { if (!window.MusicKit) { musicKitLoad = null; no(new Error('slow')); } }, 15000);
+  });
+  return musicKitLoad;
+}
+async function appleOn(idx) {
+  if (appleBusy) return; appleBusy = true;
+  const tag = () => document.querySelector('.tagline'), fail = (a, b) => { appleBusy = false; neonBanner(a, b); tag()?.removeAttribute('data-fm'); tag() && delete tag().dataset.st; if (radioPlayer?.idx === idx) radioPlayer = null; };
+  try {
+    const t = await fetch('/api/musickit/token', { credentials: 'same-origin' });
+    if (!t.ok) return fail('APPLE MUSIC OFF', t.status === 503 ? 'NOT SET UP YET' : 'NOT AVAILABLE');
+    const { token } = await t.json();
+    await loadMusicKit();
+    await window.MusicKit.configure({ developerToken: token, app: { name: '2Bot2', build: '1' } });
+    const mk = window.MusicKit.getInstance();
+    if (!mk.isAuthorized) await mk.authorize();
+    if (tag()?.dataset.fm !== String(idx)) { appleBusy = false; return; } // tuned away while signing in
+    const r = await mk.api.music('/v1/me/library/songs', { limit: 100 });
+    const ids = (r?.data?.data || []).map((x) => x.attributes?.playParams?.catalogId || x.attributes?.playParams?.id).filter(Boolean);
+    if (!ids.length) return fail('NO SONGS FOUND', 'ADD SOME TO YOUR LIBRARY');
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    await mk.setQueue({ songs: ids });
+    mk.volume = 0.6;
+    if (!mk.__twobot) mk.__twobot = true, mk.addEventListener('mediaItemDidChange', (e) => { if (radioPlayer?.apple !== mk) return; const it = e.item || mk.nowPlayingItem; appleNow = it ? `${it.title || ''}${it.artistName ? ' - ' + it.artistName : ''}`.toUpperCase().slice(0, 60) : ''; const tg = tag(); if (tg && tg.dataset.fm === String(idx)) tg.dataset.st = stLabel(idx); });
+    radioPlayer = { apple: mk, idx };
+    await mk.play();
+    appleBusy = false;
+  } catch (e) { fail('APPLE MUSIC', /authoriz|denied|cancel/i.test(String(e?.message || e)) ? 'SIGN-IN CANCELLED' : 'COULD NOT START'); }
+}
 function radioOn(idx) {
   radioOff();
   if (!soundOn() || gameNow.id) return false; // no radio over a game's own music
+  if (idx === APPLE_IDX) { appleOn(idx); return true; }
   if (STATIONS[idx]?.file) {
     const a = new Audio(); a.volume = 0.6; a.loop = true; a.src = STATIONS[idx].file; radioPlayer = { audio: a, idx };
     a.addEventListener('error', () => { if (radioPlayer?.audio === a) { radioPlayer = null; neonBanner('STATION OFFLINE', STATIONS[idx].name); document.querySelector('.tagline')?.removeAttribute('data-fm'); } });
@@ -4059,9 +4101,9 @@ async function renderRoom(roomId, rooms, notice) {
   const fmSeen = fmHeard; let fm = radioPlayer ? radioPlayer.idx : -1;
   const taglineEl = h('p', { class: 'muted tagline', onclick: () => {
     if (!packOn()) return;
-    fm = fm >= DIAL - 1 ? -1 : fm + 1;
+    fm = fm >= dialSize() - 1 ? -1 : fm + 1;
     if (fm < 0) { delete taglineEl.dataset.fm; delete taglineEl.dataset.st; radioOff(); neonTune(); return; }
-    taglineEl.dataset.fm = fm; if (fm >= STATIONS.length) taglineEl.dataset.st = `${LIVE[fm - STATIONS.length].name}  \u00B7  ${LIVE[fm - STATIONS.length].by}`; else delete taglineEl.dataset.st; fmSeen.add(fm); neonTune(); setTimeout(() => { if (fm >= 0) radioOn(fm); }, 260);
+    taglineEl.dataset.fm = fm; if (fm >= STATIONS.length) taglineEl.dataset.st = stLabel(fm); else delete taglineEl.dataset.st; fmSeen.add(fm); neonTune(); setTimeout(() => { if (fm >= 0) radioOn(fm); }, 260);
     if (fmSeen.size >= 3) unlock('dj');
   } }, 'One space for the assistants you already know.');
   if (fm >= 0) taglineEl.dataset.fm = fm;
