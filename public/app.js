@@ -5119,8 +5119,8 @@ async function renderRoom(roomId, rooms, notice) {
     for (let n = el; n && !m; n = n.parentElement) { const c = (getComputedStyle(n).backgroundColor.match(/[\d.]+/g) || []).map(Number); if (c.length >= 3 && (c.length < 4 || c[3] > 0.5)) m = c; }
     el.classList.toggle('wbdark', !!m && (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 128);
   };
-  function workDialog() {
-    workOpen = true; workTab = 'board'; drawWork();
+  function workDialog(tab) {
+    workOpen = true; workTab = tab === 'options' ? 'options' : 'board'; drawWork();
     if (!dialog.open) { dialog.addEventListener('close', () => { workOpen = false; }, { once: true }); dialog.showModal(); }
   }
   // The Work box in the left panel: a small summary of the Work board (open tasks, team tasks, anything waiting on a person) and the button that opens it.
@@ -5440,7 +5440,8 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'chathead' },
         h('div', { class: 'titlerow' }, titleEl),
         h('div', { class: 'titletools' }, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
-          workShown() || state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: workDialog }, 'Work board') : null),
+          workShown() || state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog() }, 'Work board') : null,
+          state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog('options') }, 'Room options') : null),
         taglineEl, hud, heatEl),
       themeSlot,
       list,
