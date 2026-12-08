@@ -3012,6 +3012,23 @@ function settingsDialog() {
       h('button', { type: 'button', onclick: () => { dialog.close(); if (changed) route(); } }, 'Done'))));
   if (!dialog.open) dialog.showModal();
 }
+// Smart Roles results: which model did what kind of work, and how it went. Being tried on the owner's accounts.
+const SRC_NOTE = { api: 'known from its API key', self: 'the AI said so itself', unknown: 'not reported' };
+async function smartResultsDialog() {
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  dialog.replaceChildren(h('div', { class: 'dlg stack smartdlg' }, h('h2', {}, 'Smart Roles results'), body, h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close'))));
+  if (!dialog.open) dialog.showModal();
+  let r; try { r = await api('GET', '/api/smart/results'); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'Could not load.')); }
+  if (!r.by_model.length) return fill(body, h('p', { class: 'muted' }, 'Nothing logged yet. Results appear here after AIs finish parts on the team board and someone checks them.'));
+  const tbl = (head, rows) => h('div', { class: 'smarttblwrap' }, h('table', { class: 'smarttbl small' }, h('thead', {}, h('tr', {}, head.map((x) => h('th', {}, x)))), h('tbody', {}, rows.map((c) => h('tr', {}, c.map((x) => h('td', {}, x ?? '')))))));
+  fill(body,
+    h('p', { class: 'muted small' }, r.how_scored),
+    h('h3', {}, 'By model and kind of work'),
+    tbl(['Model', 'Work', 'Score', 'Jobs', 'Passed first time', 'Sent back', 'Avg minutes'], r.by_model.map((m) => [h('span', { title: 'Model: ' + SRC_NOTE[m.model_source] }, m.model + (m.model_source === 'self' ? ' *' : '')), m.skill, String(m.score), String(m.jobs) + (m.waiting ? ` (${m.waiting} waiting)` : ''), `${m.passed_first_time} of ${m.checked}`, String(m.sent_back), m.average_minutes === null ? '' : String(m.average_minutes)])),
+    h('p', { class: 'muted small' }, '* The AI reported its own model. That can be wrong. API-key AIs are known for certain.'),
+    h('h3', {}, 'Latest work'),
+    tbl(['Task', 'Work', 'AI', 'Model', 'Result', 'Tools the room had', 'Checked by'], r.recent.map((w) => [`${w.task} ${w.title}`, w.role === 'lead' ? 'leading' : w.skill, w.ai, w.model || 'not reported', w.outcome === 'verified' ? (w.sent_back ? `Passed after ${w.sent_back} send-back${w.sent_back === 1 ? '' : 's'}` : 'Passed first time') + (w.minutes === null ? '' : ` · ${w.minutes} min`) : w.outcome === 'sent_back' ? 'Sent back' : 'Waiting for a check', w.tools.join(', ') || 'none', w.checked_by ? `${w.checked_by} (${w.checked_by_kind === 'ai' ? 'AI' : 'person'})` : ''])));
+}
 function recapDialog(roomId, addToNotes, onDone) {
   if (!isPro()) return upsell('Room recap');
   const body = h('div', { class: 'recaptext' }, h('p', { class: 'muted' }, 'Writing the recap…'));
@@ -4822,6 +4839,11 @@ async function renderRoom(roomId, rooms, notice) {
       // The room's other shared tools live here too: the room memory (Super Collab) and the recap history.
       b ? h('div', { class: 'stack' }, h('h3', {}, 'Room memory'),
         h('button', { type: 'button', class: 'brow memopen', onclick: fromWork(memoryDialog) }, h('span', { class: 'grow' }, 'Facts and decisions every AI is given when it joins'), h('span', { class: 'bchip' }, `${(b.memory || []).length} saved`))) : null,
+      b?.smart_roles ? h('div', { class: 'stack wbsmart' }, h('div', { class: 'row spread' }, h('h3', {}, 'Smart Roles ', h('span', { class: 'bchip ' + (b.smart_roles.on ? 'bok' : '') }, b.smart_roles.on ? 'On' : 'Off: only keeping the record')),
+          h('button', { type: 'button', class: 'small', onclick: fromWork(() => smartResultsDialog()) }, 'Results by model')),
+        b.smart_roles.team.length ? h('div', { class: 'wbsmartteam' }, b.smart_roles.team.map((t) => h('div', { class: 'wbsmartai' }, h('strong', {}, t.ai), h('span', { class: 'muted small' }, t.model ? t.model + (t.model_source === 'self' ? ' (self-reported)' : '') : 'model not reported yet'),
+          h('span', { class: 'bchip ' + (t.role === 'lead' ? 'bwork' : '') }, t.role === 'lead' ? 'Lead' : t.best_at ? `Best at ${t.best_at} · ${t.score}` : 'No record yet'))))
+          : h('p', { class: 'muted small' }, 'No AIs in the room right now.')) : null,
       recapSection(),
       // A short explainer at the bottom: open while the board is empty, folded away once there are tasks.
       h('details', { class: 'wbhelp', ...((workHelp ?? !tasks.length) ? { open: true } : {}) },
@@ -4908,6 +4930,10 @@ async function renderRoom(roomId, rooms, notice) {
     fill(needSlot, ...rows);
   };
   const themeSlot = h('div', { class: 'sthslot' });
+  // Smart Roles (your account only for now): picks the lead and who is offered each part by track record. Needs the team board.
+  const smartLine = () => { const sr = view.room.board?.smart_roles; if (!sr || view.room.role !== 'owner') return null;
+    return h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(sr.on ? { checked: true } : {}), onchange: act(async () => { sr.on = (await post(`/api/rooms/${roomId}/smart`, { on: !sr.on })).smart; }) }),
+      h('span', {}, 'Smart Roles: pick the lead and who gets each part by track record ', h('span', { class: 'appbadge' }, 'Testing'))); };
   const quietLine = () => view.room.role === 'owner'
     ? h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(view.room.quiet ? { checked: true } : {}), onchange: act(async () => {
         view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: !view.room.quiet })).quiet;
@@ -4980,7 +5006,7 @@ async function renderRoom(roomId, rooms, notice) {
   // Open or closed is the person's own choice and is remembered on this device.
   let optsOpen = false, appsOnNames = []; try { optsOpen = localStorage.getItem('roomopts') === '1'; } catch { /* storage unavailable */ }
   const drawOpts = () => {
-    const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), themeShareLine()), appsSlot];
+    const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), smartLine(), themeShareLine()), appsSlot];
     if (!state.user?.plugins) return fill(quietSlot, ...cols);
     document.body.classList.add('optsui'); // the look being tried with it: the message box keeps its outline all the time
     const on = [sharpOn() ? 'Sharpen my idea' : null, view.room.quiet ? 'Quiet room' : null, ...appsOnNames.map((n) => n + ' on')].filter(Boolean);

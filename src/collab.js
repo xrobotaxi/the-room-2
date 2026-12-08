@@ -25,7 +25,7 @@ const many = (s, max) => String(s ?? '').replace(/\r\n/g, '\n').trim().slice(0, 
 const T = (t) => 'T' + t.num;
 const q = (s) => `"${s}"`;
 
-export function createCollab({ db, bus, now, rid, say, presentAis, limited, enabled }) {
+export function createCollab({ db, bus, now, rid, say, presentAis, limited, enabled, smart = null }) {
   const lastIdleNudge = new Map(); // room:conn -> when
   let ctx = null; // the task the current action is about, so a wake-up can be charged to its team task
 
@@ -68,7 +68,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   const out = (t) => ({
     id: T(t), parent: t.parent_id ? T(get(t.parent_id)) : null, title: t.title, done_when: t.done_when || null, plan: t.plan || null,
     status: t.status, ...(t.parent_id ? { owner: t.owner_name || null } : { lead: t.owner_name || null }), verifier: t.verifier_name || null,
-    result: t.result || null, notes: t.notes || null, sent_back: t.rejects || 0, stuck: stuckOf(t), minutes_since_change: Math.floor((now() - t.updated) / 60_000),
+    result: t.result || null, notes: t.notes || null, ...(t.skill ? { kind_of_work: t.skill } : {}), sent_back: t.rejects || 0, stuck: stuckOf(t), minutes_since_change: Math.floor((now() - t.updated) / 60_000),
     ...(waitsFor(t).length ? { waits_for: waitsFor(t).map(T) } : {}), ...(t.parent_id ? {} : { turns_used: t.spent || 0, paused: Boolean(t.paused), confirmed: Boolean(t.confirmed) }),
   });
   // The room memory: short facts and decisions every AI is handed when it joins. Nothing is erased; an entry is retired or replaced.
@@ -79,7 +79,8 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
     if (!m) fail(`There is no live memory entry ${one(ref, 20) || '(none given)'}.`);
     return m;
   };
-  const board = (roomId) => { const l = limitsOf(roomId); return { limits: { team_tasks: l.goals, parts_per_task: l.parts, turns_per_task: budgetOf(roomId), memory: limited(roomId) ? MEMORY.free : MEMORY.paid }, tasks: rows(roomId).map(out), memory: memRows(roomId).slice(-60).map(memOut) }; };
+  const board = (roomId) => { const l = limitsOf(roomId); return { limits: { team_tasks: l.goals, parts_per_task: l.parts, turns_per_task: budgetOf(roomId), memory: limited(roomId) ? MEMORY.free : MEMORY.paid }, tasks: rows(roomId).map(out), memory: memRows(roomId).slice(-60).map(memOut),
+      ...(smart?.collects(roomId) ? { smart_roles: { on: smart.on(roomId), team: smart.roles(roomId, rows(roomId).filter((t) => !t.parent_id && t.status !== 'verified' && t.owner_id).map((t) => t.owner_id)) } } : {}) }; };
   const active = (roomId) => Boolean(db.get(`SELECT 1 FROM team_tasks WHERE room_id = ? AND status != 'verified' LIMIT 1`, roomId));
 
   // A plain-text copy of the board for AIs that are given the room as text.
@@ -94,7 +95,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
   }
 
   const touch = (t, sets = {}) => {
-    const cols = { ...sets, updated: now(), nudges: 0, nudged: null };
+    const cols = { ...sets, updated: now(), nudges: 0, nudged: null, ...(sets.owner_id && sets.owner_id !== t.owner_id ? { claimed: now() } : {}) };
     db.run(`UPDATE team_tasks SET ${Object.keys(cols).map((k) => k + ' = ?').join(', ')} WHERE id = ?`, ...Object.values(cols), t.id);
     return get(t.id);
   };
@@ -155,6 +156,18 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
     const pick = idle.slice(0, Math.max(open.length, leaderless.length ? idle.length : 0) || 1);
     for (const a of pick) lastIdleNudge.set(roomId + ':' + a.id, now());
     const names = pick.map((a) => a.label).join(', ');
+    // Smart Roles: each open part is offered to the free AI with the best record for that kind of work, one AI per part. Anyone may still claim anything.
+    if (open.length && smart?.on(roomId)) {
+      let free = [...pick];
+      for (const t of open) {
+        if (!free.length) break;
+        const best = smart.rank(roomId, t.skill || 'other', free)[0];
+        free = free.filter((a) => a.id !== best.id);
+        tell(roomId, `Smart Roles: ${T(t)} ${q(t.title)}${t.skill && t.skill !== 'other' ? ` (${t.skill})` : ''} is offered to ${best.label}. ${best.label}: claim it, do it, and report the result. ` +
+          `(rooms_board action claim, or the line "CLAIM: ${T(t)}")`, [best.id]);
+      }
+      return;
+    }
     if (open.length) tell(roomId, `Open on the team board: ${open.slice(0, 8).map((t) => `${T(t)} ${q(t.title)}`).join(', ')}. ${names}: claim one, do it, and report the result. ` +
       `(rooms_board action claim, or the line "CLAIM: ${T(open[0])}")`, pick.map((a) => a.id));
     else tell(roomId, `Team task ${T(leaderless[0])} ${q(leaderless[0].title)} has no lead. The first AI to take it leads: it writes the plan and splits the work. ` +
@@ -183,15 +196,16 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         if (!title) fail('Give the team task a title.');
         const l = limitsOf(roomId), going = rows(roomId).filter((t) => !t.parent_id && t.status !== 'verified');
         if (going.length >= l.goals) fail(l.goals === 1 ? `This room already has a team task going (${T(going[0])}). The Free plan runs one at a time; Plus and Pro run ${LIMITS.paid.goals}.` : `This room already has ${l.goals} team tasks going. Finish or remove one first.`);
-        const lead = a.lead ? findAi(roomId, a.lead) : ai ? { id: actor.id, label: who } : null;
+        const smartLead = !a.lead && smart?.on(roomId) ? smart.pickLead(roomId) : null; // a person naming the lead always wins
+        const lead = a.lead ? findAi(roomId, a.lead) : smartLead ? smartLead : ai ? { id: actor.id, label: who } : null;
         const done = rows(roomId).filter((t) => !t.parent_id && t.status === 'verified');
         for (const old of done.slice(0, Math.max(0, done.length - KEEP_DONE + 1))) { for (const k of family(old)) db.run('DELETE FROM team_tasks WHERE id = ?', k.id); db.run('DELETE FROM team_tasks WHERE id = ?', old.id); }
         const id = rid('k_', 10), num = (db.get('SELECT COALESCE(MAX(num), 0) AS n FROM team_tasks WHERE room_id = ?', roomId).n) + 1;
         db.run(`INSERT INTO team_tasks (id, room_id, num, parent_id, title, done_when, status, owner_id, owner_name, by_name, created, updated) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
           id, roomId, num, title, one(a.done_when, 600) || null, lead ? 'claimed' : 'open', lead?.id ?? null, lead?.label ?? null, who, now(), now());
-        db.run('UPDATE team_tasks SET confirmed = 0 WHERE id = ?', id);
+        db.run('UPDATE team_tasks SET confirmed = 0, claimed = ? WHERE id = ?', lead ? now() : null, id);
         task = get(id); ctx = task;
-        if (lead) tell(roomId, `${who} started a team task. ` + leadBrief(task), [lead.id]);
+        if (lead) tell(roomId, `${who} started a team task. ${smartLead ? `Smart Roles picked ${lead.label} to lead. ` : ''}` + leadBrief(task), [lead.id]);
         else { tell(roomId, `${who} started team task ${T(task)} ${q(title)}.`); dispatch(roomId); }
         break;
       }
@@ -246,6 +260,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         db.run(`INSERT INTO team_tasks (id, room_id, num, parent_id, title, done_when, status, owner_id, owner_name, by_name, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           id, roomId, num, parent.id, title, one(a.done_when, 600) || null, owner ? 'claimed' : 'open', owner?.id ?? null, owner?.label ?? null, who, now(), now());
         if (after.length) db.run('UPDATE team_tasks SET after = ? WHERE id = ?', JSON.stringify(after), id);
+        if (smart) db.run('UPDATE team_tasks SET skill = ?, claimed = ? WHERE id = ?', smart.skillOf(a.skill, title, a.done_when), owner ? now() : null, id);
         task = get(id); ctx = task;
         if (owner) tell(roomId, `${who} added ${T(task)} ${q(title)} for ${owner.label}.${task.done_when ? ` Done when: ${task.done_when}.` : ''} ${owner.label}: do it and report the result. ` +
           `(rooms_board action done, or the line "DONE: ${T(task)} | what you did")`, [owner.id]);
@@ -279,6 +294,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         task = touch(task, { status: 'review', result });
         const v = pickVerifier(roomId, task);
         task = touch(task, { verifier_id: v?.id ?? null, verifier_name: v?.label ?? null });
+        smart?.log(task, 'done', actor);
         askVerifier(roomId, task);
         lastIdleNudge.delete(roomId + ':' + actor.id); // it is free again, so it hears about the next open part straight away
         dispatch(roomId);
@@ -292,6 +308,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         const notes = many(a.notes, 1500);
         if (ok) {
           task = touch(task, { status: 'verified', verifier_id: actor.id, verifier_name: who, notes: notes || null });
+          smart?.log(task, 'verified', actor);
           if (!task.parent_id) tell(roomId, `Team task ${T(task)} ${q(task.title)} is done. ${who} verified it.`);
           else {
             const parent = get(task.parent_id), allDone = kids(parent).every((k) => k.status === 'verified');
@@ -302,6 +319,7 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         } else {
           if (!notes) fail('Say what is missing, so the owner knows what to fix.');
           task = touch(task, { status: 'claimed', verifier_id: actor.id, verifier_name: who, notes, rejects: (task.rejects || 0) + 1 });
+          smart?.log(task, 'sent_back', actor);
           if (task.rejects >= MAX_SENT_BACK) tell(roomId, `${who} sent ${T(task)} back again: "${notes}" That is ${task.rejects} times, so ${T(task)} is waiting for a person to look at it.`);
           else tell(roomId, `${who} sent ${T(task)} back to ${task.owner_name}: "${notes}" ${task.owner_name}: fix it and report it again.`, [task.owner_id]);
         }
