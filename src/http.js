@@ -391,7 +391,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'musickit', 'token')) {
       if (!core.pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
       if (!musickit.enabled()) throw new AppError(503, 'musickit_off', 'Apple Music is not set up on this site yet.');
-      return send(res, 200, { token: musickit.developerToken(new URL(cfg.publicUrl).origin) });
+      let token; try { token = musickit.developerToken(new URL(cfg.publicUrl).origin); } catch { throw new AppError(500, 'musickit_key', 'The Apple Music key on the server could not be read.'); }
+      return send(res, 200, { token });
     }
     if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
     if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));

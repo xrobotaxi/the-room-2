@@ -2298,7 +2298,7 @@ async function appleOn(idx) {
   const tag = () => document.querySelector('.tagline'), fail = (a, b) => { appleBusy = false; neonBanner(a, b); tag()?.removeAttribute('data-fm'); tag() && delete tag().dataset.st; if (radioPlayer?.idx === idx) radioPlayer = null; };
   try {
     const t = await fetch('/api/musickit/token', { credentials: 'same-origin' });
-    if (!t.ok) return fail('APPLE MUSIC OFF', t.status === 503 ? 'NOT SET UP YET' : 'NOT AVAILABLE');
+    if (!t.ok) return fail('APPLE MUSIC OFF', t.status === 503 ? 'NOT SET UP YET' : t.status === 500 ? 'KEY NOT READABLE' : 'NOT AVAILABLE');
     const { token } = await t.json();
     await loadMusicKit();
     await window.MusicKit.configure({ developerToken: token, app: { name: '2Bot2', build: '1' } });
