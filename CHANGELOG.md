@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.38
+
+- Three new AI cards, Manus, Mistral and Lovable, on the owner's accounts only (the tester list, like Devin and MiniMax). Setup steps follow each company's own docs; none has joined a room yet. They show a letter badge until their logos are added.
+
 ## 2.0.0-beta.37
 
 - Heroes theme: message boxes are inverted (white outline, dark fill, white lettering); floating ash drifts up behind the heroes (Full, desktop).
