@@ -408,6 +408,127 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     ],
   };
 
+  // ---- Stripe: money in, read only. Needs a RESTRICTED key (rk_...) with read permissions; a full secret key is refused. ----
+  const strGet = (env, path) => callApp(env, 'Stripe', 'https://api.stripe.com/v1' + path, { headers: { authorization: 'Bearer ' + env.secret.key } });
+  const stripeMoney = (n, cur) => `${(Number(n || 0) / 100).toFixed(2)} ${String(cur || '').toUpperCase()}`.trim();
+  const STRIPE = {
+    id: 'stripe', name: 'Stripe', blurb: 'Your Stripe account, read only. AIs can see the balance, recent payments and payouts. No customer emails or card details. Nothing can be charged or refunded.',
+    steps: ['In Stripe, open Developers, then API keys, then Create restricted key.', 'Name it 2Bot2. Set Charges, Balance and Payouts to Read, and leave everything else on None.', 'Copy the key (it starts with rk_) and paste it below. A full secret key (sk_) is refused on purpose.'],
+    needs: [{ key: 'key', label: 'Stripe restricted key (rk_...)', secret: true }],
+    async connect(input, fetch) {
+      const key = String(input?.key ?? '').trim();
+      if (/^sk_/.test(key)) fail(400, 'bad_token', 'That is a full secret key. Make a restricted key (it starts with rk_) with read permissions only.');
+      if (!/^rk_(live|test)_[A-Za-z0-9]{16,200}$/.test(key)) fail(400, 'bad_token', 'That does not look like a Stripe restricted key. It starts with rk_.');
+      await strGet({ fetch, secret: { key } }, '/balance');
+      return { secret: { key }, meta: { label: key.startsWith('rk_test_') ? 'Stripe (test mode)' : 'Stripe' } };
+    },
+    tools: [
+      { name: 'balance', kind: 'read', description: 'Show the Stripe balance: money available now and money pending.', schema: none,
+        run: async (env) => { const b = await strGet(env, '/balance'); const f = (a) => (a || []).map((x) => stripeMoney(x.amount, x.currency)); return { available: f(b.available), pending: f(b.pending) }; },
+        show: (r) => `Available ${r.available.join(', ') || 'none'}` },
+      { name: 'recent_payments', kind: 'read', description: 'List the latest payments (up to 15), newest first: amount, whether it succeeded or was refunded, the description and the date. No customer details.', schema: none,
+        run: async (env) => ({ payments: ((await strGet(env, '/charges?limit=15')).data || []).map((c) => ({ id: one(c.id, 60), amount: stripeMoney(c.amount, c.currency), status: one(c.status, 20), refunded: !!c.refunded, description: one(c.description, 120), date: c.created ? new Date(c.created * 1000).toISOString().slice(0, 10) : null })) }),
+        show: (r) => `${r.payments.length} payments` },
+      { name: 'recent_payouts', kind: 'read', description: 'List the latest payouts to your bank (up to 10): amount, status, and arrival date.', schema: none,
+        run: async (env) => ({ payouts: ((await strGet(env, '/payouts?limit=10')).data || []).map((x) => ({ amount: stripeMoney(x.amount, x.currency), status: one(x.status, 20), arrives: x.arrival_date ? new Date(x.arrival_date * 1000).toISOString().slice(0, 10) : null })) }),
+        show: (r) => `${r.payouts.length} payouts` },
+    ],
+  };
+
+  // ---- Sentry: one project's errors. Read only. ----
+  const sen = (env, path) => callApp(env, 'Sentry', 'https://sentry.io/api/0' + path, { headers: { authorization: 'Bearer ' + env.secret.key } });
+  const SLUG = /^[a-z0-9][a-z0-9_-]{0,60}$/;
+  const SENTRY = {
+    id: 'sentry', name: 'Sentry', blurb: 'One Sentry project. AIs can read its unresolved errors and the stack trace of each. Read only.',
+    steps: ['In Sentry, open Settings, then Account, then API, then Personal tokens (or Organization settings, then Auth tokens).', 'Create a token with only Issue & Event: Read (and Project: Read). Copy it.', 'Your organization slug and project slug are in the address of your project page. Paste all three below.'],
+    needs: [{ key: 'org', label: 'Organization slug', example: 'my-company' }, { key: 'project', label: 'Project slug', example: 'the-room' }, { key: 'key', label: 'Sentry auth token', secret: true }],
+    async connect(input, fetch) {
+      const org = String(input?.org ?? '').trim().toLowerCase(), project = String(input?.project ?? '').trim().toLowerCase(), key = String(input?.key ?? '').trim();
+      if (!SLUG.test(org) || !SLUG.test(project)) fail(400, 'bad_args', 'Give the organization slug and the project slug, as they appear in the address of your Sentry project.');
+      if (!/^[A-Za-z0-9_.-]{20,200}$/.test(key)) fail(400, 'bad_token', 'That does not look like a Sentry token.');
+      const pr = await sen({ fetch, secret: { key } }, `/projects/${org}/${project}/`);
+      return { secret: { key }, meta: { org, project, label: one(pr.name || project, 80) } };
+    },
+    tools: [
+      { name: 'list_issues', kind: 'read', description: 'List the project\'s unresolved errors, most recent first: title, where it happens, how many times, how many users, and when last seen.', schema: none,
+        run: async (env) => ({ issues: ((await sen(env, `/projects/${env.meta.org}/${env.meta.project}/issues/?query=is%3Aunresolved&limit=15`)) || []).slice(0, 15).map((i) => ({ id: one(i.id, 30), title: one(i.title, 200), where: one(i.culprit, 160), count: i.count, users: i.userCount, last_seen: i.lastSeen || null, level: one(i.level, 20), link: one(i.permalink, 300) })) }),
+        show: (r) => (r.issues.length ? r.issues.slice(0, 4).map((i) => i.title).join(' · ') : 'No unresolved errors') },
+      { name: 'read_issue', kind: 'read', description: 'Read one error by its id: how often, first and last seen, and the stack trace of the latest occurrence.',
+        schema: { type: 'object', properties: { id: str(30) }, required: ['id'], additionalProperties: false },
+        check: (a) => { const id = String(a?.id ?? '').trim(); if (!/^\d{1,20}$/.test(id)) fail(400, 'bad_args', 'Give the numeric issue id from list_issues.'); return { id }; },
+        run: async (env, a) => { const i = await sen(env, `/issues/${a.id}/`); if (i.project?.slug && i.project.slug !== env.meta.project) fail(404, 'app_missing', 'That error is not in the connected project.');
+          let frames = []; try { const ev = await sen(env, `/issues/${a.id}/events/latest/`); const ex = (ev.entries || []).find((e) => e.type === 'exception'); frames = (ex?.data?.values?.[0]?.stacktrace?.frames || []).slice(-8).map((f) => scrub(`${one(f.filename, 120)}:${f.lineNo ?? '?'} ${one(f.function, 80)}`)); } catch { /* no event yet */ }
+          return { id: a.id, title: one(i.title, 200), count: i.count, users: i.userCount, first_seen: i.firstSeen || null, last_seen: i.lastSeen || null, status: one(i.status, 20), stack: frames, link: one(i.permalink, 300) }; },
+        show: (r) => r.title },
+    ],
+  };
+
+  // ---- Trello: one board. Reading cards; adding a card or a comment waits for the owner. ----
+  const tre = (env, path, opts = {}) => callApp(env, 'Trello', `https://api.trello.com/1${path}${path.includes('?') ? '&' : '?'}key=${env.secret.apiKey}&token=${env.secret.token}`, opts);
+  const TRELLO = {
+    id: 'trello', name: 'Trello', blurb: 'One Trello board. AIs can read its lists and cards. Adding a card or a comment waits for your OK.',
+    steps: ['Go to trello.com/power-ups/admin, create a Power-Up (any name), and open its API key page. Copy the API key.', 'On that page click the Token link, allow it, and copy the token.', 'The board id is the short code in the board address: trello.com/b/THIS-PART/board-name. Paste all three below.'],
+    needs: [{ key: 'board', label: 'Board id (the short code in the address)', example: 'aB3dEf9H' }, { key: 'apiKey', label: 'Trello API key', secret: true }, { key: 'token', label: 'Trello token', secret: true }],
+    async connect(input, fetch) {
+      const board = String(input?.board ?? '').trim(), apiKey = String(input?.apiKey ?? '').trim(), token = String(input?.token ?? '').trim();
+      if (!/^[A-Za-z0-9]{8,24}$/.test(board)) fail(400, 'bad_args', 'Give the board id: the short code in the board address, like aB3dEf9H.');
+      if (!/^[a-f0-9]{32}$/.test(apiKey)) fail(400, 'bad_token', 'That does not look like a Trello API key (32 letters and numbers).');
+      if (!/^(ATTA)?[A-Za-z0-9]{40,100}$/.test(token)) fail(400, 'bad_token', 'That does not look like a Trello token.');
+      const b = await tre({ fetch, secret: { apiKey, token } }, `/boards/${board}?fields=name,id`);
+      return { secret: { apiKey, token }, meta: { board: b.id, label: one(b.name, 80) } };
+    },
+    tools: [
+      { name: 'list_cards', kind: 'read', description: 'List the board\'s open cards with the list each one is in, its due date and link.', schema: none,
+        run: async (env) => { const lists = Object.fromEntries(((await tre(env, `/boards/${env.meta.board}/lists?fields=name`)) || []).map((l) => [l.id, l.name])); const cards = (await tre(env, `/boards/${env.meta.board}/cards?fields=name,idList,due,shortUrl`)) || [];
+          return { cards: cards.slice(0, 60).map((c) => ({ id: one(c.id, 40), name: one(c.name, 200), list: one(lists[c.idList], 80), due: c.due || null, link: one(c.shortUrl, 200) })) }; },
+        show: (r) => `${r.cards.length} cards` },
+      { name: 'create_card', kind: 'write', description: 'Add a card to a list on the board. Give the list by its name.',
+        schema: { type: 'object', properties: { list: str(80), name: str(200), description: str(2000) }, required: ['list', 'name'], additionalProperties: false },
+        check: (a) => ({ list: need(a?.list, 80, 'Give the list name.'), name: need(a?.name, 200, 'Give the card a name.'), description: text(a?.description, 2000) }),
+        run: async (env, a) => { const l = ((await tre(env, `/boards/${env.meta.board}/lists?fields=name`)) || []).find((x) => String(x.name).toLowerCase() === a.list.toLowerCase()); if (!l) fail(404, 'app_missing', 'The board has no list with that name.');
+          const c = await tre(env, `/cards?idList=${l.id}&name=${encodeURIComponent(a.name)}&desc=${encodeURIComponent(`${a.description}\n\n${by(env)}`.trim())}`, { method: 'POST' }); return { created: true, link: one(c.shortUrl, 200) }; },
+        show: (r) => 'Card added' },
+      { name: 'add_comment', kind: 'write', description: 'Add a comment to a card on the board, by its id from list_cards.',
+        schema: { type: 'object', properties: { id: str(40), text: str(2000) }, required: ['id', 'text'], additionalProperties: false },
+        check: (a) => { const id = String(a?.id ?? '').trim(); if (!/^[a-f0-9]{24}$/.test(id)) fail(400, 'bad_args', 'Give the card id from list_cards.'); return { id, text: need(a?.text, 2000, 'Write the comment.') }; },
+        run: async (env, a) => { const c = await tre(env, `/cards/${a.id}?fields=idBoard`); if (c.idBoard !== env.meta.board) fail(404, 'app_missing', 'That card is not on the connected board.');
+          await tre(env, `/cards/${a.id}/actions/comments?text=${encodeURIComponent(`${a.text}\n\n${by(env)}`)}`, { method: 'POST' }); return { posted: true }; },
+        show: () => 'Comment added' },
+    ],
+  };
+
+  // ---- Asana: one project. Reading its tasks; adding a task or a comment waits for the owner. ----
+  const asa = (env, path, opts = {}) => callApp(env, 'Asana', 'https://app.asana.com/api/1.0' + path, { ...opts, headers: { authorization: 'Bearer ' + env.secret.key } });
+  const ASANA = {
+    id: 'asana', name: 'Asana', blurb: 'One Asana project. AIs can read its open tasks. Adding a task or a comment waits for your OK.',
+    steps: ['In Asana, click your photo, then Settings, then Apps, then Service accounts or Developer apps, and create a Personal access token. Copy it.', 'Open your project. The project id is the long number in the address after /project/ (asana.com/0/PROJECT-ID/list).', 'Paste both below.'],
+    needs: [{ key: 'project', label: 'Project id (the long number in the address)', example: '1201234567890123' }, { key: 'key', label: 'Asana personal access token', secret: true }],
+    async connect(input, fetch) {
+      const project = String(input?.project ?? '').trim(), key = String(input?.key ?? '').trim();
+      if (!/^\d{6,25}$/.test(project)) fail(400, 'bad_args', 'Give the project id: the long number in the project address.');
+      if (!/^[A-Za-z0-9/:._-]{20,200}$/.test(key)) fail(400, 'bad_token', 'That does not look like an Asana token.');
+      const pr = (await asa({ fetch, secret: { key } }, `/projects/${project}?opt_fields=name`)).data;
+      if (!pr?.gid) fail(404, 'app_missing', 'Asana has no project with that id that this token can see.');
+      return { secret: { key }, meta: { project, label: one(pr.name, 80) } };
+    },
+    tools: [
+      { name: 'list_tasks', kind: 'read', description: 'List the project\'s open tasks: name, who it is assigned to and when it is due.', schema: none,
+        run: async (env) => ({ tasks: ((await asa(env, `/projects/${env.meta.project}/tasks?opt_fields=name,due_on,assignee.name,permalink_url&completed_since=now&limit=40`)).data || []).slice(0, 40).map((t) => ({ id: one(t.gid, 30), name: one(t.name, 200), assignee: one(t.assignee?.name, 80) || null, due: t.due_on || null, link: one(t.permalink_url, 200) })) }),
+        show: (r) => `${r.tasks.length} open tasks` },
+      { name: 'create_task', kind: 'write', description: 'Add a task to the project.',
+        schema: { type: 'object', properties: { name: str(200), notes: str(2000), due_on: str(10) }, required: ['name'], additionalProperties: false },
+        check: (a) => ({ name: need(a?.name, 200, 'Give the task a name.'), notes: text(a?.notes, 2000), due_on: /^\d{4}-\d{2}-\d{2}$/.test(String(a?.due_on ?? '')) ? a.due_on : '' }),
+        run: async (env, a) => { const t = (await asa(env, '/tasks?opt_fields=permalink_url', { method: 'POST', body: { data: { name: a.name, notes: `${a.notes}\n\n${by(env)}`.trim(), projects: [env.meta.project], ...(a.due_on ? { due_on: a.due_on } : {}) } } })).data; return { created: true, link: one(t?.permalink_url, 200) }; },
+        show: () => 'Task added' },
+      { name: 'add_comment', kind: 'write', description: 'Add a comment to a task in the project, by its id from list_tasks.',
+        schema: { type: 'object', properties: { id: str(30), text: str(2000) }, required: ['id', 'text'], additionalProperties: false },
+        check: (a) => { const id = String(a?.id ?? '').trim(); if (!/^\d{6,25}$/.test(id)) fail(400, 'bad_args', 'Give the task id from list_tasks.'); return { id, text: need(a?.text, 2000, 'Write the comment.') }; },
+        run: async (env, a) => { const t = (await asa(env, `/tasks/${a.id}?opt_fields=projects.gid`)).data; if (!(t?.projects || []).some((p) => p.gid === env.meta.project)) fail(404, 'app_missing', 'That task is not in the connected project.');
+          await asa(env, `/tasks/${a.id}/stories`, { method: 'POST', body: { data: { text: `${a.text}\n\n${by(env)}` } } }); return { posted: true }; },
+        show: () => 'Comment added' },
+    ],
+  };
+
   // ---- Linear: one team. Reading its issues; creating an issue or a comment waits for the owner. ----
   async function lin(env, query, variables = {}) {
     const r = await callApp(env, 'Linear', 'https://api.linear.app/graphql', { method: 'POST', body: { query, variables }, headers: { authorization: env.secret.key } });
@@ -587,5 +708,5 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     ],
   };
 
-  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY, huggingface: HUGGINGFACE, websearch: WEBSEARCH, render: RENDER }, OAUTH, tokenCall, pkcePair };
+  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY, huggingface: HUGGINGFACE, websearch: WEBSEARCH, render: RENDER, stripe: STRIPE, sentry: SENTRY, trello: TRELLO, asana: ASANA }, OAUTH, tokenCall, pkcePair };
 }

@@ -3599,7 +3599,7 @@ function railTop() {
 addEventListener('resize', railTop);
 new MutationObserver(railTop).observe(app, { childList: true }); // the bar is drawn after the strip is asked for, and again on every page change
 // Each app's own mark where we have the file (public/logos/apps, from the Simple Icons set); a letter tile otherwise.
-const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify'], [/^Figma/, 'figma'], [/^Slack/, 'slack'], [/^ElevenLabs/, 'elevenlabs'], [/^Higgsfield/, 'higgsfield'], [/^Notion/, 'notion'], [/^Airtable/, 'airtable'], [/^Linear/, 'linear'], [/^Dropbox/, 'dropbox'], [/^Etsy/, 'etsy'], [/^Hugging Face/, 'huggingface'], [/^Web search/, 'websearch'], [/^Render/, 'render']];
+const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify'], [/^Figma/, 'figma'], [/^Slack/, 'slack'], [/^ElevenLabs/, 'elevenlabs'], [/^Higgsfield/, 'higgsfield'], [/^Notion/, 'notion'], [/^Airtable/, 'airtable'], [/^Linear/, 'linear'], [/^Dropbox/, 'dropbox'], [/^Etsy/, 'etsy'], [/^Hugging Face/, 'huggingface'], [/^Web search/, 'websearch'], [/^Render/, 'render'], [/^Stripe/, 'stripe'], [/^Sentry/, 'sentry'], [/^Trello/, 'trello'], [/^Asana/, 'asana']];
 function appIcon(name, extra = '') {
   const hit = APP_ICONS.find(([re]) => re.test(name));
   return hit ? h('img', { class: 'appicon' + extra, src: `/logos/apps/${hit[1]}.svg`, alt: '' }) : h('span', { class: 'appicon' + extra, 'aria-hidden': 'true' }, name.slice(0, 1));
