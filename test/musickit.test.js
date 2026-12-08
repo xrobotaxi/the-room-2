@@ -38,3 +38,13 @@ test('Apple Music token: only tester accounts get it, and only once the key is s
     assert.ok(!JSON.stringify(body).includes('PRIVATE'), 'the key is never sent');
   });
 });
+
+test('Apple Music key: pasted any which way still signs', async () => {
+  const { createMusicKit } = await import('../src/musickit.js');
+  const body = PEM.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+  for (const pasted of [PEM, PEM.replace(/\n/g, '\r\n'), PEM.replace(/\n/g, '\\n'), `"${PEM}"`, '-----BEGIN PRIVATE KEY----- ' + body + ' -----END PRIVATE KEY-----', body]) {
+    const tok = createMusicKit({ appleTeamId: 'T', musicKitKeyId: 'K', musicKitPrivateKey: pasted }).developerToken('x');
+    const [h, b, s] = tok.split('.');
+    assert.ok(crypto.verify('sha256', Buffer.from(h + '.' + b), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')));
+  }
+});

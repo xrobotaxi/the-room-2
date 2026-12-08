@@ -8,7 +8,12 @@ const TTL_S = 12 * 3600;
 
 export function createMusicKit(cfg) {
   const enabled = () => !!(cfg.appleTeamId && cfg.musicKitKeyId && cfg.musicKitPrivateKey);
-  const pem = () => String(cfg.musicKitPrivateKey).replace(/\\n/g, '\n').trim();
+  // Forgiving about how the key was pasted: quotes, \n typed as text, one long line, spaces or Windows line breaks all work.
+  const pem = () => {
+    const raw = String(cfg.musicKitPrivateKey).replace(/\\n/g, '\n').replace(/["']/g, '');
+    const body = raw.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+    return `-----BEGIN PRIVATE KEY-----\n${body.match(/.{1,64}/g)?.join('\n') || ''}\n-----END PRIVATE KEY-----\n`;
+  };
   const cache = new Map(); // origin -> { value, exp }
   function developerToken(origin, now = Date.now()) {
     const hit = cache.get(origin);
