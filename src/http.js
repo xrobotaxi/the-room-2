@@ -394,6 +394,15 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
       let token; try { token = musickit.developerToken(new URL(cfg.publicUrl).origin); } catch { throw new AppError(500, 'musickit_key', 'The Apple Music key on the server could not be read.'); }
       return send(res, 200, { token });
     }
+    // A one-click self-test for the owner: asks Apple whether the site's token is accepted, and shows the (non-secret) IDs the server is using.
+    if (is('GET', 'musickit', 'check')) {
+      if (!core.pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
+      const out = { teamId: cfg.appleTeamId || null, keyId: cfg.musicKitKeyId || null, keySet: !!cfg.musicKitPrivateKey };
+      if (!musickit.enabled()) return send(res, 200, { ...out, apple: 'not set up' });
+      try { const r = await fetch('https://api.music.apple.com/v1/catalog/us/songs/203709340', { headers: { authorization: 'Bearer ' + musickit.developerToken(new URL(cfg.publicUrl).origin) } }); out.apple = r.status === 200 ? 'ACCEPTED' : 'REJECTED ' + r.status; }
+      catch (e) { out.apple = 'error: ' + String(e?.message || e).slice(0, 80); }
+      return send(res, 200, out);
+    }
     if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
     if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));
     if (is('GET', 'providers')) return send(res, 200, { providers: providerCatalog({ api: core.apiEnabled(user), tester: core.pluginsOn(user) }), on_call_message: ON_CALL_MESSAGE });
