@@ -81,6 +81,9 @@ export function createApp(options = {}) {
     appleTeamId: String(options.appleTeamId ?? process.env.APPLE_TEAM_ID ?? '').trim(),
     appleKeyId: String(options.appleKeyId ?? process.env.APPLE_KEY_ID ?? '').trim(),
     applePrivateKey: String(options.applePrivateKey ?? process.env.APPLE_PRIVATE_KEY ?? '').trim(),
+    // Apple Music in the Neon Coast radio (MusicKit). Needs its own key with MusicKit switched on; the Team ID is shared with Sign in with Apple.
+    musicKitKeyId: String(options.musicKitKeyId ?? process.env.MUSICKIT_KEY_ID ?? '').trim(),
+    musicKitPrivateKey: String(options.musicKitPrivateKey ?? process.env.MUSICKIT_PRIVATE_KEY ?? '').trim(),
     appleFetch: options.appleFetch || null,
     // Accounts that still see the testing readiness lights (Joined, Listening, Replied, On call) under each assistant.
     // DIAGNOSTIC_EMAILS if set; otherwise the same accounts as the usage meter. Everyone else sees name, light and status only.
