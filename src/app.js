@@ -95,6 +95,7 @@ export function createApp(options = {}) {
     // Room memory and scheduled room work: off | preview | on. "preview" = the owner, accounts opened for testing on the Accounts page, and PREVIEW_EMAILS.
     roomMemory: String(options.roomMemory ?? process.env.ROOM_MEMORY ?? 'preview').toLowerCase(),
     roomSchedules: String(options.roomSchedules ?? process.env.ROOM_SCHEDULES ?? 'preview').toLowerCase(),
+    promptTools: String(options.promptTools ?? process.env.PROMPT_TOOLS ?? 'preview').toLowerCase(), // Improve my prompt and saved prompts: off | preview | on
     scheduleJoinWaitMs: options.scheduleJoinWaitMs ?? 120_000, // how long a scheduled run waits for its AI to answer the summon
     schedulePollMs: options.schedulePollMs ?? 2_000,
     previewEmails: String(options.previewEmails ?? process.env.PREVIEW_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean), // accounts that see features still being tested

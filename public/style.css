@@ -2893,3 +2893,11 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 .inboxpage .inboxlist { padding: 0; } .inboxpage h3 { font-size: .95rem; margin: 8px 0 0; }
 .schedadd .row { align-items: stretch; gap: 8px; } .schedadd .row select, .schedadd .row input[type=time] { width: auto; flex: 1 1 150px; min-width: 0; } .schedadd .row button { flex: none; }
 .inboxpage h3 + p { margin-top: 0; }
+
+/* Prompt tools (testing): the plus-menu entries, the line under the message box after a rewrite, and the My prompts window */
+.attachmenu .menusep { height: 1px; background: var(--line); margin: 6px 4px; }
+.attachmenu .menuitem .bi { display: inline-flex; }
+.promptbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 4px 0; } .promptbar[hidden] { display: none; }
+.promptrow { display: flex; gap: 8px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); } .promptrow .grow { flex: 1; min-width: 0; } .promptrow button { flex: none; }
+.promptpeek { overflow-wrap: anywhere; } .promptform textarea { width: 100%; box-sizing: border-box; }
+.attachmenu .menuitem span:last-child { white-space: nowrap; }

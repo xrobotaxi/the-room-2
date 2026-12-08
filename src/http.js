@@ -328,7 +328,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), inbox: core.inboxOn(u) } : null);
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -423,6 +423,10 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'rooms', '*', 'memory', 'export')) return send(res, 200, core.memoryExport(user, parts[1]));
     if (is('POST', 'rooms', '*', 'schedules')) return send(res, 200, await core.scheduleAct(user, parts[1], await readJson(req)));
     if (is('GET', 'inbox')) return send(res, 200, core.inbox(user));
+    // Prompt tools (tester-only): rewrite what is in the message box, and a person's own saved prompts.
+    if (is('POST', 'rooms', '*', 'improve')) return send(res, 200, await core.improvePrompt(user, parts[1], await readJson(req)));
+    if (is('GET', 'prompts')) return send(res, 200, core.listPrompts(user));
+    if (is('POST', 'prompts')) return send(res, 200, core.promptAct(user, await readJson(req)));
     if (is('GET', 'rooms', '*', 'notes', 'history')) return send(res, 200, core.notesHistory(user, parts[1]));
     if (is('POST', 'push', 'register')) return send(res, 200, core.registerPush(user, (await readJson(req)).token));
     if (is('POST', 'push', 'badge')) { const b = await readJson(req); return send(res, 200, core.setBadge(user, b.token, b.count)); }

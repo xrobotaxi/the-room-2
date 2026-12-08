@@ -6,6 +6,15 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.40
+
+Prompt tools, for the owner's accounts only (the same test group as room apps). Set `PROMPT_TOOLS=on` in Render to open them for everyone later (`off` hides them from everyone).
+
+- Improve my prompt, in the + menu beside the message box. Type a rough message and press it: one AI rewrites it into a clearer prompt, using the room's notes, memory, who is in the room and the last few messages. The rewrite goes into the message box to edit or send; nothing is sent on its own, and Undo puts your own words back. Details only you know are left as blanks in square brackets, like [business name]. On Pro it counts as one AI reply; otherwise it runs on your own API key AI, and says so when you have neither.
+- My prompts and Save this prompt, in the same menu. Save a prompt that works under a name, and use it again in any room. Saved prompts belong to your account and are private. Up to 50.
+- A saved or improved prompt with a blank still in it is stopped once when you press Send, with the blank selected; pressing Send again sends it as it is.
+- Deleting an account now also removes its saved prompts and its scheduled tasks.
+
 ## 2.0.0-beta.39
 
 Three things for the owner's accounts only (the same test group as room apps: the owner, accounts opened for testing on the Accounts page, and PREVIEW_EMAILS). Nobody else sees any of it. To open them for everyone later, set `ROOM_MEMORY=on` and `ROOM_SCHEDULES=on` in Render (`off` hides them from everyone, the owner included).
