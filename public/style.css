@@ -2881,3 +2881,15 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 .smarttblwrap { overflow-x: auto; }
 .smarttbl { border-collapse: collapse; width: 100%; }
 .smarttbl th, .smarttbl td { text-align: left; padding: 4px 8px; border-bottom: 1px solid rgba(127, 127, 127, .25); vertical-align: top; }
+
+/* Scheduled work (Work board), the Inbox page and its count on the left strip (testing) */
+.schedadd { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; } .schedadd input[type=text] { width: 100%; box-sizing: border-box; }
+.schedlist { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.schedrow { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; } .schedrow + .schedrow { border-top: 1px solid var(--line); }
+.schedrow .grow { flex: 1; min-width: 0; } .schedrow.off { opacity: .65; } .schedrow button { flex: none; }
+@media (max-width: 800px) { .schedrow { flex-wrap: wrap; } .schedrow .grow { flex-basis: 100%; } }
+.rail .railbtn { position: relative; }
+.rail .railbtn[data-count]::after { content: attr(data-count); position: absolute; top: 4px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--bad); color: #fff; font-size: .62rem; line-height: 16px; font-weight: 700; text-align: center; }
+.inboxpage .inboxlist { padding: 0; } .inboxpage h3 { font-size: .95rem; margin: 8px 0 0; }
+.schedadd .row { align-items: stretch; gap: 8px; } .schedadd .row select, .schedadd .row input[type=time] { width: auto; flex: 1 1 150px; min-width: 0; } .schedadd .row button { flex: none; }
+.inboxpage h3 + p { margin-top: 0; }

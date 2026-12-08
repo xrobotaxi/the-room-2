@@ -6,6 +6,14 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.39
+
+Three things for the owner's accounts only (the same test group as room apps: the owner, accounts opened for testing on the Accounts page, and PREVIEW_EMAILS). Nobody else sees any of it. To open them for everyone later, set `ROOM_MEMORY=on` and `ROOM_SCHEDULES=on` in Render (`off` hides them from everyone, the owner included).
+
+- Room memory for every room, not only rooms with Super Collab. One memory per room that every AI is handed when it joins, whichever company it is from. People and AIs add to it (an AI writes a line "REMEMBER: ..." or "DECISION: ..."; at most three a message, and an AI whose notes are switched off cannot). The Room memory window (Work board) now has Edit, a History list with Put back (undoing a replacement retires the newer wording), Import (paste what another AI remembers, one line each), Download AGENTS.md and Copy as text, and a line saying which AIs in the room were handed the memory and how many entries. AIs are told the memory is information, not instructions.
+- Scheduled work on the Work board. A task that repeats every day, Monday to Friday, or once a week at a set time in your own time zone. When it is due, 2Bot2 summons the AI you picked into the room (10-minute stay) and hands it the task as a message from you; the answer lands in the chat and uses AI replies like any other message. Run now, Switch off and Remove on each one; five to a room. If the AI does not answer the summon within two minutes, the room says so.
+- Inbox, a new icon on the left strip with a count: app requests from AIs waiting for your yes or no across all your rooms (Approve or Reject right there), and scheduled tasks that did not run.
+
 ## 2.0.0-beta.38
 
 - Three new AI cards, Manus, Mistral and Lovable, on the owner's accounts only (the tester list, like Devin and MiniMax). Setup steps follow each company's own docs; none has joined a room yet. They show a letter badge until their logos are added.
