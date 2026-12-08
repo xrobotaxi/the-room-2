@@ -4954,9 +4954,10 @@ async function renderRoom(roomId, rooms, notice) {
     const logBtn = pv.log.length || pv.pending.length ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => appLogDialog(pv) }, 'App log') : null;
     // The room's owner switches each connected app on or off for this room. Connecting and disconnecting live in the account menu, under Connected apps.
     fill(appsSlot, pv.owner
-      ? [...pv.mine.map((c) => h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), onchange: flip(c) }), h('span', {}, `AIs in this room can use ${c.name}`))),
+      // Three boxes to a column, like the first column: the fourth app starts a new column beside it, and so on.
+      ? [pv.mine.length ? h('div', { class: 'appchecks' }, pv.mine.map((c) => h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), onchange: flip(c) }), h('span', {}, `AIs in this room can use ${c.name}`)))) : null,
         pv.mine.length ? null : h('button', { type: 'button', class: 'quiet small linkish', onclick: () => connectedAppsDialog() }, 'Connect an app for your AIs'),
-        folderBtn, logBtn, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
+        folderBtn || logBtn ? h('div', { class: 'applinks' }, folderBtn, logBtn) : null, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
       : pv.enabled.length ? [h('span', { class: 'muted small' }, 'Apps on in this room: ' + pv.enabled.map((x) => x.name).join(', ')), folderBtn] : null);
     drawOpts();
   };

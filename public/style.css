@@ -2864,3 +2864,9 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 /* The second lock on an app's page: changes are off until the owner allows them. */
 .appwrites { display: flex; align-items: center; gap: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; max-width: 640px; cursor: pointer; }
 .appwrites .grow { display: grid; gap: 3px; min-width: 0; }
+
+/* Room options: app boxes fill a column of three, then start the next column beside it. */
+.quietbar .appchecks { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: max-content; column-gap: 40px; align-items: start; }
+.quietbar .applinks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.quietbar .optcols > .appscol:has(.appchecks) { max-width: 100%; }
+@media (max-width: 900px) { .quietbar .appchecks { grid-template-rows: none; grid-auto-flow: row; grid-auto-columns: auto; } }
