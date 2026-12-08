@@ -13,12 +13,28 @@ const calls = [];
 const ok = (o, status = 200) => ({ status, text: typeof o === 'string' ? o : JSON.stringify(o) });
 const no = (status = 401) => ({ status, text: '{}' });
 const FIG = 'figd_' + 'f'.repeat(30), NTN = 'ntn_' + 'n'.repeat(30), PAT = 'pat' + 'A'.repeat(14) + '.' + 'b'.repeat(64), LIN = 'lin_api_' + 'L'.repeat(40), XOXB = 'xoxb-' + '1'.repeat(30);
+const TVLY = 'tvly-' + 't'.repeat(30), RND = 'rnd_' + 'R'.repeat(30);
 const SHOP_ID = 'c'.repeat(32), SHOP_SECRET = 'shpss_' + 'd'.repeat(32);
 const PAGE = 'a'.repeat(32), CHILD = 'b'.repeat(32), STRAY = 'c'.repeat(32);
 const dashed = (id) => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
 async function fake(url, opts = {}) {
   const u = new URL(url), m = opts.method || 'POST', hd = opts.headers || {}, p = u.pathname;
   calls.push({ host: u.host, path: p + u.search, method: m, body: opts.body, headers: hd });
+  if (u.host === 'api.tavily.com') {
+    if (hd.authorization !== 'Bearer ' + TVLY) return no(401);
+    if (p === '/search') return ok({ results: [{ title: 'Render docs', url: 'https://render.com/docs', content: 'How deploys work.' }] });
+    return no(404);
+  }
+  if (u.host === 'api.render.com') {
+    if (hd.authorization !== 'Bearer ' + RND) return no(401);
+    if (p === '/v1/services/srv-abc12345678') return ok({ id: 'srv-abc12345678', name: '2bot2', type: 'web_service', ownerId: 'tea-1', suspended: 'not_suspended', serviceDetails: { region: 'oregon', url: 'https://2bot2.com' }, dashboardUrl: 'https://dashboard.render.com/web/srv-abc12345678' });
+    if (p.startsWith('/v1/services/srv-abc12345678')) {
+      if (p.endsWith('/deploys')) return ok([{ deploy: { id: 'dep-1', status: 'live', commit: { message: 'Fix radio' }, createdAt: '2026-12-08T10:00:00Z' } }]);
+      if (p.endsWith('/env-vars')) return ok([{ envVar: { key: 'MUSICKIT_KEY_ID', value: 'SECRETVALUE123' } }, { envVar: { key: 'APPLE_TEAM_ID', value: 'N48NH8GB75' } }]);
+    }
+    if (p === '/v1/logs') return ok({ logs: [{ timestamp: '2026-12-08T10:00:01Z', message: 'started ok' }, { timestamp: '2026-12-08T10:00:02Z', message: 'key=rnd_' + 'Z'.repeat(30) + ' password: hunter2hunter2' }] });
+    return no(404);
+  }
   if (u.host === 'huggingface.co') {
     if (p === '/api/models') return ok([{ id: 'MiniMaxAI/MiniMax-M3', likes: 5, downloads: 99, pipeline_tag: 'text-generation', tags: ['region:us', 'license:mit', 'chat'] }]);
     if (p === '/api/models/MiniMaxAI/MiniMax-M3') return ok({ id: 'MiniMaxAI/MiniMax-M3', pipeline_tag: 'text-generation', downloads: 99, likes: 5, tags: ['license:mit'], lastModified: '2026-12-01' });
@@ -280,6 +296,31 @@ test('Hugging Face: public Hub only; searches and a model card are read; nothing
   assert.equal((await run('get_model', { name: '../../etc/passwd' })).status, 400);
   assert.equal((await run('search_models', { query: '' })).status, 400);
   assert.ok(calls.filter((c) => c.host === 'huggingface.co').every((c) => c.method === 'GET' && !c.headers.authorization), 'only reads, no sign-in sent');
+});
+
+test('Web search: results come back as titles, links and excerpts; a wrong key is refused; the key never comes back', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'websearch', input: { key: 'nope' } })).status, 400);
+  const { room, run } = await setUp('websearch', { key: TVLY });
+  const r = (await run('search_web', { query: 'render deploys', max_results: 3 })).body.result;
+  assert.equal(r.results[0].link, 'https://render.com/docs'); assert.equal((await run('search_web', { query: '' })).status, 400);
+  assert.ok(calls.filter((c) => c.host === 'api.tavily.com' && c.path === '/search').length >= 2);
+  await noSecrets(me, room, TVLY);
+});
+
+test('Render: one service; status, deploys and logs are read; setting names but never values; keys in logs are hidden; nothing can change', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'render', input: { service: 'srv-other1234567', key: RND } })).status, 404);
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'render', input: { service: 'bad', key: RND } })).status, 400);
+  const { room, run } = await setUp('render', { service: 'srv-abc12345678', key: RND });
+  assert.equal((await run('service_status')).body.result.name, '2bot2');
+  assert.equal((await run('list_deploys')).body.result.deploys[0].status, 'live');
+  const lines = (await run('read_logs', { level: 'error' })).body.result.lines.join('\n');
+  assert.match(lines, /started ok/); assert.ok(!lines.includes('rnd_') && !lines.includes('hunter2'), 'secrets in logs are hidden');
+  const names = (await run('setting_names')).body.result;
+  assert.deepEqual(names.names, ['APPLE_TEAM_ID', 'MUSICKIT_KEY_ID']); assert.ok(!JSON.stringify(names).includes('SECRETVALUE123'), 'no setting values');
+  assert.ok(calls.filter((c) => c.host === 'api.render.com').every((c) => c.method === 'GET'), 'only reads');
+  await noSecrets(me, room, RND);
 });
 
 test('Slack: one channel; messages and a thread are read; posting waits for the owner and only ever goes to that channel', async () => {

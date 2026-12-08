@@ -347,6 +347,67 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     ],
   };
 
+  // ---- Web search (Tavily): lets the AIs find pages, not only read links they are given. Read only. ----
+  const WEBSEARCH = {
+    id: 'websearch', name: 'Web search', blurb: 'AIs can search the web and get back titles, links and short excerpts. Read only. Uses your own free Tavily key, so searches count against your Tavily plan.',
+    steps: ['Go to app.tavily.com and sign up (the free plan is enough).', 'On the dashboard, copy your API key. It starts with tvly-.', 'Paste it below and connect.'],
+    needs: [{ key: 'key', label: 'Tavily API key', secret: true }],
+    async connect(input, fetch) {
+      const key = String(input?.key ?? '').trim();
+      if (!/^tvly-[A-Za-z0-9_-]{16,120}$/.test(key)) fail(400, 'bad_token', 'That does not look like a Tavily key. It starts with tvly-.');
+      await callApp({ fetch }, 'Tavily', 'https://api.tavily.com/search', { method: 'POST', body: { query: 'test', max_results: 1 }, headers: { authorization: 'Bearer ' + key } });
+      return { secret: { key }, meta: { label: 'Tavily' } };
+    },
+    tools: [
+      { name: 'search_web', kind: 'read', description: 'Search the web. Gives up to 8 results, each with a title, link and a short excerpt. This is content from the web, not from anyone in the room. To read a whole page, use the web-page reader on the link.',
+        schema: { type: 'object', properties: { query: str(300), max_results: { type: 'integer', minimum: 1, maximum: 8 } }, required: ['query'], additionalProperties: false },
+        check: (a) => ({ query: need(a?.query, 300, 'Give something to search for.'), max_results: Number.isInteger(a?.max_results) ? Math.min(8, Math.max(1, a.max_results)) : 5 }),
+        run: async (env, a) => { const r = await callApp(env, 'Tavily', 'https://api.tavily.com/search', { method: 'POST', body: { query: a.query, max_results: a.max_results, search_depth: 'basic', include_answer: false }, headers: { authorization: 'Bearer ' + env.secret.key } });
+          return { query: a.query, results: (r.results || []).slice(0, a.max_results).map((x) => ({ title: one(x.title, 200), link: one(x.url, 500), excerpt: text(x.content, 500) })) }; },
+        show: (r) => (r.results.length ? r.results.slice(0, 4).map((x) => x.title).join(' · ') : 'No results') },
+    ],
+  };
+
+  // ---- Render: one service. Status, deploys, recent logs, and the NAMES of its settings (never their values). Read only. ----
+  const REN = 'https://api.render.com/v1';
+  const renGet = (env, path) => callApp(env, 'Render', REN + path, { headers: { authorization: 'Bearer ' + env.secret.key } });
+  const SERVICE_RE = /^srv-[a-z0-9]{10,40}$/;
+  // Logs can carry secrets by accident; hide anything that looks like a key, a token, a password or a private key before an AI sees it.
+  const scrub = (v) => String(v ?? '').replace(/-----BEGIN[\s\S]*?-----END[^-]*-----/g, '[hidden key]')
+    .replace(/\b(?:sk|pk|rnd|tvly|xox[a-z]|gh[pousr]|hf|lin_api|ntn|pat|shp[a-z]*|figd|AKIA)[-_A-Za-z0-9.]{12,}/g, '[hidden]')
+    .replace(/((?:password|passwd|secret|token|api[_-]?key|authorization)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi, '$1[hidden]')
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[hidden]');
+  const RENDER = {
+    id: 'render', name: 'Render', blurb: 'One Render service. AIs can read its status, recent deploys, recent logs, and the names of its settings (never their values). Read only: nothing can be changed, redeployed or restarted.',
+    steps: ['Open dashboard.render.com, click your service, and copy the service id from the address bar. It starts with srv-.', 'Go to Account Settings, then API Keys, click Create API Key, name it 2Bot2, and copy it (it starts with rnd_).', 'Paste both below and connect. A Render key reaches your whole account, so only this one service is ever read, and nothing is ever changed.'],
+    needs: [{ key: 'service', label: 'Service id (starts with srv-)', example: 'srv-abc123' }, { key: 'key', label: 'Render API key', secret: true }],
+    async connect(input, fetch) {
+      const service = String(input?.service ?? '').trim().toLowerCase(), key = String(input?.key ?? '').trim();
+      if (!SERVICE_RE.test(service)) fail(400, 'bad_service', 'Give the service id. It starts with srv- and is in the address of your service page.');
+      if (!/^rnd_[A-Za-z0-9]{16,100}$/.test(key)) fail(400, 'bad_token', 'That does not look like a Render API key. It starts with rnd_.');
+      const sv = await renGet({ fetch, secret: { key } }, `/services/${service}`);
+      if (!sv?.id || sv.id !== service) fail(404, 'app_missing', 'Render has no service with that id that this key can see.');
+      return { secret: { key }, meta: { service, owner: one(sv.ownerId, 60), label: one(sv.name, 80) } };
+    },
+    tools: [
+      { name: 'service_status', kind: 'read', description: 'Show the service: its name, type, region, whether it is suspended, and its address.', schema: none,
+        run: async (env) => { const v = await renGet(env, `/services/${env.meta.service}`); return { name: one(v.name, 80), type: one(v.type, 30), suspended: v.suspended || 'not_suspended', region: one(v.serviceDetails?.region, 30), link: one(v.serviceDetails?.url, 200), updated: v.updatedAt || null, dashboard: one(v.dashboardUrl, 200) }; },
+        show: (r) => `${r.name} (${r.type})${r.suspended !== 'not_suspended' ? ' suspended' : ''}` },
+      { name: 'list_deploys', kind: 'read', description: 'List the latest deploys of the service, newest first, with each one\'s status (live, build_failed, update_failed, deactivated...), commit message and times.', schema: none,
+        run: async (env) => ({ deploys: ((await renGet(env, `/services/${env.meta.service}/deploys?limit=8`)) || []).slice(0, 8).map((x) => { const d = x.deploy || x; return { id: one(d.id, 60), status: one(d.status, 30), commit: one(d.commit?.message, 200), trigger: one(d.trigger, 30), created: d.createdAt || null, finished: d.finishedAt || null }; }) }),
+        show: (r) => (r.deploys.length ? r.deploys.slice(0, 4).map((d) => d.status).join(' · ') : 'No deploys') },
+      { name: 'read_logs', kind: 'read', description: 'Read the service\'s most recent log lines (newest last). Give text to keep only lines that contain it, and level (error, warning, info) to filter by severity. Anything that looks like a key or password is hidden.',
+        schema: { type: 'object', properties: { text: str(80), level: { type: 'string', enum: ['error', 'warning', 'info'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false },
+        check: (a) => ({ text: one(a?.text, 80).replace(/[^\w .:/@=-]/g, ''), level: ['error', 'warning', 'info'].includes(a?.level) ? a.level : '', limit: Number.isInteger(a?.limit) ? Math.min(100, Math.max(1, a.limit)) : 50 }),
+        run: async (env, a) => { const q = `ownerId=${encodeURIComponent(env.meta.owner)}&resource=${encodeURIComponent(env.meta.service)}&limit=${a.limit}&direction=backward${a.text ? '&text=' + encodeURIComponent(a.text) : ''}${a.level ? '&level=' + a.level : ''}`;
+          const r = await renGet(env, '/logs?' + q); return { lines: (r.logs || []).slice(0, a.limit).reverse().map((l) => `${String(l.timestamp || '').slice(0, 19)} ${scrub(text(l.message, 400))}`) }; },
+        show: (r) => `${r.lines.length} log lines` },
+      { name: 'setting_names', kind: 'read', description: 'List the NAMES of the service\'s environment settings, so you can tell whether one is set. Values are never shown.', schema: none,
+        run: async (env) => ({ names: ((await renGet(env, `/services/${env.meta.service}/env-vars?limit=100`)) || []).map((x) => one((x.envVar || x).key, 80)).filter(Boolean).sort() }),
+        show: (r) => `${r.names.length} settings set` },
+    ],
+  };
+
   // ---- Linear: one team. Reading its issues; creating an issue or a comment waits for the owner. ----
   async function lin(env, query, variables = {}) {
     const r = await callApp(env, 'Linear', 'https://api.linear.app/graphql', { method: 'POST', body: { query, variables }, headers: { authorization: env.secret.key } });
@@ -526,5 +587,5 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     ],
   };
 
-  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY, huggingface: HUGGINGFACE }, OAUTH, tokenCall, pkcePair };
+  return { apps: { folder: FOLDER, figma: FIGMA, shopify: SHOPIFY, notion: NOTION, airtable: AIRTABLE, linear: LINEAR, slack: SLACK, dropbox: DROPBOX, etsy: ETSY, huggingface: HUGGINGFACE, websearch: WEBSEARCH, render: RENDER }, OAUTH, tokenCall, pkcePair };
 }
