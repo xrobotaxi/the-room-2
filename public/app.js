@@ -5068,7 +5068,7 @@ async function renderRoom(roomId, rooms, notice) {
       for (const m of ordered) {
         const mineHere = m.id === state.user.id, bots = mineHere ? mine : view.other_agents.filter((o) => o.owner_id === m.id);
         bots.forEach((b) => seenIds.add(b.id));
-        out.push(h('div', { class: 'owngroup' }, person(m), mineHere && canCall ? callStrip() : null, bots.length ? h('div', { class: 'ownbots' }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
+        out.push(h('div', { class: 'owngroup' }, person(m), mineHere && canCall ? callStrip() : null, bots.length ? h('div', { class: 'ownbots' + (view.members.length > 1 ? ' shared' : '') }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
       }
       for (const o of view.other_agents) if (!seenIds.has(o.id)) out.push(h('div', { class: 'ownbots loose' }, agent(o, o.owner, o.owner_id)));
       return out;
