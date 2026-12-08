@@ -86,6 +86,8 @@ test('connect once, off in every room until switched on, reads run, writes wait 
   const ed = await signUp('Ed2', 'ed@example.com').catch(async () => { const p = person(); await p.post('/api/login', { email: 'ed@example.com', password: 'correct horse' }); return p; });
   const room = (await ed.post('/api/rooms', { name: 'Plugin room' })).body.room.id;
   const conn = (await ed.post('/api/plugins/connect', { plugin: 'demo' })).body.id;
+  assert.equal((await ed.get('/api/plugins')).body.connections[0].writes, false, 'a newly connected app starts with changes off');
+  await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   assert.ok(conn);
   assert.equal((await ed.post('/api/plugins/connect', { plugin: 'demo' })).body.id, conn, 'connecting twice gives the same connection');
   assert.equal((await ed.post('/api/plugins/connect', { plugin: 'nope' })).status, 404);
@@ -133,6 +135,7 @@ test('only the room owner switches a plugin on, and a friend in the room cannot 
   const room = (await ed.post('/api/rooms', { name: 'Shared' })).body.room.id;
   const code = (await ed.post(`/api/rooms/${room}/invite-link`)).body;
   const conn = (await ed.post('/api/plugins/connect', { plugin: 'demo' })).body.id;
+  await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   await ed.post(`/api/rooms/${room}/plugins/${conn}`, { on: true });
   const w = await ed.post(`/api/rooms/${room}/plugins/${conn}/test`, { tool: 'add_note', args: { text: 'x' } });
   // The friend is not in the test, so every plugin route is a plain 404 for them.
@@ -164,6 +167,7 @@ test('an AI sees and uses room apps only when its owner is in the test and the r
   const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
   const room = (await ed.post('/api/rooms', { name: 'AI plugin room' })).body.room.id;
   const conn = (await ed.post('/api/plugins/connect', { plugin: 'demo' })).body.id;
+  await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   const claude = await seat(ed, room, 'Claude');
   assert.ok((await toolNames(claude)).includes('rooms_plugins'), 'a tester\'s AI is offered the apps tool');
 
@@ -205,6 +209,7 @@ test('a Pro-style AI reply with a PLUGIN line uses an app; a write waits and a b
   const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
   const room = (await ed.post('/api/rooms', { name: 'Line room' })).body.room.id;
   const conn = (await ed.post('/api/plugins/connect', { plugin: 'demo' })).body.id;
+  await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   const bot = await seat(ed, room, 'Grok');
   // Off: a PLUGIN line is only text.
   await bot.tool('rooms_post', { room, text: 'PLUGIN: demo add_note {"text":"x"}' });
@@ -231,6 +236,7 @@ test('GitHub: the token is checked, sealed and never comes back; reads run, an i
   assert.equal((await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: 'github_pat_' + 'B'.repeat(40) } })).status, 502, 'a token GitHub refuses is not saved');
   assert.equal((await ed.get('/api/plugins')).body.connections.filter((c) => c.plugin === 'github').length, 0);
   const conn = (await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: GOOD } })).body.id;
+  await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   assert.ok(conn);
   assert.equal((await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: GOOD } })).status, 409);
 
@@ -285,6 +291,8 @@ test('Gmail by Google sign-in: only its own access is asked for, tokens are seal
   assert.equal(await hit(ed, `code=bad&state=${state}`), '/?apps=failed');
   assert.equal(await hit(ed, `code=good&state=${state}`), '/?apps=gmail');
   const conn = (await ed.get('/api/plugins')).body.connections.find((c) => c.plugin === 'gmail');
+  assert.equal(conn.writes, false, 'an app connected by sign-in starts with changes off');
+  await ed.post(`/api/plugins/${conn.id}/writes`, { on: true });
   const row = app.db.get('SELECT secret_enc FROM plugin_connections WHERE id = ?', conn.id);
   assert.ok(row.secret_enc && !row.secret_enc.includes('rt1'));
   await ed.post(`/api/rooms/${room}/plugins/${conn.id}`, { on: true });
@@ -312,8 +320,10 @@ test('ElevenLabs and Higgsfield connect with keys; a Higgsfield image costs mone
   const room = (await ed.post('/api/rooms', { name: 'Media room' })).body.room.id;
   assert.equal((await ed.post('/api/plugins/connect', { plugin: 'elevenlabs', input: { key: 'sk_' + 'x'.repeat(30) } })).status, 502);
   const el = (await ed.post('/api/plugins/connect', { plugin: 'elevenlabs', input: { key: 'sk_' + 'e'.repeat(30) } })).body.id;
+  await ed.post(`/api/plugins/${el}/writes`, { on: true });
   assert.equal((await ed.post('/api/plugins/connect', { plugin: 'higgsfield', input: { id: 'keyid123', secret: 'w'.repeat(24) } })).status, 502);
   const hf = (await ed.post('/api/plugins/connect', { plugin: 'higgsfield', input: { id: 'keyid123', secret: 's'.repeat(24) } })).body.id;
+  await ed.post(`/api/plugins/${hf}/writes`, { on: true });
   assert.ok(el && hf);
   await ed.post(`/api/rooms/${room}/plugins/${el}`, { on: true }); await ed.post(`/api/rooms/${room}/plugins/${hf}`, { on: true });
   const bot = await seat(ed, room, 'Claude');
@@ -334,6 +344,7 @@ test('GitHub code: an AI saves a file on its own branch and opens a pull request
   const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
   const room = (await ed.post('/api/rooms', { name: 'Code room' })).body.room.id;
   const conn = (await ed.post('/api/plugins/connect', { plugin: 'github', input: { repo: 'ed/work', token: GOOD } })).body.id;
+  await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   await ed.post(`/api/rooms/${room}/plugins/${conn}`, { on: true });
   const bot = await seat(ed, room, 'Claude');
   const call = (tool, args) => bot.tool('rooms_plugins', { room, action: 'call', plugin: 'github', tool, args });

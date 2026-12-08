@@ -120,11 +120,37 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     if (r.errors?.length) fail(/access|scope/i.test(JSON.stringify(r.errors)) ? 404 : 502, 'app_error', /access|scope/i.test(JSON.stringify(r.errors)) ? 'Shopify says this connection is not allowed to read that. Check the app has read access to products, inventory and orders.' : 'Shopify could not answer that.');
     return r.data || {};
   }
+  // A change. Shopify answers a missing permission as an error, and a refused change as userErrors: both become plain words.
+  // The day-long token is thrown away and fetched again once on a permission error, since it may predate a newly added permission.
+  async function shopM(env, query, variables, field, need) {
+    const once = async () => callApp(env, 'Shopify', `https://${env.meta.shop}/admin/api/${SHOP_API}/graphql.json`, { method: 'POST', body: { query, variables }, headers: { 'x-shopify-access-token': await shopToken(env) } });
+    const denied = (r) => r.errors?.length && /access|scope|denied/i.test(JSON.stringify(r.errors));
+    let r = await once();
+    if (denied(r)) { const fresh = { ...env.secret, access: null, exp: 0 }; env.saveSecret?.(fresh); env.secret = fresh; r = await once(); }
+    if (denied(r)) fail(403, 'app_scope', `Shopify says this app is not allowed to do that. In the Shopify Dev Dashboard add ${need} to the 2Bot2 app's access, release the new version and install it on the store again.`);
+    if (r.errors?.length) fail(502, 'app_error', 'Shopify could not do that.');
+    const out = r.data?.[field], errs = out?.userErrors || [];
+    if (errs.length) fail(422, 'app_refused', 'Shopify refused: ' + one(errs.map((e) => e.message).join(' '), 200));
+    return out || {};
+  }
+  const shopId = (v) => { const id = String(v ?? '').trim().split('/').pop(); if (!/^\d{5,25}$/.test(id)) fail(400, 'bad_args', 'Give the product id from list_products.'); return id; };
+  const VARIANTS = 'variants(first: 30) { nodes { id title price inventoryQuantity inventoryItem { id tracked inventoryLevels(first: 3) { nodes { location { id name } quantities(names: ["available"]) { quantity } } } } } }';
+  // The one variant a change is about: the only one, or the one named.
+  async function shopVariant(env, a, withStock = false) {
+    let p;
+    try { p = (await shopQ(env, `query($id: ID!) { product(id: $id) { id title ${withStock ? VARIANTS : 'variants(first: 30) { nodes { id title price } }'} } }`, { id: `gid://shopify/Product/${a.id}` })).product; }
+    catch (e) { if (withStock && e instanceof PluginError && /not allowed/.test(e.message)) fail(403, 'app_scope', "Shopify says this app is not allowed to see where stock is kept. In the Shopify Dev Dashboard add read_locations and write_inventory to the 2Bot2 app's access, release the new version and install it on the store again."); throw e; }
+    if (!p) fail(404, 'app_missing', 'Shopify has no product with that id.');
+    const vs = p.variants?.nodes || [], want = a.variant.toLowerCase();
+    const v = want ? vs.find((x) => String(x.title || '').toLowerCase() === want) : (vs.length === 1 ? vs[0] : null);
+    if (!v) fail(400, 'bad_args', want ? `That product has no variant called "${a.variant}". It has: ${vs.map((x) => x.title).join(', ')}.` : `That product has ${vs.length} variants. Say which one in variant: ${vs.map((x) => x.title).join(', ')}.`);
+    return { p, v };
+  }
   const money = (m) => (m ? `${m.amount} ${m.currencyCode}` : null);
   const prodOut = (p) => ({ id: String(p.id || '').split('/').pop(), title: one(p.title, 120), status: p.status, in_stock: p.totalInventory, price_from: money(p.priceRangeV2?.minVariantPrice), type: one(p.productType, 60), vendor: one(p.vendor, 60) });
   const SHOPIFY = {
-    id: 'shopify', name: 'Shopify', blurb: 'One Shopify store, reading only. AIs can see products, stock levels and recent orders. No customer details, and nothing can be changed.',
-    steps: ['Signed in as the store owner, open the Shopify Dev Dashboard (dev.shopify.com/dashboard) and click Create app. Name it 2Bot2.', 'In the app\'s access settings, add these three and nothing else: read_products, read_inventory, read_orders.', 'Release the version, then install the app on your store.', 'Open the app\'s Settings and copy the Client ID and the Client secret.', 'Paste them below with your store address (the one that ends in .myshopify.com).', 'Good to know: the app has to be made in the same Shopify organization as the store.'],
+    id: 'shopify', name: 'Shopify', blurb: 'One Shopify store. AIs can see products, stock levels and recent orders. If you switch changes on, they can ask to edit a product, a price or a stock number, and each one waits for your OK. No customer details, and nothing about orders, refunds or payments can be changed.',
+    steps: ['Signed in as the store owner, open the Shopify Dev Dashboard (dev.shopify.com/dashboard) and click Create app. Name it 2Bot2.', 'In the app\'s access settings, add these three and nothing else: read_products, read_inventory, read_orders.', 'Only if you want your AIs to be able to ask to make changes: also add write_products, write_inventory and read_locations.', 'Release the version, then install the app on your store.', 'Open the app\'s Settings and copy the Client ID and the Client secret.', 'Paste them below with your store address (the one that ends in .myshopify.com).', 'Good to know: the app has to be made in the same Shopify organization as the store.'],
     needs: [{ key: 'shop', label: 'Store address', example: 'your-store.myshopify.com' }, { key: 'id', label: 'Client ID of your Shopify app' }, { key: 'secret', label: 'Client secret of your Shopify app', secret: true }],
     async connect(input, fetch) {
       const shop = String(input?.shop ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), id = String(input?.id ?? '').trim(), secret = String(input?.secret ?? '').trim();
@@ -156,6 +182,41 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
         run: async (env) => ({ orders: ((await shopQ(env, '{ orders(first: 20, sortKey: CREATED_AT, reverse: true) { nodes { name createdAt displayFinancialStatus displayFulfillmentStatus currentTotalPriceSet { shopMoney { amount currencyCode } } lineItems(first: 10) { nodes { title quantity } } } } }')).orders?.nodes || [])
           .map((o) => ({ order: o.name, at: o.createdAt, total: money(o.currentTotalPriceSet?.shopMoney), payment: o.displayFinancialStatus, shipping: o.displayFulfillmentStatus, items: (o.lineItems?.nodes || []).map((l) => `${l.quantity} x ${one(l.title, 80)}`) })) }),
         show: (r) => `${r.orders.length} orders` },
+      // Changes. Offered to AIs only while the owner has changes switched on for this app, and each one waits for approval. Nothing here touches orders, refunds, customers or payments.
+      { name: 'edit_product', kind: 'write', description: 'Change a product\'s title, description, tags, or whether it is active or a draft. Give only what should change.',
+        schema: { type: 'object', properties: { id: str(30), title: str(200), description: str(5000), tags: { type: 'array', items: str(60), maxItems: 30 }, status: { type: 'string', enum: ['active', 'draft'] } }, required: ['id'], additionalProperties: false },
+        check: (a) => { const out = { id: shopId(a?.id) };
+          if (a?.title !== undefined) { out.title = one(a.title, 200); if (!out.title) fail(400, 'bad_args', 'The title cannot be empty.'); }
+          if (a?.description !== undefined) out.description = text(a.description, 5000);
+          if (a?.tags !== undefined) { if (!Array.isArray(a.tags) || a.tags.length > 30) fail(400, 'bad_args', 'Give tags as a list of up to 30 words.'); out.tags = a.tags.map((t) => one(t, 60)).filter(Boolean); }
+          if (a?.status !== undefined) { if (!['active', 'draft'].includes(a.status)) fail(400, 'bad_args', 'Status is active or draft.'); out.status = a.status; }
+          if (Object.keys(out).length < 2) fail(400, 'bad_args', 'Say what to change: title, description, tags or status.');
+          return out; },
+        run: async (env, a) => { const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+          const product = { id: `gid://shopify/Product/${a.id}`, ...(a.title !== undefined ? { title: a.title } : {}), ...(a.tags !== undefined ? { tags: a.tags } : {}), ...(a.status !== undefined ? { status: a.status.toUpperCase() } : {}),
+            ...(a.description !== undefined ? { descriptionHtml: a.description.split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`).join('') } : {}) };
+          const r = await shopM(env, 'mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id title status } userErrors { field message } } }', { product }, 'productUpdate', 'write_products');
+          return { changed: Object.keys(a).filter((k) => k !== 'id'), id: a.id, title: one(r.product?.title, 120), status: r.product?.status }; },
+        show: (r) => `Changed ${r.changed.join(', ')} on ${r.title}` },
+      { name: 'set_price', kind: 'write', description: 'Change the price of a product. If it has more than one variant, say which in variant (its name from read_product).',
+        schema: { type: 'object', properties: { id: str(30), price: { type: 'number' }, variant: str(80) }, required: ['id', 'price'], additionalProperties: false },
+        check: (a) => { const price = Number(a?.price); if (!Number.isFinite(price) || price < 0 || price > 1_000_000) fail(400, 'bad_args', 'Give the price as a number, for example 19.99.'); return { id: shopId(a?.id), price: price.toFixed(2), variant: one(a?.variant, 80) }; },
+        run: async (env, a) => { const { p, v } = await shopVariant(env, a);
+          await shopM(env, 'mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id price } userErrors { field message } } }', { productId: p.id, variants: [{ id: v.id, price: a.price }] }, 'productVariantsBulkUpdate', 'write_products');
+          return { id: a.id, title: one(p.title, 120), variant: one(v.title, 80), was: v.price, now: a.price }; },
+        show: (r) => `${r.title}: price ${r.was} → ${r.now}` },
+      { name: 'set_stock', kind: 'write', description: 'Set how many of a product are in stock. If it has more than one variant, say which in variant. Works for products kept at one location.',
+        schema: { type: 'object', properties: { id: str(30), in_stock: { type: 'integer' }, variant: str(80) }, required: ['id', 'in_stock'], additionalProperties: false },
+        check: (a) => { if (!Number.isInteger(a?.in_stock) || a.in_stock < 0 || a.in_stock > 1_000_000) fail(400, 'bad_args', 'Give in_stock as a whole number, 0 or more.'); return { id: shopId(a?.id), in_stock: a.in_stock, variant: one(a?.variant, 80) }; },
+        run: async (env, a) => { const { p, v } = await shopVariant(env, a, true), item = v.inventoryItem, levels = item?.inventoryLevels?.nodes || [];
+          if (!item?.tracked) fail(409, 'app_refused', 'Shopify is not tracking stock for that product, so there is no number to set. Turn on "Track quantity" for it in Shopify first.');
+          if (levels.length !== 1) fail(409, 'app_refused', levels.length ? 'That product is stocked at more than one location. Set its stock in Shopify.' : 'That product is not stocked at any location yet. Set it up in Shopify first.');
+          const was = levels[0].quantities?.[0]?.quantity ?? null;
+          // changeFromQuantity makes Shopify refuse if the number moved since it was read, so a sale in between is never overwritten.
+          await shopM(env, 'mutation($input: InventorySetQuantitiesInput!, $key: String!) { inventorySetQuantities(input: $input) @idempotent(key: $key) { userErrors { field message } } }',
+            { input: { name: 'available', reason: 'correction', quantities: [{ inventoryItemId: item.id, locationId: levels[0].location.id, quantity: a.in_stock, changeFromQuantity: was }] }, key: `2bot2-${a.id}-${env.now()}-${Math.random().toString(36).slice(2, 10)}` }, 'inventorySetQuantities', 'write_inventory and read_locations');
+          return { id: a.id, title: one(p.title, 120), variant: one(v.title, 80), was, now: a.in_stock, location: one(levels[0].location?.name, 80) }; },
+        show: (r) => `${r.title}: stock ${r.was ?? '?'} → ${r.now}` },
     ],
   };
 
