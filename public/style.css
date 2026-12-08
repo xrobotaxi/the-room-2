@@ -2910,3 +2910,25 @@ dialog.aspage > .dlg.trophypage { max-width: 1040px; }
 .wbopts { min-height: min(70vh, 640px); align-content: start; }
 .wbopts .optcols { display: flex; flex-wrap: wrap; gap: 16px 40px; align-items: flex-start; }
 .wbopts .optcols > .qcol { flex: 1 1 300px; }
+
+/* Room options page: two cards of switches, with a quick On / Off flash when one is flipped */
+.optcards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+@media (max-width: 760px) { .optcards { grid-template-columns: minmax(0, 1fr); } }
+.optcard { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: rgba(127, 127, 127, .06); }
+.optcard > h3 { margin: 0; padding: 14px 18px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.optrow { display: flex; align-items: center; gap: 14px; padding: 13px 18px; min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; position: relative; }
+.optrow.dis { cursor: default; opacity: .6; }
+.optrow .appicon { width: 36px; height: 36px; flex: none; border-radius: 9px; background: rgba(127, 127, 127, .22); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.optrow img.appicon { padding: 7px; background: #000; border: 1px solid rgba(255, 255, 255, .14); box-sizing: border-box; object-fit: contain; }
+.opttext { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.opttitle { font-weight: 600; } .opttitle .appbadge { margin-left: 8px; font-size: 11px; padding: 1px 8px; }
+.optdesc { font-size: .85rem; overflow-wrap: anywhere; }
+.optnote, .optlinks { margin: 0; padding: 12px 18px; border-top: 1px solid var(--line); } .optlinks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+input.optsw { appearance: none; -webkit-appearance: none; margin: 0; flex: none; width: 44px; height: 26px; border-radius: 999px; background: rgba(127, 127, 127, .45); position: relative; cursor: pointer; border: 0; transition: background .18s; }
+input.optsw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .18s; }
+input.optsw:checked { background: var(--accent); } input.optsw:checked::after { left: 21px; }
+input.optsw:disabled { cursor: default; } input.optsw:focus-visible { outline: 2px solid var(--accent-text, var(--accent)); outline-offset: 2px; }
+.optflash { flex: none; font-weight: 700; font-size: .85rem; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; pointer-events: none; opacity: 0; animation: optflash 1.1s ease-out both; }
+.optflash.on { background: var(--accent); color: var(--accent-ink, #fff); } .optflash.off { background: rgba(127, 127, 127, .35); color: inherit; }
+@keyframes optflash { 0% { opacity: 0; transform: scale(.6); } 14% { opacity: 1; transform: scale(1.12); } 24% { transform: scale(1); } 72% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.92) translateY(-4px); } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

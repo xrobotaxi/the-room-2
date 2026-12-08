@@ -4934,7 +4934,7 @@ async function renderRoom(roomId, rooms, notice) {
       schedMsg ? h('p', { class: 'error', role: 'alert' }, schedMsg) : null);
   };
   // The Work board window has two pages for accounts trying the new layout: the board itself and the room's options (which used to sit under the message box).
-  let workTab = 'board';
+  let workTab = 'board', optFlash = null, optMsg = '', pluginView = null;
   const workHead = () => {
     const close = h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close');
     if (!state.user?.plugins) return h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), close);
@@ -4943,8 +4943,40 @@ async function renderRoom(roomId, rooms, notice) {
   };
   function drawWork() {
     if (workTab === 'options' && state.user?.plugins) {
+      // Two cards of switches: the room's own, and the apps its AIs may use. Flipping one flashes "On" or "Off" beside it for a moment.
+      const owner = view.room.role === 'owner', sr = view.room.board?.smart_roles, pv = pluginView;
+      const flashFor = (key) => { const f = optFlash; if (!f || f.key !== key) return null; const gone = Date.now() - f.at; if (gone > 1100) return null;
+        return h('span', { class: 'optflash ' + (f.on ? 'on' : 'off'), style: `animation-delay:-${gone}ms`, 'aria-hidden': 'true' }, f.on ? 'On' : 'Off'); };
+      const row = ({ key, title, desc, on, set, badge, lead, disabled }) => h('label', { class: 'optrow' + (disabled ? ' dis' : '') }, lead || null,
+        h('span', { class: 'opttext' }, h('span', { class: 'opttitle' }, title, badge ? h('span', { class: 'appbadge' }, badge) : null), desc ? h('span', { class: 'optdesc muted' }, desc) : null),
+        flashFor(key),
+        h('input', { type: 'checkbox', class: 'optsw', role: 'switch', ...(on ? { checked: true } : {}), ...(disabled ? { disabled: true } : {}), onchange: async (e) => {
+          const want = e.target.checked; optMsg = '';
+          try { await set(want); optFlash = { key, on: want, at: Date.now() }; } catch (ex) { optMsg = ex.message || 'That did not work.'; optFlash = null; }
+          if (workOpen && dialog.open && workTab === 'options') drawWork();
+        } }));
+      const roomRows = [
+        { key: 'sharp', title: 'Sharpen my idea', desc: 'The AI asks you a few questions first, so the answer fits what you want.', on: sharpOn(), set: (v) => { try { localStorage.setItem(sharpKey, v ? '1' : '0'); } catch { /* storage unavailable */ } } },
+        owner || view.room.quiet ? { key: 'quiet', title: 'Quiet room', desc: 'AIs answer only when @mentioned, or @all.', on: Boolean(view.room.quiet), disabled: !owner, set: async (v) => { view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: v })).quiet; } } : null,
+        owner && sr ? { key: 'smart', title: 'Smart Roles', badge: 'Testing', desc: 'Picks the lead and who gets each part by track record.', on: Boolean(sr.on), set: async (v) => { sr.on = (await post(`/api/rooms/${roomId}/smart`, { on: v })).smart; } } : null,
+        owner ? { key: 'theme', title: 'Offer my theme to guests', desc: isPro() ? 'They choose whether to see it.' : 'A Pro feature.', on: Boolean(view.room.theme_share && isPro()), disabled: !isPro(), set: async (v) => { view.room.theme_share = (await post(`/api/rooms/${roomId}/theme-share`, { on: v })).theme_share; } } : null,
+      ].filter(Boolean);
+      const appName = (n) => { const m = /^(.*?)\s*\((.*)\)$/.exec(n); return m ? [m[1], m[2]] : [n, '']; };
+      const appRows = pv?.owner ? pv.mine.map((c) => { const [title, sub] = appName(c.name); return { key: 'app:' + c.id, title, desc: sub || 'AIs in this room can use it', on: Boolean(c.on), lead: appIcon(c.name),
+        set: async (v) => { await post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: v }); c.on = v; loadPlugins(); } }; }) : [];
+      const folderBtn = pv?.enabled.some((x) => x.plugin === 'folder') ? h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => roomFolderDialog()) }, 'Open room folder') : null;
+      const logBtn = pv && (pv.log.length || pv.pending.length) ? h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => appLogDialog(pv)) }, 'App log') : null;
+      const connectBtn = pv?.owner ? h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => connectedAppsDialog()) }, pv.mine.length ? 'Connect another app' : 'Connect an app for your AIs') : null;
       dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard wbopts' }, workHead(),
-        h('div', { class: 'optcols' }, h('div', { class: 'qcol stack' }, h('h3', {}, 'This room'), sharpLine(), quietLine(), smartLine(), themeShareLine()), appsSlot)));
+        h('div', { class: 'optcards' },
+          h('section', { class: 'optcard' }, h('h3', {}, 'This room'), roomRows.map(row)),
+          h('section', { class: 'optcard' }, h('h3', {}, 'Apps your AIs can use'),
+            !pv ? h('p', { class: 'muted small optnote' }, 'Loading…')
+              : pv.owner ? (appRows.length ? appRows.map(row) : h('p', { class: 'muted small optnote' }, 'No apps connected yet.'))
+              : h('p', { class: 'muted small optnote' }, pv.enabled.length ? 'On in this room: ' + pv.enabled.map((x) => x.name).join(', ') : 'No apps are on in this room.'),
+            connectBtn || folderBtn || logBtn ? h('div', { class: 'optlinks' }, connectBtn, folderBtn, logBtn) : null)),
+        optMsg || pluginMsg ? h('p', { class: 'error', role: 'alert' }, optMsg || pluginMsg) : null,
+        h('p', { class: 'sr-only', role: 'status' }, optFlash && Date.now() - optFlash.at < 1100 ? (optFlash.on ? 'Switched on' : 'Switched off') : '')));
       return markWorkDark();
     }
     const can = true, today = workToday(); // every plan can edit tasks; recaps stay Pro
@@ -5228,7 +5260,7 @@ async function renderRoom(roomId, rooms, notice) {
   const loadPlugins = async () => {
     if (!state.user?.plugins || state.room?.id !== roomId) return;
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
-    pluginPending = pv.owner ? pv.pending : []; drawNeeds();
+    pluginPending = pv.owner ? pv.pending : []; drawNeeds(); pluginView = pv;
     appsOnNames = pv.enabled.map((x) => x.name.replace(/\s*\(.*\)$/, ''));
     const flip = (c) => async (e) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked }); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
     const folderBtn = pv.enabled.some((x) => x.plugin === 'folder') ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => roomFolderDialog() }, 'Open room folder') : null;
