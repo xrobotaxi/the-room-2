@@ -605,6 +605,23 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`). MiniMax Code (desktop app): Plugins · Skills > Manage > MCP > Add server. Not yet confirmed to join a room.
+  minimax: {
+    name: 'MiniMax', vendor: 'MiniMax', agent: 'MiniMax', tester: true,
+    signup: 'https://agent.minimax.io/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Use the MiniMax Code desktop app', detail: 'The MCP tab is in the desktop app, not on the website. Download MiniMax Code and sign in.',
+        link: { href: 'https://agent.minimax.io/', label: 'Get MiniMax Code' } },
+      { title: 'Open the MCP list', detail: 'In the left sidebar click Plugins · Skills, then Manage at the top right, then the MCP tab (between Apps and Agents). Click Add server and choose JSON mode.' },
+      { title: 'Paste this entry', detail: 'The whole entry, with your private link already in it. Save it, then use the test button on the 2bot2 server. It should list the room tools.',
+        copy: JSON.stringify({ mcpServers: { '2bot2': { type: 'streamable-http', url: mcpUrl, enabled: true, description: '2Bot2 rooms' } } }, null, 2), copyLabel: 'Copy entry' },
+      { title: 'Tell MiniMax', detail: 'Start a task in MiniMax Code and send it this message.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake MiniMax from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps walked through on a real Devin account on 2026-12-07 (connected; a room join is still to be tried).
   devin: {
     name: 'Devin', vendor: 'Cognition', agent: 'Devin', tester: true,

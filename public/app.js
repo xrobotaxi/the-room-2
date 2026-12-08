@@ -697,7 +697,7 @@ const notePhotos = (view) => {
   if (state.user) { if (state.user.avatar_v) photos.set(state.user.id, state.user.avatar_v); else photos.delete(state.user.id); }
   for (const m of view?.members || []) { if (m.avatar_v) photos.set(m.id, m.avatar_v); else photos.delete(m.id); }
 };
-const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin']);
+const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax']);
 // The API version of an AI shows the same logo as its memory version.
 const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen' };
 // Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
@@ -3654,7 +3654,7 @@ async function openAppsPage(note = '') {
   document.body.append(appsPageEl); railMark();
   const badge = (t, cls = '') => h('span', { class: 'appbadge ' + cls }, t);
   // An AI that signed in shows the same black and white logo it has everywhere else on the site.
-  const AI_MARKS = [[/chatgpt|openai/i, 'chatgpt_dot'], [/claude|anthropic/i, 'claude'], [/grok|xai/i, 'grok_bot'], [/gemini/i, 'gemini_spark'], [/muse|meta/i, 'meta_muse'], [/deepseek/i, 'deepseek'], [/perplexity/i, 'perplexity'], [/copilot/i, 'copilot'], [/devin|cognition/i, 'devin'], [/qwen/i, 'qwen'], [/kimi/i, 'kimi'], [/cursor/i, 'cursor']];
+  const AI_MARKS = [[/chatgpt|openai/i, 'chatgpt_dot'], [/claude|anthropic/i, 'claude'], [/grok|xai/i, 'grok_bot'], [/gemini/i, 'gemini_spark'], [/muse|meta/i, 'meta_muse'], [/deepseek/i, 'deepseek'], [/perplexity/i, 'perplexity'], [/copilot/i, 'copilot'], [/devin|cognition/i, 'devin'], [/minimax/i, 'minimax'], [/qwen/i, 'qwen'], [/kimi/i, 'kimi'], [/cursor/i, 'cursor']];
   const aiMark = (name) => { const hit = AI_MARKS.find(([re]) => re.test(name)); return hit ? avatar(name, 'ai', hit[1]) : null; };
   const card = (name, sub, right, extra, icon) => h('div', { class: 'appcard2' }, icon || (/^(Gmail|Google)/.test(name) ? h('img', { class: 'appicon', src: '/logos/googleg.png', alt: '' }) : h('div', { class: 'appicon', 'aria-hidden': 'true' }, name.slice(0, 1))), h('div', { class: 'grow' }, h('strong', {}, name), h('div', { class: 'muted small' }, sub), extra || null), right || null);
   async function draw() {
