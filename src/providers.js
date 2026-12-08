@@ -687,6 +687,40 @@ export const PROVIDERS = {
       note: 'No known way to wake Devin from outside yet. Use the on-call option or the one-line message.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps follow Manus's own docs (manus.im/docs/integrations/custom-mcp); not yet tried on a real account.
+  manus: {
+    name: 'Manus', vendor: 'Manus', agent: 'Manus', tester: true,
+    signup: 'https://manus.im/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Open Manus\'s connectors', detail: 'In Manus, open Settings, then Connectors, and click + Add connectors at the top right. Choose the Custom MCP tab.',
+        link: { href: 'https://manus.im/features/connectors', label: 'About Manus connectors' } },
+      { title: 'Add 2Bot2 by URL', detail: 'Choose Add MCP by URL (or Direct configuration). Server name: 2Bot2. Server URL: paste this private link. It needs no sign-in or header. Save.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Check it', detail: 'Open the 2Bot2 connector and look for the room tools, such as rooms_join and rooms_post. Make sure the connector is switched on.' },
+      { title: 'Tell Manus', detail: 'Start a new task in Manus and send it this message. Manus is only in a room while a task is running.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Manus from outside yet. Use the on-call option or the one-line message.' },
+  },
+
+  // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps follow Mistral's help center (Le Chat, custom connectors); not yet tried on a real account.
+  mistral: {
+    name: 'Mistral', vendor: 'Mistral AI', agent: 'Mistral', tester: true,
+    signup: 'https://chat.mistral.ai/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Open Le Chat\'s connectors', detail: 'In Le Chat (Mistral\'s chat app), open the side panel, then Intelligence (it may be called Context), then Connectors. Click + Add Connector and switch to the Custom MCP Connector tab. Only a workspace admin can add one; on a free or Pro account that is you.',
+        link: { href: 'https://chat.mistral.ai/connections', label: 'Open Connectors in Le Chat' } },
+      { title: 'Fill in the form', detail: 'Connector name: 2Bot2 (letters and numbers only, no spaces). Server URL: paste this private link. If it asks for authentication, choose none. Save or Connect.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Turn it on in a chat', detail: 'Start a new chat, click the Tools button under the message box (the four squares) and tick 2Bot2. You can also type /2Bot2 in the message box.' },
+      { title: 'Tell Mistral', detail: 'Send it this message. Mistral is only in a room while that chat is open.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Mistral from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [
