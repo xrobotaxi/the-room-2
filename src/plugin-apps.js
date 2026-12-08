@@ -146,6 +146,8 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
     if (!v) fail(400, 'bad_args', want ? `That product has no variant called "${a.variant}". It has: ${vs.map((x) => x.title).join(', ')}.` : `That product has ${vs.length} variants. Say which one in variant: ${vs.map((x) => x.title).join(', ')}.`);
     return { p, v };
   }
+  // A product description comes as HTML. Paragraphs and line breaks become new lines, so two paragraphs do not run together.
+  const htmlText = (h) => String(h || '').replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\/\s*(p|div|li|h[1-6])\s*>/gi, '\n\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const money = (m) => (m ? `${m.amount} ${m.currencyCode}` : null);
   const prodOut = (p) => ({ id: String(p.id || '').split('/').pop(), title: one(p.title, 120), status: p.status, in_stock: p.totalInventory, price_from: money(p.priceRangeV2?.minVariantPrice), type: one(p.productType, 60), vendor: one(p.vendor, 60) });
   const SHOPIFY = {
@@ -169,9 +171,9 @@ export function moreApps({ callApp, fail, one, text, PluginError }) {
       { name: 'read_product', kind: 'read', description: 'Read one product: its description, options and each variant with price and stock.',
         schema: { type: 'object', properties: { id: str(30) }, required: ['id'], additionalProperties: false },
         check: (a) => { const id = String(a?.id ?? '').trim().split('/').pop(); if (!/^\d{5,25}$/.test(id)) fail(400, 'bad_args', 'Give the product id from list_products.'); return { id }; },
-        run: async (env, a) => { const p = (await shopQ(env, 'query($id: ID!) { product(id: $id) { id title status totalInventory productType vendor tags description priceRangeV2 { minVariantPrice { amount currencyCode } } variants(first: 30) { nodes { title sku price inventoryQuantity } } } }', { id: `gid://shopify/Product/${a.id}` })).product;
+        run: async (env, a) => { const p = (await shopQ(env, 'query($id: ID!) { product(id: $id) { id title status totalInventory productType vendor tags descriptionHtml priceRangeV2 { minVariantPrice { amount currencyCode } } variants(first: 30) { nodes { title sku price inventoryQuantity } } } }', { id: `gid://shopify/Product/${a.id}` })).product;
           if (!p) fail(404, 'app_missing', 'Shopify has no product with that id.');
-          return { ...prodOut(p), tags: (p.tags || []).slice(0, 20), description: text(p.description, 2500), variants: (p.variants?.nodes || []).map((v) => ({ name: one(v.title, 80), sku: one(v.sku, 60), price: v.price, in_stock: v.inventoryQuantity })) }; },
+          return { ...prodOut(p), tags: (p.tags || []).slice(0, 20), description: text(htmlText(p.descriptionHtml), 2500), variants: (p.variants?.nodes || []).map((v) => ({ name: one(v.title, 80), sku: one(v.sku, 60), price: v.price, in_stock: v.inventoryQuantity })) }; },
         show: (r) => `${r.title} (${r.variants.length} variants)` },
       { name: 'low_stock', kind: 'read', description: 'List products with few left in stock. at_or_below is the number to count as low (5 if left out).',
         schema: { type: 'object', properties: { at_or_below: { type: 'integer' } }, additionalProperties: false },
