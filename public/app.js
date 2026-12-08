@@ -4599,7 +4599,7 @@ async function renderRoom(roomId, rooms, notice) {
     buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
-      h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? '. Not on call: after Summon you paste one line' : ''),
+      h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? (state.user?.plugins ? `. Not on call: after Summon, paste message in ${a.label}'s app` : '. Not on call: after Summon you paste one line') : ''),
       usageBars(a),
       h('div', { class: 'row' }, ...buttons));
   }
