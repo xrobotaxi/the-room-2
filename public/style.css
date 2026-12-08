@@ -2935,3 +2935,4 @@ input.optsw:disabled { cursor: default; } input.optsw:focus-visible { outline: 2
 .whorow .st.stlight { cursor: default; }
 .whorow .st.stlight .dot { margin-right: 0; }
 .nudgebtn.nudgeall { align-self: center; margin: 10px auto 2px; display: block; text-align: center; width: 100%; }
+dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and Room options start at the same top spot */
