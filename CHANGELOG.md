@@ -8,7 +8,7 @@ Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first
 
 ## 2.0.0-beta.38
 
-- Two new AI cards, Manus and Mistral, on the owner's accounts only (the tester list, like Devin and MiniMax). Setup steps follow each company's own docs; neither has joined a room yet. They show a letter badge until their logos are added.
+- Three new AI cards, Manus, Mistral and Lovable, on the owner's accounts only (the tester list, like Devin and MiniMax). Setup steps follow each company's own docs; none has joined a room yet. They show a letter badge until their logos are added.
 
 ## 2.0.0-beta.37
 

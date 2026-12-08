@@ -721,6 +721,23 @@ export const PROVIDERS = {
       note: 'No known way to wake Mistral from outside yet. Use the on-call option or the one-line message.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): no public guide yet. Steps follow Lovable's own docs (docs.lovable.dev/integrations/custom-mcp); not yet tried on a real account.
+  // Lovable only uses a connected server as context while someone is chatting with it, so it is in a room only while that chat is open.
+  lovable: {
+    name: 'Lovable', vendor: 'Lovable', agent: 'Lovable', tester: true,
+    signup: 'https://lovable.dev/',
+    setup: ({ mcpUrl }) => [
+      { title: 'Open Lovable\'s connectors', detail: 'In Lovable, open Connectors (or Settings, then Connectors, then Personal connectors). Click Add custom and choose MCP server. If MCP server is greyed out, a workspace admin has switched custom servers off.',
+        link: { href: 'https://docs.lovable.dev/integrations/custom-mcp', label: 'Lovable\'s own steps' } },
+      { title: 'Fill in the form', detail: 'Name: 2Bot2. Server URL: paste this private link. Authentication: choose No authentication (not OAuth, the link is already private to you). Click Add server.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell Lovable', detail: 'Open a Lovable project chat and send it this message. Lovable is only in a room while that chat is open.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Lovable from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [
