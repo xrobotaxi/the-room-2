@@ -839,14 +839,17 @@ function needsNudge(a) {
   if (a.state === 'away' && a.call_back?.auto && !a.call_back.gave_up) return false; // 2Bot2 calls it back by itself
   return a.state === 'away' || a.state === 'summoned' || (a.state === 'available' && a.connected && !a.on_call);
 }
-function nudgeButton(a, roomId) {
-  if (!needsNudge(a)) return null;
-  const btn = h('button', { type: 'button', class: 'quiet small nudgebtn', title: `Copies one message. Paste it into ${a.label} in its own app.`, onclick: async () => {
-    try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in ' + a.label; }
+// One button for the whole room, under the last assistant in the list: the message is the same for every assistant.
+function nudgeAll(agents, roomId) {
+  const need = agents.filter(needsNudge);
+  if (!need.length) return null;
+  const names = need.map((a) => a.label).join(', ');
+  const btn = h('button', { type: 'button', class: 'quiet small nudgebtn', title: `Copies one message. Paste it into ${names} in their own app.`, onclick: async () => {
+    try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in ' + names; }
     catch { btn.textContent = 'Could not copy'; }
     setTimeout(() => { btn.textContent = 'Copy join message'; }, 2600);
   } }, 'Copy join message');
-  return btn;
+  return h('div', { class: 'nudgerow' }, btn, h('span', { class: 'small muted' }, 'Paste it in: ' + names));
 }
 
 // Readiness at a glance: four lights per assistant, always in the same order, each with its word so the state never
@@ -5379,7 +5382,7 @@ async function renderRoom(roomId, rooms, notice) {
     const hostGem = (m) => (m.role === 'owner' ? ' gem g0' : ''); // the host's light is the first gem
     const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
       h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), stLine(a.state + (gemOf(a) >= 0 ? ' gem g' + gemOf(a) : ''), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), state.user?.plugins ? null : h('span', { class: 'sub' }, agentDetail(a)))),
-      nudgeButton(a, roomId), readinessStrip(a), usageBars(a));
+      readinessStrip(a), usageBars(a));
     const mine = listed();
     roomShared = view.members.length > 1;
     // Each person with their own assistants under them (you first, then the others in the order they joined).
@@ -5402,7 +5405,7 @@ async function renderRoom(roomId, rooms, notice) {
     voice.redraw = () => { if (state.room?.id === roomId) drawSide(); };
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
-        rosterGroups(), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
+        rosterGroups(), nudgeAll([...new Map([...mine, ...view.other_agents].map((x) => [x.id, x])).values()], roomId), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         // With no assistant set up to call, Summon is a plain button like the ones under it (it opens Choose assistants). It turns red once there is someone to summon.

@@ -2114,7 +2114,8 @@ body.future .roomlink:not(.cargo) .dot.here.on { background: #5cc8ff; border-col
 body.future .roomlink:not(.cargo):focus-visible { outline: 2px solid var(--fcB, #7dd3fc); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { body.future .roomlink:not(.cargo)::after { display: none; } }
 
-.nudgebtn { margin: 2px 0 4px 44px; align-self: flex-start; }
+.nudgerow { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; margin: 6px 0 2px; }
+.nudgebtn { align-self: flex-start; }
 
 /* Voice (testing): the call panel in a room. */
 .voicebox .voicelist { display: flex; flex-direction: column; gap: 6px; }

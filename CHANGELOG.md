@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.41
+
+"Copy join message" is now one button for the whole room, under the last assistant in the In this room list, with a line saying which assistants to paste it into. It used to repeat under every assistant, but the message is the same for all of them (it only holds the room).
+
 ## 2.0.0-beta.40
 
 Prompt tools, for the owner's accounts only (the same test group as room apps). Set `PROMPT_TOOLS=on` in Render to open them for everyone later (`off` hides them from everyone).
