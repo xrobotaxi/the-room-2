@@ -14,6 +14,7 @@ const ok = (o, status = 200) => ({ status, text: typeof o === 'string' ? o : JSO
 const no = (status = 401) => ({ status, text: '{}' });
 const FIG = 'figd_' + 'f'.repeat(30), NTN = 'ntn_' + 'n'.repeat(30), PAT = 'pat' + 'A'.repeat(14) + '.' + 'b'.repeat(64), LIN = 'lin_api_' + 'L'.repeat(40), XOXB = 'xoxb-' + '1'.repeat(30);
 const TVLY = 'tvly-' + 't'.repeat(30), RND = 'rnd_' + 'R'.repeat(30);
+const RK = 'rk_live_' + 'k'.repeat(30), SEN = 'sntryu_' + 's'.repeat(40), TKEY = 'a'.repeat(32), TTOK = 'T'.repeat(64), ASA = '2/1200000001/' + 'A'.repeat(32);
 const SHOP_ID = 'c'.repeat(32), SHOP_SECRET = 'shpss_' + 'd'.repeat(32);
 const PAGE = 'a'.repeat(32), CHILD = 'b'.repeat(32), STRAY = 'c'.repeat(32);
 const dashed = (id) => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`;
@@ -33,6 +34,43 @@ async function fake(url, opts = {}) {
       if (p.endsWith('/env-vars')) return ok([{ envVar: { key: 'MUSICKIT_KEY_ID', value: 'SECRETVALUE123' } }, { envVar: { key: 'APPLE_TEAM_ID', value: 'N48NH8GB75' } }]);
     }
     if (p === '/v1/logs') return ok({ logs: [{ timestamp: '2026-12-08T10:00:01Z', message: 'started ok' }, { timestamp: '2026-12-08T10:00:02Z', message: 'key=rnd_' + 'Z'.repeat(30) + ' password: hunter2hunter2' }] });
+    return no(404);
+  }
+  if (u.host === 'api.stripe.com') {
+    if (hd.authorization !== 'Bearer ' + RK) return no(401);
+    if (p === '/v1/balance') return ok({ available: [{ amount: 12345, currency: 'usd' }], pending: [{ amount: 500, currency: 'usd' }] });
+    if (p === '/v1/charges') return ok({ data: [{ id: 'ch_1', amount: 2500, currency: 'usd', status: 'succeeded', refunded: false, description: 'Folded dollar', created: 1796000000, billing_details: { email: 'buyer@example.com' } }] });
+    if (p === '/v1/payouts') return ok({ data: [{ amount: 10000, currency: 'usd', status: 'paid', arrival_date: 1796100000 }] });
+    return no(404);
+  }
+  if (u.host === 'sentry.io') {
+    if (hd.authorization !== 'Bearer ' + SEN) return no(401);
+    if (p === '/api/0/projects/acme/room/') return ok({ name: 'The Room' });
+    if (p === '/api/0/projects/acme/room/issues/') return ok([{ id: '77', title: 'TypeError: x is undefined', culprit: 'app.js', count: '9', userCount: 3, lastSeen: '2026-12-08T10:00:00Z', level: 'error', permalink: 'https://sentry.io/i/77' }]);
+    if (p === '/api/0/issues/77/') return ok({ title: 'TypeError: x is undefined', count: '9', userCount: 3, project: { slug: 'room' }, status: 'unresolved' });
+    if (p === '/api/0/issues/88/') return ok({ title: 'Other', project: { slug: 'other' } });
+    if (p === '/api/0/issues/77/events/latest/') return ok({ entries: [{ type: 'exception', data: { values: [{ stacktrace: { frames: [{ filename: 'app.js', lineNo: 12, function: 'go' }] } }] } }] });
+    return no(404);
+  }
+  if (u.host === 'api.trello.com') {
+    if (!u.search.includes('key=' + TKEY) || !u.search.includes('token=' + TTOK)) return no(401);
+    if (p === '/1/boards/brd12345') return ok({ id: 'b'.repeat(24), name: 'Launch' });
+    if (p === '/1/boards/' + 'b'.repeat(24) + '/lists') return ok([{ id: 'l1', name: 'To do' }]);
+    if (p === '/1/boards/' + 'b'.repeat(24) + '/cards') return ok([{ id: 'c'.repeat(24), name: 'Write flyer', idList: 'l1', shortUrl: 'https://trello.com/c/x' }]);
+    if (p === '/1/cards' && m === 'POST') return ok({ shortUrl: 'https://trello.com/c/new' });
+    if (p === '/1/cards/' + 'c'.repeat(24)) return ok({ idBoard: 'b'.repeat(24) });
+    if (p === '/1/cards/' + 'd'.repeat(24)) return ok({ idBoard: 'zzz' });
+    if (p.endsWith('/actions/comments') && m === 'POST') return ok({});
+    return no(404);
+  }
+  if (u.host === 'app.asana.com') {
+    if (hd.authorization !== 'Bearer ' + ASA) return no(401);
+    if (p === '/api/1.0/projects/1200000001') return ok({ data: { gid: '1200000001', name: 'Roadmap' } });
+    if (p === '/api/1.0/projects/1200000001/tasks') return ok({ data: [{ gid: '555555', name: 'Ship it', due_on: '2026-12-20', assignee: { name: 'Ed' }, permalink_url: 'https://app.asana.com/0/1/555555' }] });
+    if (p === '/api/1.0/tasks' && m === 'POST') return ok({ data: { permalink_url: 'https://app.asana.com/0/1/999999' } });
+    if (p === '/api/1.0/tasks/555555') return ok({ data: { projects: [{ gid: '1200000001' }] } });
+    if (p === '/api/1.0/tasks/666666') return ok({ data: { projects: [{ gid: '42' }] } });
+    if (p.endsWith('/stories') && m === 'POST') return ok({ data: {} });
     return no(404);
   }
   if (u.host === 'huggingface.co') {
@@ -321,6 +359,47 @@ test('Render: one service; status, deploys and logs are read; setting names but 
   assert.deepEqual(names.names, ['APPLE_TEAM_ID', 'MUSICKIT_KEY_ID']); assert.ok(!JSON.stringify(names).includes('SECRETVALUE123'), 'no setting values');
   assert.ok(calls.filter((c) => c.host === 'api.render.com').every((c) => c.method === 'GET'), 'only reads');
   await noSecrets(me, room, RND);
+});
+
+test('Stripe: only a restricted key is accepted; balance, payments and payouts are read; no customer details; only reads', async () => {
+  const me = await ed();
+  assert.equal((await me.post('/api/plugins/connect', { plugin: 'stripe', input: { key: 'sk_live_' + 'x'.repeat(30) } })).status, 400);
+  const { room, run } = await setUp('stripe', { key: RK });
+  assert.equal((await run('balance')).body.result.available[0], '123.45 USD');
+  const pay = (await run('recent_payments')).body.result; assert.equal(pay.payments[0].amount, '25.00 USD'); assert.ok(!JSON.stringify(pay).includes('buyer@example.com'));
+  assert.equal((await run('recent_payouts')).body.result.payouts[0].status, 'paid');
+  assert.ok(calls.filter((c) => c.host === 'api.stripe.com').every((c) => c.method === 'GET'));
+  await noSecrets(me, room, RK);
+});
+
+test('Sentry: one project; errors and a stack are read; an error from another project is refused', async () => {
+  const { room, me, run } = await setUp('sentry', { org: 'acme', project: 'room', key: SEN });
+  assert.equal((await run('list_issues')).body.result.issues[0].count, '9');
+  assert.match((await run('read_issue', { id: '77' })).body.result.stack[0], /app\.js:12 go/);
+  assert.equal((await run('read_issue', { id: '88' })).status, 404); assert.equal((await run('read_issue', { id: 'abc' })).status, 400);
+  assert.ok(calls.filter((c) => c.host === 'sentry.io').every((c) => c.method === 'GET'));
+  await noSecrets(me, room, SEN);
+});
+
+test('Trello: one board; cards are read; adding a card or comment waits for the owner and only touches that board', async () => {
+  const { room, me, run, approve } = await setUp('trello', { board: 'brd12345', apiKey: TKEY, token: TTOK });
+  assert.equal((await run('list_cards')).body.result.cards[0].list, 'To do');
+  assert.equal((await run('create_card', { list: 'to do', name: 'New card' })).body.status, 'pending');
+  assert.equal(sent('api.trello.com', (c) => c.method === 'POST'), 0);
+  assert.equal(await approve(), 'done'); assert.equal(sent('api.trello.com', (c) => c.method === 'POST'), 1);
+  await run('add_comment', { id: 'c'.repeat(24), text: 'Looks good' }); assert.equal(await approve(), 'done');
+  await run('add_comment', { id: 'd'.repeat(24), text: 'Nope' }); assert.notEqual(await approve(), 'done');
+  await noSecrets(me, room, TKEY, TTOK);
+});
+
+test('Asana: one project; tasks are read; adding a task or comment waits for the owner and only touches that project', async () => {
+  const { room, me, run, approve } = await setUp('asana', { project: '1200000001', key: ASA });
+  assert.equal((await run('list_tasks')).body.result.tasks[0].name, 'Ship it');
+  assert.equal((await run('create_task', { name: 'New task' })).body.status, 'pending'); assert.equal(sent('app.asana.com', (c) => c.method === 'POST'), 0);
+  assert.equal(await approve(), 'done');
+  await run('add_comment', { id: '555555', text: 'On it' }); assert.equal(await approve(), 'done');
+  await run('add_comment', { id: '666666', text: 'Nope' }); assert.notEqual(await approve(), 'done');
+  await noSecrets(me, room, ASA);
 });
 
 test('Slack: one channel; messages and a thread are read; posting waits for the owner and only ever goes to that channel', async () => {
