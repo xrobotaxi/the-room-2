@@ -3571,6 +3571,7 @@ const RAIL_ICONS = {
   ais: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4.500V8M9.500 13h.01M14.500 13h.01M9.500 16h5M3 12.500v3M21 12.500v3"/><circle cx="12" cy="3.500" r="1"/>',
   usage: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
   admin: '<path d="M12 3l8 3v6c0 4.500-3.400 8-8 9-4.600-1-8-4.500-8-9V6z"/>',
+  inbox: '<path d="M4 13l2.5-8h11L20 13v6H4z"/><path d="M4 13h4.5a3.5 3.5 0 0 0 7 0H20"/>',
 };
 let railEl = null, appsPageEl = null, appsPageKey = 'apps'; // one full page at a time sits beside the strip: Connected apps or Your AIs
 // What an icon opens fills the space beside the strip like a page, instead of a small box in the middle. It goes back to a box when closed.
@@ -3593,6 +3594,7 @@ function ensureRail() {
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
     item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),
     item('search', 'Search all rooms', searchDialog),
+    state.user.inbox ? item('inbox', 'Inbox: what is waiting for you', inboxDialog) : null,
     item('ais', 'Your AIs: set up and manage', openAisPage),
     item('apps', 'Connected apps', openAppsPage),
     item('settings', 'Settings', settingsDialog),
@@ -3602,7 +3604,44 @@ function ensureRail() {
     item('about', 'About me', briefingDialog),
     state.user.usage_meter ? item('usage', 'Usage bars', usageDialog) : null,
     state.user.admin ? item('admin', 'Accounts (owner)', () => go('/admin')) : null);
-  document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0);
+  document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0); inboxCount();
+}
+// Inbox (testing): everything waiting for you in one place, across rooms. App requests from AIs that need a yes or no, and scheduled tasks that did not run.
+let inboxTimer = null;
+async function inboxCount() {
+  if (!state.user?.inbox) return null;
+  let box = null; try { box = await api('GET', '/api/inbox'); } catch { return null; }
+  const btn = railEl?.querySelector('[data-key="inbox"]'), n = box.approvals.length + box.schedule_trouble.length;
+  if (btn) { if (n) btn.setAttribute('data-count', n > 9 ? '9+' : String(n)); else btn.removeAttribute('data-count'); btn.title = n ? `Inbox: ${n} waiting for you` : 'Inbox: nothing waiting'; }
+  clearTimeout(inboxTimer); inboxTimer = setTimeout(inboxCount, 60_000); // a quiet check once a minute while the page is open
+  return box;
+}
+async function inboxDialog() {
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Loading…')), msg = h('p', { class: 'error', role: 'alert' });
+  dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg inboxpage' }, h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Inbox'), h('p', { class: 'muted small' }, 'What is waiting for you, across all your rooms.')), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')), msg, body));
+  if (!dialog.open) dialog.showModal();
+  const openRoom = (id) => h('button', { type: 'button', class: 'small', onclick: () => { dialog.close(); go('/room/' + id); } }, 'Open room');
+  const draw = async () => {
+    const box = await inboxCount();
+    if (!box) return fill(body, h('p', { class: 'muted small' }, 'The inbox could not be loaded. Try again in a moment.'));
+    const answer = (a, approve) => async (e) => {
+      const row = e.target.closest('.needrow'); row.querySelectorAll('button').forEach((b) => b.remove()); row.append(h('span', { class: 'muted small' }, approve ? 'Approving…' : 'Rejecting…'));
+      msg.textContent = ''; try { await post(`/api/rooms/${a.room_id}/plugin-actions/${a.id}`, { approve }); } catch (ex) { msg.textContent = ex.message; }
+      draw();
+    };
+    const what = (a) => Object.entries(a.args || {}).map(([k, v]) => `${k}: ${String(v).length > 120 ? String(v).slice(0, 120) + '…' : v}`).join(' · ');
+    fill(body,
+      h('h3', {}, 'Needs your OK'),
+      box.approvals.length ? h('div', { class: 'needbar inboxlist' }, box.approvals.map((a) => h('div', { class: 'needrow' },
+        h('span', { class: 'grow wraptext' }, h('strong', {}, `${a.room}: ${a.by} `), `wants to use ${a.plugin_name}, ${a.tool.replace(/_/g, ' ')}. `, what(a) ? h('span', { class: 'muted' }, what(a)) : null),
+        h('button', { type: 'button', class: 'small primary', onclick: answer(a, true) }, 'Approve'), h('button', { type: 'button', class: 'small', onclick: answer(a, false) }, 'Reject'), openRoom(a.room_id))))
+        : h('p', { class: 'muted small' }, 'Nothing is waiting for a yes or no. When an AI asks to change something in a connected app, it shows up here and in its room.'),
+      h('h3', {}, 'Scheduled work that did not run'),
+      box.schedule_trouble.length ? h('div', { class: 'needbar inboxlist' }, box.schedule_trouble.map((t) => h('div', { class: 'needrow' },
+        h('span', { class: 'grow wraptext' }, h('strong', {}, `${t.room}: `), t.text, ' ', h('span', { class: 'muted' }, `${t.detail || 'It did not run.'} (${ago(t.at)})`)), openRoom(t.room_id))))
+        : h('p', { class: 'muted small' }, 'Every scheduled task ran, or none are set up. Set one up on a room\'s Work board.'));
+  };
+  draw();
 }
 // The top bar runs straight across the screen; the strip and the pages it opens start right under it.
 let railBarSeen = null;
@@ -4704,7 +4743,59 @@ async function renderRoom(roomId, rooms, notice) {
         h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
     if (!dialog.open) dialog.showModal();
   }
+  // Room memory (testing): one memory for the room, whether or not Super Collab is on. People and AIs add to it, every AI is
+  // handed it when it joins, nothing is erased (History puts an entry back), and it can be brought in from or taken out to any AI.
   function memoryDialog() {
+    if (!view.room.memory) return boardMemoryDialog();
+    const msg = h('p', { class: 'error', role: 'alert' }), list = h('div', { class: 'stack memlist' }), extra = h('div', { class: 'stack' }), given = h('p', { class: 'muted small' });
+    const kind = h('select', { 'aria-label': 'Kind' }, ['fact', 'decision', 'preference', 'question'].map((k) => h('option', { value: k }, k[0].toUpperCase() + k.slice(1))));
+    const text = h('input', { type: 'text', maxlength: 400, required: true, placeholder: 'For example: Launch day is Monday Nov 30', 'aria-label': 'Remember' });
+    const saveBtn = h('button', { class: 'primary', type: 'submit' }, 'Remember');
+    let replacing = null, panel = null;
+    const act = async (body) => { msg.textContent = ''; try { const r = await post(`/api/rooms/${roomId}/memory`, body); view.room.memory = r.memory; draw(); if (workOpen) { /* the board redraws when this closes */ } return r; } catch (ex) { msg.textContent = ex.message; return null; } };
+    const editing = (m) => { replacing = m; text.value = m ? m.text : ''; if (m) kind.value = m.kind; saveBtn.textContent = m ? `Save new wording for ${m.id}` : 'Remember'; text.focus(); };
+    const cap = (k) => k[0].toUpperCase() + k.slice(1);
+    const draw = () => {
+      const mem = view.room.memory, rows = mem.entries;
+      given.textContent = mem.given.length ? 'Handed to: ' + mem.given.map((g) => `${g.ai} (${g.entries} ${g.entries === 1 ? 'entry' : 'entries'}, ${ago(g.at)})`).join(', ') + '.' : 'No AI in the room has been handed the memory yet. Each one gets it when it joins.';
+      fill(list, rows.length ? rows.map((m) => h('div', { class: 'memrow' }, h('span', { class: 'bid' }, m.id), h('span', { class: 'grow btitle' }, m.text, h('span', { class: 'muted small' }, `${cap(m.kind)} · ${m.by}`)),
+        h('button', { type: 'button', class: 'quiet small', 'aria-label': `Edit ${m.id}`, onclick: () => editing(m) }, 'Edit'),
+        h('button', { type: 'button', class: 'quiet small', 'aria-label': `Retire ${m.id}`, onclick: () => act({ action: 'retire', id: m.id }) }, 'Retire')))
+        : h('p', { class: 'muted small' }, 'Nothing saved yet. Add the first fact below, or bring in what another AI already knows with Import.'));
+      if (panel === 'history') drawHistory();
+    };
+    const drawHistory = () => { const old = view.room.memory.retired;
+      fill(extra, h('h3', {}, 'History'), old.length ? [h('p', { class: 'muted small' }, 'Retired and replaced entries, newest first. Put back restores one. If another entry replaced it, that newer one is retired instead.'),
+        h('div', { class: 'stack memlist' }, old.map((m) => h('div', { class: 'memrow' }, h('span', { class: 'bid' }, m.id), h('span', { class: 'grow btitle' }, m.text, h('span', { class: 'muted small' }, `${cap(m.kind)} · ${m.by} · ${m.replaced_by ? 'replaced by ' + m.replaced_by : 'retired'} ${ago(m.retired_at)}`)),
+          h('button', { type: 'button', class: 'quiet small', 'aria-label': `Put back ${m.id}`, onclick: () => act({ action: 'restore', id: m.id }) }, 'Put back'))))] : h('p', { class: 'muted small' }, 'Nothing has been retired or replaced yet.')); };
+    const drawImport = () => {
+      const area = h('textarea', { rows: 8, maxlength: 60000, 'aria-label': 'Memory to import', placeholder: '- One fact per line\n- Headings like "Decisions" or "Preferences" set the kind of the lines under them' });
+      const note = h('p', { class: 'muted small', role: 'status' });
+      fill(extra, h('h3', {}, 'Import'), h('p', { class: 'muted small' }, 'Bring in what another AI already knows. In that AI\'s own app, ask it: "List what you remember about this project as short bullet points." Paste the answer here. Each line becomes one entry, and anything already saved is skipped.'),
+        area, note, h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: async () => { if (!area.value.trim()) return; const r = await act({ action: 'import', text: area.value });
+          if (r) { note.textContent = `Added ${r.imported.added}. ${r.imported.skipped ? `Skipped ${r.imported.skipped} (already saved${r.imported.full ? ', or the memory is full' : ''}).` : ''}`; area.value = ''; } } }, 'Import')));
+      area.focus();
+    };
+    const show = (which) => { panel = panel === which ? null : which; if (!panel) return fill(extra); (panel === 'history' ? drawHistory : drawImport)(); };
+    const exportText = async () => (await api('GET', `/api/rooms/${roomId}/memory/export`));
+    dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
+      e.preventDefault();
+      const r = await act({ action: 'add', text: text.value, kind: kind.value, ...(replacing ? { replaces: replacing.id } : {}) });
+      if (r) editing(null);
+    } }, h('h2', {}, 'Room memory'),
+    h('p', { class: 'muted small' }, 'Short facts and decisions that belong to this room. Every AI assistant is handed them when it joins, whichever company it is from, so a new one starts where the others left off. You and the AI assistants can add to it. AIs treat it as information, not orders.'),
+    given, list, h('div', { class: 'row' }, kind, text), msg,
+    h('div', { class: 'row wraprow' }, saveBtn,
+      h('button', { type: 'button', onclick: () => show('history') }, 'History'),
+      h('button', { type: 'button', onclick: () => show('import') }, 'Import'),
+      h('button', { type: 'button', onclick: async () => { msg.textContent = ''; try { const f = await exportText(); const a = h('a', { href: URL.createObjectURL(new Blob([f.text], { type: 'text/markdown' })), download: f.name }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch (ex) { msg.textContent = ex.message; } } }, 'Download AGENTS.md'),
+      h('button', { type: 'button', onclick: async (e) => { msg.textContent = ''; try { const f = await exportText(); await navigator.clipboard.writeText(f.text); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy as text'; }, 1800); } catch (ex) { msg.textContent = ex.message || 'Could not copy.'; } } }, 'Copy as text'),
+      h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')),
+    h('p', { class: 'muted small' }, 'Download or copy gives you the room notes and memory as one plain file (the AGENTS.md format), which you can hand to any AI or coding tool outside 2Bot2.'),
+    extra));
+    draw(); dialog.showModal(); text.focus();
+  }
+  function boardMemoryDialog() {
     const msg = h('p', { class: 'error', role: 'alert' }), list = h('div', { class: 'stack memlist' });
     const kind = h('select', { 'aria-label': 'Kind' }, ['fact', 'decision', 'preference', 'question'].map((k) => h('option', { value: k }, k[0].toUpperCase() + k.slice(1))));
     const text = h('input', { type: 'text', maxlength: 400, required: true, placeholder: 'For example: Launch day is Monday Nov 30', 'aria-label': 'Remember' });
@@ -4726,7 +4817,7 @@ async function renderRoom(roomId, rooms, notice) {
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
   let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
   // The Work board shows when the room has anything for it: the task list (Pro, or tasks already there), Super Collab, or Pro recaps.
-  const workShown = () => pref('tasks') || Boolean(view.room.board) || (pref('recap') && isPro()); // the task list is on every plan
+  const workShown = () => pref('tasks') || Boolean(view.room.board) || Boolean(view.room.memory) || Boolean(view.room.schedules) || (pref('recap') && isPro()); // the task list is on every plan
   // Something opened from inside the Work board (a team task, the room memory, a recap) comes back to the board when it closes.
   const fromWork = (fn) => (...a) => {
     const back = workOpen; if (back && dialog.open) dialog.close();
@@ -4742,6 +4833,47 @@ async function renderRoom(roomId, rooms, notice) {
   const workToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const workDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
   const workBar = (pct, cls = '') => { const fillEl = h('i', {}); fillEl.style.width = Math.max(0, Math.min(100, pct)) + '%'; return h('div', { class: 'wbbar ' + cls, role: 'img', 'aria-label': pct + ' percent' }, fillEl); };
+  // Scheduled work (testing): a task that repeats on a clock. When it is due, 2Bot2 summons the AI and hands it the task; the answer lands in the chat.
+  // The form's boxes are made once, so a redraw of the board (something changed in the room) does not wipe what is being typed.
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const schedTime = (s) => new Date(2000, 0, 1, s.hour, s.minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const schedWhen = (s) => (s.cadence === 'daily' ? 'Every day' : s.cadence === 'weekdays' ? 'Monday to Friday' : 'Every ' + DAYS[s.dow]) + ' at ' + schedTime(s);
+  const schedLast = (s) => (!s.last_at ? null : s.last_status === 'sent' ? ['Ran ' + ago(s.last_at), 'bok'] : s.last_status === 'no_answer' ? ['No answer ' + ago(s.last_at), 'bneed'] : s.last_status === 'skipped' ? ['Skipped ' + ago(s.last_at), ''] : ['Did not run ' + ago(s.last_at), 'bneed']);
+  let schedMsg = '', schedBox = null;
+  const schedDo = async (body) => { schedMsg = ''; try { view.room.schedules = (await post(`/api/rooms/${roomId}/schedules`, body)).schedules; } catch (ex) { schedMsg = ex.message; } if (workOpen && dialog.open && document.querySelector('.workboard')) drawWork(); return !schedMsg; };
+  const schedForm = () => {
+    if (schedBox) return schedBox;
+    const text = h('input', { type: 'text', maxlength: 500, placeholder: 'For example: Post the open tasks and what is late', 'aria-label': 'What the AI should do each time' });
+    const ai = h('select', { 'aria-label': 'Which AI does it' }), cadence = h('select', { 'aria-label': 'How often' }, [['weekdays', 'Monday to Friday'], ['daily', 'Every day'], ['weekly', 'Once a week']].map(([v, l]) => h('option', { value: v }, l)));
+    const dow = h('select', { 'aria-label': 'Which day', hidden: true }, DAYS.map((d, i) => h('option', { value: i, ...(i === 1 ? { selected: true } : {}) }, d)));
+    const time = h('input', { type: 'time', value: '09:00', required: true, 'aria-label': 'Time of day' });
+    cadence.addEventListener('change', () => { dow.hidden = cadence.value !== 'weekly'; });
+    const form = h('form', { class: 'schedadd', onsubmit: async (e) => {
+      e.preventDefault(); if (!text.value.trim() || !ai.value) return;
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (await schedDo({ action: 'create', text: text.value, ai: ai.value, cadence: cadence.value, dow: Number(dow.value), time: time.value, tz })) text.value = '';
+    } }, text, h('div', { class: 'row wraprow' }, ai, cadence, dow, time, h('button', { class: 'primary' }, 'Schedule')));
+    schedBox = { form, ai };
+    return schedBox;
+  };
+  const schedSection = () => {
+    const sc = view.room.schedules; if (!sc) return null;
+    const mine = listed().filter((a) => a.state !== 'awaiting_first_contact'), box = schedForm();
+    const keep = box.ai.value; fill(box.ai, mine.map((a) => h('option', { value: a.id }, a.label))); if (mine.some((a) => a.id === keep)) box.ai.value = keep;
+    const row = (s) => { const last = schedLast(s);
+      return h('div', { class: 'schedrow' + (s.on ? '' : ' off') },
+        h('div', { class: 'grow' }, h('div', { class: 'wraptext' }, s.text), h('div', { class: 'muted small' }, `${s.ai_name || 'An AI that was removed'} · ${schedWhen(s)}${s.on && s.next_at ? ' · next ' + new Date(s.next_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : s.on ? '' : ' · switched off'}${s.mine ? '' : ' · set up by ' + (s.by || 'someone')}`),
+          last ? h('span', { class: 'bchip ' + last[1], title: s.last_detail || '' }, last[0]) : null, s.last_detail && s.last_status !== 'sent' ? h('div', { class: 'muted small' }, s.last_detail) : null),
+        s.mine ? h('button', { type: 'button', class: 'small', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Running…'; schedDo({ action: 'run', id: s.id }); } }, 'Run now') : null,
+        s.mine ? h('button', { type: 'button', class: 'small', onclick: () => schedDo({ action: 'update', id: s.id, on: !s.on }) }, s.on ? 'Switch off' : 'Switch on') : null,
+        s.mine || view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove scheduled task', title: 'Remove', onclick: () => schedDo({ action: 'remove', id: s.id }) }, '×') : null); };
+    return h('div', { class: 'stack wbsched' }, h('h3', {}, 'Scheduled work ', h('span', { class: 'bchip' }, 'Testing')),
+      h('p', { class: 'muted small' }, 'A task that repeats on a clock. When it is due, 2Bot2 summons your AI into this room and hands it the task, and the answer lands in the chat, even if you are away. Each run uses AI replies like any other message.'),
+      sc.items.length ? h('div', { class: 'schedlist' }, sc.items.map(row)) : null,
+      sc.items.length >= sc.limit ? h('p', { class: 'muted small' }, `A room holds ${sc.limit} scheduled tasks. Remove one to add another.`)
+        : mine.length ? box.form : h('p', { class: 'muted small' }, 'Set up an AI first (Your AIs), then you can give it scheduled work here.'),
+      schedMsg ? h('p', { class: 'error', role: 'alert' }, schedMsg) : null);
+  };
   function drawWork() {
     const can = true, today = workToday(); // every plan can edit tasks; recaps stay Pro
     const tasks = (view.room.tasks || []).map((t) => ({ ...t, late: Boolean(t.due && !t.done && t.due < today) }));
@@ -4837,8 +4969,9 @@ async function renderRoom(roomId, rooms, notice) {
         team.length ? h('p', { class: 'muted small' }, 'AI team tasks move along by themselves. Click one to confirm its plan, check a result or step in.') : null,
         b && going >= b.limits.team_tasks ? h('p', { class: 'muted small' }, b.limits.team_tasks === 1 ? 'Free runs one AI team task at a time. Plus and Pro run five.' : 'Five AI team tasks are running. Finish or remove one to start another.') : null),
       // The room's other shared tools live here too: the room memory (Super Collab) and the recap history.
-      b ? h('div', { class: 'stack' }, h('h3', {}, 'Room memory'),
-        h('button', { type: 'button', class: 'brow memopen', onclick: fromWork(memoryDialog) }, h('span', { class: 'grow' }, 'Facts and decisions every AI is given when it joins'), h('span', { class: 'bchip' }, `${(b.memory || []).length} saved`))) : null,
+      schedSection(),
+      b || view.room.memory ? h('div', { class: 'stack' }, h('h3', {}, 'Room memory'),
+        h('button', { type: 'button', class: 'brow memopen', onclick: fromWork(memoryDialog) }, h('span', { class: 'grow' }, 'Facts and decisions every AI is given when it joins'), h('span', { class: 'bchip' }, `${(view.room.memory ? view.room.memory.entries : b.memory || []).length} saved`))) : null,
       b?.smart_roles ? h('div', { class: 'stack wbsmart' }, h('div', { class: 'row spread' }, h('h3', {}, 'Smart Roles ', h('span', { class: 'bchip ' + (b.smart_roles.on ? 'bok' : '') }, b.smart_roles.on ? 'On' : 'Off: only keeping the record')),
           h('button', { type: 'button', class: 'small', onclick: fromWork(() => smartResultsDialog()) }, 'Results by model')),
         b.smart_roles.team.length ? h('div', { class: 'wbsmartteam' }, b.smart_roles.team.map((t) => h('div', { class: 'wbsmartai' }, h('strong', {}, t.ai), h('span', { class: 'muted small' }, t.model ? t.model + (t.model_source === 'self' ? ' (self-reported)' : '') : 'model not reported yet'),

@@ -283,6 +283,14 @@ export function openDb(dataDir) {
   addCol('plugin_connections', 'writes', 'INTEGER'); // 1 when the owner lets AIs ask to make changes with this app; 0 means reading only
   db.exec("UPDATE plugin_connections SET writes = CASE WHEN plugin = 'shopify' THEN 0 ELSE 1 END WHERE writes IS NULL"); // apps connected before the switch existed keep working as they did
   addCol('plugin_actions', 'ai_conn', 'TEXT'); // which AI asked, so it can be told what the owner decided
+  // Room memory: how many entries an AI was handed, and when (shown to people as proof the memory was delivered).
+  addCol('presence', 'mem_given', 'INTEGER'); addCol('presence', 'mem_given_at', 'INTEGER');
+  // Scheduled room work (see schedules.js): a task that repeats on a clock, handed to one AI each time it is due.
+  db.exec(`CREATE TABLE IF NOT EXISTS room_schedules (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, user_id TEXT NOT NULL, by_name TEXT, conn_id TEXT NOT NULL, text TEXT NOT NULL,
+             cadence TEXT NOT NULL, dow INTEGER, hour INTEGER NOT NULL, minute INTEGER NOT NULL, tz TEXT NOT NULL, next_run INTEGER NOT NULL, last_run INTEGER, last_status TEXT, last_detail TEXT,
+             enabled INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS room_schedules_due ON room_schedules (enabled, next_run);
+           CREATE INDEX IF NOT EXISTS room_schedules_room ON room_schedules (room_id);`);
   return {
     get: (sql, ...p) => prep(sql).get(...p),
     all: (sql, ...p) => prep(sql).all(...p),

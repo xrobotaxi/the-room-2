@@ -92,6 +92,11 @@ export function createApp(options = {}) {
     voiceEmails: String(options.voiceEmails ?? process.env.VOICE_TEST_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // The servers a browser asks for its own public address so two people can reach each other. VOICE_ICE (JSON) replaces the list, for example to add a relay.
     voiceIce: options.voiceIce ?? (() => { try { const v = JSON.parse(process.env.VOICE_ICE || ''); if (Array.isArray(v)) return v; } catch { /* use the default */ } return [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }]; })(),
+    // Room memory and scheduled room work: off | preview | on. "preview" = the owner, accounts opened for testing on the Accounts page, and PREVIEW_EMAILS.
+    roomMemory: String(options.roomMemory ?? process.env.ROOM_MEMORY ?? 'preview').toLowerCase(),
+    roomSchedules: String(options.roomSchedules ?? process.env.ROOM_SCHEDULES ?? 'preview').toLowerCase(),
+    scheduleJoinWaitMs: options.scheduleJoinWaitMs ?? 120_000, // how long a scheduled run waits for its AI to answer the summon
+    schedulePollMs: options.schedulePollMs ?? 2_000,
     previewEmails: String(options.previewEmails ?? process.env.PREVIEW_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean), // accounts that see features still being tested
     adminEmails: String(options.adminEmails ?? process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),

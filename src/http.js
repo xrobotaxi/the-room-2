@@ -328,7 +328,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u) } : null);
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), inbox: core.inboxOn(u) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -417,6 +417,12 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'rename')) return send(res, 200, core.renameRoom(user, parts[1], (await readJson(req)).name));
     if (is('POST', 'trophy')) return send(res, 200, core.addTrophy(user, (await readJson(req)).id));
     if (is('POST', 'prefs')) return send(res, 200, core.setPrefs(user, await readJson(req)));
+    // Room memory and scheduled room work (being tried on the owner's accounts first; everyone else gets a plain 404).
+    if (is('GET', 'rooms', '*', 'memory')) return send(res, 200, core.memoryView(user, parts[1]));
+    if (is('POST', 'rooms', '*', 'memory')) return send(res, 200, core.memoryAct(user, parts[1], await readJson(req)));
+    if (is('GET', 'rooms', '*', 'memory', 'export')) return send(res, 200, core.memoryExport(user, parts[1]));
+    if (is('POST', 'rooms', '*', 'schedules')) return send(res, 200, await core.scheduleAct(user, parts[1], await readJson(req)));
+    if (is('GET', 'inbox')) return send(res, 200, core.inbox(user));
     if (is('GET', 'rooms', '*', 'notes', 'history')) return send(res, 200, core.notesHistory(user, parts[1]));
     if (is('POST', 'push', 'register')) return send(res, 200, core.registerPush(user, (await readJson(req)).token));
     if (is('POST', 'push', 'badge')) { const b = await readJson(req); return send(res, 200, core.setBadge(user, b.token, b.count)); }
