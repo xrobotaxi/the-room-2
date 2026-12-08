@@ -4277,6 +4277,9 @@ async function renderRoom(roomId, rooms, notice) {
     stopDictation(); // sending ends dictation, and late speech results must not refill the box
     if (!text && !staged.length) return;
     if (staged.length) { const files = staged.splice(0); drawStaged(); box.value = ''; grow(); return sendFiles(files, text); }
+    // A saved or improved prompt with a blank still in it: stop once, so it is not sent unfilled by accident. Pressing Send again sends it as it is.
+    if (blankGuard && BLANK.test(text)) { blankGuard = false; err.textContent = `There is still a blank to fill in: ${BLANK.exec(text)[0]}. Type over it, or press Send again to send it as it is.`; selectBlank(); return; }
+    blankGuard = false; promptBar.hidden = true;
     err.textContent = '';
     if (document.body.classList.contains('future')) launchFx();
     try { box.value = ''; grow(); addMessage((await post(`/api/rooms/${roomId}/messages`, { text, client_msg_id: crypto.randomUUID(), ...(sharpOn() && !view.room.sharpen ? { sharpen: true } : {}) })).message); try { ghostAnswer(text); } catch {} }
@@ -4415,11 +4418,67 @@ async function renderRoom(roomId, rooms, notice) {
       await uploadFiles([new File([blob], top + '.zip', { type: 'application/zip' })]);
     } catch (ex) { err.textContent = ex.message; }
   });
+  const PROMPT_ICONS = { spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>', save: '<path d="M6 4h12v16l-6-4-6 4z"/>' };
+  const promptIcon = (k) => { const s = h('span', { class: 'bi', 'aria-hidden': 'true' }); s.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + PROMPT_ICONS[k] + '</svg>'; return s; };
+  const menuDo = (icon, label, fn) => h('button', { type: 'button', class: 'menuitem', onclick: () => { menu.classList.remove('open'); fn(); } }, promptIcon(icon), h('span', {}, label));
+  // Prompt tools (testing). Improve my prompt rewrites what is in the message box; nothing is sent until you press Send, and Undo puts your own words back.
+  const BLANK = /\[[^\]\n]{1,40}\](?!\()/;
+  let blankGuard = false, improving = false;
+  const promptBar = h('div', { class: 'promptbar', hidden: true });
+  const selectBlank = () => { const m = BLANK.exec(box.value); box.focus(); if (m) box.setSelectionRange(m.index, m.index + m[0].length); };
+  const putInBox = (text) => { box.value = text; grow(); blankGuard = BLANK.test(text); selectBlank(); };
+  async function improveBox() {
+    const before = box.value.trim();
+    if (improving) return;
+    if (before.length < 3) { err.textContent = 'Type your message first, then press Improve my prompt.'; box.focus(); return; }
+    improving = true; err.textContent = ''; promptBar.hidden = false; fill(promptBar, h('span', { class: 'muted small', role: 'status' }, 'Improving your prompt…'));
+    try {
+      const r = await post(`/api/rooms/${roomId}/improve`, { text: before });
+      putInBox(r.text);
+      fill(promptBar, h('span', { class: 'muted small', role: 'status' }, 'Your prompt was rewritten. Edit it if you like, then press Send. ' + (r.counted || '')),
+        h('button', { type: 'button', class: 'small', onclick: () => { box.value = before; grow(); blankGuard = false; promptBar.hidden = true; box.focus(); } }, 'Undo'),
+        h('button', { type: 'button', class: 'small', onclick: () => promptsDialog(true) }, 'Save this prompt'),
+        h('button', { type: 'button', class: 'quiet small', 'aria-label': 'Hide', onclick: () => { promptBar.hidden = true; } }, '×'));
+    } catch (ex) { promptBar.hidden = true; err.textContent = ex.message; }
+    improving = false;
+  }
+  // My prompts: your own saved prompts. Use puts one in the message box. Square brackets like [business name] are blanks to fill in each time.
+  async function promptsDialog(saving) {
+    const msg = h('p', { class: 'error', role: 'alert' }), list = h('div', { class: 'stack promptlist' }), formSlot = h('div', {});
+    let data = { prompts: [], limit: 50 };
+    const act = async (body) => { msg.textContent = ''; try { data = await post('/api/prompts', body); draw(); return true; } catch (ex) { msg.textContent = ex.message; return false; } };
+    const form = (p, text) => {
+      const name = h('input', { type: 'text', maxlength: 60, required: true, placeholder: 'Name, for example: Build a website', 'aria-label': 'Prompt name', value: p ? p.name : '' });
+      const body = h('textarea', { rows: 7, maxlength: 8000, required: true, 'aria-label': 'Prompt', placeholder: 'The prompt. Put anything that changes each time in square brackets, like [business name].' });
+      body.value = p ? p.text : text || '';
+      fill(formSlot, h('form', { class: 'stack promptform', onsubmit: async (e) => { e.preventDefault(); if (await act(p ? { action: 'update', id: p.id, name: name.value, text: body.value } : { action: 'create', name: name.value, text: body.value })) fill(formSlot); } },
+        h('h3', {}, p ? 'Edit prompt' : 'Save a prompt'), name, body, h('p', { class: 'muted small' }, 'Tip: square brackets are blanks. When you use the prompt, the first blank is selected so you can type over it.'),
+        h('div', { class: 'row' }, h('button', { class: 'primary' }, p ? 'Save changes' : 'Save prompt'), h('button', { type: 'button', onclick: () => fill(formSlot) }, 'Cancel'))));
+      name.focus();
+    };
+    const use = (p) => { post('/api/prompts', { action: 'used', id: p.id }).catch(() => {}); dialog.close(); putInBox(p.text); promptBar.hidden = true; };
+    const draw = () => fill(list, data.prompts.length ? data.prompts.map((p) => h('div', { class: 'promptrow' },
+      h('div', { class: 'grow' }, h('strong', {}, p.name), h('div', { class: 'muted small promptpeek' }, p.text.length > 160 ? p.text.slice(0, 160) + '…' : p.text)),
+      h('button', { type: 'button', class: 'small primary', onclick: () => use(p) }, 'Use'),
+      h('button', { type: 'button', class: 'small', onclick: () => form(p) }, 'Edit'),
+      h('button', { type: 'button', class: 'quiet taskx', 'aria-label': `Remove ${p.name}`, title: 'Remove', onclick: () => act({ action: 'remove', id: p.id }) }, '×')))
+      : h('p', { class: 'muted small' }, 'No saved prompts yet. When you write a prompt that works well, save it here and use it again in any room.'));
+    dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'My prompts'),
+      h('p', { class: 'muted small' }, 'Prompts you saved to use again. They are yours alone and follow you into every room. Use puts one in the message box, ready to edit and send.'),
+      list, msg, formSlot,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => form(null, box.value.trim()) }, box.value.trim() ? 'Save what is in the message box' : 'New prompt'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
+    dialog.showModal();
+    try { data = await api('GET', '/api/prompts'); } catch (ex) { msg.textContent = ex.message; }
+    draw();
+    if (saving) { if (box.value.trim().length < 3) msg.textContent = 'Type or improve a prompt in the message box first, then save it. Or write one here.'; form(null, box.value.trim()); }
+  }
   const menuItem = (icon, label, input) => h('button', { type: 'button', class: 'menuitem', onclick: () => input.click() }, btnIcon(icon), h('span', {}, label));
   const menu = h('div', { class: 'attachmenu', role: 'menu' },
     menuItem('photo', 'Photo', photoInput), menuItem('file', 'File', fileInput),
-    'webkitdirectory' in document.createElement('input') && !/iPhone|iPad/.test(navigator.userAgent) ? menuItem('folder', 'Folder', folderInput) : null);
-  const plus = h('button', { type: 'button', class: 'plus', 'aria-label': 'Add a picture, file, or folder', 'aria-haspopup': 'menu', title: 'Add', onclick: (e) => { e.stopPropagation(); menu.classList.toggle('open'); } });
+    'webkitdirectory' in document.createElement('input') && !/iPhone|iPad/.test(navigator.userAgent) ? menuItem('folder', 'Folder', folderInput) : null,
+    ...(state.user.prompts ? [h('div', { class: 'menusep', role: 'separator' }),
+      menuDo('spark', 'Improve my prompt', () => improveBox()), menuDo('book', 'My prompts', () => promptsDialog()), menuDo('save', 'Save this prompt', () => promptsDialog(true))] : []));
+  const plus = h('button', { type: 'button', class: 'plus', 'aria-label': state.user.prompts ? 'Add a file, improve your prompt, or open saved prompts' : 'Add a picture, file, or folder', 'aria-haspopup': 'menu', title: 'Add', onclick: (e) => { e.stopPropagation(); menu.classList.toggle('open'); } });
   plus.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + BTN_ICONS.plus + '</svg>';
   const plusWrap = h('div', { class: 'pluswrap' }, plus, menu, photoInput, fileInput, folderInput);
   document.addEventListener('click', () => menu.classList.remove('open'));
@@ -5317,7 +5376,7 @@ async function renderRoom(roomId, rooms, notice) {
       themeSlot,
       list,
       needSlot,
-      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), quietSlot, dimBar),
+      h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), promptBar, quietSlot, dimBar),
     side));
   if (packOn()) { n2draw(); if (switched) signOn(); if (entered) { cruiseIntro(view); cityLight(Math.min(25, view.messages.length)); } }
   if (horrorOn() && !horrorFx() && !dialog.open) setTimeout(horrorConsent, 400); // chose the theme before the effects existed: ask now

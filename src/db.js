@@ -285,6 +285,9 @@ export function openDb(dataDir) {
   addCol('plugin_actions', 'ai_conn', 'TEXT'); // which AI asked, so it can be told what the owner decided
   // Room memory: how many entries an AI was handed, and when (shown to people as proof the memory was delivered).
   addCol('presence', 'mem_given', 'INTEGER'); addCol('presence', 'mem_given_at', 'INTEGER');
+  // Saved prompts: a person's own library of prompts to reuse, kept on their account.
+  db.exec(`CREATE TABLE IF NOT EXISTS saved_prompts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0);
+           CREATE INDEX IF NOT EXISTS saved_prompts_user ON saved_prompts (user_id, updated);`);
   // Scheduled room work (see schedules.js): a task that repeats on a clock, handed to one AI each time it is due.
   db.exec(`CREATE TABLE IF NOT EXISTS room_schedules (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, user_id TEXT NOT NULL, by_name TEXT, conn_id TEXT NOT NULL, text TEXT NOT NULL,
              cadence TEXT NOT NULL, dow INTEGER, hour INTEGER NOT NULL, minute INTEGER NOT NULL, tz TEXT NOT NULL, next_run INTEGER NOT NULL, last_run INTEGER, last_status TEXT, last_detail TEXT,
