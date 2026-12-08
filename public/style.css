@@ -1736,7 +1736,8 @@ body:not(.matrix) .mxopbtn, body:not(.matrix) .mxop { display: none; }
 .obadge { position: absolute; right: -4px; bottom: -4px; width: 17px; height: 17px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 10px/1 var(--font, system-ui), sans-serif; font-style: normal; color: #fff; background: var(--oc, #888); border: 2px solid var(--bg, #111); box-sizing: border-box; text-shadow: 0 0 2px rgba(0, 0, 0, .6); }
 .msg .who .ownr { margin-left: 6px; font-weight: 500; font-size: .82em; opacity: .75; color: var(--pc); }
 .owngroup + .owngroup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line, rgba(128, 128, 128, .25)); }
-.ownbots { margin: 4px 0 0 18px; padding-left: 10px; border-left: 2px solid rgba(128, 128, 128, .3); }
+.ownbots { margin: 4px 0 0; }
+.ownbots.shared { margin-left: 18px; padding-left: 10px; border-left: 2px solid rgba(128, 128, 128, .3); } /* the line and indent only when another person has brought their own AIs */
 .ownbots.loose { margin-top: 8px; }
 
 /* ---- Room 666: escalation and the ending (public/h666fx.js) ---- */
