@@ -15,7 +15,7 @@ export function createMusicKit(cfg) {
     if (hit && hit.exp > now + 600_000) return hit.value;
     const iat = Math.floor(now / 1000), exp = iat + TTL_S;
     const head = b64u(JSON.stringify({ alg: 'ES256', kid: cfg.musicKitKeyId, typ: 'JWT' }));
-    const body = b64u(JSON.stringify({ iss: cfg.appleTeamId, iat, exp, origin: [origin] }));
+    const body = b64u(JSON.stringify({ iss: cfg.appleTeamId, iat, exp }));
     const sig = crypto.sign('sha256', Buffer.from(head + '.' + body), { key: pem(), dsaEncoding: 'ieee-p1363' });
     const value = head + '.' + body + '.' + b64u(sig);
     cache.set(origin, { value, exp: exp * 1000 });
