@@ -19,6 +19,15 @@ const dashed = (id) => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}
 async function fake(url, opts = {}) {
   const u = new URL(url), m = opts.method || 'POST', hd = opts.headers || {}, p = u.pathname;
   calls.push({ host: u.host, path: p + u.search, method: m, body: opts.body, headers: hd });
+  if (u.host === 'huggingface.co') {
+    if (p === '/api/models') return ok([{ id: 'MiniMaxAI/MiniMax-M3', likes: 5, downloads: 99, pipeline_tag: 'text-generation', tags: ['region:us', 'license:mit', 'chat'] }]);
+    if (p === '/api/models/MiniMaxAI/MiniMax-M3') return ok({ id: 'MiniMaxAI/MiniMax-M3', pipeline_tag: 'text-generation', downloads: 99, likes: 5, tags: ['license:mit'], lastModified: '2026-12-01' });
+    if (p === '/MiniMaxAI/MiniMax-M3/raw/main/README.md') return ok('# MiniMax M3\nA chat model.');
+    if (p === '/api/datasets') return ok([{ id: 'acme/weather', likes: 1, downloads: 7, tags: [] }]);
+    if (p === '/api/spaces') return ok([{ id: 'acme/transcribe', likes: 3, sdk: 'gradio', tags: [] }]);
+    if (p === '/api/papers/search') return ok([{ paper: { id: '2307.11978', title: 'A paper', summary: 'About things', upvotes: 2 } }]);
+    return no(404);
+  }
   if (u.host === 'api.figma.com') {
     if (hd['x-figma-token'] !== FIG) return no(403);
     if (!p.startsWith('/v1/files/FILEKEY12345') && !p.startsWith('/v1/images/FILEKEY12345')) return no(404);
@@ -256,6 +265,21 @@ test('Linear: one team; issues are read; an issue from another team is refused; 
   assert.equal(sent('api.linear.app', (c) => c.body.includes('mutation')), 2);
   assert.ok(calls.filter((c) => c.host === 'api.linear.app' && c.body.includes('issueCreate')).every((c) => JSON.parse(c.body).variables.i.teamId === 'team-1'));
   await noSecrets(me, room, LIN);
+});
+
+test('Hugging Face: public Hub only; searches and a model card are read; nothing to sign in to and nothing that changes anything', async () => {
+  const { run } = await setUp('huggingface', {});
+  const m = (await run('search_models', { query: 'minimax', task: 'text-generation' })).body.result.results[0];
+  assert.equal(m.name, 'MiniMaxAI/MiniMax-M3'); assert.ok(!m.tags.some((t) => t.startsWith('license:') || t.startsWith('region:')));
+  assert.ok(calls.some((c) => c.host === 'huggingface.co' && c.path.includes('pipeline_tag=text-generation')));
+  assert.equal((await run('search_datasets', { query: 'weather' })).body.result.results[0].name, 'acme/weather');
+  assert.equal((await run('search_spaces', { query: 'transcribe' })).body.result.results[0].sdk, 'gradio');
+  assert.equal((await run('search_papers', { query: 'vision' })).body.result.results[0].title, 'A paper');
+  const g = (await run('get_model', { name: 'https://huggingface.co/MiniMaxAI/MiniMax-M3' })).body.result;
+  assert.equal(g.license, 'mit'); assert.match(g.description, /chat model/);
+  assert.equal((await run('get_model', { name: '../../etc/passwd' })).status, 400);
+  assert.equal((await run('search_models', { query: '' })).status, 400);
+  assert.ok(calls.filter((c) => c.host === 'huggingface.co').every((c) => c.method === 'GET' && !c.headers.authorization), 'only reads, no sign-in sent');
 });
 
 test('Slack: one channel; messages and a thread are read; posting waits for the owner and only ever goes to that channel', async () => {

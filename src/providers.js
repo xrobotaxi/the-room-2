@@ -605,6 +605,14 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): one Hugging Face token reaches many open models through its router. Not yet tried with a real token.
+  api_huggingface: {
+    name: 'API Hugging Face', vendor: 'API key, no memory', agent: 'API Hugging Face', group: 'api', pair: 'huggingface', tester: true,
+    api: { vendor: 'huggingface' },
+    setup: () => [{ title: 'Paste your Hugging Face token', detail: 'Make a token at huggingface.co/settings/tokens with permission to call Inference Providers. This AI starts with no memory of you. You choose which model it is.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`). MiniMax Code (desktop app): Plugins · Skills > Manage > MCP > Add server. Not yet confirmed to join a room.
   minimax: {
     name: 'MiniMax', vendor: 'MiniMax', agent: 'MiniMax', tester: true,

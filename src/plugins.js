@@ -328,7 +328,7 @@ const HIGGSFIELD = {
 };
 const MORE = moreApps({ callApp, fail, one, text, PluginError });
 Object.assign(PLUGINS, { folder: MORE.apps.folder, github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, figma: MORE.apps.figma, shopify: MORE.apps.shopify, notion: MORE.apps.notion,
-  airtable: MORE.apps.airtable, linear: MORE.apps.linear, slack: MORE.apps.slack, dropbox: MORE.apps.dropbox, etsy: MORE.apps.etsy, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
+  airtable: MORE.apps.airtable, linear: MORE.apps.linear, slack: MORE.apps.slack, dropbox: MORE.apps.dropbox, etsy: MORE.apps.etsy, huggingface: MORE.apps.huggingface, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
 
 export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps = {}, publicUrl = () => '' }) {
   // The tables are made in db.js.

@@ -39,6 +39,12 @@ export const API_VENDORS = {
     headers: bearer, defaultModel: 'kimi-k3', keyUrl: 'https://platform.kimi.ai/console/api-keys',
     note: 'Use a key from the international platform (platform.kimi.ai).',
   },
+  huggingface: {
+    name: 'Hugging Face', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://huggingface.co/api/whoami-v2', chatUrl: 'https://router.huggingface.co/v1/chat/completions',
+    headers: bearer, defaultModel: 'openai/gpt-oss-120b', keyUrl: 'https://huggingface.co/settings/tokens',
+    note: 'Make a token with permission to call Inference Providers. The model name is the Hub name, for example Qwen/Qwen3-235B-A22B or deepseek-ai/DeepSeek-V3-0324. Hugging Face bills the models\' hosts through your account.',
+  },
   alibaba: {
     name: 'Alibaba Cloud', style: 'openai', maxParam: 'max_tokens',
     checkUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models',
@@ -48,12 +54,12 @@ export const API_VENDORS = {
   },
 };
 
-export const MODEL_RE = /^[A-Za-z0-9._:-]{1,60}$/;
+export const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
 export const KEY_RE = /^[\x21-\x7e]{20,300}$/; // visible characters only, no spaces
 
 // Error text from a vendor can echo part of a key. Never pass that on.
 export const redact = (s) => String(s || '')
-  .replace(/\b(?:sk|xai|AIza)[A-Za-z0-9_\-*.]{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 160);
+  .replace(/\b(?:sk|xai|AIza|hf_)[A-Za-z0-9_\-*.]{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 160);
 
 const HISTORY_CHARS = 12_000;
 

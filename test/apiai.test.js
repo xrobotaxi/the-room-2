@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { API_VENDORS, buildMessages, chatRequest, parseChat, errorNote, redact } from '../src/apiai.js';
+import { API_VENDORS, MODEL_RE, buildMessages, chatRequest, parseChat, errorNote, redact } from '../src/apiai.js';
 
 const hist = [
   { from: 'Edward', kind: 'human', text: 'Hi all' },
@@ -49,4 +49,13 @@ test('API assistants: replies are read from each vendor shape; errors never repe
   assert.ok(!note.includes('abcdefghijklmnop'), note);
   assert.ok(!redact('xai-SECRETSECRET123 and AIzaSyABCDEFGH').includes('SECRETSECRET'));
   assert.ok(/did not accept/.test(errorNote(API_VENDORS.anthropic, 401, '{}')));
+});
+
+test('API assistants: Hugging Face takes owner/name model names, uses its router, and a token is never repeated', () => {
+  const v = API_VENDORS.huggingface;
+  assert.equal(v.chatUrl, 'https://router.huggingface.co/v1/chat/completions');
+  assert.ok(MODEL_RE.test(v.defaultModel) && MODEL_RE.test('Qwen/Qwen3-235B-A22B:cheapest'));
+  assert.ok(!MODEL_RE.test('a b') && !MODEL_RE.test('../x y'));
+  const token = 'hf_' + 'a'.repeat(34);
+  assert.ok(!errorNote(v, 429, JSON.stringify({ error: 'out of credit for ' + token })).includes(token));
 });

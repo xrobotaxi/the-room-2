@@ -697,9 +697,9 @@ const notePhotos = (view) => {
   if (state.user) { if (state.user.avatar_v) photos.set(state.user.id, state.user.avatar_v); else photos.delete(state.user.id); }
   for (const m of view?.members || []) { if (m.avatar_v) photos.set(m.id, m.avatar_v); else photos.delete(m.id); }
 };
-const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax']);
+const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax', 'huggingface']);
 // The API version of an AI shows the same logo as its memory version.
-const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen' };
+const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface' };
 // Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
 const mentionsMe = (text) => {
   const n = String(state.user?.name || '').trim(); if (!n || !text) return false;
@@ -3554,7 +3554,7 @@ function railTop() {
 addEventListener('resize', railTop);
 new MutationObserver(railTop).observe(app, { childList: true }); // the bar is drawn after the strip is asked for, and again on every page change
 // Each app's own mark where we have the file (public/logos/apps, from the Simple Icons set); a letter tile otherwise.
-const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify'], [/^Figma/, 'figma'], [/^Slack/, 'slack'], [/^ElevenLabs/, 'elevenlabs'], [/^Higgsfield/, 'higgsfield'], [/^Notion/, 'notion'], [/^Airtable/, 'airtable'], [/^Linear/, 'linear'], [/^Dropbox/, 'dropbox'], [/^Etsy/, 'etsy']];
+const APP_ICONS = [[/^GitHub/, 'github'], [/^ElevenLabs/, 'elevenlabs'], [/^Gmail/, 'gmail'], [/^Google Drive/, 'googledrive'], [/^Google Calendar/, 'googlecalendar'], [/^Shopify/, 'shopify'], [/^Figma/, 'figma'], [/^Slack/, 'slack'], [/^ElevenLabs/, 'elevenlabs'], [/^Higgsfield/, 'higgsfield'], [/^Notion/, 'notion'], [/^Airtable/, 'airtable'], [/^Linear/, 'linear'], [/^Dropbox/, 'dropbox'], [/^Etsy/, 'etsy'], [/^Hugging Face/, 'huggingface']];
 function appIcon(name, extra = '') {
   const hit = APP_ICONS.find(([re]) => re.test(name));
   return hit ? h('img', { class: 'appicon' + extra, src: `/logos/apps/${hit[1]}.svg`, alt: '' }) : h('span', { class: 'appicon' + extra, 'aria-hidden': 'true' }, name.slice(0, 1));
