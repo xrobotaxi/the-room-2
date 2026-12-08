@@ -2932,3 +2932,5 @@ input.optsw:disabled { cursor: default; } input.optsw:focus-visible { outline: 2
 .optflash.on { background: var(--accent); color: var(--accent-ink, #fff); } .optflash.off { background: rgba(127, 127, 127, .35); color: inherit; }
 @keyframes optflash { 0% { opacity: 0; transform: scale(.6); } 14% { opacity: 1; transform: scale(1.12); } 24% { transform: scale(1); } 72% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.92) translateY(-4px); } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.whorow .st.stlight { cursor: help; }
+.whorow .st.stlight .dot { margin-right: 0; }

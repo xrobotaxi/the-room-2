@@ -803,6 +803,14 @@ function lockIcon() {
   return el;
 }
 
+// A status light with its word. On tester accounts the word hides until you hover the light (it stays for screen readers).
+function stLine(dotCls, label) {
+  const dot = h('span', { class: 'dot ' + dotCls });
+  if (!state.user?.plugins) return h('span', { class: 'st' }, dot, label);
+  dot.title = label; dot.setAttribute('aria-label', label);
+  return h('span', { class: 'st stlight', title: label }, dot, h('span', { class: 'sr-only' }, label));
+}
+
 // A second line under each assistant: is it actually listening, and when did we last hear from it?
 function agentDetail(a) {
   if (a.api?.locked) return 'Turned off: the Free plan includes one API key. Add more API keys with Plus';
@@ -5339,7 +5347,7 @@ async function renderRoom(roomId, rooms, notice) {
       const ringing = !me && rings.some((r) => r.from === state.user.id && r.to === m.id);
       if (ringing) return h('span', { class: 'st' }, h('span', { class: 'dot away' }), 'Ringing…');
       if (inCallIds.has(m.id)) { const pe = vv.peers.find((x) => x.id === m.id); return h('span', { class: 'st' }, h('span', { class: 'dot ' + (pe?.muted ? 'away' : 'in_room') }), pe?.muted ? 'Muted' : me ? 'In the call' : callState(m.id) || 'In the call'); }
-      return h('span', { class: 'st' }, h('span', { class: 'dot in_room' + (m.role === 'owner' ? ' gem g0' : '') }), me ? 'Here now' : 'Member');
+      return stLine('in_room' + (m.role === 'owner' ? ' gem g0' : ''), me ? 'Here now' : 'Member');
     };
     const callStrip = () => (voice.room === roomId ? h('div', { class: 'callstrip' },
         h('button', { type: 'button', class: 'small' + (voice.muted ? ' primary' : ''), 'aria-pressed': String(voice.muted), onclick: voiceToggleMute }, voice.muted ? 'Unmute' : 'Mute'),
@@ -5347,7 +5355,7 @@ async function renderRoom(roomId, rooms, notice) {
         voice.err ? h('span', { class: 'small warn' }, voice.err) : null)
       : voice.busy ? h('div', { class: 'callstrip' }, h('span', { class: 'muted small' }, 'Joining the call…'))
       : voice.err ? h('div', { class: 'callstrip' }, h('span', { class: 'small warn' }, voice.err)) : null);
-    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : h('span', { class: 'st' }, h('span', { class: 'dot in_room' + hostGem(m) }), m.id === state.user.id ? 'Here now' : 'Member')),
+    const person = (m) => h('div', { class: 'whorow' + (canCall && inCallIds.has(m.id) ? ' voicerow' : ''), ...(canCall ? { 'data-voice': m.id } : {}) }, canCall ? callAv(m) : avatar(m.name, '', '', m.id), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, m.name), canCall ? personStatus(m) : stLine('in_room' + hostGem(m), m.id === state.user.id ? 'Here now' : 'Member')),
       canCall && m.id !== state.user.id && rings.some((r) => r.from === m.id && r.to === state.user.id) ? h('span', { class: 'callbtns' },
         h('button', { type: 'button', class: 'primary small', onclick: () => voiceJoin(roomId) }, 'Answer'),
         h('button', { type: 'button', class: 'quiet small', onclick: async () => { try { const r = await post(`/api/rooms/${roomId}/voice/decline`, { from: m.id }); if (view.room.voice) { view.room.voice.rings = r.rings; view.room.voice.ringsAt = Date.now(); } } catch { /* it times out anyway */ } drawSide(); } }, 'Decline')) : null),
@@ -5370,7 +5378,7 @@ async function renderRoom(roomId, rooms, notice) {
     };
     const hostGem = (m) => (m.role === 'owner' ? ' gem g0' : ''); // the host's light is the first gem
     const agent = (a, ownerName = '', ownerId = '') => h('div', { class: 'who' + (a.state === 'in_room' && a.activity === 'replying' ? ' thinking' : '') },
-      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), h('span', { class: 'st' }, h('span', { class: 'dot ' + a.state + (gemOf(a) >= 0 ? ' gem g' + gemOf(a) : '') }), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), h('span', { class: 'sub' }, agentDetail(a)))),
+      h('div', { class: 'whorow' }, ownerBadge(avatar(a.label, 'ai', a.provider), ownerName, ownerId), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, a.label, a.state === 'in_room' && leadNames().has(a.label) ? h('span', { class: 'badge leadbadge', title: 'Leads a team task' }, 'Lead') : null), stLine(a.state + (gemOf(a) >= 0 ? ' gem g' + gemOf(a) : ''), a.state === 'in_room' && a.activity ? (a.activity === 'replying' ? 'Replying...' : 'Listening') : a.state === 'available' && a.on_call ? 'On call' : LABEL[a.state])), state.user?.plugins ? null : h('span', { class: 'sub' }, agentDetail(a)))),
       nudgeButton(a, roomId), readinessStrip(a), usageBars(a));
     const mine = listed();
     roomShared = view.members.length > 1;
