@@ -4087,7 +4087,7 @@ async function renderRoom(roomId, rooms, notice) {
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), h('span', { class: 'brandname' }, hdead ? '2DEAD2' : '2Bot2')), view ? plateEl(view.room.name) : null, h('span', { class: 'tab' }, 'Rooms'), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), h('span', { class: 'brandname' }, hdead ? '2DEAD2' : '2Bot2')), view ? plateEl(view.room.name) : null, (state.user?.plugins ? null : h('span', { class: 'tab' }, 'Rooms')), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
     h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), respectMeter(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
@@ -5414,7 +5414,7 @@ async function renderRoom(roomId, rooms, notice) {
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         rosterGroups(), nudgeAll(mine, roomId), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
-      h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
+      h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), state.user?.plugins ? null : h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         // With no assistant set up to call, Summon is a plain button like the ones under it (it opens Choose assistants). It turns red once there is someone to summon.
         !ready.length ? h('button', { class: 'wide', onclick: drawChooser, title: 'Set up an assistant first, then you can summon it' }, btnIcon('bell'), 'Summon assistants') :
