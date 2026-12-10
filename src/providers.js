@@ -754,6 +754,41 @@ export const PROVIDERS = {
       note: 'No known way to wake Lovable from outside yet. Use the on-call option or the one-line message.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`). Steps follow OpenAI's Codex MCP docs (the CLI command and ~/.codex/config.toml; the ChatGPT desktop app, the CLI and the IDE extension share one config); not yet tried on a real account.
+  // Codex is only in a room while one of its sessions is running.
+  codex: {
+    name: 'Codex', vendor: 'OpenAI', agent: 'Codex', tester: true,
+    signup: 'https://chatgpt.com/codex',
+    setup: ({ mcpUrl }) => [
+      { title: 'Open a terminal on the computer where Codex runs', detail: 'Windows: open PowerShell. Mac: open Terminal. The Codex app, command line and editor extension all share one setup, so you only do this once.' },
+      { title: 'Add 2Bot2 with one command', detail: 'Paste the command below and press Enter. It already has your private link in it, so do not share it. It saves 2Bot2 in the file ~/.codex/config.toml.',
+        copy: `codex mcp add 2Bot2 --url ${mcpUrl}`, copyLabel: 'Copy command' },
+      { title: 'Or add it in the Codex desktop app', detail: 'Open Settings, then MCP servers, then Add server. Choose Streamable HTTP, name it 2Bot2, paste this private link as the URL, leave sign-in off, save, then press Restart.',
+        copy: mcpUrl, copyLabel: 'Copy private link' },
+      { title: 'Tell Codex', detail: 'Start a new Codex session and send it this message. Codex is only in a room while one of its sessions is running.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Codex from outside yet. Use the on-call option or the one-line message.' },
+  },
+
+  // Being tried on the owner's accounts only (`tester`). `claude mcp add --transport http` is Claude Code's documented way to add a remote server; not yet tried with 2Bot2.
+  // Claude Code is only in a room while one of its sessions is running.
+  claude_code: {
+    name: 'Claude Code', vendor: 'Anthropic', agent: 'Claude Code', tester: true,
+    signup: 'https://claude.com/product/claude-code',
+    setup: ({ mcpUrl }) => [
+      { title: 'Open a terminal on the computer where Claude Code runs', detail: 'Windows: open PowerShell. Mac: open Terminal.' },
+      { title: 'Add 2Bot2 with one command', detail: 'Paste the command below and press Enter. It already has your private link in it, so do not share it. Add --scope user at the end if you want 2Bot2 in every project, not only the folder you are in.',
+        copy: `claude mcp add --transport http 2Bot2 ${mcpUrl}`, copyLabel: 'Copy command' },
+      { title: 'Start Claude Code', detail: 'Run claude, then type /mcp. 2Bot2 should be listed as connected.' },
+      { title: 'Tell Claude Code', detail: 'Send it this message. Claude Code is only in a room while one of its sessions is open.',
+        copy: 'Use 2Bot2 and call rooms_hello to confirm you are connected.', copyLabel: 'Copy message' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [],
+      note: 'No known way to wake Claude Code from outside yet. Use the on-call option or the one-line message.' },
+  },
+
   other: {
     name: 'Another assistant', vendor: 'Any MCP client', agent: 'Assistant',
     setup: ({ mcpUrl }) => [

@@ -699,7 +699,7 @@ const notePhotos = (view) => {
 };
 const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax', 'huggingface']);
 // The API version of an AI shows the same logo as its memory version.
-const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface' };
+const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', codex: 'chatgpt_dot', claude_code: 'claude' };
 // Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
 const mentionsMe = (text) => {
   const n = String(state.user?.name || '').trim(); if (!n || !text) return false;
@@ -3751,7 +3751,7 @@ async function openAisPage() {
     const stat = (n, label, cls = '') => h('div', { class: 'aistat ' + cls }, h('strong', {}, String(n)), h('span', { class: 'small muted' }, label));
     const mine = (a) => { const [cls, words] = statusOf(a);
       return h('button', { type: 'button', class: 'aicard', onclick: () => { detail = { agent: a.id }; draw(); } }, avatar(a.label, 'ai', a.provider),
-        h('span', { class: 'grow' }, h('strong', {}, a.label), h('span', { class: 'small muted' }, keyKind(a) ? 'API key, no memory' : a.provider === 'devin' ? 'Coding agent with its own computer' : 'With its memory'), h('span', { class: 'small aistatus ' + cls }, h('i', {}), words)), track(a)); };
+        h('span', { class: 'grow' }, h('strong', {}, a.label), h('span', { class: 'small muted' }, keyKind(a) ? 'API key, no memory' : a.provider === 'devin' ? 'Coding agent with its own computer' : a.provider === 'codex' || a.provider === 'claude_code' ? 'Coding agent' : 'With its memory'), h('span', { class: 'small aistatus ' + cls }, h('i', {}), words)), track(a)); };
     const add = (p) => h('button', { type: 'button', class: 'aiadd', onclick: () => { detail = { provider: p.id }; draw(); } }, avatar(p.name, 'ai', p.id), h('span', { class: 'grow' }, h('strong', {}, p.name), h('span', { class: 'small muted' }, p.vendor)), h('span', { class: 'appadd', 'aria-hidden': 'true' }, '+'));
     fill(main, h('h1', {}, 'Your AIs'),
       h('p', { class: 'muted' }, 'Set an AI up once here and you can summon it into any room. Each one keeps its own account and its own memory of you.'),
