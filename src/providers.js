@@ -605,6 +605,14 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): Mistral through its API key. Not yet tried with a real key.
+  api_mistral: {
+    name: 'API Mistral', vendor: 'API key, no memory', agent: 'API Mistral', group: 'api', pair: 'mistral', tester: true,
+    api: { vendor: 'mistral' },
+    setup: () => [{ title: 'Paste your Mistral API key', detail: 'Make a key at console.mistral.ai/api-keys. This AI starts with no memory of you. The Mistral API is billed separately from Le Chat.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`): one Hugging Face token reaches many open models through its router. Not yet tried with a real token.
   api_huggingface: {
     name: 'API Hugging Face', vendor: 'API key, no memory', agent: 'API Hugging Face', group: 'api', pair: 'huggingface', tester: true,

@@ -39,6 +39,12 @@ export const API_VENDORS = {
     headers: bearer, defaultModel: 'kimi-k3', keyUrl: 'https://platform.kimi.ai/console/api-keys',
     note: 'Use a key from the international platform (platform.kimi.ai).',
   },
+  mistral: {
+    name: 'Mistral', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://api.mistral.ai/v1/models', chatUrl: 'https://api.mistral.ai/v1/chat/completions',
+    headers: bearer, defaultModel: 'mistral-small-latest', keyUrl: 'https://console.mistral.ai/api-keys',
+    note: 'Make a key in Mistral\'s console (La Plateforme). Le Chat Pro does not include API use; the API is billed separately.',
+  },
   huggingface: {
     name: 'Hugging Face', style: 'openai', maxParam: 'max_tokens',
     checkUrl: 'https://huggingface.co/api/whoami-v2', chatUrl: 'https://router.huggingface.co/v1/chat/completions',
