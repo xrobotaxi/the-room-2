@@ -45,6 +45,12 @@ export const API_VENDORS = {
     headers: bearer, defaultModel: 'mistral-small-latest', keyUrl: 'https://console.mistral.ai/api-keys',
     note: 'Make a key in Mistral\'s console (La Plateforme). Le Chat Pro does not include API use; the API is billed separately.',
   },
+  meta: {
+    name: 'Meta', style: 'openai', maxParam: 'max_tokens',
+    checkUrl: 'https://api.meta.ai/v1/models', chatUrl: 'https://api.meta.ai/v1/chat/completions',
+    headers: bearer, defaultModel: 'muse-ember-1.1', keyUrl: 'https://dev.meta.ai/',
+    note: 'Make a key in Meta\'s Model API dashboard (dev.meta.ai). The API is billed separately from the Meta AI app.',
+  },
   huggingface: {
     name: 'Hugging Face', style: 'openai', maxParam: 'max_tokens',
     checkUrl: 'https://huggingface.co/api/whoami-v2', chatUrl: 'https://router.huggingface.co/v1/chat/completions',

@@ -613,6 +613,14 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): Meta Model API (api.meta.ai/v1, OpenAI-compatible), model muse-ember-1.1. Not yet tried with a real key.
+  api_muse: {
+    name: 'API Muse Ember', vendor: 'API key, no memory', agent: 'API Muse Ember', group: 'api', pair: 'meta_muse', tester: true,
+    api: { vendor: 'meta' },
+    setup: () => [{ title: 'Paste your Meta Model API key', detail: 'Log in at dev.meta.ai with your Meta account and make an API key. This AI starts with no memory of you and uses Muse Ember 1.1. The Meta Model API is billed separately from the Meta AI app.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`): one Hugging Face token reaches many open models through its router. Not yet tried with a real token.
   api_huggingface: {
     name: 'API Hugging Face', vendor: 'API key, no memory', agent: 'API Hugging Face', group: 'api', pair: 'huggingface', tester: true,
