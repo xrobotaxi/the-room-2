@@ -3736,8 +3736,8 @@ async function openAisPage() {
         h('div', { class: 'appshead' }, avatar(p.name, 'ai', p.id), h('div', { class: 'grow' }, h('h1', {}, p.name), h('p', { class: 'muted' }, p.vendor)), h('span', { class: 'appbadge' }, 'Not added yet')),
         p.guide ? h('div', { class: 'aifacts' }, fact('What you need', p.guide.plan), fact('Where you add it', p.guide.where), p.guide.checked ? fact('Guide last checked', p.guide.checked) : null)
           : h('p', { class: 'muted' }, 'Any assistant that can use a custom connector (MCP). You get a private link to paste into it.'),
-        h('h3', {}, 'Two ways to bring it in'),
-        h('div', { class: 'aiways' },
+        p.api ? null : h('h3', {}, 'Two ways to bring it in'),
+        p.api ? h('p', { class: 'muted' }, 'Uses your own API key and starts fresh every time. The vendor bills your account.') : h('div', { class: 'aiways' },
           h('div', { class: 'aiway' }, h('strong', {}, 'With its memory'), h('p', { class: 'small muted' }, `Your own ${p.name}, the one that already knows you. You paste one private link into it, once. 2Bot2 never sees your password for it.`)),
           v ? h('div', { class: 'aiway' }, h('strong', {}, 'API key, no memory'), h('p', { class: 'small muted' }, 'Starts fresh every time. Uses your own API key, and the vendor bills your account.')) : null),
         h('p', { class: 'small muted' }, 'Nothing is created until you confirm on the next screen.'),
@@ -3747,7 +3747,9 @@ async function openAisPage() {
     // The front page: your team first, then everything you could add.
     const ready = agents.filter((a) => a.connected).length, todo = agents.length - ready;
     const have = new Set(agents.map((a) => prov(a.provider)?.pair || a.provider));
-    const more = state.providers.filter((p) => !p.pair && !have.has(p.id) && p.id !== 'other'), other = prov('other');
+    // Testers: the API-key version of an AI you already added is offered here too (it normally hides behind that AI's own setup).
+    const apiToo = state.user?.plugins ? state.providers.filter((p) => p.pair && p.api && have.has(p.pair) && !agents.some((x) => x.provider === p.id)) : [];
+    const more = [...state.providers.filter((p) => !p.pair && !have.has(p.id) && p.id !== 'other'), ...apiToo], other = prov('other');
     const stat = (n, label, cls = '') => h('div', { class: 'aistat ' + cls }, h('strong', {}, String(n)), h('span', { class: 'small muted' }, label));
     const mine = (a) => { const [cls, words] = statusOf(a);
       return h('button', { type: 'button', class: 'aicard', onclick: () => { detail = { agent: a.id }; draw(); } }, avatar(a.label, 'ai', a.provider),
