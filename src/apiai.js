@@ -75,6 +75,15 @@ export const API_VENDORS = {
     extra: { reasoning_split: true, reasoning_effort: 'low' },
     note: 'Use a pay-as-you-go API key from MiniMax\'s international platform (platform.minimax.io), not an M Plan subscription key. Other models: MiniMax-M3.1-Flash (faster) or MiniMax-M3.',
   },
+  // Manus is an agent, not a chat model: its API (open.manus.ai/docs/v2) starts a task, the task runs on Manus's side,
+  // and the answer is read back from the task's messages. `style: 'manus'` sends it through manusRun below instead of
+  // chatRequest. The "model" box holds the agent profile (lite, standard, max). Each reply uses Manus credits.
+  manus: {
+    name: 'Manus', style: 'manus',
+    checkUrl: 'https://api.manus.ai/v2/user.me', apiBase: 'https://api.manus.ai/v2/',
+    headers: (key) => ({ 'x-manus-api-key': key }), defaultModel: 'lite', keyUrl: 'https://manus.im/app#settings/developers',
+    note: 'Manus is an agent: each reply runs a Manus task, uses Manus credits and can take a minute or more. The Model box is the agent profile: lite (default, cheapest), standard or max.',
+  },
 };
 
 export const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
@@ -175,4 +184,81 @@ export function errorNote(vendor, status, text) {
   if (status === 401 || status === 403) return `${vendor.name} did not accept the key. The owner can add it again under Manage.`;
   if (status === 429) return `${vendor.name} says the key is out of credit or rate limited. ` + redact(msg);
   return `${vendor.name} returned an error (${status}). ${redact(msg)}`.trim();
+}
+
+// ---------- Manus (task-based) ----------
+const MANUS_CHARS = 16_000; // Manus takes about 5,000 tokens of text per message
+const clip = (t) => (t.length > MANUS_CHARS ? '…' + t.slice(-MANUS_CHARS) : t);
+const MANUS_ASK = '\n\nWrite your reply for the room now, as one short chat message. Do not build files, slides or websites unless someone in the room asks for one.';
+
+// The first message of a room's Manus task: who it is and the conversation so far.
+export function manusPrompt(messages) {
+  const sys = messages[0]?.role === 'system' ? messages[0].content : '';
+  const rows = messages.filter((m) => m.role !== 'system').map((m) => (m.role === 'assistant' ? 'You: ' + m.content : m.content));
+  return clip(sys + '\n\nThe room so far:\n' + rows.join('\n') + MANUS_ASK);
+}
+
+// A follow-up in the same task: only what was said since this AI last spoke.
+export function manusFollowUp(messages) {
+  const rows = messages.filter((m) => m.role !== 'system');
+  let last = -1;
+  rows.forEach((m, i) => { if (m.role === 'assistant') last = i; });
+  const fresh = rows.slice(last + 1).map((m) => m.content);
+  return clip('New in the room since your last message:\n' + (fresh.join('\n') || '(nothing new)') + MANUS_ASK);
+}
+
+// Reads one page of task.listMessages (newest first). Only events after the newest user_message belong to this turn.
+// Returns { done, status, text, error }.
+export function manusTurn(listText) {
+  let data;
+  try { data = JSON.parse(listText); } catch { return { done: false }; }
+  const events = Array.isArray(data?.messages) ? [...data.messages].reverse() : [];
+  let start = -1;
+  events.forEach((e, i) => { if (e?.type === 'user_message') start = i; });
+  const turn = events.slice(start + 1);
+  let status = null, error = null;
+  const said = [];
+  for (const e of turn) {
+    if (e?.type === 'status_update') status = e.status_update?.agent_status || status;
+    else if (e?.type === 'error_message') error = String(e.error_message?.content || e.error_message?.message || 'Manus reported an error.');
+    else if (e?.type === 'assistant_message') {
+      const a = e.assistant_message || {};
+      const text = typeof a.content === 'string' ? a.content : Array.isArray(a.content) ? a.content.map((p) => p?.text || '').join('\n') : '';
+      if (text.trim()) said.push({ text: text.trim(), result: a.delivery_kind === 'result' });
+    }
+  }
+  const results = said.filter((x) => x.result);
+  const text = (results.length ? results : said.slice(-1)).map((x) => x.text).join('\n\n').slice(0, 4000) || null;
+  return { done: status === 'stopped' || status === 'error' || status === 'waiting', status, text, error };
+}
+
+// One reply: continue the room's task if there is one, otherwise start a new one, then wait for the turn to finish.
+// `post(url, body)` and `get(url)` return { status, text }. Returns { taskId, taskUrl, text, status, error, timedOut }.
+export async function manusRun({ vendor, key, model, messages, taskId, title, post, get, sleep, maxWaitMs = 240_000, everyMs = 4_000 }) {
+  const headers = { 'content-type': 'application/json', ...vendor.headers(key) };
+  let taskUrl = null, res;
+  if (taskId) {
+    res = await post(vendor.apiBase + 'task.sendMessage', { headers, body: JSON.stringify({ task_id: taskId, message: { content: [{ type: 'text', text: manusFollowUp(messages) }] } }) });
+    if (res.status < 200 || res.status >= 300) taskId = null; // the task is gone or closed: start a fresh one
+  }
+  if (!taskId) {
+    res = await post(vendor.apiBase + 'task.create', { headers, body: JSON.stringify({
+      message: { content: [{ type: 'text', text: manusPrompt(messages) }] }, agent_profile: model, title, interactive_mode: false }) });
+    if (res.status < 200 || res.status >= 300) return { status: res.status, errorText: res.text };
+    let d = {};
+    try { d = JSON.parse(res.text); } catch { /* handled below */ }
+    if (!d.task_id) return { status: res.status, errorText: res.text };
+    taskId = d.task_id; taskUrl = typeof d.task_url === 'string' && d.task_url.startsWith('https://') ? d.task_url : null;
+  }
+  const until = Date.now() + maxWaitMs;
+  let last = { done: false };
+  while (Date.now() < until) {
+    await sleep(everyMs);
+    const r = await get(vendor.apiBase + 'task.listMessages?task_id=' + encodeURIComponent(taskId) + '&order=desc&limit=15');
+    if (r.status === 401 || r.status === 403) return { taskId, status: r.status, errorText: r.text };
+    if (r.status < 200 || r.status >= 300) continue;
+    last = manusTurn(r.text);
+    if (last.done) return { taskId, taskUrl, ...last };
+  }
+  return { taskId, taskUrl, ...last, timedOut: true };
 }

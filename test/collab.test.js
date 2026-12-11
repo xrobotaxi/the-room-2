@@ -24,7 +24,7 @@ function person() {
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), put: (u, b = {}) => call('PUT', u, b) };
 }
 async function newPerson(name, plan) {
   const p = person();
@@ -365,4 +365,38 @@ test('the final check goes to an AI that did none of the work, and nothing start
   await lead.board('done', { task: 'T1', result: 'assembled' });
   const t1 = (await ed.get(`/api/rooms/${room.id}`)).body.room.board.tasks.find((t) => t.id === 'T1');
   assert.deepEqual([t1.status, t1.verifier], ['review', 'Fresh'], 'the final check is by the AI that did no part of the work');
+});
+
+test('API Manus: a test account sets its key, and each reply in the room runs one Manus task that carries on', async () => {
+  const ed = await newPerson('ManusEd', 'plus');
+  app.cfg.previewEmails = [ed.me.email.toLowerCase()];
+  app.cfg.manusPollMs = 0; app.cfg.manusWaitMs = 3000;
+  const calls = [];
+  let turn = 0;
+  app.cfg.apiFetch = async (url, o) => {
+    calls.push(url);
+    if (url.includes('user.me')) return { status: 200, text: '{"ok":true,"user":{}}' };
+    if (url.includes('task.create')) { const b = JSON.parse(o.body); assert.equal(b.agent_profile, 'lite'); assert.match(b.message.content[0].text, /You are API Manus|API Manus/); return { status: 200, text: JSON.stringify({ ok: true, task_id: 'tk1', task_url: 'https://manus.im/app/tk1' }) }; }
+    if (url.includes('task.sendMessage')) { assert.equal(JSON.parse(o.body).task_id, 'tk1'); return { status: 200, text: '{"ok":true}' }; }
+    if (url.includes('task.listMessages')) {
+      turn += 1;
+      const events = [{ type: 'user_message', user_message: { content: 'hi' } }, { type: 'assistant_message', assistant_message: { content: `Hello from Manus ${calls.filter((c) => /create|sendMessage/.test(c)).length}`, delivery_kind: 'result' } }, { type: 'status_update', status_update: { agent_status: 'stopped' } }];
+      return { status: 200, text: JSON.stringify({ ok: true, messages: events.reverse() }) };
+    }
+    return { status: 404, text: '{}' };
+  };
+  const made = await ed.post('/api/connections', { provider: 'api_manus', label: 'API Manus' });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const id = made.body.agent.id;
+  assert.equal((await ed.put(`/api/connections/${id}/api-key`, { key: 'sk-manus-' + 'x'.repeat(30) })).status, 200);
+  const room = (await ed.post('/api/rooms', { name: 'Manus room' })).body.room;
+  assert.equal((await ed.post(`/api/rooms/${room.id}/summon`, { connection_id: id, request_id: 'mn1', stay: '60' })).status, 200);
+  const waitFor = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 40)); } return false; };
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: '@API Manus hello' });
+  assert.ok(await waitFor(async () => (await msgs(ed, room)).some((m) => /Hello from Manus 1/.test(m.text))), JSON.stringify((await msgs(ed, room)).map((m) => m.text)));
+  await ed.post(`/api/rooms/${room.id}/messages`, { text: '@API Manus what is 2+2?' });
+  assert.ok(await waitFor(async () => (await msgs(ed, room)).some((m) => /Hello from Manus 2/.test(m.text))), JSON.stringify((await msgs(ed, room)).map((m) => m.text)));
+  assert.equal(calls.filter((c) => c.includes('task.create')).length, 1, 'the second reply carries on the same task');
+  assert.ok(calls.some((c) => c.includes('task.sendMessage')));
+  app.cfg.apiFetch = null; app.cfg.previewEmails = []; app.cfg.manusPollMs = undefined; app.cfg.manusWaitMs = undefined;
 });

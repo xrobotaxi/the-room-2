@@ -697,9 +697,9 @@ const notePhotos = (view) => {
   if (state.user) { if (state.user.avatar_v) photos.set(state.user.id, state.user.avatar_v); else photos.delete(state.user.id); }
   for (const m of view?.members || []) { if (m.avatar_v) photos.set(m.id, m.avatar_v); else photos.delete(m.id); }
 };
-const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax', 'huggingface']);
+const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax', 'huggingface', 'manus', 'lovable', 'mistral']);
 // The API version of an AI shows the same logo as its memory version.
-const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', api_muse: 'meta_muse', api_minimax: 'minimax', codex: 'chatgpt_dot', claude_code: 'claude' };
+const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', api_muse: 'meta_muse', api_minimax: 'minimax', api_manus: 'manus', api_mistral: 'mistral', codex: 'chatgpt_dot', claude_code: 'claude' };
 // Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
 const mentionsMe = (text) => {
   const n = String(state.user?.name || '').trim(); if (!n || !text) return false;
