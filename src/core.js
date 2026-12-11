@@ -17,7 +17,7 @@ import { createPlugins, PluginError } from './plugins.js';
 import { createMemory, MemoryError, MEMORY_NOTE } from './memory.js';
 import { createSchedules, ScheduleError } from './schedules.js';
 import { createReader, ReadError } from './webread.js';
-import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote, bodyError, keyRejected } from './apiai.js';
+import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote, bodyError, keyRejected, manusRun } from './apiai.js';
 
 export class AppError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
@@ -602,7 +602,7 @@ export function createCore({ db, box, cfg }) {
       charge = () => { db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, NULL, ?, 1, ?)', user.id, now(), useTopup ? 1 : 0); if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', user.id); };
     } else {
       const mine = ownKeyIds(user.id).map((id) => ({ conn: db.get('SELECT * FROM connections WHERE id = ?', id), row: db.get('SELECT * FROM api_keys WHERE connection_id = ?', id) }))
-        .filter((x) => x.conn && x.row && API_VENDORS[x.row.vendor] && !keyLocked(x.conn) && !permsOf(x.conn.id).paused);
+        .filter((x) => x.conn && x.row && API_VENDORS[x.row.vendor] && API_VENDORS[x.row.vendor].style !== 'manus' && !keyLocked(x.conn) && !permsOf(x.conn.id).paused); // Manus runs tasks, not quick rewrites
       if (!mine.length) throw PROMPT_AI_NEEDED();
       const ok = mine.find((x) => { const c = apiCounts(x.conn.id); return c.hour < x.row.per_hour && c.month < x.row.per_month; });
       if (!ok) throw new AppError(429, 'key_limit', 'Your own API key AI has used its replies for now (the hourly or monthly limit you set). Raise the limit under Your AIs, or try later.');
@@ -1783,6 +1783,7 @@ export function createCore({ db, box, cfg }) {
   const apiPost = (url, opts) => (cfg.apiFetch || safePost)(url, opts, { allowPrivate: false });
   const apiRunning = new Set();
   const apiNoticed = new Map(); // connection id + kind -> last time a notice was posted
+  const manusTasks = new Map(); // connection id + room id -> the Manus task that room's API Manus carries on (a new one after a restart)
 
   const apiCounts = (connId) => ({
     hour: db.get('SELECT COUNT(*) AS n FROM api_calls WHERE connection_id = ? AND at > ?', connId, now() - 3_600_000).n,
@@ -1905,6 +1906,7 @@ export function createCore({ db, box, cfg }) {
     // Some vendors (MiniMax) answer a bad key with HTTP 200 and an error code in the body.
     const be = vendor.bodyErrors ? bodyError(res.text) : null;
     if (keyRejected(be)) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`);
+    if (vendor.style === 'manus') { let d = null; try { d = JSON.parse(res.text); } catch { /* not JSON */ } if (d?.ok === false) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`); }
     if (be) throw new AppError(502, 'unreachable', `${vendor.name} answered with an error (${be.code}). ${redact(be.msg)}`.trim());
     db.run(`INSERT INTO api_keys (connection_id, vendor, key_enc, model, per_hour, per_month, created) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(connection_id) DO UPDATE SET key_enc = excluded.key_enc, model = excluded.model, per_hour = excluded.per_hour, per_month = excluded.per_month`,
@@ -1973,6 +1975,33 @@ export function createCore({ db, box, cfg }) {
       + (!collabOn(roomId) && memoryRoom(roomId) ? MEMORY_NOTE + (memory.count(roomId) ? '\nThe room memory right now:\n' + memory.text(roomId) : '\nThe room memory is empty.') : ''));
     if (memoryRoom(roomId)) memory.given(roomId, conn.id, Math.min(memory.count(roomId), collabOn(roomId) ? 30 : 40));
     db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', conn.id, now());
+    if (vendor.style === 'manus') {
+      // Manus runs a task on its side: carry on the room's task, or start one, and wait for its answer.
+      const tk = conn.id + ':' + roomId;
+      let out;
+      try {
+        out = await manusRun({ vendor, key: box.open(row.key_enc).key, model: row.model, messages, taskId: manusTasks.get(tk), title: '2Bot2: ' + roomName,
+          post: (url, o) => apiPost(url, { ...o, timeoutMs: 60_000 }), get: (url) => (cfg.apiFetch || safeGet)(url, { headers: vendor.headers(box.open(row.key_enc).key), timeoutMs: 30_000 }, { allowPrivate: false }),
+          sleep: (ms) => new Promise((r) => setTimeout(r, cfg.manusPollMs ?? ms)), maxWaitMs: cfg.manusWaitMs });
+      } catch { return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
+      if (out.taskId) manusTasks.set(tk, out.taskId);
+      if (out.errorText !== undefined) return apiNote(conn, roomId, 'err' + out.status, errorNote(vendor, out.status, out.errorText), 600_000);
+      let text = out.text;
+      if (!text) {
+        text = out.timedOut ? 'I am still working on this in Manus. The answer will be in my owner\'s Manus task list.'
+          : out.status === 'waiting' ? 'Manus is waiting for my owner to approve a step in the Manus app before I can go on.'
+            : out.error ? `Manus could not finish: ${redact(out.error)}` : null;
+        if (!text) return;
+      }
+      for (let tries = 0; tries < 2; tries++) {
+        try { agentPost(conn, { room: roomId, text, in_reply_to: m.id }); history.push({ from: conn.label, kind: 'agent', text }); return; }
+        catch (e) {
+          if (e instanceof ToolError && /Too fast/.test(e.message)) { await new Promise((r) => setTimeout(r, cfg.agentMinGapMs + 100)); continue; }
+          return;
+        }
+      }
+      return;
+    }
     let res;
     try {
       const rq = row.supplied ? chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages, NO_THINKING[row.vendor] || {})

@@ -219,6 +219,9 @@ button.wide { width: 100%; padding: 13px 14px; border-radius: 10px; background: 
 .mark.m-devin { --m: url(/logos/devin.png); }
 .mark.m-huggingface { --m: url(/logos/huggingface.png); }
 .av .mark.m-minimax { --m: url(/logos/minimax.png); width: 72%; height: 72%; }
+.mark.m-manus { --m: url(/logos/manus.png); width: 66%; height: 66%; }
+.mark.m-lovable { --m: url(/logos/lovable.png); width: 52%; height: 52%; }
+.mark.m-mistral { --m: url(/logos/mistral.png); width: 54%; height: 54%; }
 .av.shape { background: linear-gradient(135deg, #d5d6dc, #6d6f7a); color: #14151b; }
 body.appview .chat { display: flex; flex-direction: column; padding: 0; border-right: 1px solid var(--line); min-height: 0; position: sticky; top: 12px; height: calc(100vh - 90px); }
 .chathead { padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }

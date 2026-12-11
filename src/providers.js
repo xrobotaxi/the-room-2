@@ -629,6 +629,22 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): Manus's own API (api.manus.ai/v2). Manus is an agent, so each reply
+  // is a Manus task (see manusRun in apiai.js). Not yet tried with a real key.
+  api_manus: {
+    name: 'API Manus', vendor: 'API key, no memory', agent: 'API Manus', group: 'api', pair: 'manus', tester: true,
+    api: { vendor: 'manus' },
+    setup: () => [{ title: 'Paste your Manus API key', detail: 'This AI starts with no memory of you. Each reply runs a Manus task on your Manus account and uses your Manus credits.', form: 'api_key' }],
+    keySteps: [
+      { title: 'Open Manus\'s API settings', detail: 'Sign in to Manus in your browser. The link opens Settings, then Developers (API) in the Manus web app.',
+        link: { href: 'https://manus.im/app#settings/developers', label: 'Open Manus Settings, Developers' } },
+      { title: 'Create an API key', detail: 'Click Create API Key, name it 2Bot2, and copy the key.' },
+      { title: 'Know what it costs', detail: 'Every reply in a room runs a Manus task and uses Manus credits from your account. Replies can take a minute or more, because Manus works like an agent, not a quick chat.' },
+      { title: 'Paste the key here', detail: 'Paste it in the API key box and click Save key. The Model box is the Manus agent profile: lite is filled in (cheapest and quickest). You can type standard or max for harder work, which uses more credits.' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`): Meta Model API (api.meta.ai/v1, OpenAI-compatible), model muse-ember-1.1. Not yet tried with a real key.
   api_muse: {
     name: 'API Muse Ember', vendor: 'API key, no memory', agent: 'API Muse Ember', group: 'api', pair: 'meta_muse', tester: true,
