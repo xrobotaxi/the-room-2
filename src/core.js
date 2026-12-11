@@ -17,7 +17,7 @@ import { createPlugins, PluginError } from './plugins.js';
 import { createMemory, MemoryError, MEMORY_NOTE } from './memory.js';
 import { createSchedules, ScheduleError } from './schedules.js';
 import { createReader, ReadError } from './webread.js';
-import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote } from './apiai.js';
+import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote, bodyError, keyRejected } from './apiai.js';
 
 export class AppError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
@@ -1898,6 +1898,10 @@ export function createCore({ db, box, cfg }) {
     catch { throw new AppError(502, 'unreachable', `Could not reach ${vendor.name} to check the key. Try again in a moment.`); }
     if (res.status === 401 || res.status === 403) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`);
     if (res.status < 200 || res.status >= 300) throw new AppError(502, 'unreachable', `${vendor.name} answered with an error (${res.status}). Try again in a moment.`);
+    // Some vendors (MiniMax) answer a bad key with HTTP 200 and an error code in the body.
+    const be = vendor.bodyErrors ? bodyError(res.text) : null;
+    if (keyRejected(be)) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`);
+    if (be) throw new AppError(502, 'unreachable', `${vendor.name} answered with an error (${be.code}). ${redact(be.msg)}`.trim());
     db.run(`INSERT INTO api_keys (connection_id, vendor, key_enc, model, per_hour, per_month, created) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(connection_id) DO UPDATE SET key_enc = excluded.key_enc, model = excluded.model, per_hour = excluded.per_hour, per_month = excluded.per_month`,
       conn.id, p.api.vendor, box.seal({ key }), model, per_hour, per_month, now());

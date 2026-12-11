@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { API_VENDORS, MODEL_RE, buildMessages, chatRequest, parseChat, errorNote, redact } from '../src/apiai.js';
+import { API_VENDORS, MODEL_RE, buildMessages, chatRequest, parseChat, errorNote, redact, bodyError, keyRejected } from '../src/apiai.js';
+import { providerCatalog } from '../src/providers.js';
 
 const hist = [
   { from: 'Edward', kind: 'human', text: 'Hi all' },
@@ -18,7 +19,7 @@ test('API assistants: OpenAI-style vendors get a system message, bearer key and 
     const rq = chatRequest(v, 'KEY-1234567890123456789', 'm1', msgs);
     assert.equal(rq.headers.authorization, 'Bearer KEY-1234567890123456789', id);
     const body = JSON.parse(rq.body);
-    assert.equal(body[v.maxParam], 600, id + ' uses ' + v.maxParam);
+    assert.equal(body[v.maxParam], v.maxOut || 600, id + ' uses ' + v.maxParam);
     assert.ok(rq.url.startsWith('https://'), id);
   }
   assert.equal(JSON.parse(chatRequest(API_VENDORS.openai, 'k'.repeat(30), 'm', msgs).body).max_completion_tokens, 600);
@@ -58,4 +59,34 @@ test('API assistants: Hugging Face takes owner/name model names, uses its router
   assert.ok(!MODEL_RE.test('a b') && !MODEL_RE.test('../x y'));
   const token = 'hf_' + 'a'.repeat(34);
   assert.ok(!errorNote(v, 429, JSON.stringify({ error: 'out of credit for ' + token })).includes(token));
+});
+
+test('API MiniMax: OpenAI-style request with room to think, thinking kept out of the reply, and body errors read', () => {
+  const v = API_VENDORS.minimax;
+  const rq = chatRequest(v, 'k'.repeat(30), v.defaultModel, [{ role: 'system', content: 'S' }, { role: 'user', content: 'u' }]);
+  assert.equal(rq.url, 'https://api.minimax.io/v1/chat/completions');
+  const body = JSON.parse(rq.body);
+  assert.equal(body.model, 'MiniMax-M4');
+  assert.equal(body.max_completion_tokens, 4000);
+  assert.equal(body.reasoning_split, true);
+  assert.equal(body.reasoning_effort, 'low');
+  assert.equal(parseChat(v, JSON.stringify({ choices: [{ message: { content: 'Hi there', reasoning_content: 'thinking' } }] })), 'Hi there');
+  assert.equal(parseChat(v, JSON.stringify({ choices: [{ message: { content: '<think>hmm</think>\nHi there' } }] })), 'Hi there');
+  assert.equal(parseChat(v, JSON.stringify({ choices: [{ message: { content: '<think>only thinking</think>' } }] })), null);
+  const bad = JSON.stringify({ base_resp: { status_code: 2049, status_msg: 'invalid api key' } });
+  assert.ok(keyRejected(bodyError(bad)));
+  assert.match(errorNote(v, 200, bad), /did not accept the key/);
+  assert.match(errorNote(v, 200, JSON.stringify({ base_resp: { status_code: 1008, status_msg: 'insufficient balance' } })), /out of credit/);
+  assert.equal(bodyError(JSON.stringify({ base_resp: { status_code: 0, status_msg: 'success' } })), null);
+  assert.equal(bodyError(JSON.stringify({ data: [] })), null);
+});
+
+test('API MiniMax card: only the owner\'s test accounts see it, with its key steps and MiniMax\'s key page', () => {
+  assert.ok(!providerCatalog({ api: true }).some((p) => p.id === 'api_minimax'), 'hidden from everyone else');
+  const c = providerCatalog({ api: true, tester: true }).find((p) => p.id === 'api_minimax');
+  assert.ok(c);
+  assert.equal(c.pair, 'minimax');
+  assert.equal(c.api.default_model, 'MiniMax-M4');
+  assert.equal(c.signup, 'https://platform.minimax.io/user-center/basic-information/interface-key');
+  assert.ok(c.key_steps.length >= 3 && c.key_steps[0].link.href.startsWith('https://platform.minimax.io/'));
 });

@@ -699,7 +699,7 @@ const notePhotos = (view) => {
 };
 const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax', 'huggingface']);
 // The API version of an AI shows the same logo as its memory version.
-const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', api_muse: 'meta_muse', codex: 'chatgpt_dot', claude_code: 'claude' };
+const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', api_muse: 'meta_muse', api_minimax: 'minimax', codex: 'chatgpt_dot', claude_code: 'claude' };
 // Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
 const mentionsMe = (text) => {
   const n = String(state.user?.name || '').trim(); if (!n || !text) return false;
@@ -3740,6 +3740,7 @@ async function openAisPage() {
         p.api ? h('p', { class: 'muted' }, 'Uses your own API key and starts fresh every time. The vendor bills your account.') : h('div', { class: 'aiways' },
           h('div', { class: 'aiway' }, h('strong', {}, 'With its memory'), h('p', { class: 'small muted' }, `Your own ${p.name}, the one that already knows you. You paste one private link into it, once. 2Bot2 never sees your password for it.`)),
           v ? h('div', { class: 'aiway' }, h('strong', {}, 'API key, no memory'), h('p', { class: 'small muted' }, 'Starts fresh every time. Uses your own API key, and the vendor bills your account.')) : null),
+        p.key_steps ? [h('h3', {}, 'How to get your key'), stepsList(p.key_steps)] : null,
         h('p', { class: 'small muted' }, 'Nothing is created until you confirm on the next screen.'),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => openSetup({ provider: p, refresh: again }) }, `Set up ${p.name}`)),
         h('p', { class: 'small' }, guideLink(p), p.signup ? [guideLink(p) ? '  ·  ' : '', h('a', { href: p.signup, target: '_blank', rel: 'noopener noreferrer' }, p.signup_text || `No ${p.name} account yet? Create one`)] : null));
@@ -5639,6 +5640,7 @@ async function openSetup({ agent = null, refresh, provider = null }) {
       } catch (ex) { msg.textContent = ex.message; }
     } },
       proBox,
+      chosen?.key_steps ? h('div', {}, h('strong', {}, 'How to get your key'), stepsList(chosen.key_steps)) : null,
       h('p', { class: 'small muted' }, 'Your key is stored encrypted and never shown again. Each reply is one call on your account, so the vendor bills you. This AI only answers when you name it, or when it is the only AI in the room.' + (chosen?.api?.note ? ' ' + chosen.api.note : '')),
       key,
       h('div', {}, h('label', { for: 'api-model' }, 'Model'), model),

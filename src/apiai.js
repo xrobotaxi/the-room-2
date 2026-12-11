@@ -64,6 +64,17 @@ export const API_VENDORS = {
     headers: bearer, defaultModel: 'qwen3.6-plus', keyUrl: 'https://modelstudio.console.alibabacloud.com/',
     note: 'Use a Model Studio key for the international (Singapore) region.',
   },
+  // MiniMax's OpenAI-style API (platform.minimax.io/docs/api-reference/text-chat-openai). Its models always think, and the
+  // thinking counts toward the length limit, so it gets more room than 600 tokens, low effort to keep replies quick, and
+  // reasoning_split so the thinking comes back in its own field instead of inside the reply. Errors can come back as
+  // HTTP 200 with a base_resp code, so its body is checked too (`bodyErrors`).
+  minimax: {
+    name: 'MiniMax', style: 'openai', maxParam: 'max_completion_tokens', maxOut: 4000, bodyErrors: true,
+    checkUrl: 'https://api.minimax.io/v1/models', chatUrl: 'https://api.minimax.io/v1/chat/completions',
+    headers: bearer, defaultModel: 'MiniMax-M4', keyUrl: 'https://platform.minimax.io/user-center/basic-information/interface-key',
+    extra: { reasoning_split: true, reasoning_effort: 'low' },
+    note: 'Use a pay-as-you-go API key from MiniMax\'s international platform (platform.minimax.io), not an M Plan subscription key. Other models: MiniMax-M3.1-Flash (faster) or MiniMax-M3.',
+  },
 };
 
 export const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
@@ -108,7 +119,8 @@ export function buildMessages(history, label, system) {
 
 // The request for one vendor: where to send it, the headers, and the body.
 export function chatRequest(vendor, key, model, messages, extra = {}) {
-  const max = 600;
+  const max = vendor.maxOut || 600;
+  extra = { ...(vendor.extra || {}), ...extra };
   if (vendor.style === 'anthropic') {
     // Anthropic takes the system text separately, wants the first turn from the user, and turns that alternate.
     const system = messages[0].role === 'system' ? messages[0].content : '';
@@ -132,12 +144,34 @@ export function parseChat(vendor, text) {
   const out = vendor.style === 'anthropic'
     ? (Array.isArray(data?.content) ? data.content.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : null)
     : data?.choices?.[0]?.message?.content;
-  return typeof out === 'string' && out.trim() ? out.trim().slice(0, 4000) : null;
+  if (typeof out !== 'string') return null;
+  // Some models put their thinking inside the reply in <think> tags. The room only gets the answer.
+  const clean = out.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
+  return clean ? clean.slice(0, 4000) : null;
 }
+
+// MiniMax answers some errors with HTTP 200 and a base_resp code in the body. Returns { code, msg } or null.
+export function bodyError(text) {
+  let b;
+  try { b = JSON.parse(text)?.base_resp; } catch { return null; }
+  const code = Number(b?.status_code);
+  return code ? { code, msg: String(b?.status_msg || '') } : null;
+}
+const KEY_CODES = new Set([1004, 2049, 2057]); // not authorized, invalid key, wrong key type
+const CREDIT_CODES = new Set([1008, 2053, 2056, 2067]);
+const LIMIT_CODES = new Set([1002, 1039, 1041, 1045, 2045, 2062]);
+export const keyRejected = (e) => Boolean(e && KEY_CODES.has(e.code));
 
 export function errorNote(vendor, status, text) {
   let msg = '';
   try { const e = JSON.parse(text)?.error; msg = typeof e === 'string' ? e : (e?.message || ''); } catch { /* not JSON */ }
+  const be = bodyError(text);
+  if (be) {
+    if (KEY_CODES.has(be.code)) return `${vendor.name} did not accept the key. The owner can add it again under Manage.`;
+    if (CREDIT_CODES.has(be.code)) return `${vendor.name} says the key is out of credit. ` + redact(be.msg);
+    if (LIMIT_CODES.has(be.code)) return `${vendor.name} says the key is rate limited. ` + redact(be.msg);
+    return `${vendor.name} returned an error (${be.code}). ${redact(be.msg)}`.trim();
+  }
   if (status === 401 || status === 403) return `${vendor.name} did not accept the key. The owner can add it again under Manage.`;
   if (status === 429) return `${vendor.name} says the key is out of credit or rate limited. ` + redact(msg);
   return `${vendor.name} returned an error (${status}). ${redact(msg)}`.trim();
