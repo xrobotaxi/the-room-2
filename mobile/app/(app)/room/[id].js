@@ -209,15 +209,20 @@ export default function Room() {
       { text: 'Leave room', style: 'destructive', onPress: async () => { try { await post(`/rooms/${id}/leave`); router.replace('/'); } catch (e) { Alert.alert("Couldn't leave the room", e.message); } } },
     ]), 450);
   };
-  const linkStyle = { minHeight: 44, justifyContent: 'center', paddingLeft: 12 };
+  // Each person's row gets a small ••• (like on messages) instead of a text link, so long names aren't squeezed.
+  // Tapping it closes the panel and opens a menu: Block and Remove from room for others, Leave room on your own row.
   const personAction = (p) => {
     const me = p.id === user?.id;
-    if (me) return roomCtl && !owner ? <Pressable onPress={leaveRoom} accessibilityRole="button" accessibilityLabel="Leave this room" style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Leave room</Text></Pressable> : null;
-    const canRemove = roomCtl && owner;
-    if (canRemove && safe) return <Pressable onPress={() => { setPanel(false); setTimeout(() => choose(p.name, undefined, ['Remove from room', `Block ${p.name}`], (i) => (i === 0 ? removePerson(p) : blockPerson({ id: p.id, name: p.name, done: load })), 0), 450); }} accessibilityRole="button" accessibilityLabel={`Remove or block ${p.name}`} style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Remove…</Text></Pressable>;
-    if (canRemove) return <Pressable onPress={() => removePerson(p)} accessibilityRole="button" accessibilityLabel={`Remove ${p.name} from this room`} style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Remove</Text></Pressable>;
-    if (safe) return <Pressable onPress={() => blockPerson({ id: p.id, name: p.name, done: load })} accessibilityRole="button" accessibilityLabel={`Block ${p.name}`} style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Block</Text></Pressable>;
-    return null;
+    const opts = [], acts = [];
+    if (me) {
+      if (roomCtl && !owner) { opts.push('Leave room'); acts.push(leaveRoom); }
+    } else {
+      if (safe) { opts.push(`Block ${p.name}`); acts.push(() => blockPerson({ id: p.id, name: p.name, done: load })); }
+      if (roomCtl && owner) { opts.push('Remove from room'); acts.push(() => removePerson(p)); }
+    }
+    if (!opts.length) return null;
+    const open = () => { setPanel(false); setTimeout(() => choose(p.name, undefined, opts, (i) => acts[i](), opts.length - 1), 450); };
+    return <Pressable onPress={open} hitSlop={12} accessibilityRole="button" accessibilityLabel={me ? 'More: leave this room' : `More for ${p.name}: ${opts.join(', ').toLowerCase()}`} style={{ minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.mute, fontSize: 18, fontWeight: '700', lineHeight: 18 }}>•••</Text></Pressable>;
   };
   // The ••• on a message: copy text, report it, or block whoever wrote it (or whose AI wrote it).
   const messageMenu = (m) => {
