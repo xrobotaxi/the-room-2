@@ -2880,7 +2880,7 @@ function neonRadio() {
 }
 
 // ---------- Shared theme (guest side and owner side) ----------
-const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', horror: 'Haunted Hours', matrix: 'Digital Rain', future: 'Future' };
+const THEME_NAMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', horror: 'Haunted Hours', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', heroes: 'Heroes', future: 'Future' };
 const sget = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const sput = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage unavailable */ } };
 let themeFill = null, reportedTheme = '';

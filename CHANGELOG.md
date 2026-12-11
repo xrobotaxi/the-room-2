@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.45
+
+Heroes can now be shared with guests like the other themes: when the room owner (Pro) has Offer my theme to guests on and is using Heroes, guests are offered it while they are in that room. Picking Heroes for your own account is still limited to the owner's accounts. The guest bar now names Old School Hip Hop and Heroes properly.
+
 ## 2.0.0-beta.44
 
 API MiniMax, for the owner's accounts only (the same test group as API Mistral). It is a MiniMax AI that runs on your own MiniMax API key, with no memory, and answers in rooms like the other API AIs. It sits behind the MiniMax card (choose "API key, no memory"), shows MiniMax's black-and-white logo, and its own page has step-by-step instructions with a link to MiniMax's API Keys page. It uses MiniMax's OpenAI-style API at api.minimax.io with MiniMax-M4 by default (MiniMax-M3.1-Flash or MiniMax-M3 can be typed in the Model box). MiniMax's thinking is kept out of the room, and a wrong key or empty balance gets a plain message. Not yet tried with a real key.

@@ -2376,6 +2376,8 @@ test('shared theme: a Pro owner\'s look is offered to guests; owner only; stops 
   assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'horror' })).body.theme, 'horror');
   assert.deepEqual(await seen(guest), { name: 'horror', by: 'ThemeEd' });
   assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'neon' })).body.theme, 'neon');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'heroes' })).body.theme, 'heroes', 'Heroes can be shared too');
+  assert.equal((await ed.post(`/api/rooms/${room.id}/theme`, { theme: 'neon' })).body.theme, 'neon');
   assert.equal((await seen(guest)).name, 'neon');
   assert.equal((await guest.post(`/api/rooms/${room.id}/theme-share`, { on: false })).status, 403, 'only the owner turns sharing off');
   await ed.post(`/api/rooms/${room.id}/theme-share`, { on: false });
