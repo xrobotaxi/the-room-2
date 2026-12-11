@@ -12,6 +12,8 @@ import { C } from '../../../lib/theme';
 import { allAgents, inRoom, markSeen, clock } from '../../../lib/rooms';
 import { Avatar, IconButton, Button, Glow, ErrorText, Icon } from '../../../components/ui';
 import { useCall } from '../../../components/CallHost';
+import { useAiConsent } from '../../../components/AiConsent';
+import { reportMessage, blockPerson, blockTarget, choose } from '../../../lib/safety';
 
 const STAYS = [['10', '10 min'], ['30', '30 min'], ['60', '1 hour'], ['task', 'Until done']];
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -51,6 +53,8 @@ function SystemNotice({ m }) {
 export default function Room() {
   const { id, m: jumpId } = useLocalSearchParams();
   const { user } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
+  // Report, Block and the AI permission (only on accounts the server has them on: user.safety).
+  const safe = Boolean(user?.safety); const consent = useAiConsent();
   const [viewRaw, setView] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
   // Never show another room's messages: if this screen is being reused for a different room, show nothing until the right one loads.
   const view = viewRaw && String(viewRaw.room?.id) === String(id) ? viewRaw : null;
@@ -59,7 +63,17 @@ export default function Room() {
   // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown on admin accounts first, like the per-AI Summon.
   const [selMsg, setSelMsg] = useState(null);
   const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
+  // iOS shows one sheet at a time, so the People panel closes while the AI permission is asked, then comes back.
+  const pause = () => new Promise((r) => setTimeout(r, 450));
+  const askFirst = async (reopen) => {
+    if (!consent.needed) return true;
+    const wasOpen = panel; if (wasOpen) { setPanel(false); await pause(); }
+    const ok = await consent.ensure();
+    if (wasOpen && reopen) { await pause(); setPanel(true); }
+    return ok;
+  };
   const openPro = async () => {
+    if (!(await askFirst(false))) return;
     setProErr(''); setPanel(false); await new Promise((r) => setTimeout(r, 450)); setProOpen(true);
     try { const r = await get('/pro-ais'); setProInfo(r); setProPick(Object.fromEntries((r.ais || []).map((x) => [x.vendor, Boolean(x.on)]))); } catch (e) { setProErr(e.message); }
   };
@@ -146,6 +160,8 @@ export default function Room() {
   };
   const nearEnd = (e) => { const m = e.nativeEvent; stick.current = m.contentOffset.y < 140; }; // only the person's own scrolling decides this, never the list's own jumps
   const send = async () => {
+    // Nothing goes to a room with an AI in it until the person has agreed that it may be sent to the AI's company.
+    if ((text.trim() || staged.length) && allAgents(view).some(inRoom) && !(await consent.ensure())) return;
     stick.current = true; list.current?.scrollToOffset({ offset: 0, animated: false }); // sending always brings the newest message into view
     if (jumpOn.current) backToLatest();
     if (staged.length) {
@@ -164,15 +180,27 @@ export default function Room() {
   const mine = view?.my_agents || []; const others = view?.other_agents || [];
   const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
   const summonAll = async () => {
+    if (!(await askFirst(true))) return;
     setWorking(true); const failed = [];
     for (const a of ready) { try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); } catch (e) { failed.push(`${a.label}: ${e.message}`); } }
     setWorking(false); setErr(failed.join(' ')); load();
   };
   // One AI at a time: the Summon button on its row in the People panel (admin accounts only for now, see the preview note there).
   const summonOne = async (a) => {
+    if (!(await askFirst(true))) return;
     setWorking(true);
     try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); setErr(''); } catch (e) { setErr(`${a.label}: ${e.message}`); }
     setWorking(false); load();
+  };
+  // The ••• on a message: copy text, report it, or block whoever wrote it (or whose AI wrote it).
+  const messageMenu = (m) => {
+    const who = blockTarget(m, user?.id); const ownHuman = m.kind === 'human' && m.sender_id === user?.id;
+    const opts = [], acts = [];
+    if (m.text) { opts.push('Select text'); acts.push(() => setSelMsg(m)); }
+    if (!ownHuman) { opts.push('Report message'); acts.push(() => reportMessage({ roomId: id, m, me: user?.id, done: load })); }
+    if (who) { opts.push(`Block ${who.name}`); acts.push(() => blockPerson({ ...who, done: load })); }
+    if (!opts.length) return;
+    choose(`From ${m.from}`, undefined, opts, (i) => acts[i](), who ? opts.length - 1 : -1);
   };
   const dismiss = async (a) => { try { await post(`/rooms/${id}/dismiss`, { connection_id: a.id }); load(); } catch (e) { setErr(e.message); } };
   const quiet = async () => { try { await post(`/rooms/${id}/quiet`, { on: !view.room.quiet }); load(); } catch (e) { setErr(e.message); } };
@@ -234,9 +262,10 @@ export default function Room() {
                   <Text style={{ color: col, fontSize: 14, fontWeight: '600' }}>{m.from}</Text>
                   {ai ? <Text style={{ color: col, fontSize: 10, fontWeight: '600', borderWidth: 1, borderColor: col, borderRadius: 8, paddingHorizontal: 5, overflow: 'hidden' }}>AI</Text> : null}
                   <Text style={{ color: C.mute, fontSize: 12 }}>{clock(m.at)}{ai && people > 1 && m.owner ? ` · ${m.owner}` : ''}{m.to?.length ? ` · to ${m.to.join(', ')}` : ''}</Text>
-                  {m.text ? <Pressable onPress={() => setSelMsg(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Select text from this message"><Text style={{ color: C.accent, fontSize: 12, fontWeight: '600' }}>Select text</Text></Pressable> : null}
+                  {safe ? <Pressable onPress={() => messageMenu(m)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`More for this message from ${m.from}: select text, report or block`} style={{ marginLeft: 'auto', paddingHorizontal: 4 }}><Text style={{ color: C.mute, fontSize: 18, fontWeight: '700', lineHeight: 18 }}>•••</Text></Pressable>
+                    : m.text ? <Pressable onPress={() => setSelMsg(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Select text from this message"><Text style={{ color: C.accent, fontSize: 12, fontWeight: '600' }}>Select text</Text></Pressable> : null}
                 </View>
-                {m.text ? <Text onLongPress={() => setSelMsg(m)} style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text> : null}
+                {m.text ? <Text onLongPress={() => (safe ? messageMenu(m) : setSelMsg(m))} style={{ color: col, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{m.text}</Text> : null}
                 {(m.attachments || []).map((a) => a.image
                   ? <Pressable key={a.id} onPress={() => openAttachment(a)} style={{ marginTop: 6 }}><Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 220, height: 220, borderRadius: 14, backgroundColor: C.card }} resizeMode="cover" accessibilityLabel={a.name} /></Pressable>
                   : <Pressable key={a.id} onPress={() => openAttachment(a)} style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 10, backgroundColor: C.card }}><Text style={{ color: C.text, fontSize: 14, flexShrink: 1 }} numberOfLines={1}>{a.name}</Text><Text style={{ color: C.mute, fontSize: 12 }}>{a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB'}</Text></Pressable>)}
@@ -286,7 +315,8 @@ export default function Room() {
                 const own = p.id === user?.id ? mine : others.filter((a) => a.owner_id === p.id);
                 return (
                   <View key={p.id}>
-                    <Who name={p.name} userId={p.id} v={p.avatar_v} note={p.id === user?.id ? '(you)' : null} />
+                    <Who name={p.name} userId={p.id} v={p.avatar_v} note={p.id === user?.id ? '(you)' : null}
+                      action={safe && p.id !== user?.id ? <Pressable onPress={() => blockPerson({ id: p.id, name: p.name, done: load })} accessibilityRole="button" accessibilityLabel={`Block ${p.name}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Block</Text></Pressable> : null} />
                     {own.length ? (
                       <View style={{ marginLeft: 17, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: C.line }}>
                         {own.map((a) => <View key={a.id}><Who key={a.id} name={a.label} provider={a.provider} state={a.state}
@@ -339,6 +369,7 @@ export default function Room() {
           </View>
         </View>
       </Modal>
+      {consent.sheet}
       <Modal visible={Boolean(selMsg)} animationType="slide" transparent onRequestClose={() => setSelMsg(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
           <Pressable style={{ flex: 1 }} onPress={() => setSelMsg(null)} accessibilityLabel="Close" />

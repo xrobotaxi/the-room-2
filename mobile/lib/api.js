@@ -14,7 +14,8 @@ const keep = async (v) => { cookie = v; if (v) await setItem(KEY, v); else await
 export async function api(method, path, body) {
   const res = await fetch(BASE + '/api' + path, {
     method, credentials: web ? 'include' : 'omit',
-    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+    // x-2bot2-client tells the server this is the app (Report, Block and the word filter apply only here).
+    headers: { 'x-2bot2-client': 'app', ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!web) {
