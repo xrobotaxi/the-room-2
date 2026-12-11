@@ -161,3 +161,22 @@ test('API keys: Free gets one of its own, Plus any number; extra Free keys are t
   assert.equal((await a.get('/api/connections')).body.agents.find((x) => x.id === three).api.locked, false);
   app.cfg.apiFetch = null;
 });
+
+test('assistants: 20 per account, 25 on the owner accounts (ADMIN_EMAILS)', async () => {
+  const fill = async (p, max) => {
+    for (let i = 0; i < max; i++) {
+      const r = await p.post('/api/connections', { provider: 'claude', label: `C${i}` });
+      assert.equal(r.status, 200, `assistant ${i + 1}`);
+      app.db.run('UPDATE connections SET first_seen = ? WHERE id = ?', Date.now(), r.body.agent.id);
+    }
+    const over = await p.post('/api/connections', { provider: 'claude', label: 'One more' });
+    assert.equal(over.status, 409);
+    assert.match(over.body.error?.message || over.body.message || JSON.stringify(over.body), new RegExp(`limit of ${max} assistants`));
+  };
+  const everyone = await newPerson('Many');
+  await fill(everyone, 20);
+  const owner = await newPerson('Boss');
+  app.cfg.adminEmails = [(await owner.get('/api/me')).body.user.email];
+  await fill(owner, 25);
+  app.cfg.adminEmails = [];
+});

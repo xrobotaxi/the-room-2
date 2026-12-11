@@ -1504,6 +1504,8 @@ export function createCore({ db, box, cfg }) {
     return c;
   }
 
+  // How many assistants an account can have: 20, or 25 on the owner's own accounts (ADMIN_EMAILS).
+  const aiLimit = (user) => (isAdmin(user) ? 25 : 20);
   function createConnection(user, { provider, label } = {}) {
     const p = PROVIDERS[provider];
     if (!p) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.');
@@ -1513,7 +1515,8 @@ export function createCore({ db, box, cfg }) {
     db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 3600000);
     const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND (first_seen IS NOT NULL OR last_seen IS NOT NULL)', user.id).n;
     const waiting = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL', user.id).n;
-    if (count >= 20 || waiting >= 40) throw new AppError(409, 'too_many', 'You have reached the limit of 20 assistants.');
+    const max = aiLimit(user);
+    if (count >= max || waiting >= 40) throw new AppError(409, 'too_many', `You have reached the limit of ${max} assistants.`);
     label = String(label || p.agent).trim().slice(0, 40) || p.agent;
     const id = rid('c_', 8);
     const token = rid('', 24);
@@ -1616,7 +1619,8 @@ export function createCore({ db, box, cfg }) {
     const existing = db.get(`SELECT * FROM connections WHERE user_id = ? AND auth = 'oauth' AND oauth_client = ? AND revoked IS NULL`, userId, clientId);
     if (existing) return existing;
     const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL', userId).n;
-    if (count >= 20) throw new AppError(409, 'too_many', 'You have reached the limit of 20 assistants. Remove one first.');
+    const max = aiLimit(db.get('SELECT email FROM users WHERE id = ?', userId));
+    if (count >= max) throw new AppError(409, 'too_many', `You have reached the limit of ${max} assistants. Remove one first.`);
     const p = PROVIDERS[provider] ? provider : 'other';
     const taken = new Set(db.all('SELECT label FROM connections WHERE user_id = ? AND revoked IS NULL', userId).map((c) => c.label.toLowerCase()));
     let name = String(label || PROVIDERS[p].agent).trim().slice(0, 40) || PROVIDERS[p].agent;
