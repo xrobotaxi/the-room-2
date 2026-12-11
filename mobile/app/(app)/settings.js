@@ -1,4 +1,5 @@
-import { View, Text, Pressable, Linking, ScrollView, Alert, Platform } from 'react-native';
+import { useState } from 'react';
+import { View, Text, Pressable, Linking, ScrollView, Alert, Platform, Modal } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +15,45 @@ function Row({ title, hint, onPress, first }) {
     <Pressable onPress={onPress} accessibilityRole="link" style={{ minHeight: 50, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: first ? 0 : 1, borderTopColor: C.line }}>
       <Text style={{ color: C.text, fontSize: 16 }}>{title}</Text><Text style={{ color: C.mute, fontSize: 15 }}>{hint}</Text>
     </Pressable>
+  );
+}
+
+// Safety and privacy: the AI permission, the word filter, blocked people and (for admins) reports. Only when user.safety is on.
+function Safety({ user, setUser, card }) {
+  const router = useRouter(); const [blocked, setBlocked] = useState(null);
+  const merge = (r) => setUser((u) => ({ ...u, ...r }));
+  const setConsent = async (on) => { try { merge(await post('/ai-consent', { on })); } catch (e) { Alert.alert("Couldn't change that", e.message); } };
+  const toggleConsent = () => {
+    if (!user.ai_consent) return setConsent(true);
+    Alert.alert('Stop sharing with AIs?', 'AIs will not get your messages, and the app asks again before you summon one.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Turn off', style: 'destructive', onPress: () => setConsent(false) }]);
+  };
+  const toggleWords = async () => { try { merge(await post('/word-filter', { on: !user.word_filter })); } catch (e) { Alert.alert("Couldn't change that", e.message); } };
+  const openBlocked = async () => { try { setBlocked((await get('/blocks')).blocks || []); } catch (e) { Alert.alert("Couldn't load blocked people", e.message); } };
+  const unblock = async (b) => { try { await post(`/blocks/${b.id}/remove`); setBlocked((l) => l.filter((x) => x.id !== b.id)); } catch (e) { Alert.alert("Couldn't unblock", e.message); } };
+  return (
+    <>
+      <Label>Safety and privacy</Label>
+      <View style={[card, { overflow: 'hidden' }]}>
+        <Row first title="Share rooms with AIs" hint={user.ai_consent ? 'On' : 'Off'} onPress={toggleConsent} />
+        <Row title="Hide offensive words" hint={user.word_filter ? 'On' : 'Off'} onPress={toggleWords} />
+        <Row title="Blocked people" hint="›" onPress={openBlocked} />
+        {user.admin ? <Row title="Reports" hint={user.reports_open ? `${user.reports_open} open` : 'None open'} onPress={() => router.push('/reports')} /> : null}
+      </View>
+      <Modal visible={blocked !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setBlocked(null)}>
+        <View style={{ flex: 1, backgroundColor: C.bg, padding: 20, gap: 12 }}>
+          <Text accessibilityRole="header" style={{ color: C.text, fontSize: 22, fontWeight: '700' }}>Blocked people</Text>
+          {blocked?.length ? null : <Text style={{ color: C.mute, fontSize: 15 }}>You haven't blocked anyone.</Text>}
+          <ScrollView contentContainerStyle={{ gap: 8 }}>
+            {(blocked || []).map((b) => (
+              <View key={b.id} style={[card, { paddingHorizontal: 16, minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+                <Text numberOfLines={1} style={{ color: C.text, fontSize: 16, flex: 1 }}>{b.name}</Text>
+                <Pressable onPress={() => unblock(b)} accessibilityRole="button" accessibilityLabel={`Unblock ${b.name}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.accent, fontSize: 15, fontWeight: '600' }}>Unblock</Text></Pressable>
+              </View>))}
+          </ScrollView>
+          <Button title="Done" kind="plain" onPress={() => setBlocked(null)} style={{ minHeight: 50 }} />
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -83,6 +123,7 @@ export default function Settings() {
               <Text style={{ color: on ? t.accent === '#d31f33' ? '#ff8791' : t.accent : t.mute, fontSize: 12, fontWeight: '500' }}>{on ? 'Selected' : locked ? 'Pro' : 'Tap to use'}</Text>
             </Pressable>); })}
         </View>
+        {user?.safety ? <Safety user={user} setUser={setUser} card={card} /> : null}
         <Label>On 2bot2.com</Label>
         <View style={[card, { overflow: 'hidden' }]}>
           <Row first title="Manage your plan" hint="Opens the site" onPress={() => Linking.openURL(SITE + '/pricing')} />
