@@ -10,6 +10,10 @@ Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first
 
 API MiniMax, for the owner's accounts only (the same test group as API Mistral). It is a MiniMax AI that runs on your own MiniMax API key, with no memory, and answers in rooms like the other API AIs. It sits behind the MiniMax card (choose "API key, no memory"), shows MiniMax's black-and-white logo, and its own page has step-by-step instructions with a link to MiniMax's API Keys page. It uses MiniMax's OpenAI-style API at api.minimax.io with MiniMax-M4 by default (MiniMax-M3.1-Flash or MiniMax-M3 can be typed in the Model box). MiniMax's thinking is kept out of the room, and a wrong key or empty balance gets a plain message. Not yet tried with a real key.
 
+## 2.0.0-beta.44
+
+The owner's own accounts (ADMIN_EMAILS) can have 25 AI assistants instead of 20. Every other account stays at 20, and no plan wording changed.
+
 ## 2.0.0-beta.43
 
 Fix: on the Choose your plan page, the selected Monthly or Yearly option showed white text on a white pill, so its label disappeared. The selected label now uses the page background color, so it reads clearly in dark and light mode.
