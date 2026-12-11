@@ -613,6 +613,22 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): MiniMax's own API (api.minimax.io/v1, OpenAI-compatible), model MiniMax-M4. Not yet tried with a real key.
+  api_minimax: {
+    name: 'API MiniMax', vendor: 'API key, no memory', agent: 'API MiniMax', group: 'api', pair: 'minimax', tester: true,
+    api: { vendor: 'minimax' },
+    setup: () => [{ title: 'Paste your MiniMax API key', detail: 'This AI starts with no memory of you. The MiniMax API is billed separately from the MiniMax Agent app.', form: 'api_key' }],
+    // How to get the key, shown on the card's own page and above the key box. From MiniMax's docs (quickstart, API Keys).
+    keySteps: [
+      { title: 'Open MiniMax\'s API Keys page', detail: 'Sign in at platform.minimax.io (or sign up; it is a separate account from the MiniMax Agent app). The link goes straight to Account, API Keys.',
+        link: { href: 'https://platform.minimax.io/user-center/basic-information/interface-key', label: 'Open MiniMax API Keys' } },
+      { title: 'Create a new secret key', detail: 'Click Create new secret key, name it 2Bot2, and copy it right away. Use this pay-as-you-go key, not the M Plan subscription key.' },
+      { title: 'Check you have balance', detail: 'Each reply is billed to your MiniMax account. If the AI says it is out of credit, add balance under Billing on the same site.' },
+      { title: 'Paste the key here', detail: 'Paste it in the API key box and click Save key. The model is already filled in (MiniMax-M4). You can type MiniMax-M3.1-Flash instead for faster, cheaper replies.' },
+    ],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`): Meta Model API (api.meta.ai/v1, OpenAI-compatible), model muse-ember-1.1. Not yet tried with a real key.
   api_muse: {
     name: 'API Muse Ember', vendor: 'API key, no memory', agent: 'API Muse Ember', group: 'api', pair: 'meta_muse', tester: true,
@@ -832,6 +848,7 @@ export function providerCatalog({ api = false, tester = false } = {}) {
       signup_text: v ? `Need a key? Get ${/^[AEIOU]/.test(v.name) ? 'an' : 'a'} ${v.name} API key` : (p.signupText || null),
       group: p.group || 'memory', pair: p.pair || null, code: p.code || null,
       api: v ? { vendor: p.api.vendor, vendor_name: v.name, default_model: v.defaultModel, note: v.note || null } : null,
+      key_steps: p.keySteps || null,
       guide: p.guide ? { url: `/guides/${p.guide.slug}`, plan: p.guide.plan, where: p.guide.where, checked: p.guide.checked } : null,
       one_click: { status: p.oneClick.status, kind: p.oneClick.kind, title: p.oneClick.title, steps: p.oneClick.steps, note: p.oneClick.note },
     };
