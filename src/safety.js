@@ -1,7 +1,8 @@
 // Report, Block, a word filter and the AI data-sharing permission, for the iPhone app (Apple's App Review rules 1.2 and 5.1.2).
 //
-// APP_SAFETY = off | preview | on. "preview" (the default) is only the accounts in PREVIEW_EMAILS: nobody else sees any of it,
-// and nothing changes for them. "on" is everyone. Reports are read by the owner accounts (ADMIN_EMAILS).
+// Only for the iPhone app: the website is never filtered and never sees any of it (isApp below tells the two apart).
+// APP_SAFETY = off | preview | on. "on" (the default) is every account in the app; "preview" is only the accounts in
+// PREVIEW_EMAILS. Reports are read by the owner accounts (ADMIN_EMAILS).
 //
 //   Report   a message: the owner is emailed, the message is hidden from the person who reported it, and it waits in the
 //            owner's Reports list (Remove the message for everyone, or Keep it).
@@ -20,6 +21,10 @@ const WORDS = ['fuck', 'motherfuck', 'shit', 'shitty', 'bullshit', 'cunt', 'bitc
 const FILTER = new RegExp(`(?<![\\p{L}\\p{N}])(?:${WORDS.join('|')})(?:s|es|ed|er|ers|ing|in'|y|ies|head|heads|face|hole|holes)?(?![\\p{L}\\p{N}])`, 'giu');
 export const maskWords = (text) => String(text ?? '').replace(FILTER, (w) => w[0] + '*'.repeat(w.length - 1));
 
+// The iPhone app says so in a header; builds made before that are known by iOS's own networking in the User-Agent
+// (CFNetwork/Darwin), which no web browser sends.
+export const isApp = (req) => req?.headers?.['x-2bot2-client'] === 'app' || /\bCFNetwork\/|\bDarwin\//.test(String(req?.headers?.['user-agent'] || ''));
+
 export function createSafety({ db, cfg, core }) {
   db.run(`CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, room_id TEXT NOT NULL, message_id INTEGER NOT NULL,
     sender_kind TEXT NOT NULL, sender_id TEXT, sender_name TEXT, owner_id TEXT, body TEXT, reason TEXT NOT NULL, note TEXT,
@@ -31,16 +36,18 @@ export function createSafety({ db, cfg, core }) {
     if (!db.get(`SELECT 1 FROM pragma_table_info('users') WHERE name = '${col}'`)) db.run(`ALTER TABLE users ADD COLUMN ${col} ${type}`);
   }
 
-  const mode = String(cfg.appSafety || 'preview').toLowerCase();
+  const mode = String(cfg.appSafety || 'on').toLowerCase();
   const previewOn = (u) => Boolean(u?.email) && (cfg.previewEmails || []).includes(String(u.email).toLowerCase());
   const on = (u) => (mode === 'on' ? Boolean(u) : mode === 'preview' ? previewOn(u) : false);
+  // What a person reads is filtered only in the app.
+  const onIn = (u, app) => Boolean(app) && on(u);
   const need = (u) => { if (!on(u)) throw new AppError(404, 'not_found', 'Not found.'); };
   const needAdmin = (u) => { need(u); if (!core.isAdmin(u)) throw new AppError(404, 'not_found', 'Not found.'); };
   const row = (u) => db.get('SELECT ai_consent, word_filter_off FROM users WHERE id = ?', u.id) || {};
 
   // What the apps are told about the account (added to /api/me).
-  function meFields(u) {
-    if (!u || !on(u)) return { safety: false };
+  function meFields(u, app) {
+    if (!u || !onIn(u, app)) return { safety: false };
     const r = row(u);
     return { safety: true, ai_consent: Boolean(r.ai_consent), ai_consent_at: r.ai_consent ? new Date(r.ai_consent).toISOString() : null,
       word_filter: !r.word_filter_off, ...(core.isAdmin(u) ? { reports_open: db.get("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'").n } : {}) };
@@ -50,21 +57,21 @@ export function createSafety({ db, cfg, core }) {
   const blockedIds = (u) => new Set(db.all('SELECT blocked_id FROM blocks WHERE user_id = ?', u.id).map((b) => b.blocked_id));
   const reportedIds = (u) => new Set(db.all('SELECT message_id FROM reports WHERE reporter_id = ?', u.id).map((r) => r.message_id));
   // A message from a blocked person, or from an AI that belongs to one, or one this person reported, is left out.
-  function viewFilter(u) {
-    if (!on(u)) return null;
+  function viewFilter(u, app) {
+    if (!onIn(u, app)) return null;
     const blocked = blockedIds(u), reported = reportedIds(u), mask = !row(u).word_filter_off;
     const hidden = (m) => reported.has(m.id) || (m.kind === 'human' && blocked.has(m.sender_id)) || (m.kind === 'agent' && m.owner_id && blocked.has(m.owner_id));
     const clean = (m) => (mask && m.text ? { ...m, text: maskWords(m.text) } : m);
     return { hidden, clean, list: (msgs) => (msgs || []).filter((m) => !hidden(m)).map(clean) };
   }
-  function filterView(u, view) {
-    const f = viewFilter(u);
+  function filterView(u, view, app) {
+    const f = viewFilter(u, app);
     if (!f || !view) return view;
     return { ...view, messages: f.list(view.messages) };
   }
   // Search results carry only the message id, so the sender is looked up.
-  function filterSearch(u, out) {
-    const f = viewFilter(u);
+  function filterSearch(u, out, app) {
+    const f = viewFilter(u, app);
     if (!f || !out?.results) return out;
     const results = out.results.filter((r) => {
       const m = db.get('SELECT m.id, m.sender_kind AS kind, m.sender_id, c.user_id AS owner_id FROM messages m LEFT JOIN connections c ON c.id = m.sender_id AND m.sender_kind = \'agent\' WHERE m.id = ?', r.id);
@@ -72,10 +79,10 @@ export function createSafety({ db, cfg, core }) {
     }).map((r) => (row(u).word_filter_off ? r : { ...r, snippet: maskWords(r.snippet) }));
     return { ...out, results };
   }
-  // A live event for the website (the app asks every few seconds and gets filterView instead).
-  function filterEvent(u, e) {
+  // A live event (the website's stream, which is left as it is; the app asks every few seconds and gets filterView instead).
+  function filterEvent(u, e, app) {
     if (!e || (e.type !== 'message' && e.type !== 'message_edited') || !e.message) return e;
-    const f = viewFilter(u);
+    const f = viewFilter(u, app);
     if (!f) return e;
     if (f.hidden(e.message)) return null;
     return { ...e, message: f.clean(e.message) };
@@ -127,8 +134,8 @@ export function createSafety({ db, cfg, core }) {
   }
 
   // ---------- AI consent and the word filter ----------
-  function setConsent(u, { on: yes } = {}) { need(u); db.run('UPDATE users SET ai_consent = ? WHERE id = ?', yes === true ? Date.now() : null, u.id); return meFields(u); }
-  function setWordFilter(u, { on: yes } = {}) { need(u); db.run('UPDATE users SET word_filter_off = ? WHERE id = ?', yes === false ? 1 : null, u.id); return meFields(u); }
+  function setConsent(u, { on: yes } = {}) { need(u); db.run('UPDATE users SET ai_consent = ? WHERE id = ?', yes === true ? Date.now() : null, u.id); return meFields(u, true); }
+  function setWordFilter(u, { on: yes } = {}) { need(u); db.run('UPDATE users SET word_filter_off = ? WHERE id = ?', yes === false ? 1 : null, u.id); return meFields(u, true); }
 
   // ---------- the owner's Reports list ----------
   function listReports(u, { all } = {}) {

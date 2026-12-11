@@ -6,27 +6,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
-import { maskWords } from '../src/safety.js';
+import { maskWords, isApp } from '../src/safety.js';
 
 let app, base, dataDir, n = 0;
 const mails = [];
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-safety-'));
   app = createApp({ port: 0, dataDir, mail: async (m) => { mails.push(m); }, agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64'), log: () => {},
-    previewEmails: ['owner@example.com', ...Array.from({ length: 50 }, (_, i) => `tester${i}@example.com`)].join(','), adminEmails: 'owner@example.com' });
+    appSafety: 'preview', previewEmails: ['owner@example.com', ...Array.from({ length: 50 }, (_, i) => `tester${i}@example.com`)].join(','), adminEmails: 'owner@example.com' });
   base = `http://127.0.0.1:${await app.listen()}`;
   app.cfg.publicUrl = base;
 });
 after(async () => { await app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
-function person() {
-  let cookie = '';
-  const call = async (method, url, body) => {
-    const res = await fetch(base + url, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+// Everyone here talks as the iPhone app, except web(), which is the same account on the website.
+function person(at = () => base, cookie = '') {
+  const call = async (method, url, body, app = true) => {
+    const res = await fetch(at() + url, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...(app ? { 'x-2bot2-client': 'app' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b) };
+  return { get: (u) => call('GET', u), post: (u, b = {}) => call('POST', u, b), web: { get: (u) => call('GET', u, undefined, false) } };
 }
 async function newPerson(name, email) {
   const p = person(); ++n;
@@ -149,4 +149,36 @@ test('AI permission is kept on the account and can be taken back', async () => {
   assert.equal(r.body.ai_consent, true);
   assert.equal((await tester.get('/api/me')).body.user.ai_consent, true);
   assert.equal((await tester.post('/api/ai-consent', { on: false })).body.ai_consent, false);
+});
+
+test('the website is left as it was: nothing hidden, no word filter, no safety flags', async () => {
+  const tester = await newPerson('Wes', 'tester@example.com');
+  const pest = await newPerson('Pat');
+  const room = await roomWith(tester, pest);
+  await say(pest, room, 'what the fuck');
+  await tester.post('/api/blocks', { user_id: pest.me.id });
+  assert.deepEqual(await texts(tester, room), []);
+  const web = (await tester.web.get(`/api/rooms/${room.id}`)).body.messages.filter((m) => m.kind === 'human').map((m) => m.text);
+  assert.deepEqual(web, ['what the fuck']);
+  assert.equal((await tester.web.get('/api/me')).body.user.safety, false);
+  assert.equal((await tester.get('/api/me')).body.user.safety, true);
+});
+
+test('the app is told apart from a browser', () => {
+  assert.equal(isApp({ headers: { 'x-2bot2-client': 'app' } }), true);
+  assert.equal(isApp({ headers: { 'user-agent': '2Bot2/17 CFNetwork/1568.200.51 Darwin/24.1.0' } }), true);
+  assert.equal(isApp({ headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' } }), false);
+  assert.equal(isApp({ headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' } }), false);
+});
+
+test('with the default setting every app account has it, not only preview ones', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rooms-safety-on-'));
+  const app2 = createApp({ port: 0, dataDir: dir, mail: async () => {}, agentMinGapMs: 0, masterKey: crypto.randomBytes(32).toString('base64'), log: () => {} });
+  const at = `http://127.0.0.1:${await app2.listen()}`;
+  try {
+    const p = person(() => at);
+    assert.equal((await p.post('/api/signup', { email: 'anyone@example.com', name: 'Any', password: 'correct horse' })).status, 200);
+    assert.equal((await p.get('/api/me')).body.user.safety, true);
+    assert.equal((await p.web.get('/api/me')).body.user.safety, false);
+  } finally { await app2.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
