@@ -63,8 +63,17 @@ export default function Room() {
   // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown on admin accounts first, like the per-AI Summon.
   const [selMsg, setSelMsg] = useState(null);
   const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
+  // iOS shows one sheet at a time, so the People panel closes while the AI permission is asked, then comes back.
+  const pause = () => new Promise((r) => setTimeout(r, 450));
+  const askFirst = async (reopen) => {
+    if (!consent.needed) return true;
+    const wasOpen = panel; if (wasOpen) { setPanel(false); await pause(); }
+    const ok = await consent.ensure();
+    if (wasOpen && reopen) { await pause(); setPanel(true); }
+    return ok;
+  };
   const openPro = async () => {
-    if (!(await consent.ensure())) return;
+    if (!(await askFirst(false))) return;
     setProErr(''); setPanel(false); await new Promise((r) => setTimeout(r, 450)); setProOpen(true);
     try { const r = await get('/pro-ais'); setProInfo(r); setProPick(Object.fromEntries((r.ais || []).map((x) => [x.vendor, Boolean(x.on)]))); } catch (e) { setProErr(e.message); }
   };
@@ -171,14 +180,14 @@ export default function Room() {
   const mine = view?.my_agents || []; const others = view?.other_agents || [];
   const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
   const summonAll = async () => {
-    if (!(await consent.ensure())) return;
+    if (!(await askFirst(true))) return;
     setWorking(true); const failed = [];
     for (const a of ready) { try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); } catch (e) { failed.push(`${a.label}: ${e.message}`); } }
     setWorking(false); setErr(failed.join(' ')); load();
   };
   // One AI at a time: the Summon button on its row in the People panel (admin accounts only for now, see the preview note there).
   const summonOne = async (a) => {
-    if (!(await consent.ensure())) return;
+    if (!(await askFirst(true))) return;
     setWorking(true);
     try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); setErr(''); } catch (e) { setErr(`${a.label}: ${e.message}`); }
     setWorking(false); load();
