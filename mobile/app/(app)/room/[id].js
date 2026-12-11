@@ -192,6 +192,33 @@ export default function Room() {
     try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); setErr(''); } catch (e) { setErr(`${a.label}: ${e.message}`); }
     setWorking(false); load();
   };
+  // People panel, one row per person. The owner can remove someone; anyone else can leave. Same server routes and wording as the website.
+  // Remove and Leave are on the owner's own accounts first (user.admin), like one-at-a-time Summon.
+  const roomCtl = Boolean(user?.admin);
+  const removePerson = (p) => {
+    setPanel(false);
+    setTimeout(() => Alert.alert(`Remove ${p.name} from this room?`, `${p.name} loses access to the room right away, and any assistants of theirs leave with them. Every invite link to this room stops working, so they cannot come back with an old one. Share a new link with anyone else you still want to invite.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: async () => { try { await post(`/rooms/${id}/members/${p.id}/remove`); load(); } catch (e) { Alert.alert("Couldn't remove them", e.message); } } },
+    ]), 450);
+  };
+  const leaveRoom = () => {
+    setPanel(false);
+    setTimeout(() => Alert.alert(`Leave "${view?.room?.name}"?`, 'You stop seeing this room and your assistants leave it. Your past messages stay for the others. You can join again with a new invite link.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Leave room', style: 'destructive', onPress: async () => { try { await post(`/rooms/${id}/leave`); router.replace('/'); } catch (e) { Alert.alert("Couldn't leave the room", e.message); } } },
+    ]), 450);
+  };
+  const linkStyle = { minHeight: 44, justifyContent: 'center', paddingLeft: 12 };
+  const personAction = (p) => {
+    const me = p.id === user?.id;
+    if (me) return roomCtl && !owner ? <Pressable onPress={leaveRoom} accessibilityRole="button" accessibilityLabel="Leave this room" style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Leave room</Text></Pressable> : null;
+    const canRemove = roomCtl && owner;
+    if (canRemove && safe) return <Pressable onPress={() => { setPanel(false); setTimeout(() => choose(p.name, undefined, ['Remove from room', `Block ${p.name}`], (i) => (i === 0 ? removePerson(p) : blockPerson({ id: p.id, name: p.name, done: load })), 0), 450); }} accessibilityRole="button" accessibilityLabel={`Remove or block ${p.name}`} style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Remove…</Text></Pressable>;
+    if (canRemove) return <Pressable onPress={() => removePerson(p)} accessibilityRole="button" accessibilityLabel={`Remove ${p.name} from this room`} style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Remove</Text></Pressable>;
+    if (safe) return <Pressable onPress={() => blockPerson({ id: p.id, name: p.name, done: load })} accessibilityRole="button" accessibilityLabel={`Block ${p.name}`} style={linkStyle}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Block</Text></Pressable>;
+    return null;
+  };
   // The ••• on a message: copy text, report it, or block whoever wrote it (or whose AI wrote it).
   const messageMenu = (m) => {
     const who = blockTarget(m, user?.id); const ownHuman = m.kind === 'human' && m.sender_id === user?.id;
@@ -316,7 +343,7 @@ export default function Room() {
                 return (
                   <View key={p.id}>
                     <Who name={p.name} userId={p.id} v={p.avatar_v} note={p.id === user?.id ? '(you)' : null}
-                      action={safe && p.id !== user?.id ? <Pressable onPress={() => blockPerson({ id: p.id, name: p.name, done: load })} accessibilityRole="button" accessibilityLabel={`Block ${p.name}`} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><Text style={{ color: C.danger, fontSize: 14, fontWeight: '600' }}>Block</Text></Pressable> : null} />
+                      action={personAction(p)} />
                     {own.length ? (
                       <View style={{ marginLeft: 17, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: C.line }}>
                         {own.map((a) => <View key={a.id}><Who key={a.id} name={a.label} provider={a.provider} state={a.state}
