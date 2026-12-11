@@ -24,7 +24,7 @@ export const ROOM_TEMPLATES = ['ai-debate', 'ai-board-meeting', 'ai-brainstorm',
 
 const STARTED = new Date().toISOString();
 
-export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
+export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   // Billing errors become ordinary API errors.
   const bill = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof BillingError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const google = createGoogle(cfg);
@@ -179,7 +179,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     const onRoom = (e) => {
       if (!open) return;
       if (!core.isMember(user.id, room.id)) { push({ type: 'removed' }); stop(); return; }
-      push(PASS.has(e.type) ? e : { type: 'agents' });
+      if (!PASS.has(e.type)) return push({ type: 'agents' });
+      const shown = safety ? safety.filterEvent(user, e) : e; // blocked people's and reported messages are left out (preview)
+      if (shown) push(shown);
     };
     const onUser = () => {
       if (!open) return;
@@ -328,7 +330,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u) } : null);
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -411,6 +413,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('GET', 'account', 'delete-check')) return send(res, 200, { ...core.deleteCheck(user), google: google.enabled() });
     if (is('POST', 'account', 'delete')) {
       await core.deleteAccount(user, await readJson(req));
+      safety?.forgetUser(user.id);
       return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
     }
     if (is('POST', 'rooms', '*', 'delete')) return send(res, 200, core.deleteRoom(user, parts[1], (await readJson(req)).name));
@@ -439,7 +442,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'tasks', '*', 'delete')) { await readJson(req); return send(res, 200, core.removeTask(user, parts[1], parts[3])); }
     if (is('GET', 'rooms', '*', 'recaps')) return send(res, 200, core.listRecaps(user, parts[1]));
     if (is('POST', 'rooms', '*', 'recap')) { await readJson(req); return send(res, 200, await core.recapRoom(user, parts[1])); }
-    if (is('POST', 'search')) { const b = await readJson(req); return send(res, 200, core.searchRooms(user, b.q, b.rooms)); }
+    if (is('POST', 'search')) { const b = await readJson(req); return send(res, 200, safety.filterSearch(user, core.searchRooms(user, b.q, b.rooms))); }
     if (is('PUT', 'rooms', '*', 'notes')) return send(res, 200, core.setNotes(user, parts[1], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'members', '*', 'remove')) { await readJson(req); return send(res, 200, core.removeMember(user, parts[1], parts[3])); }
     if (is('POST', 'rooms', '*', 'theme')) return send(res, 200, core.setRoomTheme(user, parts[1], (await readJson(req)).theme));
@@ -493,8 +496,17 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing }) {
     if (is('POST', 'rooms', '*', 'voice', 'decline')) return send(res, 200, core.voiceDecline(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'signal')) return send(res, 200, core.voiceSignal(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'voice', 'handoff')) { await readJson(req); return send(res, 200, core.voiceHandoff(user, parts[1], cookie(req))); }
-    if (is('GET', 'rooms', '*', 'around', '*')) return send(res, 200, core.messagesAround(user, parts[1], parts[3]));
-    if (is('GET', 'rooms', '*')) return send(res, 200, core.roomView(user, parts[1]));
+    if (is('GET', 'rooms', '*', 'around', '*')) return send(res, 200, safety.filterView(user, core.messagesAround(user, parts[1], parts[3])));
+    if (is('GET', 'rooms', '*')) return send(res, 200, safety.filterView(user, core.roomView(user, parts[1])));
+    // Report, Block, the word filter and the AI permission (iPhone app; preview accounts only until APP_SAFETY=on, see safety.js).
+    if (is('POST', 'rooms', '*', 'messages', '*', 'report')) return send(res, 200, safety.report(user, parts[1], parts[3], await readJson(req)));
+    if (is('GET', 'blocks')) return send(res, 200, safety.listBlocks(user));
+    if (is('POST', 'blocks')) return send(res, 200, safety.block(user, await readJson(req)));
+    if (is('POST', 'blocks', '*', 'remove')) { await readJson(req); return send(res, 200, safety.unblock(user, parts[1])); }
+    if (is('POST', 'ai-consent')) return send(res, 200, safety.setConsent(user, await readJson(req)));
+    if (is('POST', 'word-filter')) return send(res, 200, safety.setWordFilter(user, await readJson(req)));
+    if (is('GET', 'admin', 'reports')) return send(res, 200, safety.listReports(user, { all: url.searchParams.get('all') === '1' }));
+    if (is('POST', 'admin', 'reports', '*')) return send(res, 200, safety.decide(user, parts[2], await readJson(req)));
     if (is('GET', 'rooms', '*', 'stream')) return stream(req, res, user, parts[1]);
     if (is('POST', 'rooms', '*', 'messages')) return send(res, 200, core.postAsHuman(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'files')) {

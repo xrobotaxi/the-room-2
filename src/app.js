@@ -11,6 +11,7 @@ import { createMcp } from './mcp.js';
 import { createOAuth } from './oauth.js';
 import { createHttpServer } from './http.js';
 import { createBilling } from './billing.js';
+import { createSafety } from './safety.js';
 import { DEFAULT_INDEXNOW_KEY, pingIndexNow } from './indexnow.js';
 import { guideSlugs, guidePage } from './guides.js';
 
@@ -99,6 +100,8 @@ export function createApp(options = {}) {
     scheduleJoinWaitMs: options.scheduleJoinWaitMs ?? 120_000, // how long a scheduled run waits for its AI to answer the summon
     schedulePollMs: options.schedulePollMs ?? 2_000,
     previewEmails: String(options.previewEmails ?? process.env.PREVIEW_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean), // accounts that see features still being tested
+    // Report, Block, word filter and the AI permission for the iPhone app: off | preview (PREVIEW_EMAILS only) | on (everyone). See safety.js.
+    appSafety: String(options.appSafety ?? process.env.APP_SAFETY ?? 'preview').toLowerCase(),
     adminEmails: String(options.adminEmails ?? process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // API-key assistants are open to every account. API_AI_OFF=1 switches them off for everyone (an emergency switch).
@@ -151,10 +154,11 @@ export function createApp(options = {}) {
   const oauth = createOAuth({ db, cfg, core });
   const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u), proUsage: (id) => core.proUsage(id), proOffered: () => core.proOffered(), planOf: (id) => core.planOf(id) });
   core.hooks.referral = (userId) => { billing.referral(userId).catch(() => {}); };
-  const server = createHttpServer({ core, mcp, oauth, cfg, billing });
+  const safety = createSafety({ db, cfg, core });
+  const server = createHttpServer({ core, mcp, oauth, cfg, billing, safety });
   let sweeper = null;
   return {
-    server, core, cfg, db, billing,
+    server, core, cfg, db, billing, safety,
     listen: () => new Promise((resolve) => {
       server.listen(port, () => {
         sweeper = setInterval(() => { try { core.sweepQuiet(); } catch (e) { console.error('quiet sweep failed:', e.message); } }, options.sweepEveryMs ?? 30_000);

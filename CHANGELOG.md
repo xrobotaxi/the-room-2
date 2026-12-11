@@ -6,6 +6,16 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.41
+
+Report, Block, a word filter and the AI permission, for the iPhone app (Apple asks for these before an app with chat goes on the App Store). Only the accounts in PREVIEW_EMAILS get any of it; nothing changes for anyone else. Set `APP_SAFETY=on` in Render to open it for everyone later (`off` hides it from everyone).
+
+- Report a message (spam, harassment or hate, sexual content, violence, something else). It disappears for the person who reported it, the owner accounts (ADMIN_EMAILS) get an email, and it waits in a Reports list in the app's Settings with Remove (deletes it for everyone) or Keep.
+- Block a person, from a message or from the People panel. Their messages and their AIs' messages are hidden from you. Blocked people are listed in Settings with Unblock.
+- Strong swear words and slurs are covered with asterisks in what you read. A switch in Settings turns it off.
+- The app asks once, before you bring an AI into a room, whether what is said in the room may be sent to the company behind each AI. The answer is kept on the account and can be changed in Settings.
+- Deleting an account also removes its blocks.
+
 ## 2.0.0-beta.40
 
 Prompt tools, for the owner's accounts only (the same test group as room apps). Set `PROMPT_TOOLS=on` in Render to open them for everyone later (`off` hides them from everyone).
