@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.43
+
+Fix: on the Choose your plan page, the selected Monthly or Yearly option showed white text on a white pill, so its label disappeared. The selected label now uses the page background color, so it reads clearly in dark and light mode.
+
 ## 2.0.0-beta.42
 
 Report, Block, the word filter and the AI permission are now on for every account in the iPhone app (approved after testing). The website is left exactly as it was before beta.41 for everyone: nothing hidden, no word filter. The app is told apart by its own header, or iOS's networking in the User-Agent for older builds. `APP_SAFETY=preview` goes back to preview accounts only, `off` hides it.

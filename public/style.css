@@ -628,7 +628,7 @@ body.appview.nocolors .dots i { background: currentColor; }
 /* Plans: Monthly / Yearly switch and the test-mode note */
 .periodsw { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; margin-top: 6px; align-self: flex-start; }
 .periodsw button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; padding: 8px 14px; border-radius: 999px; min-height: 40px; cursor: pointer; }
-.periodsw button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.periodsw button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .testline { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--warn); color: var(--warn); font-size: .88rem; }
 .histnote { text-align: center; margin: 4px 0 12px; }
 
