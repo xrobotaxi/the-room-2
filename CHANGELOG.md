@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.42
+
+Report, Block, the word filter and the AI permission are now on for every account in the iPhone app (approved after testing). The website is left exactly as it was before beta.41 for everyone: nothing hidden, no word filter. The app is told apart by its own header, or iOS's networking in the User-Agent for older builds. `APP_SAFETY=preview` goes back to preview accounts only, `off` hides it.
+
 ## 2.0.0-beta.41
 
 Report, Block, a word filter and the AI permission, for the iPhone app (Apple asks for these before an app with chat goes on the App Store). Only the accounts in PREVIEW_EMAILS get any of it; nothing changes for anyone else. Set `APP_SAFETY=on` in Render to open it for everyone later (`off` hides it from everyone).

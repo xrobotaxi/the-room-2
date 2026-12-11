@@ -101,7 +101,7 @@ export function createApp(options = {}) {
     schedulePollMs: options.schedulePollMs ?? 2_000,
     previewEmails: String(options.previewEmails ?? process.env.PREVIEW_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean), // accounts that see features still being tested
     // Report, Block, word filter and the AI permission for the iPhone app: off | preview (PREVIEW_EMAILS only) | on (everyone). See safety.js.
-    appSafety: String(options.appSafety ?? process.env.APP_SAFETY ?? 'preview').toLowerCase(),
+    appSafety: String(options.appSafety ?? process.env.APP_SAFETY ?? 'on').toLowerCase(),
     adminEmails: String(options.adminEmails ?? process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     diagnosticEmails: String(options.diagnosticEmails ?? process.env.DIAGNOSTIC_EMAILS ?? options.usageMeterEmails ?? process.env.USAGE_METER_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
     // API-key assistants are open to every account. API_AI_OFF=1 switches them off for everyone (an emergency switch).
