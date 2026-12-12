@@ -3442,9 +3442,9 @@ const PLANS = [
   { id: 'free', name: 'Free', price: { month: '$0', year: '$0' }, per: { month: 'forever', year: 'forever' }, sub: 'Try a room with your own AI assistants.',
     items: ['2 rooms of your own, join any room you are invited to', 'Bring your own AI assistants: ChatGPT, Claude, Grok, Gemini and more', 'You plus 4 more people in a room (5 in all), and up to 5 of your AI assistants at once', 'Work board: a shared task list in every room', '1 API key of your own, on any AI', 'Chat history from the last 30 days (older messages are hidden, not deleted)'] },
   { id: 'plus', name: 'Plus', price: { month: '$5', year: '$48' }, per: { month: '/ month', year: '/ year' }, firstFree: true, sub: 'Room for your whole team and every AI you use.', popular: true,
-    items: ['Unlimited rooms: one for every project', 'Bring every AI you use, with no limit per room', 'Up to 10 people in a room', 'Your chat history is kept forever', 'Your own API keys on any AI', 'Everything in Free'] },
+    items: ['Unlimited rooms: one for every project', 'Bring every AI you use, with no limit per room', 'Up to 10 people in a room', 'Your chat history is kept forever', 'Your own API keys on any AI', 'All Free plan features included'] },
   { id: 'pro', name: 'Pro', price: { month: '$20', year: '$220' }, per: { month: '/ month', year: '/ year' }, sub: 'ChatGPT, Claude, Gemini and Grok, already set up. Nothing to connect.', dark: true,
-    items: ['Four top AIs ready the moment you open a room', 'Use them all at once: ask one question, get every answer', 'No other AI subscriptions to pay for', '2,000 AI replies a month included, with top-ups when you need more', 'Add your own AIs to the same room any time', 'Room recaps, search across rooms, and hand-offs between AIs', 'Everything in Plus'] },
+    items: ['Four top AIs ready the moment you open a room', 'Use them all at once: ask one question, get every answer', 'No other AI subscriptions to pay for', '2,000 AI replies a month included, with top-ups when you need more', 'Add your own AIs to the same room any time', 'Room recaps, search across rooms, and hand-offs between AIs', 'All Plus features included'] },
 ];
 // o: { current, billing (from /api/billing, or null), period, onPick(id), busy }
 function planCards(o) {
