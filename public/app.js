@@ -5617,8 +5617,9 @@ async function renderRoom(roomId, rooms, notice) {
         const mineHere = m.id === state.user.id, listedBots = mineHere ? mine : view.other_agents.filter((o) => o.owner_id === m.id);
         // Being tried on the owner's accounts: AIs that are in the room (green light) come first, then ones on their way, then the rest.
         // Within each group they keep their usual order, so an AI moves up the moment it joins.
+        const isApi = (x) => Number(Boolean(x.api) || /^api_/.test(String(x.provider || ''))); // inside each group, your own AIs come before API-key ones
         const rank = (x) => (x.state === 'in_room' ? 0 : x.state === 'summoned' ? 1 : x.state === 'away' ? 2 : 3);
-        const bots = state.user?.plugins ? listedBots.map((x, i) => [x, i]).sort((p, q) => rank(p[0]) - rank(q[0]) || p[1] - q[1]).map((p) => p[0]) : listedBots;
+        const bots = state.user?.plugins ? listedBots.map((x, i) => [x, i]).sort((p, q) => rank(p[0]) - rank(q[0]) || isApi(p[0]) - isApi(q[0]) || p[1] - q[1]).map((p) => p[0]) : listedBots;
         bots.forEach((b) => seenIds.add(b.id));
         out.push(h('div', { class: 'owngroup' }, person(m), mineHere && canCall ? callStrip() : null, bots.length ? h('div', { class: 'ownbots' + (view.members.length > 1 ? ' shared' : '') }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
       }
