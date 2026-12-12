@@ -3,6 +3,7 @@ import { View, Text, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingVi
 import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import * as WebBrowser from 'expo-web-browser';
 import { post, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
@@ -83,6 +84,19 @@ export default function SignIn() {
       setUser(r.user);
     } catch (e) { if (e.code !== 'ERR_REQUEST_CANCELED') setErr(e.message || 'Apple sign-in failed.'); } finally { setBusy(false); }
   };
+  // Google: the website's own Google sign-in opens in the phone's secure sign-in sheet; it hands back a one-time code that the server trades for a session.
+  const google = async () => {
+    setErr('');
+    try {
+      const r = await WebBrowser.openAuthSessionAsync(SITE + '/auth/google/start?for=app', 'twobot2://auth');
+      if (r.type !== 'success') return;
+      const q = new URL(r.url).searchParams, code = q.get('code');
+      if (!code) { setErr('Google sign-in did not finish. Please try again.'); return; }
+      setBusy(true);
+      const out = await post('/auth/google-app', { code });
+      setUser(out.user);
+    } catch (e) { setErr(e.message || 'Google sign-in failed.'); } finally { setBusy(false); }
+  };
   // How full the form is: 0 when empty, 1 once an email and a password are in. It drives how close the AIs gather.
   const typed = email.length + password.length + (signup ? name.length : 0);
   const progress = typed === 0 ? 0 : Math.max(0.3, Math.min(1, (Math.min(email.length, 14) + Math.min(password.length, 8) + (signup ? Math.min(name.length, 6) : 0)) / (signup ? 28 : 22)));
@@ -97,6 +111,10 @@ export default function SignIn() {
         <View style={{ flexGrow: 1, minHeight: 28 }} />
         <View style={{ alignSelf: 'stretch', gap: 12 }}>
           {Platform.OS === 'ios' && <AppleAuthentication.AppleAuthenticationButton buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE} buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE} cornerRadius={14} style={{ height: 52 }} onPress={apple} />}
+          <Pressable onPress={google} accessibilityRole="button" accessibilityLabel="Continue with Google" style={{ height: 52, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 }}>
+            <Svg width={18} height={18} viewBox="0 0 48 48"><Path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" /><Path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" /><Path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C.9 16.400 0 20.100 0 24s.9 7.600 2.600 10.800l7.900-6.100z" /><Path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.900 2.300-8.300 2.300-6.300 0-11.600-4.100-13.500-9.800l-7.900 6.100C6.500 42.600 14.600 48 24 48z" /></Svg>
+            <Text style={{ color: '#1f1f1f', fontSize: 17, fontWeight: '500' }}>Continue with Google</Text>
+          </Pressable>
           {Platform.OS === 'ios' && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4 }}>
               <View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><Text style={{ color: C.mute, fontSize: 13 }}>or use your email</Text><View style={{ flex: 1, height: 1, backgroundColor: C.line }} />

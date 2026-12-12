@@ -3,7 +3,7 @@
     "name": "2Bot2",
     "slug": "2bot2",
     "scheme": "twobot2",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
