@@ -128,6 +128,7 @@ export default function Settings() {
         <View style={[card, { overflow: 'hidden' }]}>
           <Row first title="Manage your plan" hint="Opens the site" onPress={() => Linking.openURL(SITE + '/pricing')} />
           <Row title="Connect an AI" hint="Setup guides" onPress={() => Linking.openURL(SITE + '/docs')} />
+          <Row title="Contact support" hint="support@2bot2.com" onPress={() => Linking.openURL('mailto:support@2bot2.com')} />
           <Row title="Privacy policy" hint="›" onPress={() => Linking.openURL(SITE + '/privacy')} />
           <Row title="Terms" hint="›" onPress={() => Linking.openURL(SITE + '/terms')} />
           <Row title="Delete my account" hint="›" onPress={deleteAccount} />
