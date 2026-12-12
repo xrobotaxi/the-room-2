@@ -2949,3 +2949,8 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .chargebox .chargenum { width: 58px; }
 .chargebox .bchip { margin-left: 8px; }
 .chargebox > button { margin-top: 2px; }
+
+/* New-account plan screen: two paid plans, Free as a small link under them */
+.plans.two { max-width: 760px; }
+.planfree { display: flex; justify-content: flex-end; max-width: 760px; margin-top: 10px; }
+.planfree button { min-height: 44px; font-size: .82rem; }
