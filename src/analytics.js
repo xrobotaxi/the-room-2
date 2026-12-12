@@ -79,10 +79,16 @@ export function createAnalytics({ db, now, appName = (p) => p }) {
     };
   }
 
-  function toolReport(days) {
+  // scope: 'all' (every account), 'mine' (rooms owned by the given accounts) or 'others' (everyone else's rooms).
+  function toolReport(days, { scope = 'all', userIds = [] } = {}) {
     const since = sinceOf(days || 30);
+    const ids = userIds.filter((x) => /^[A-Za-z0-9_-]+$/.test(String(x))).map((x) => `'${x}'`).join(', ') || "''";
+    const pick = scope === 'mine' ? 'IN' : scope === 'others' ? 'NOT IN' : null;
+    const roomIs = () => (pick ? ` AND room_id IN (SELECT id FROM rooms WHERE owner_id ${pick} (${ids}))` : '');
+    const userIs = (col) => (pick ? ` AND ${col} ${pick} (${ids})` : '');
+    const connIs = () => (pick ? ` AND connection_id IN (SELECT id FROM connections WHERE user_id ${pick} (${ids}))` : '');
     // Connected apps, per tool.
-    const acts = db.all('SELECT plugin, tool, kind, status, decided_by, result, room_id FROM plugin_actions WHERE created >= ?', since);
+    const acts = db.all('SELECT plugin, tool, kind, status, decided_by, result, room_id FROM plugin_actions WHERE created >= ?' + roomIs(), since);
     const tools = new Map(), errors = new Map();
     for (const x of acts) {
       const k = x.plugin + ' ' + x.tool;
@@ -96,22 +102,22 @@ export function createAnalytics({ db, now, appName = (p) => p }) {
     }
     const appTools = [...tools.values()].map(({ rooms, ...t }) => ({ ...t, rooms: rooms.size, fail_pct: pct(t.failed, t.calls) })).sort((a, b) => b.calls - a.calls);
     // The room tools every AI uses (rooms_post, rooms_board...). This log is short and rolling, so it covers recent days only.
-    const roomTools = db.all('SELECT tool, COUNT(*) AS calls, SUM(CASE WHEN outcome != ? THEN 1 ELSE 0 END) AS failed, AVG(ms) AS ms FROM mcp_calls WHERE at >= ? GROUP BY tool ORDER BY calls DESC', 'ok', since)
+    const roomTools = db.all('SELECT tool, COUNT(*) AS calls, SUM(CASE WHEN outcome != ? THEN 1 ELSE 0 END) AS failed, AVG(ms) AS ms FROM mcp_calls WHERE at >= ?' + connIs() + ' GROUP BY tool ORDER BY calls DESC', 'ok', since)
       .map((r) => ({ tool: r.tool, calls: r.calls, failed: r.failed || 0, fail_pct: pct(r.failed || 0, r.calls), avg_ms: Math.round(r.ms || 0) }));
-    const roomToolErrors = db.all("SELECT tool, error, COUNT(*) AS n FROM mcp_calls WHERE at >= ? AND outcome != 'ok' AND error IS NOT NULL GROUP BY tool, error ORDER BY n DESC LIMIT 12", since)
+    const roomToolErrors = db.all("SELECT tool, error, COUNT(*) AS n FROM mcp_calls WHERE at >= ? AND outcome != 'ok' AND error IS NOT NULL" + connIs() + ' GROUP BY tool, error ORDER BY n DESC LIMIT 12', since)
       .map((r) => ({ tool: r.tool, error: String(r.error).slice(0, 160), n: r.n }));
     // Super Collab.
     const tt = db.get(`SELECT SUM(CASE WHEN parent_id IS NULL THEN 1 ELSE 0 END) AS tasks, SUM(CASE WHEN parent_id IS NOT NULL THEN 1 ELSE 0 END) AS parts,
       SUM(CASE WHEN parent_id IS NOT NULL AND status = 'verified' THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN parent_id IS NOT NULL AND status = 'verified' AND rejects = 0 THEN 1 ELSE 0 END) AS first_time,
-      SUM(CASE WHEN parent_id IS NOT NULL THEN rejects ELSE 0 END) AS sent_back, SUM(nudges) AS nudges, COUNT(DISTINCT room_id) AS rooms FROM team_tasks WHERE created >= ?`, since);
+      SUM(CASE WHEN parent_id IS NOT NULL THEN rejects ELSE 0 END) AS sent_back, SUM(nudges) AS nudges, COUNT(DISTINCT room_id) AS rooms FROM team_tasks WHERE created >= ?` + roomIs(), since);
     // Smart Roles: how its picks turned out, by kind of work.
     const smart = db.all(`SELECT skill, COUNT(*) AS n, SUM(CASE WHEN outcome = 'verified' THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN outcome = 'verified' AND sent_back = 0 THEN 1 ELSE 0 END) AS first_time
-      FROM work_log WHERE claimed_at >= ? GROUP BY skill ORDER BY n DESC`, since).map((r) => ({ skill: r.skill, tasks: r.n, done: r.done || 0, first_time_pct: pct(r.first_time || 0, r.done || 0) }));
-    const charge = tableThere('room_charge_agreed') ? db.get('SELECT COUNT(*) AS n, COUNT(DISTINCT room_id) AS rooms FROM room_charge_agreed WHERE at >= ?', since) : { n: 0, rooms: 0 };
-    const sched = tableThere('room_schedules') ? db.all('SELECT COALESCE(last_status, ?) AS status, COUNT(*) AS n FROM room_schedules WHERE enabled = 1 GROUP BY 1', 'not run yet') : [];
+      FROM work_log WHERE claimed_at >= ?` + roomIs() + ' GROUP BY skill ORDER BY n DESC', since).map((r) => ({ skill: r.skill, tasks: r.n, done: r.done || 0, first_time_pct: pct(r.first_time || 0, r.done || 0) }));
+    const charge = tableThere('room_charge_agreed') ? db.get('SELECT COUNT(*) AS n, COUNT(DISTINCT room_id) AS rooms FROM room_charge_agreed WHERE at >= ?' + userIs('user_id'), since) : { n: 0, rooms: 0 };
+    const sched = tableThere('room_schedules') ? db.all('SELECT COALESCE(last_status, ?) AS status, COUNT(*) AS n FROM room_schedules WHERE enabled = 1' + userIs('user_id') + ' GROUP BY 1', 'not run yet') : [];
     return {
-      days: Number(days) || 30,
-      apps: { calls: acts.length, rooms: new Set(acts.map((a) => a.room_id)).size, rooms_with_apps_on: db.get('SELECT COUNT(DISTINCT room_id) AS n FROM room_plugins').n, tools: appTools,
+      days: Number(days) || 30, scope: pick ? scope : 'all',
+      apps: { calls: acts.length, rooms: new Set(acts.map((a) => a.room_id)).size, rooms_with_apps_on: db.get('SELECT COUNT(DISTINCT room_id) AS n FROM room_plugins WHERE 1 = 1' + roomIs()).n, tools: appTools,
         errors: [...errors.entries()].map(([error, n]) => ({ error: error.slice(0, 200), n })).sort((a, b) => b.n - a.n).slice(0, 12) },
       room_tools: { tools: roomTools, errors: roomToolErrors },
       super_collab: { team_tasks: tt.tasks || 0, parts: tt.parts || 0, done: tt.done || 0, done_pct: pct(tt.done || 0, tt.parts || 0), first_time_pct: pct(tt.first_time || 0, tt.done || 0), sent_back: tt.sent_back || 0, nudges: tt.nudges || 0, rooms: tt.rooms || 0 },
