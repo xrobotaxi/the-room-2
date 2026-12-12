@@ -53,5 +53,25 @@ export function createGoogle(cfg) {
     return { email: c.email.toLowerCase(), name: String(c.name || '').trim(), purpose: p.purpose || 'signin', userId: p.userId || null };
   }
 
-  return { enabled, start, finish };
+  // The iPhone app signs in through the same Google client: after Google answers, the website hands the app a one-time code
+  // (in its own address, twobot2://), and the app trades it for a session. The code is good once, for two minutes.
+  const handoffs = new Map(); // code -> { email, name, exp }
+  function handoff(who) {
+    const now = Date.now();
+    for (const [k, v] of handoffs) if (v.exp < now) handoffs.delete(k);
+    if (handoffs.size > 5000) throw new Error('busy');
+    const code = b64u(crypto.randomBytes(24));
+    handoffs.set(code, { email: who.email, name: who.name, exp: now + 120_000 });
+    return code;
+  }
+  function redeem(code) {
+    const h = handoffs.get(String(code || ''));
+    handoffs.delete(String(code || ''));
+    if (!h || h.exp < Date.now()) throw new Error('code');
+    return { email: h.email, name: h.name };
+  }
+
+  const purposeOf = (state) => pending.get(String(state || ''))?.purpose || null; // read only; finish() uses the state up
+
+  return { enabled, start, finish, handoff, redeem, purposeOf };
 }
