@@ -2939,3 +2939,10 @@ input.optsw:disabled { cursor: default; } input.optsw:focus-visible { outline: 2
 .whorow .st.stlight .dot { margin-right: 0; }
 .nudgebtn.nudgeall { align-self: center; margin: 10px auto 2px; display: block; text-align: center; width: 100%; }
 dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and Room options start at the same top spot */
+
+/* AI in charge (Room options, owner accounts) */
+.chargebox { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 520px; }
+.chargebox.on { border-color: var(--accent); }
+.chargebox .chargerow { gap: 10px; flex-wrap: wrap; align-items: center; }
+.chargebox select { width: auto; }
+.chargebox .chargenum { width: 58px; }

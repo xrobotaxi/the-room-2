@@ -410,7 +410,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     saveSecret: (s) => db.run('UPDATE plugin_connections SET secret_enc = ? WHERE id = ?', box.seal(s), c.id) });
   // What a person sees of a result: one short line the tool writes itself (the full result goes to the AI that asked).
   const shownOf = (a) => { if (!a.result) return ''; const r = JSON.parse(a.result); if (r?.error) return one(r.error, 200); try { return one(toolOf(a.plugin, a.tool)?.show?.(r) ?? '', 300); } catch { return ''; } };
-  const shape = (a) => ({ id: a.id, plugin: a.plugin, plugin_name: PLUGINS[a.plugin]?.name || a.plugin, tool: a.tool, kind: a.kind, args: JSON.parse(a.args || '{}'), by: a.by_name, status: a.status,
+  const shape = (a) => ({ id: a.id, plugin: a.plugin, plugin_name: PLUGINS[a.plugin]?.name || a.plugin, tool: a.tool, kind: a.kind, args: JSON.parse(a.args || '{}'), by: a.by_name, status: a.status, auto: a.decided_by === 'auto',
     shown: shownOf(a), created: a.created, decided: a.decided });
 
   function expire(roomId) {
@@ -423,8 +423,51 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     const on = db.all(`SELECT c.id, c.plugin, c.user_id, c.meta, c.writes FROM room_plugins rp JOIN plugin_connections c ON c.id = rp.connection_id WHERE rp.room_id = ?`, roomId)
       .map((c) => ({ id: c.id, plugin: c.plugin, name: titleOf(c), writes: writesOn(c), tools: toolsFor(c).map((t) => ({ name: t.name, kind: t.kind, description: t.description })) }));
     const actions = db.all('SELECT * FROM plugin_actions WHERE room_id = ? ORDER BY created DESC LIMIT ?', roomId, KEEP_LOG).map(shape);
-    return { enabled: on, pending: actions.filter((a) => a.status === 'pending'), log: actions.filter((a) => a.status !== 'pending') };
+    return { enabled: on, pending: actions.filter((a) => a.status === 'pending'), log: actions.filter((a) => a.status !== 'pending'), charge: chargeView(roomId) };
   }
+
+  // ---- AI in charge (an experiment, on the owner's own accounts) ----
+  // The room's owner hands the room to its AIs for a while: a change an AI asks for runs at once, with no OK, and one AI is named the lead.
+  // It switches itself off after three hours. Some changes still wait for the owner, whatever the switch says (see chargeBlock).
+  db.run(`CREATE TABLE IF NOT EXISTS room_charge (room_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, lead_conn TEXT, lead_name TEXT,
+    started INTEGER NOT NULL, until INTEGER NOT NULL, max_images INTEGER NOT NULL, max_videos INTEGER NOT NULL)`);
+  // A lasting record that the owner ticked the responsibility box each time they switched it on.
+  db.run('CREATE TABLE IF NOT EXISTS room_charge_agreed (room_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL)');
+  const CHARGE_MS = 3 * 3_600_000;
+  const chargeOf = (roomId) => { const r = db.get('SELECT * FROM room_charge WHERE room_id = ?', roomId); return r && r.until > now() ? r : null; };
+  const madeSince = (roomId, tool, since) => db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND plugin = 'higgsfield' AND tool = ? AND decided_by = 'auto' AND created >= ?", roomId, tool, since).n;
+  // Why this change still needs the owner while an AI is in charge, or null when it may run.
+  function chargeBlock(ch, c, tool, args) {
+    if (c.user_id !== ch.user_id) return 'this app belongs to someone else';
+    if (c.plugin === 'shopify' && (tool === 'set_price' || tool === 'set_stock')) return 'prices and stock always need the owner';
+    if (c.plugin === 'slack') return 'posting to other people always needs the owner';
+    if (c.plugin === 'folder' && tool === 'delete_file') return 'deleting always needs the owner';
+    if (c.plugin === 'calendar') return 'calendar changes always need the owner';
+    if (c.plugin === 'gmail') {
+      const own = String(db.get('SELECT email FROM users WHERE id = ?', ch.user_id)?.email || '').toLowerCase();
+      if (!own || String(args?.to || '').toLowerCase() !== own) return 'email to anyone but the owner always needs the owner';
+    }
+    if (c.plugin === 'higgsfield') {
+      const max = tool === 'make_video' ? ch.max_videos : ch.max_images;
+      if (madeSince(ch.room_id, tool, ch.started) >= max) return `the limit of ${max} ${tool === 'make_video' ? 'videos' : 'pictures'} for this run is used up`;
+    }
+    return null;
+  }
+  const chargeView = (roomId) => { const ch = chargeOf(roomId); return ch ? { on: true, until: ch.until, lead: ch.lead_conn, lead_name: ch.lead_name, max_images: ch.max_images, max_videos: ch.max_videos,
+    images: madeSince(roomId, 'make_image', ch.started), videos: madeSince(roomId, 'make_video', ch.started),
+    changes: db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND decided_by = 'auto' AND created >= ?", roomId, ch.started).n } : { on: false }; };
+  function setCharge(roomId, userId, { on, lead = null, lead_name = null, max_images = 6, max_videos = 2, agreed = null } = {}) {
+    if (on && agreed) db.run('INSERT INTO room_charge_agreed (room_id, user_id, at) VALUES (?, ?, ?)', roomId, userId, agreed);
+    db.run('DELETE FROM room_charge WHERE room_id = ?', roomId);
+    if (on) {
+      const n = (v, d, top) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, top) : d; };
+      db.run('INSERT INTO room_charge (room_id, user_id, lead_conn, lead_name, started, until, max_images, max_videos) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        roomId, userId, lead, lead_name, now(), now() + CHARGE_MS, n(max_images, 6, 30), n(max_videos, 2, 10));
+    }
+    ping(roomId);
+    return chargeView(roomId);
+  }
+  const chargeLead = (roomId) => { const ch = chargeOf(roomId); return ch?.lead_conn ? { id: ch.lead_conn, label: ch.lead_name } : null; };
 
   // One call. Reads run now. Writes wait for the owner. `env.byName` is who asked (an AI's name, or a person testing).
   async function call({ roomId, connectionId, tool, args, byName, aiConn = null }) {
@@ -440,8 +483,21 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
       if (db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND status = 'pending'", roomId).n >= 10) fail(429, 'too_many', 'Too many requests are already waiting for the owner. Wait until some are answered.');
       db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, created, ai_conn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
         row.id, roomId, connectionId, c.plugin, tool, 'write', row.args, row.by_name, row.created, aiConn);
+      const ch = chargeOf(roomId), why = ch ? chargeBlock(ch, c, tool, clean) : null;
+      if (ch && !why) { // an AI is in charge: it runs now, and the log says nobody approved it
+        try {
+          const result = await t.run(envFor(c, roomId, row.by_name), clean);
+          db.run("UPDATE plugin_actions SET status = 'done', result = ?, decided_by = 'auto', decided = ? WHERE id = ?", JSON.stringify(result), now(), row.id);
+          ping(roomId);
+          return { status: 'done', result, shown: shownOf({ plugin: c.plugin, tool, result: JSON.stringify(result) }), note: 'Done without waiting: an AI is in charge of this room.' };
+        } catch (e) {
+          db.run("UPDATE plugin_actions SET status = 'failed', result = ?, decided_by = 'auto', decided = ? WHERE id = ?", JSON.stringify({ error: one(e instanceof PluginError ? e.message : 'It did not work.', 200) }), now(), row.id);
+          ping(roomId);
+          if (e instanceof PluginError) throw e; fail(502, 'app_error', 'That did not work.');
+        }
+      }
       ping(roomId);
-      return { status: 'pending', action_id: row.id, note: 'This needs the room owner to approve it first. It has not happened yet.' };
+      return { status: 'pending', action_id: row.id, note: why ? `This one still needs the room owner: ${why}. It has not happened yet.` : 'This needs the room owner to approve it first. It has not happened yet.' };
     }
     let result;
     try { result = await t.run(envFor(c, roomId, row.by_name), clean); }
@@ -539,5 +595,5 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
   const folderFile = (roomId, name, version) => { const f = version ? db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? AND version = ?', roomId, name, version)
     : db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? ORDER BY version DESC LIMIT 1', roomId, name); if (!f) fail(404, 'no_file', 'There is no such file in the room folder.'); return f; };
   const prettyTool = (plugin, tool) => `${PLUGINS[plugin]?.name || plugin}: ${String(tool).replace(/_/g, ' ')}`;
-  return { catalog, connections, connect, disconnect, setWrites, setRoom, roomView, call, decide, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
+  return { catalog, connections, connect, disconnect, setWrites, setRoom, roomView, call, decide, setCharge, chargeLead, chargeView, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
 }

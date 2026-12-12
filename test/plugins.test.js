@@ -340,6 +340,40 @@ test('ElevenLabs and Higgsfield connect with keys; a Higgsfield image costs mone
   assert.ok(!JSON.stringify((await ed.get('/api/plugins')).body).includes('s'.repeat(24)));
 });
 
+test('AI in charge: changes run without the OK, inside limits; money, email to others and the 3-hour clock still hold; owner accounts only', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Charge room' })).body.room.id;
+  const mine = (await ed.get('/api/plugins')).body.connections;
+  const hf = mine.find((c) => c.plugin === 'higgsfield').id, gm = mine.find((c) => c.plugin === 'gmail').id;
+  await ed.post(`/api/plugins/${gm}/writes`, { on: true });
+  await ed.post(`/api/rooms/${room}/plugins/${hf}`, { on: true }); await ed.post(`/api/rooms/${room}/plugins/${gm}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  const lead = bot.id;
+  const soul = () => gCalls.filter((c) => c.host === 'api.higgsfield.ai' && c.path.includes('/soul/')).length, sends = () => gCalls.filter((c) => c.path.endsWith('/send')).length;
+  const s0 = soul(), m0 = sends();
+  assert.equal((await ed.post(`/api/rooms/${room}/charge`, { on: true, lead })).body.error.code, 'agree_first');
+  const on = (await ed.post(`/api/rooms/${room}/charge`, { on: true, agreed: true, lead, max_images: 2, max_videos: 0 })).body;
+  assert.equal(on.on, true); assert.equal(on.lead_name, 'Claude');
+  const img = () => bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'make_image', args: { prompt: 'a kite' } });
+  assert.equal((await img()).data.status, 'done'); assert.equal((await img()).data.status, 'done');
+  assert.equal(soul(), s0 + 2, 'two pictures ran with no OK');
+  const third = await img();
+  assert.equal(third.data.status, 'waiting_for_approval'); assert.match(third.data.note, /limit of 2 pictures/);
+  assert.equal(soul(), s0 + 2, 'the third waits: the cap is used up');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'make_video', args: { prompt: 'a kite' } })).data.status, 'waiting_for_approval');
+  const away = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'gmail', tool: 'send_mail', args: { to: 'x@example.com', subject: 'Hi', body: 'B' } });
+  assert.equal(away.data.status, 'waiting_for_approval'); assert.equal(sends(), m0, 'email to someone else still waits');
+  assert.equal((await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'gmail', tool: 'send_mail', args: { to: 'ED@example.com', subject: 'Hi', body: 'B' } })).data.status, 'done');
+  assert.equal(sends(), m0 + 1, 'email to the owner goes');
+  const pv = (await ed.get(`/api/rooms/${room}/plugins`)).body;
+  assert.equal(pv.charge.changes, 3); assert.equal(pv.log.filter((a) => a.auto).length, 3);
+  assert.equal((await ed.post(`/api/rooms/${room}/charge`, { on: false })).body.on, false);
+  assert.equal((await img()).data.status, 'waiting_for_approval');
+  const other = await signUp('Nia', 'nia-charge@example.com');
+  const r2 = (await other.post('/api/rooms', { name: 'Hers' })).body.room.id;
+  assert.equal((await other.post(`/api/rooms/${r2}/charge`, { on: true, agreed: true })).status, 404);
+});
+
 test('GitHub code: an AI saves a file on its own branch and opens a pull request, each after the owner\'s OK; never the main branch, never .github', async () => {
   const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
   const room = (await ed.post('/api/rooms', { name: 'Code room' })).body.room.id;
