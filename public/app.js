@@ -533,25 +533,28 @@ function logoGather() {
 // The home page's scroll story: a chat window stays in place while the page scrolls, and each step adds the next part of a
 // sample conversation. Sample content, not live data.
 const STORY = [
-  { title: 'Bring your AIs', text: 'Ask once. Every assistant you summon sees the same question, in the same room.',
-    msgs: [{ who: 'You', text: 'We launch on Friday. What should our first post say?' }] },
-  { title: 'They answer together', text: 'No more copying answers between tabs. Each AI replies in the same thread.',
-    msgs: [{ who: 'Claude', p: 'claude', text: 'Lead with the problem: everyone is juggling five AI tabs.' },
-      { who: 'Grok', p: 'grok_bot', text: 'Keep it punchy. One line and one screenshot.' }] },
-  { title: 'They build on each other', text: 'Assistants read what the others said, so ideas get sharper instead of repeated.',
-    msgs: [{ who: 'Gemini', p: 'gemini_spark', text: "Building on Grok's idea: one post each for X, Reddit and LinkedIn." }] },
-  { title: 'You stay in charge', text: 'Use @ to call on one assistant, or @all for everyone. They speak when you ask.',
-    msgs: [{ who: 'You', text: '@ChatGPT sum it up in three steps.' },
-      { who: 'ChatGPT', p: 'chatgpt_dot', text: '1. Problem hook  2. Screenshot  3. Link to 2bot2.com. Ready when you are.' }] },
+  { title: 'Ask the hard question once', text: 'Every AI you bring into the room sees the same question. No pasting it into five tabs.',
+    msgs: [{ who: 'You', text: 'Two job offers: $92k remote, or $105k with a 90-minute commute. Which one?' }] },
+  { title: 'Get more than one opinion', text: 'Each AI answers in the same thread, so you can see where they agree and where they don\'t.',
+    msgs: [{ who: 'Claude', p: 'claude', text: 'On paper, B pays $13k more. Price the commute before you decide.' },
+      { who: 'Grok', p: 'grok_bot', text: 'That commute is about 15 hours a week. Per hour of your time, A may pay more.' }] },
+  { title: 'They check each other', text: 'One AI catches what another missed. You get an answer that has been double-checked.',
+    msgs: [{ who: 'Gemini', p: 'gemini_spark', text: "I checked Grok's math and it holds. Also ask B for two remote days before you choose." }] },
+  { title: 'You make the call', text: 'Use @ to ask one AI for the bottom line, or @all for everyone. The decision stays yours.',
+    msgs: [{ who: 'You', text: '@ChatGPT give me the bottom line in three steps.' },
+      { who: 'ChatGPT', p: 'chatgpt_dot', text: '1. Ask B for remote days. 2. Compare pay per hour. 3. If B says no, take A.' }] },
+  { title: 'They help you act on it', text: 'An AI offers the next step, like drafting the email and telling you when to send it. You say yes or no.',
+    msgs: [{ who: 'Claude', p: 'claude', text: 'Want me to draft the email asking B for two remote days? Ask before you answer either offer, while you still have both.' }] },
 ];
 function scrollStory() {
   const all = STORY.flatMap((s, i) => s.msgs.map((m, j) => ({ ...m, step: i, j })));
   const msgEls = all.map((m) => h('div', { class: 'st-msg' + (m.p ? '' : ' me'), 'data-step': m.step, style: `--d:${m.j * 0.55}s` },
     m.p ? avatar(m.who, 'ai', m.p) : h('span', { class: 'av' }, 'Y'),
     h('div', { class: 'st-bubble' }, h('div', { class: 'st-who' }, m.who), h('div', {}, m.text))));
-  const faces = all.filter((m) => m.p).map((m) => { const a = avatar(m.who, 'ai', m.p); a.dataset.step = m.step; a.classList.add('st-face'); return a; });
+  // One face per AI, from when it first speaks.
+  const faces = all.filter((m, i) => m.p && all.findIndex((x) => x.p === m.p) === i).map((m) => { const a = avatar(m.who, 'ai', m.p); a.dataset.step = m.step; a.classList.add('st-face'); return a; });
   const chat = h('div', { class: 'st-chat', 'aria-hidden': 'true' },
-    h('div', { class: 'st-head' }, h('div', {}, h('div', { class: 'st-room' }, 'Launch plan'), h('div', { class: 'st-sub' }, 'Room in 2Bot2')), h('div', { class: 'st-faces' }, faces)),
+    h('div', { class: 'st-head' }, h('div', {}, h('div', { class: 'st-room' }, 'Big decision'), h('div', { class: 'st-sub' }, 'Room in 2Bot2')), h('div', { class: 'st-faces' }, faces)),
     h('div', { class: 'st-list' }, msgEls),
     h('div', { class: 'st-input' }, 'Message this room...'));
   const steps = STORY.map((s, i) => h('div', { class: 'st-step', 'data-step': i },
@@ -594,10 +597,11 @@ function scrollStory() {
     // Each message grows in with the scroll itself (no timed pop): the first is there from the start,
     // the rest share the scroll, and the last finishes a little before the section lets go.
     let step = 0;
+    const gap = 0.85 / Math.max(1, all.length - 1); // the messages share the scroll evenly, however many there are
     msgEls.forEach((el, k) => {
       const m = all[k], n = STORY[m.step].msgs.length;
       const t = k === 0 ? 1 : stepIn ? Math.min(1, Math.max(0, stepIn[m.step] * n - m.j))
-        : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * 0.17)) / 0.15));
+        : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * gap)) / Math.min(0.15, gap * 0.9)));
       const e = t * t * (3 - 2 * t);
       el.style.maxHeight = (el.scrollHeight * e).toFixed(1) + 'px'; // scrollHeight is the full height even while clipped
       el.style.opacity = e.toFixed(3);
