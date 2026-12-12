@@ -4991,13 +4991,13 @@ async function renderRoom(roomId, rooms, notice) {
       const connectBtn = pv?.owner ? h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => connectedAppsDialog()) }, pv.mine.length ? 'Connect another app' : 'Connect an app for your AIs') : null;
       dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard wbopts' }, workHead(),
         h('div', { class: 'optcards' },
-          h('section', { class: 'optcard' }, h('h3', {}, 'This room'), roomRows.map(row)),
+          h('div', { class: 'optstack' }, h('section', { class: 'optcard' }, h('h3', {}, 'This room'), roomRows.map(row)),
+            pv?.owner && state.user?.admin ? h('section', { class: 'optcard' }, h('h3', {}, 'Who is in charge'), chargeBox(pv)) : null),
           h('section', { class: 'optcard' }, h('h3', {}, 'Apps your AIs can use'),
             !pv ? h('p', { class: 'muted small optnote' }, 'Loading…')
               : pv.owner ? (appRows.length ? appRows.map(row) : h('p', { class: 'muted small optnote' }, 'No apps connected yet.'))
               : h('p', { class: 'muted small optnote' }, pv.enabled.length ? 'On in this room: ' + pv.enabled.map((x) => x.name).join(', ') : 'No apps are on in this room.'),
-            connectBtn || folderBtn || logBtn ? h('div', { class: 'optlinks' }, connectBtn, folderBtn, logBtn) : null),
-          chargeBox(pv) ? h('section', { class: 'optcard' }, h('h3', {}, 'Who is in charge'), chargeBox(pv)) : null),
+            connectBtn || folderBtn || logBtn ? h('div', { class: 'optlinks' }, connectBtn, folderBtn, logBtn) : null),),
         optMsg || pluginMsg ? h('p', { class: 'error', role: 'alert' }, optMsg || pluginMsg) : null,
         h('p', { class: 'sr-only', role: 'status' }, optFlash && Date.now() - optFlash.at < 1100 ? (optFlash.on ? 'Switched on' : 'Switched off') : '')));
       return markWorkDark();
@@ -5286,7 +5286,7 @@ async function renderRoom(roomId, rooms, notice) {
     const ch = pv.charge || { on: false };
     const set = async (body) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/charge`, body); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
     if (ch.on) return h('div', { class: 'chargebox on' },
-      h('strong', {}, 'AI in charge is on'), h('span', { class: 'bchip' }, 'Testing'),
+      h('div', {}, h('strong', {}, 'AI in charge is on'), h('span', { class: 'bchip' }, 'Testing')),
       h('div', { class: 'small' }, `${ch.lead_name ? ch.lead_name + ' leads. ' : ''}Changes run without your OK until ${new Date(ch.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`),
       h('div', { class: 'small muted' }, `${ch.changes} ${ch.changes === 1 ? 'change' : 'changes'} so far · pictures ${ch.images} of ${ch.max_images} · videos ${ch.videos} of ${ch.max_videos}`),
       h('button', { type: 'button', class: 'small', onclick: () => set({ on: false }) }, 'Take back control'));
@@ -5297,7 +5297,7 @@ async function renderRoom(roomId, rooms, notice) {
     const go = h('button', { type: 'button', class: 'small', disabled: true, onclick: () => set({ on: true, agreed: true, lead: lead.value || null, max_images: Number(pics.value), max_videos: Number(vids.value) }) }, 'Put AI in charge');
     const agree = h('input', { type: 'checkbox', onchange: (e) => { go.disabled = !e.target.checked; } });
     return h('div', { class: 'chargebox' },
-      h('strong', {}, 'AI in charge '), h('span', { class: 'bchip' }, 'Testing'),
+      h('div', {}, h('strong', {}, 'AI in charge'), h('span', { class: 'bchip' }, 'Testing')),
       h('div', { class: 'small muted' }, 'For 3 hours, the AIs\' changes in this room happen without your OK. Still waiting for you: email to anyone but you, prices and stock, deleting files, calendar and Slack. Merging on GitHub stays with you.'),
       h('div', { class: 'row chargerow' }, lead, h('label', { class: 'small' }, 'Pictures ', pics), h('label', { class: 'small' }, 'Videos ', vids)),
       h('label', { class: 'checkrow small' }, agree, h('span', {}, 'I understand: while this is on, AIs act on my connected apps without asking me. I am responsible for everything they do and for any charges they run up on my accounts (for example Higgsfield). 2Bot2 is not responsible for what they do or what it costs.')),
