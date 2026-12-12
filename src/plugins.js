@@ -161,9 +161,9 @@ const GITHUB = {
 };
 
 // ---- Shared helpers for apps reached over HTTPS ----
-async function callApp(env, app, url, { method = 'GET', headers = {}, body, raw = false } = {}) {
+async function callApp(env, app, url, { method = 'GET', headers = {}, body, raw = false, maxBytes } = {}) {
   let res;
-  try { res = await env.fetch(url, { method, timeoutMs: 20_000, body: body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body), headers: { 'user-agent': '2Bot2', ...(body != null && typeof body !== 'string' ? { 'content-type': 'application/json' } : {}), ...headers } }); }
+  try { res = await env.fetch(url, { method, timeoutMs: 20_000, ...(maxBytes ? { maxBytes } : {}), body: body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body), headers: { 'user-agent': '2Bot2', ...(body != null && typeof body !== 'string' ? { 'content-type': 'application/json' } : {}), ...headers } }); }
   catch { fail(502, 'app_down', `${app} could not be reached. Try again in a moment.`); }
   if (res.status === 401) fail(502, 'app_auth', `${app} did not accept the saved sign-in. The owner needs to connect ${app} again.`);
   if (res.status === 403 || res.status === 404) fail(404, 'app_missing', `${app} says that was not found, or this connection is not allowed to do it.`);
@@ -284,7 +284,7 @@ const CALENDAR = {
 };
 
 // ---- ElevenLabs: an API key the owner pastes. Reading only for now (making audio comes later). ----
-const xi = (env, path) => callApp(env, 'ElevenLabs', 'https://api.elevenlabs.io' + path, { headers: { 'xi-api-key': env.secret.key } });
+const xi = (env, path, opts = {}) => callApp(env, 'ElevenLabs', 'https://api.elevenlabs.io' + path, { ...opts, headers: { 'xi-api-key': env.secret.key } });
 const ELEVENLABS = {
   id: 'elevenlabs', name: 'ElevenLabs', blurb: 'See your voices and how much of your plan is used. Making audio is not included yet.',
   needs: [{ key: 'key', label: 'ElevenLabs API key', secret: true }],
@@ -302,7 +302,7 @@ const ELEVENLABS = {
       run: async (env) => {
         const voices = []; let token = '';
         for (let i = 0; i < 4; i++) {
-          const r = await xi(env, '/v2/voices?page_size=10' + (token ? '&next_page_token=' + encodeURIComponent(token) : ''));
+          const r = await xi(env, '/v2/voices?page_size=10' + (token ? '&next_page_token=' + encodeURIComponent(token) : ''), { maxBytes: 2_000_000 }); // each voice carries far more than the three fields kept here
           for (const v of r.voices || []) voices.push({ id: v.voice_id, name: one(v.name, 80), category: v.category });
           token = r.has_more ? String(r.next_page_token || '') : '';
           if (!token) break;

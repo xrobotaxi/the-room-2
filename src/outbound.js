@@ -24,7 +24,8 @@ export function isPrivateAddress(ip) {
   return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith('ff');
 }
 
-export async function safePost(urlString, { headers = {}, body = '', timeoutMs = 10_000, method = 'POST' } = {}, { allowPrivate = false } = {}) {
+export async function safePost(urlString, { headers = {}, body = '', timeoutMs = 10_000, method = 'POST', maxBytes = 65_536 } = {}, { allowPrivate = false } = {}) {
+  const cap = Math.min(Math.max(Number(maxBytes) || 65_536, 65_536), 2_000_000); // a caller may ask for more room for one known-large answer, never without a limit
   let url;
   try { url = new URL(urlString); } catch { throw new OutboundError('bad_url'); }
   if (url.username || url.password) throw new OutboundError('bad_url');
@@ -57,7 +58,7 @@ export async function safePost(urlString, { headers = {}, body = '', timeoutMs =
     }, (res) => {
       const chunks = [];
       let size = 0;
-      res.on('data', (c) => { size += c.length; if (size <= 65_536) chunks.push(c); });
+      res.on('data', (c) => { size += c.length; if (size <= cap) chunks.push(c); });
       res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
       res.on('error', () => reject(new OutboundError('network')));
     });
