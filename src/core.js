@@ -258,12 +258,20 @@ export function createCore({ db, box, cfg }) {
         (SELECT COUNT(*) FROM connections c WHERE c.user_id = u.id) AS assistants,
         (SELECT COUNT(*) FROM users r WHERE r.referred_by = u.id) AS invites
       FROM users u ORDER BY u.created DESC`);
+    // Which AIs each account set up, and whose key each one runs on: their own AI (its own app), their own API key, or a Pro AI on the site's keys.
+    const aiRows = db.all(`SELECT c.user_id, c.provider, c.label, c.first_seen, c.last_seen, c.revoked, k.vendor, k.supplied FROM connections c LEFT JOIN api_keys k ON k.connection_id = c.id ORDER BY c.created`);
+    const aisOf = new Map(); for (const c of aiRows) { if (!aisOf.has(c.user_id)) aisOf.set(c.user_id, []); aisOf.get(c.user_id).push({
+      name: c.label, kind: PROVIDERS[c.provider]?.name || c.provider, runs_on: c.supplied ? 'site' : c.vendor ? 'own_key' : 'own_ai',
+      state: c.revoked ? 'removed' : c.first_seen || c.vendor ? 'set up' : 'never finished', last_seen: c.last_seen ? new Date(c.last_seen).toISOString() : null }); }
+    const monthStart = (() => { const d = new Date(now()); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); })();
+    const siteUse = new Map(db.all('SELECT user_id, COALESCE(SUM(weight), 0) AS total, COALESCE(SUM(CASE WHEN at >= ? THEN weight ELSE 0 END), 0) AS month, MAX(at) AS last FROM supplied_replies GROUP BY user_id', monthStart).map((r) => [r.user_id, r]));
     const accounts = rows.map((r) => {
       const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status) && (r.paid_plan === 'plus' || r.paid_plan === 'pro') ? r.paid_plan : null;
       return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null,
         sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais), beta_themes: Boolean(r.beta_themes), vip: Boolean(r.vip),
         paid: paid ? `${paid} ${r.plan_period || ''}`.trim() + (r.sub_status === 'trialing' ? ' (free month)' : r.sub_status === 'past_due' ? ' (payment failed)' : '') : null,
-        rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, admin: (cfg.adminEmails || []).includes(String(r.email).toLowerCase()) };
+        rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, ais: aisOf.get(r.id) || [],
+        site_replies: { month: siteUse.get(r.id)?.month || 0, total: siteUse.get(r.id)?.total || 0, last: siteUse.get(r.id)?.last ? new Date(siteUse.get(r.id).last).toISOString() : null }, admin: (cfg.adminEmails || []).includes(String(r.email).toLowerCase()) };
     });
     const count = (p) => accounts.filter((a) => a.plan === p).length;
     return { accounts, totals: { accounts: accounts.length, free: count('free'), plus: count('plus'), pro: count('pro'), paying: accounts.filter((a) => a.paid).length, vip: accounts.filter((a) => a.vip).length,
