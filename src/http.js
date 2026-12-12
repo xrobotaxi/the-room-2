@@ -457,7 +457,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('POST', 'rooms', '*', 'theme')) return send(res, 200, core.setRoomTheme(user, parts[1], (await readJson(req)).theme));
     if (is('POST', 'rooms', '*', 'theme-share')) return send(res, 200, core.setThemeShare(user, parts[1], (await readJson(req)).on));
     // Room plugins (being tried on the owner's accounts first; everyone else gets a plain 404).
-    if (is('GET', 'plugins')) return send(res, 200, core.pluginsOverview(user));
+    if (is('GET', 'plugins')) return send(res, 200, await core.pluginsOverview(user));
     if (is('POST', 'plugins', 'connect')) { const b = await readJson(req); return send(res, 200, await core.pluginConnect(user, b.plugin, b.input)); }
     if (is('POST', 'plugins', 'google', 'start')) return send(res, 200, await core.pluginGoogleStart(user, (await readJson(req)).plugin));
     // Google sends the person back here. Whatever happens, they land on the site with a short note, never on a raw error.

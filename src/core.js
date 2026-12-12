@@ -1268,7 +1268,7 @@ export function createCore({ db, box, cfg }) {
   const pluginGate = (user) => { if (!user || !pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.'); };
   const viaPlugins = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof PluginError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const pluginOwnerOnly = (user, roomId) => { const room = requireMember(user, roomId); if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can do this.'); return room; };
-  function pluginsOverview(user) { pluginGate(user); return { catalog: plugins.catalog(), connections: plugins.connections(user.id) }; }
+  async function pluginsOverview(user) { pluginGate(user); await plugins.labelAll(user.id).catch(() => {}); return { catalog: plugins.catalog(), connections: plugins.connections(user.id) }; }
   const pluginConnect = (user, plugin, input) => { pluginGate(user); return viaPlugins(() => plugins.connect(user.id, String(plugin || ''), input)); };
   const pluginSetWrites = (user, connectionId, on) => { pluginGate(user); return viaPlugins(async () => plugins.setWrites(user.id, String(connectionId || ''), on === true)); };
   const pluginGoogleStart = (user, plugin) => { pluginGate(user); return viaPlugins(() => plugins.googleStart(user.id, String(plugin || ''))); };

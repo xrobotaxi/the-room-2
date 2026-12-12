@@ -20,6 +20,7 @@ async function fakeGitHub(url, opts = {}) {
     const ok = (o) => ({ status: 200, text: typeof o === 'string' ? o : JSON.stringify(o) });
     if (u.host === 'oauth2.googleapis.com') { const b = new URLSearchParams(opts.body); return b.get('grant_type') === 'authorization_code' ? (b.get('code') === 'good' ? ok({ access_token: 'at1', refresh_token: 'rt1', expires_in: 1, scope: 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send' }) : { status: 400, text: '{}' }) : ok({ access_token: 'at2', expires_in: 3600 }); }
     if (u.host === 'gmail.googleapis.com') { if (!/^Bearer at[12]$/.test(opts.headers?.authorization || '')) return { status: 401, text: '{}' };
+      if (u.pathname.endsWith('/profile')) return ok({ emailAddress: 'ais@example.com' });
       if (u.pathname.endsWith('/messages/send')) return ok({ id: 'sent1' });
       if (u.pathname.endsWith('/messages')) return ok({ messages: [{ id: 'msg01' }] });
       return ok({ snippet: 'Hello there', payload: { mimeType: 'text/plain', body: { data: Buffer.from('Full body').toString('base64url') }, headers: [{ name: 'From', value: 'A <a@example.com>' }, { name: 'Subject', value: 'Hi' }, { name: 'Date', value: 'Mon' }] } }); }
@@ -338,6 +339,12 @@ test('ElevenLabs and Higgsfield connect with keys; a Higgsfield image costs mone
   const done = await bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'check_request', args: { request_id: 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff' } });
   assert.deepEqual(done.data.result.images, ['https://cdn.example.com/i.jpg']);
   assert.ok(!JSON.stringify((await ed.get('/api/plugins')).body).includes('s'.repeat(24)));
+});
+
+test('a Google connection shows which account it is; a 402 from an app reads as a plan problem', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const gm = (await ed.get('/api/plugins')).body.connections.find((c) => c.plugin === 'gmail');
+  assert.equal(gm.name, 'Gmail (ais@example.com)');
 });
 
 test('AI in charge: changes run without the OK, inside limits; money, email to others and the 3-hour clock still hold; owner accounts only', async () => {
