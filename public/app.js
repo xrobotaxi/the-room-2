@@ -5287,12 +5287,35 @@ async function renderRoom(roomId, rooms, notice) {
     const flip = (c) => async (e) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/plugins/${c.id}`, { on: e.target.checked }); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
     const folderBtn = pv.enabled.some((x) => x.plugin === 'folder') ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => roomFolderDialog() }, 'Open room folder') : null;
     const logBtn = pv.log.length || pv.pending.length ? h('button', { type: 'button', class: 'quiet small linkish', onclick: () => appLogDialog(pv) }, 'App log') : null;
+    // AI in charge (an experiment on the owner's accounts): for up to three hours the AIs' changes run without an OK, inside fixed limits, and one AI leads.
+    const chargeBox = () => {
+      if (!pv.owner || !state.user?.admin) return null;
+      const ch = pv.charge || { on: false };
+      const set = async (body) => { pluginMsg = ''; try { await post(`/api/rooms/${roomId}/charge`, body); } catch (ex) { pluginMsg = ex.message || 'That did not work.'; } loadPlugins(); };
+      if (ch.on) return h('div', { class: 'chargebox on' },
+        h('strong', {}, 'AI in charge is on'), h('span', { class: 'bchip' }, 'Testing'),
+        h('div', { class: 'small' }, `${ch.lead_name ? ch.lead_name + ' leads. ' : ''}Changes run without your OK until ${new Date(ch.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`),
+        h('div', { class: 'small muted' }, `${ch.changes} ${ch.changes === 1 ? 'change' : 'changes'} so far · pictures ${ch.images} of ${ch.max_images} · videos ${ch.videos} of ${ch.max_videos}`),
+        h('button', { type: 'button', class: 'small', onclick: () => set({ on: false }) }, 'Take back control'));
+      const here = listed().filter((a) => a.state === 'in_room');
+      const lead = h('select', { 'aria-label': 'Which AI leads' }, h('option', { value: '' }, 'No set lead'), here.map((a) => h('option', { value: a.id }, a.label + ' leads')));
+      const num = (label, v) => h('input', { type: 'number', min: '0', max: '30', value: String(v), 'aria-label': label, class: 'chargenum' });
+      const pics = num('Pictures allowed', 6), vids = num('Videos allowed', 2);
+      const go = h('button', { type: 'button', class: 'small', disabled: true, onclick: () => set({ on: true, agreed: true, lead: lead.value || null, max_images: Number(pics.value), max_videos: Number(vids.value) }) }, 'Put AI in charge');
+      const agree = h('input', { type: 'checkbox', onchange: (e) => { go.disabled = !e.target.checked; } });
+      return h('div', { class: 'chargebox' },
+        h('strong', {}, 'AI in charge '), h('span', { class: 'bchip' }, 'Testing'),
+        h('div', { class: 'small muted' }, 'For 3 hours, the AIs\' changes in this room happen without your OK. Still waiting for you: email to anyone but you, prices and stock, deleting files, calendar and Slack. Merging on GitHub stays with you.'),
+        h('div', { class: 'row chargerow' }, lead, h('label', { class: 'small' }, 'Pictures ', pics), h('label', { class: 'small' }, 'Videos ', vids)),
+        h('label', { class: 'checkrow small' }, agree, h('span', {}, 'I understand: while this is on, AIs act on my connected apps without asking me. I am responsible for everything they do and for any charges they run up on my accounts (for example Higgsfield). 2Bot2 is not responsible for what they do or what it costs.')),
+        go);
+    };
     // The room's owner switches each connected app on or off for this room. Connecting and disconnecting live in the account menu, under Connected apps.
     fill(appsSlot, pv.owner
       // Three boxes to a column, like the first column: the fourth app starts a new column beside it, and so on.
       ? [pv.mine.length ? h('div', { class: 'appchecks' }, pv.mine.map((c) => h('label', { class: 'checkrow small' }, h('input', { type: 'checkbox', ...(c.on ? { checked: true } : {}), onchange: flip(c) }), h('span', {}, `AIs in this room can use ${c.name}`)))) : null,
         pv.mine.length ? null : h('button', { type: 'button', class: 'quiet small linkish', onclick: () => connectedAppsDialog() }, 'Connect an app for your AIs'),
-        folderBtn || logBtn ? h('div', { class: 'applinks' }, folderBtn, logBtn) : null, pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
+        folderBtn || logBtn ? h('div', { class: 'applinks' }, folderBtn, logBtn) : null, chargeBox(), pluginMsg ? h('span', { class: 'small', role: 'alert' }, pluginMsg) : null]
       : pv.enabled.length ? [h('span', { class: 'muted small' }, 'Apps on in this room: ' + pv.enabled.map((x) => x.name).join(', ')), folderBtn] : null);
     drawOpts();
   };
@@ -5314,7 +5337,7 @@ async function renderRoom(roomId, rooms, notice) {
   // What the room's apps were asked to do, newest first, with a line of what came back.
   function appLogDialog(pv) {
     const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const line = (a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status === 'pending' ? 'waiting for the OK' : a.status}`), a.shown ? h('div', {}, a.shown) : null);
+    const line = (a) => h('div', { class: 'small wraptext' }, h('span', { class: 'muted' }, `${when(a.created)} · ${a.by} · ${a.plugin_name} ${a.tool.replace(/_/g, ' ')} · ${a.status === 'pending' ? 'waiting for the OK' : a.status}${a.auto ? ' · no OK (AI in charge)' : ''}`), a.shown ? h('div', {}, a.shown) : null);
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'App log'),
       h('p', { class: 'small muted' }, 'Everything the AIs in this room asked a connected app to do. Reading runs right away. Anything that changes something waits for the room owner.'),
       h('div', { class: 'stack' }, [...pv.pending, ...pv.log].map(line)),

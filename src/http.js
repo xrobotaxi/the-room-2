@@ -486,6 +486,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('POST', 'plugins', '*', 'writes')) return send(res, 200, await core.pluginSetWrites(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'plugins', '*', 'disconnect')) { await readJson(req); return send(res, 200, await core.pluginDisconnect(user, parts[1])); }
     if (is('GET', 'rooms', '*', 'plugins')) return send(res, 200, core.roomPlugins(user, parts[1]));
+    if (is('POST', 'rooms', '*', 'charge')) return send(res, 200, core.setRoomCharge(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'plugins', '*')) return send(res, 200, await core.setRoomPlugin(user, parts[1], parts[3], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'plugins', '*', 'test')) { const b = await readJson(req); return send(res, 200, await core.testPluginCall(user, parts[1], parts[3], b.tool, b.args)); }
     if (is('POST', 'rooms', '*', 'plugin-actions', '*')) return send(res, 200, await core.decidePluginAction(user, parts[1], parts[3], (await readJson(req)).approve));

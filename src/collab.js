@@ -25,7 +25,7 @@ const many = (s, max) => String(s ?? '').replace(/\r\n/g, '\n').trim().slice(0, 
 const T = (t) => 'T' + t.num;
 const q = (s) => `"${s}"`;
 
-export function createCollab({ db, bus, now, rid, say, presentAis, limited, enabled, smart = null }) {
+export function createCollab({ db, bus, now, rid, say, presentAis, limited, enabled, smart = null, chargeLead = () => null }) {
   const lastIdleNudge = new Map(); // room:conn -> when
   let ctx = null; // the task the current action is about, so a wake-up can be charged to its team task
 
@@ -197,7 +197,9 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         const l = limitsOf(roomId), going = rows(roomId).filter((t) => !t.parent_id && t.status !== 'verified');
         if (going.length >= l.goals) fail(l.goals === 1 ? `This room already has a team task going (${T(going[0])}). The Free plan runs one at a time; Plus and Pro run ${LIMITS.paid.goals}.` : `This room already has ${l.goals} team tasks going. Finish or remove one first.`);
         const smartLead = !a.lead && smart?.on(roomId) ? smart.pickLead(roomId) : null; // a person naming the lead always wins
-        const lead = a.lead ? findAi(roomId, a.lead) : smartLead ? smartLead : ai ? { id: actor.id, label: who } : null;
+        // AI in charge: the AI the owner named leads, as long as it is in the room. A person naming a lead here still wins.
+        const inCharge = !a.lead ? chargeLead(roomId) : null, chargeAi = inCharge && presentAis(roomId).find((x) => x.id === inCharge.id);
+        const lead = a.lead ? findAi(roomId, a.lead) : chargeAi ? { id: chargeAi.id, label: chargeAi.label } : smartLead ? smartLead : ai ? { id: actor.id, label: who } : null;
         const done = rows(roomId).filter((t) => !t.parent_id && t.status === 'verified');
         for (const old of done.slice(0, Math.max(0, done.length - KEEP_DONE + 1))) { for (const k of family(old)) db.run('DELETE FROM team_tasks WHERE id = ?', k.id); db.run('DELETE FROM team_tasks WHERE id = ?', old.id); }
         const id = rid('k_', 10), num = (db.get('SELECT COALESCE(MAX(num), 0) AS n FROM team_tasks WHERE room_id = ?', roomId).n) + 1;
