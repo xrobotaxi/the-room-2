@@ -3451,7 +3451,8 @@ function planCards(o) {
   const b = o.billing;
   const open = Boolean(b?.available);
   const subscribed = open && b.plan !== 'free';
-  return h('div', { class: 'plans' }, PLANS.map((p) => {
+  // o.paidOnly (the new-account screen): only Plus and Pro are cards; Free is a small link under them.
+  return h('div', { class: 'plans' + (o.paidOnly ? ' two' : '') }, PLANS.filter((p) => !o.paidOnly || p.id !== 'free').map((p) => {
     const mine = p.id === o.current;
     const soon = p.id !== 'free' && (!open || (p.id === 'pro' && !b.pro_ready));
     // Free Plus months waiting: the first month and/or months earned by inviting friends.
@@ -3462,7 +3463,7 @@ function planCards(o) {
     else if (soon) { label = 'Not open yet'; disabled = true; }
     else if (mine && !o.allowSame) { label = 'Current plan'; disabled = true; }
     else if (subscribed && p.id !== b.plan) label = p.id === 'free' ? 'Cancel in billing' : 'Switch in billing';
-    else label = 'Choose ' + p.name;
+    else label = o.paidOnly ? (p.id === 'plus' && free1 ? 'Start my free month' : 'Get ' + p.name) : 'Choose ' + p.name;
     return h('section', { class: 'plancard' + (p.popular ? ' popular' : '') + (p.dark ? ' darkcard' : '') + (mine ? ' mine' : ''), 'aria-label': p.name + ' plan' },
       p.popular ? h('span', { class: 'planpop' }, 'MOST POPULAR') : null,
       h('h3', {}, p.name, soon ? h('span', { class: 'plansoon' }, 'Not open yet') : null, mine ? h('span', { class: 'plannow' }, 'Your plan') : null),
@@ -3470,6 +3471,7 @@ function planCards(o) {
       h('div', { class: 'planprice' },
         h('span', { class: 'amt' + (free1 ? ' struck' : '') }, p.price[o.period || 'month']), h('span', { class: 'per' + (free1 ? ' struck' : '') }, p.per[o.period || 'month']),
         free1 ? h('span', { class: 'first' }, !b || b.free_first_month ? (freeN > 1 ? `Free for your first ${freeN} months` : 'Free for your first month') : (freeN > 1 ? `${freeN} months free` : '1 month free')) : null),
+      o.paidOnly && free1 && !soon ? h('p', { class: 'muted small' }, 'Then ' + (o.period === 'year' ? '$48 a year' : '$5 a month') + '. A card is needed to start. Cancel before your free month ends and you pay nothing.') : null,
       h('button', { type: 'button', class: (p.id === 'free' && !open) || (open && !subscribed && p.id !== 'free') ? 'primary wide' : 'wide', disabled,
         onclick: () => o.onPick(p.id) }, label),
       h('ul', { class: 'planlist' }, p.items.map((t) => h('li', {}, t))));
@@ -3500,14 +3502,17 @@ async function renderPlanPicker(next) {
       await route(); // lands on the "Create your first room" page
     } catch (ex) { err.textContent = ex.message; }
   };
-  const draw = () => fill(cards, billing?.available ? periodSwitch(period, (p) => { period = p; draw(); }) : null, planCards({ current: null, billing, period, onPick: pick, allowSame: true }));
+  // With paid plans open, the two paid plans lead and Free is a small link at the bottom right. Before they open, Free is the only real choice, so all three show.
+  const paidOnly = Boolean(billing?.available) && !billing?.comp;
+  const draw = () => fill(cards, billing?.available ? periodSwitch(period, (p) => { period = p; draw(); }) : null, planCards({ current: null, billing, period, onPick: pick, allowSame: true, paidOnly }),
+    paidOnly ? h('div', { class: 'planfree' }, h('button', { type: 'button', class: 'quiet small linkish', onclick: () => pick('free') }, 'Continue with Free')) : null);
   draw();
   app.replaceChildren(h('header', { class: 'topbar' },
     h('div', { class: 'row' }, h('span', { class: 'brand' }, logo(), '2Bot2')), h('div', { class: 'row' }, themeToggle())),
     h('main', { class: 'planpage' },
       h('p', { class: 'label' }, 'WELCOME, ' + String(state.user.name || '').toUpperCase()),
       h('h1', {}, 'Choose your plan'),
-      h('p', { class: 'muted' }, billing?.available ? 'Start free, or pick Plus or Pro. You can change your plan any time from your account menu.'
+      h('p', { class: 'muted' }, billing?.available ? 'All your AIs and your team in one conversation. You can change your plan any time from your account menu.'
         : 'Free is open today. Plus and Pro are not for sale yet, so you cannot be charged. You can change your plan any time from your account menu.'),
       testLine(billing), cards, err));
 }
