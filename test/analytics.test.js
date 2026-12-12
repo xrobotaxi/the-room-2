@@ -54,6 +54,8 @@ test('room analytics count who spoke, how fast, tasks and apps; only the owner a
   assert.equal(save.failed, 1); assert.equal(save.fail_pct, 100); assert.match(tools.apps.errors[0].error, /GitHub: GitHub answered with an error/);
   assert.equal(tools.super_collab.parts, 1); assert.equal(tools.super_collab.sent_back, 1);
 
+  const mine = (await ed.get('/api/admin/tool-analytics?days=30&scope=mine')).body, others = (await ed.get('/api/admin/tool-analytics?days=30&scope=others')).body;
+  assert.equal(mine.apps.calls, 2); assert.equal(mine.super_collab.parts, 1); assert.equal(others.apps.calls, 0); assert.equal(others.super_collab.parts, 0);
   const nia = person(); await nia.post('/api/signup', { email: 'nia@example.com', name: 'Nia', password: 'correct horse' });
   const hers = (await nia.post('/api/rooms', { name: 'Hers' })).body.room.id;
   assert.equal((await nia.get(`/api/rooms/${hers}/analytics`)).status, 404, 'not open to other accounts yet');

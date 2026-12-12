@@ -3634,7 +3634,7 @@ function ensureRail() {
 }
 // Analytics (testing, owner accounts). Room analytics: how the AIs in one of your rooms worked together. Site tools: how 2Bot2's
 // own tools are doing everywhere, shown to the site's owners only. Counts and times; never what anyone wrote.
-let anTab = 'room', anRoom = null, anDays = '7';
+let anTab = 'room', anRoom = null, anDays = '7', anScope = 'mine';
 async function analyticsDialog() {
   const body = h('div', { class: 'stack' }), msg = h('p', { class: 'error', role: 'alert' });
   let rooms = []; try { rooms = (await api('GET', '/api/rooms')).rooms.filter((r) => r.role === 'owner'); } catch { /* shown below */ }
@@ -3675,10 +3675,10 @@ async function analyticsDialog() {
   };
   const drawTools = async () => {
     fill(body, h('p', { class: 'muted small' }, 'Loading…'));
-    let r; try { r = await api('GET', `/api/admin/tool-analytics?days=${anDays === '0' ? '365' : anDays}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
+    let r; try { r = await api('GET', `/api/admin/tool-analytics?days=${anDays === '0' ? '365' : anDays}&scope=${anScope}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
     const c = r.super_collab, ch = r.ai_in_charge;
     fill(body,
-      h('p', { class: 'muted small' }, 'Every account on the site, added together. Only the site\'s owner accounts can open this page. Counts and error lines only.'),
+      h('p', { class: 'muted small' }, (anScope === 'mine' ? 'Only rooms owned by your owner accounts.' : anScope === 'others' ? 'Every other account on the site, added together. Your own rooms are left out.' : 'Every account on the site, yours included, added together.') + ' Only the site\'s owner accounts can open this page. Counts and error lines only.'),
       h('div', { class: 'antiles' },
         tile('App calls', r.apps.calls, `in ${r.apps.rooms} rooms · apps are on in ${r.apps.rooms_with_apps_on}`),
         tile('Team tasks', c.team_tasks, `${c.parts} parts in ${c.rooms} rooms`),
@@ -3704,7 +3704,9 @@ async function analyticsDialog() {
     dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg anpage' },
       h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('room', 'Room analytics'), state.user.admin ? tab('tools', 'Site tools (only you)') : null), h('p', { class: 'muted small' }, anTab === 'room' ? 'How the AIs in one of your rooms worked together.' : 'How 2Bot2\'s own tools are doing across the whole site.')),
         h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')),
-      h('div', { class: 'row anpick' }, anTab === 'room' && rooms.length ? roomPick : null, range), msg, body));
+      h('div', { class: 'row anpick' }, anTab === 'room' && rooms.length ? roomPick : null,
+        anTab === 'tools' ? h('select', { 'aria-label': 'Whose use', onchange: (e) => { anScope = e.target.value; draw(); } }, [['mine', 'Just me'], ['others', 'Everyone else'], ['all', 'Everyone']].map(([v, l]) => h('option', { value: v, ...(v === anScope ? { selected: true } : {}) }, l))) : null,
+        range), msg, body));
     if (!dialog.open) dialog.showModal();
     (anTab === 'room' ? drawRoom : drawTools)();
   };

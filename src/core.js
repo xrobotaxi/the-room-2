@@ -1299,9 +1299,11 @@ export function createCore({ db, box, cfg }) {
     if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can see a room\'s analytics.');
     return { room: { id: room.id, name: room.name }, ...analytics.roomReport(room.id, days) };
   }
-  function toolAnalytics(user, days) {
+  // scope 'mine' is the owner accounts' own rooms (all of them together); 'others' is everyone else; 'all' is the whole site.
+  function toolAnalytics(user, days, scope) {
     if (!user || !isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.');
-    return analytics.toolReport(days);
+    const owners = (cfg.adminEmails || []).map((e) => db.get('SELECT id FROM users WHERE LOWER(email) = ?', String(e).toLowerCase())?.id).filter(Boolean);
+    return analytics.toolReport(days, { scope: ['mine', 'others'].includes(scope) ? scope : 'all', userIds: owners });
   }
   // AI in charge: the room's owner lets the AIs make changes without an OK for up to three hours, and names the lead. Owner accounts only, as an experiment.
   function setRoomCharge(user, roomId, b = {}) {
