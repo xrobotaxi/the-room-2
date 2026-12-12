@@ -241,6 +241,13 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- owner-only Accounts page ----------
+  // A small log of moments worth counting for the owner's growth page: which plan button a new account pressed, and each time
+  // someone ran into a Free plan limit. A name and an account id; nothing anyone wrote.
+  db.run('CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, user_id TEXT, name TEXT NOT NULL)');
+  db.run('CREATE INDEX IF NOT EXISTS events_name ON events (name, at)');
+  const TRACKED = new Set(['plan_pick_free', 'plan_pick_plus', 'plan_pick_pro', 'limit_rooms', 'limit_people', 'limit_ais']);
+  const track = (name, userId = null) => { try { if (TRACKED.has(name)) db.run('INSERT INTO events (at, user_id, name) VALUES (?, ?, ?)', now(), userId, name); } catch { /* counting must never break anything */ } };
+  const trackFromPage = (user, name) => { if (user && /^plan_pick_(free|plus|pro)$/.test(String(name))) track(String(name), user.id); return { ok: true }; };
   const isAdmin = (user) => Boolean(user?.email) && (cfg.adminEmails || []).includes(String(user.email).toLowerCase());
   function requireAdmin(user) { if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); }
   function adminAccounts(user) {
@@ -311,6 +318,7 @@ export function createCore({ db, box, cfg }) {
     name = String(name || '').trim().slice(0, 80);
     if (!name) throw new AppError(400, 'bad_name', 'Give the room a name.');
     if (onFree(user.id) && db.get("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role = 'owner'", user.id).n >= FREE.rooms) {
+      track('limit_rooms', user.id);
       throw new AppError(403, 'plan_limit', `The Free plan includes ${FREE.rooms} room of your own. ${UPGRADE} You can still join other people's rooms.`);
     }
     const id = rid('r_', 8);
@@ -357,6 +365,7 @@ export function createCore({ db, box, cfg }) {
     const ownerId = db.get('SELECT owner_id FROM rooms WHERE id = ?', link.room_id)?.owner_id;
     if (ownerId && onFree(ownerId) && !db.get('SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?', link.room_id, user.id)
       && db.get('SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?', link.room_id).n >= FREE.people) {
+      track('limit_people', ownerId);
       throw new AppError(403, 'plan_limit', `This room is full. On the Free plan a room holds its owner plus ${FREE.people - 1} more people (${FREE.people} in all). Ask the room's owner to upgrade to Plus.`);
     }
     const added = db.run('INSERT OR IGNORE INTO room_members VALUES (?, ?, ?, ?)', link.room_id, user.id, 'member', now());
@@ -1300,6 +1309,12 @@ export function createCore({ db, box, cfg }) {
     return { room: { id: room.id, name: room.name }, ...analytics.roomReport(room.id, days, tzMin) };
   }
   // scope 'mine' is the owner accounts' own rooms (all of them together); 'others' is everyone else; 'all' is the whole site.
+  // Growth: is the site getting and keeping people? Owner accounts only. By default it leaves the owner accounts' own use out.
+  function growthAnalytics(user, days, scope, tzMin) {
+    if (!user || !isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.');
+    const owners = (cfg.adminEmails || []).map((e) => db.get('SELECT id FROM users WHERE LOWER(email) = ?', String(e).toLowerCase())?.id).filter(Boolean);
+    return analytics.growthReport(days, { scope: ['mine', 'all'].includes(scope) ? scope : 'others', userIds: owners, tzMin });
+  }
   function toolAnalytics(user, days, scope) {
     if (!user || !isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.');
     const owners = (cfg.adminEmails || []).map((e) => db.get('SELECT id FROM users WHERE LOWER(email) = ?', String(e).toLowerCase())?.id).filter(Boolean);
@@ -2404,6 +2419,7 @@ export function createCore({ db, box, cfg }) {
     if (pres && now() - pres.last_seen < PRESENCE_FRESH_MS) throw new AppError(409, 'already_here', `${conn.label} is already in the room.`);
     if (onFree(user.id) && db.get(`SELECT COUNT(*) AS n FROM presence p JOIN connections c ON c.id = p.connection_id
         WHERE p.room_id = ? AND p.left_at IS NULL AND c.user_id = ? AND c.id != ? AND p.last_seen > ?`, room.id, user.id, conn.id, now() - PRESENCE_FRESH_MS).n >= FREE.ais) {
+      track('limit_ais', user.id);
       throw new AppError(403, 'plan_limit', `The Free plan allows ${FREE.ais} of your AI assistants in a room at once. Dismiss one first, or ${UPGRADE.charAt(0).toLowerCase() + UPGRADE.slice(1)}`);
     }
 
@@ -3305,7 +3321,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,
