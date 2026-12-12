@@ -328,14 +328,16 @@ test('the pricing page is sent in its true state: nothing for sale before plans 
   try {
     let open = await (await fetch(base + '/pricing')).text();
     assert.match(open, /<strong>Plus is open today\.<\/strong> Pro is not for sale yet/);
-    assert.match(open, /<a class="pr-btn pr-btn-red" href="\/\?upgrade=plus">Start Plus free<\/a>/);
+    assert.match(open, /<a class="pr-btn pr-btn-red" href="\/\?upgrade=plus">Start my free month<\/a>/);
     assert.match(open, /<h2 id="plan-plus">Plus<\/h2>/);
     assert.equal((open.match(/Not open yet/g) || []).length, 2, 'only Pro is still closed');
     assert.doesNotMatch(open, /may change before the paid plans open|When Plus opens/);
     app.cfg.proKeys = { openai: 'sk-test' };
     open = await (await fetch(base + '/pricing')).text();
     assert.match(open, /<strong>Plus and Pro are open\.<\/strong>/);
-    assert.match(open, /<a class="pr-btn pr-btn-light" href="\/\?upgrade=pro">Start Pro<\/a>/);
+    assert.match(open, /<a class="pr-btn pr-btn-light" href="\/\?upgrade=pro">Get Pro<\/a>/);
     assert.doesNotMatch(open, /Not open yet|not for sale/);
+    assert.match(open, /<a class="pr-freelink" href="\/\?signup=1">Continue with Free<\/a>/); assert.doesNotMatch(open, /id="plan-free"/);
+    assert.match(open, /A card is needed to start\. Cancel before your free month ends and you pay nothing\./);
   } finally { app.cfg.billingPublic = false; app.cfg.proKeys = keepKeys; }
 });

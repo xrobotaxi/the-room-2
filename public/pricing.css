@@ -56,3 +56,14 @@
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   animation: proEdge 6s linear infinite; }
 @keyframes proEdge { to { --fang: 360deg; } }
+
+/* Two paid plans side by side; Free is a small link under them (Dec 2026). */
+.pr-grid { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); max-width: 860px; }
+.pr-terms { margin: -8px 0 0; font-size: .88rem; color: var(--muted); }
+.pr-freerow { width: 100%; max-width: 860px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-start; justify-content: space-between; margin-top: -16px; }
+.pr-freeinfo { font-size: .82rem; color: var(--muted); max-width: 520px; }
+.pr-freeinfo summary { cursor: pointer; padding: 12px 0; }
+.pr-freeinfo ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.pr-freelink { font-size: .82rem; color: var(--muted); padding: 12px 0 12px 12px; margin-left: auto; }
+.pr-freelink:hover { color: var(--ink); }
+.pr-invite { max-width: 860px; box-sizing: border-box; }
