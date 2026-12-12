@@ -23,7 +23,7 @@ async function fakeGitHub(url, opts = {}) {
       if (u.pathname.endsWith('/messages/send')) return ok({ id: 'sent1' });
       if (u.pathname.endsWith('/messages')) return ok({ messages: [{ id: 'msg01' }] });
       return ok({ snippet: 'Hello there', payload: { mimeType: 'text/plain', body: { data: Buffer.from('Full body').toString('base64url') }, headers: [{ name: 'From', value: 'A <a@example.com>' }, { name: 'Subject', value: 'Hi' }, { name: 'Date', value: 'Mon' }] } }); }
-    if (u.host === 'api.elevenlabs.io') { if (opts.headers?.['xi-api-key'] !== 'sk_' + 'e'.repeat(30)) return { status: 401, text: '{}' }; return u.pathname === '/v1/voices' ? ok({ voices: [{ voice_id: 'v1', name: 'Ava', category: 'premade' }] }) : ok({ tier: 'creator', character_count: 5, character_limit: 100 }); }
+    if (u.host === 'api.elevenlabs.io') { if (opts.headers?.['xi-api-key'] !== 'sk_' + 'e'.repeat(30)) return { status: 401, text: '{}' }; return u.pathname === '/v1/voices' ? { status: 200, text: '{"voices":[{"trunc' } : u.pathname === '/v2/voices' ? ok({ voices: [{ voice_id: 'v1', name: 'Ava', category: 'premade' }] }) : ok({ tier: 'creator', character_count: 5, character_limit: 100 }); }
     if (u.host === 'api.higgsfield.ai') { if (opts.headers?.authorization !== 'Key keyid123:' + 's'.repeat(24)) return { status: 401, text: '{}' };
       if (u.pathname.startsWith('/requests/0000')) return { status: 404, text: '{}' };
       if (u.pathname.startsWith('/requests/')) return ok({ status: 'completed', images: [{ url: 'https://cdn.example.com/i.jpg' }] });

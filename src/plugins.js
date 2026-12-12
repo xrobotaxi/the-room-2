@@ -281,13 +281,24 @@ const ELEVENLABS = {
   async connect(input, fetch) {
     const key = String(input?.key ?? '').trim();
     if (!/^[A-Za-z0-9_-]{20,200}$/.test(key)) fail(400, 'bad_token', 'That does not look like an ElevenLabs API key.');
-    await xi({ fetch, secret: { key } }, '/v1/voices');
+    // A small call checks the key. The full voice list can be too big to read on accounts with many voices.
+    await xi({ fetch, secret: { key } }, '/v1/user/subscription');
     return { secret: { key }, meta: {} };
   },
   tools: [
     { name: 'list_voices', kind: 'read', description: 'List the voices in the ElevenLabs account.',
       schema: { type: 'object', properties: {}, additionalProperties: false },
-      run: async (env) => ({ voices: ((await xi(env, '/v1/voices')).voices || []).slice(0, 40).map((v) => ({ id: v.voice_id, name: one(v.name, 80), category: v.category })) }),
+      // Asked for in small pages (the old all-at-once list was too big to read on accounts with many voices).
+      run: async (env) => {
+        const voices = []; let token = '';
+        for (let i = 0; i < 4; i++) {
+          const r = await xi(env, '/v2/voices?page_size=10' + (token ? '&next_page_token=' + encodeURIComponent(token) : ''));
+          for (const v of r.voices || []) voices.push({ id: v.voice_id, name: one(v.name, 80), category: v.category });
+          token = r.has_more ? String(r.next_page_token || '') : '';
+          if (!token) break;
+        }
+        return { voices, ...(token ? { more: true } : {}) };
+      },
       show: (r) => `${r.voices.length} voices: ${r.voices.slice(0, 8).map((v) => v.name).join(', ')}` },
     { name: 'usage', kind: 'read', description: 'How many characters of the ElevenLabs plan are used this period.',
       schema: { type: 'object', properties: {}, additionalProperties: false },
