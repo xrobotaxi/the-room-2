@@ -331,7 +331,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -486,6 +486,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('POST', 'plugins', '*', 'writes')) return send(res, 200, await core.pluginSetWrites(user, parts[1], (await readJson(req)).on));
     if (is('POST', 'plugins', '*', 'disconnect')) { await readJson(req); return send(res, 200, await core.pluginDisconnect(user, parts[1])); }
     if (is('GET', 'rooms', '*', 'plugins')) return send(res, 200, core.roomPlugins(user, parts[1]));
+    if (is('GET', 'rooms', '*', 'analytics')) return send(res, 200, core.roomAnalytics(user, parts[1], url.searchParams.get('days')));
+    if (is('GET', 'admin', 'tool-analytics')) return send(res, 200, core.toolAnalytics(user, url.searchParams.get('days')));
     if (is('POST', 'rooms', '*', 'charge')) return send(res, 200, core.setRoomCharge(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'plugins', '*')) return send(res, 200, await core.setRoomPlugin(user, parts[1], parts[3], (await readJson(req)).on));
     if (is('POST', 'rooms', '*', 'plugins', '*', 'test')) { const b = await readJson(req); return send(res, 200, await core.testPluginCall(user, parts[1], parts[3], b.tool, b.args)); }
