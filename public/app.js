@@ -3938,7 +3938,9 @@ async function openAisPage() {
     const have = new Set(agents.map((a) => prov(a.provider)?.pair || a.provider));
     // Testers: the API-key version of an AI you already added is offered here too (it normally hides behind that AI's own setup).
     const apiToo = state.user?.plugins ? state.providers.filter((p) => p.pair && p.api && have.has(p.pair) && !agents.some((x) => x.provider === p.id)) : [];
-    const more = [...state.providers.filter((p) => !p.pair && !have.has(p.id) && p.id !== 'other'), ...apiToo], other = prov('other');
+    // The other way round too (owner accounts for now): someone who added only the API version of an AI (API Kimi) still gets the regular card (Kimi).
+    const baseToo = state.user?.plugins ? state.providers.filter((p) => !p.pair && p.id !== 'other' && have.has(p.id) && !agents.some((x) => x.provider === p.id)) : [];
+    const more = [...state.providers.filter((p) => !p.pair && !have.has(p.id) && p.id !== 'other'), ...baseToo, ...apiToo], other = prov('other');
     const stat = (n, label, cls = '') => h('div', { class: 'aistat ' + cls }, h('strong', {}, String(n)), h('span', { class: 'small muted' }, label));
     const mine = (a) => { const [cls, words] = statusOf(a);
       return h('button', { type: 'button', class: 'aicard', onclick: () => { detail = { agent: a.id }; draw(); } }, avatar(a.label, 'ai', a.provider),
