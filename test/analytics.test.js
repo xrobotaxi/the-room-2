@@ -75,6 +75,8 @@ test('room analytics count who spoke, how fast, tasks and apps; only the owner a
   assert.deepEqual(g.paid.picks, { free: 0, plus: 1, pro: 0 }); assert.equal(g.paid.free, 1); assert.equal(g.active.day, 1); assert.equal(g.active.series.length, 30);
   assert.equal(g.retention[0].signed_up, 1);
   const mineG = (await ed.get('/api/admin/growth-analytics?days=30&scope=mine')).body;
+  assert.equal(mineG.room_time.sittings, 1, 'one run of messages with a person and an AI'); assert.equal(mineG.room_time.typical_minutes, 1); assert.equal(g.room_time.sittings, 0, 'Nia wrote but no AI answered');
+  assert.equal(mineG.room_time.by_week.length, 8); assert.equal(mineG.room_time.newest[0].sittings, 1);
   assert.equal(mineG.accounts, 1); assert.equal(mineG.funnel.stages.find((x) => x.stage === 'Got an AI reply').accounts, 1);
   assert.equal((await nia.get(`/api/rooms/${room}/analytics`)).status, 404);
 });

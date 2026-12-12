@@ -3676,6 +3676,11 @@ async function analyticsDialog() {
     return h('figure', { class: 'anfig' }, h('figcaption', {}, title),
       h('div', { class: 'ancols' }, h('span', { class: 'anmax' }, String(top)), days.map((d) => tipOn(h('span', { class: 'ancol' }, sized('', 'height', (d[key] / top) * 100)), `${nice(d.day)}: ${d[key]} ${word}`))),
       h('div', { class: 'anaxis' }, h('span', {}, nice(days[0].day)), h('span', {}, nice(days[days.length - 1].day)))); };
+  const columnsW = (title, weeks) => { const top = Math.max(1, ...weeks.map((w) => w.typical_minutes));
+    const nice = (d) => new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return h('figure', { class: 'anfig' }, h('figcaption', {}, title),
+      h('div', { class: 'ancols' }, h('span', { class: 'anmax' }, `${top} min`), weeks.map((w) => tipOn(h('span', { class: 'ancol' }, sized('', 'height', (w.typical_minutes / top) * 100)), `Week of ${nice(w.week_of)}: typical sitting ${w.typical_minutes} min, ${w.sittings} sittings`))),
+      h('div', { class: 'anaxis' }, h('span', {}, 'Week of ' + nice(weeks[0].week_of)), h('span', {}, 'This week'))); };
   const drawRoom = async () => {
     if (!anRoom) return fill(body, h('p', { class: 'muted' }, 'You have no rooms of your own yet. Create a room and bring some AIs in, then come back.'));
     fill(body, h('p', { class: 'muted small' }, 'Loading…'));
@@ -3761,6 +3766,20 @@ async function analyticsDialog() {
         top ? bars('Sign-up funnel: accounts made in this period', f.stages.map((x) => ({ label: x.stage, value: x.accounts, note: `${x.of_signups_pct}% of sign-ups` }))) : null,
         columns30('Active accounts per day, last 30 days', r.active.series, 'active', 'active'),
         columns30('New sign-ups per day, last 30 days', r.active.series, 'signups', 'new')),
+      h('h3', {}, 'Time in rooms with AIs'),
+      (() => { const t = r.room_time, m = (x) => (x == null ? 'n/a' : `${x} min`);
+        return [h('p', { class: 'muted small' }, 'A sitting is a stretch in one room where a person and an AI were both talking, with no gap longer than 10 minutes. The site does not time visits, so reading without typing is not counted and these run a little short.'),
+          h('div', { class: 'antiles' },
+            tile('Typical sitting', m(t.typical_minutes), `average ${m(t.average_minutes)} · ${t.sittings} sittings by ${t.accounts} accounts`),
+            tile('Messages in a sitting', num(t.typical_messages), 'typical, people and AIs together'),
+            tile('New accounts: first sitting', m(t.new_accounts_first_sitting.typical_minutes), `${t.new_accounts_first_sitting.accounts} of ${t.new_accounts_first_sitting.of_new} new accounts got that far`),
+            tile('Left within 2 minutes', num(t.spread[0].pct, '%'), 'of sittings'),
+            tile('Stayed 10 minutes or more', t.spread[2].pct == null ? 'n/a' : `${t.spread[2].pct + t.spread[3].pct}%`, 'of sittings')),
+          h('div', { class: 'anfigs' },
+            columnsW('Typical sitting, in minutes, by week (last 8 weeks)', t.by_week),
+            t.sittings ? bars('How long sittings last', t.spread.map((x) => ({ label: x.length, value: x.pct || 0 })), { unit: '%' }) : null),
+          h('h4', {}, 'The 15 newest accounts'),
+          table(['Account', 'Signed up', 'Sittings', 'First sitting', 'Longest', 'Total time'], t.newest.map((x) => [x.name, new Date(x.signed_up + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }), x.sittings, x.first_minutes == null ? 'none yet' : `${x.first_minutes} min`, x.sittings ? `${x.longest_minutes} min` : '', x.sittings ? `${x.total_minutes} min` : '']))]; })(),
       h('h3', {}, 'Sign-up funnel'),
       top ? table(['Step', 'Accounts', 'Of sign-ups'], f.stages.map((x) => [x.stage, x.accounts, num(x.of_signups_pct, '%')])) : h('p', { class: 'muted small' }, 'Nobody signed up in this period.'),
       h('p', { class: 'muted small' }, 'The biggest drop between two steps is where new people are getting stuck.'),
