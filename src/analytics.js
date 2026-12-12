@@ -21,7 +21,7 @@ function gini(xs) {
 const words = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
 const REPLY_WINDOW_MS = 10 * 60_000; // a reply later than this is not counted as a reply to that message
 
-export function createAnalytics({ db, now, appName = (p) => p }) {
+export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p }) {
   const sinceOf = (days) => { const d = Number(days); return d > 0 && d <= 365 ? now() - d * 86_400_000 : 0; };
   const tableThere = (name) => Boolean(db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", name));
 
@@ -113,10 +113,23 @@ export function createAnalytics({ db, now, appName = (p) => p }) {
     // Smart Roles: how its picks turned out, by kind of work.
     const smart = db.all(`SELECT skill, COUNT(*) AS n, SUM(CASE WHEN outcome = 'verified' THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN outcome = 'verified' AND sent_back = 0 THEN 1 ELSE 0 END) AS first_time
       FROM work_log WHERE claimed_at >= ?` + roomIs() + ' GROUP BY skill ORDER BY n DESC', since).map((r) => ({ skill: r.skill, tasks: r.n, done: r.done || 0, first_time_pct: pct(r.first_time || 0, r.done || 0) }));
+    // Which AIs people connect and what those AIs do: by kind of AI (ChatGPT, Claude...), never by person and never what was said.
+    const aiRows = new Map();
+    const aiOf = (prov) => { const k = prov || 'unknown'; if (!aiRows.has(k)) aiRows.set(k, { ai: aiName(k), accounts: 0, connected: 0, active: 0, messages: 0, rooms: 0, app_calls: 0, apps: new Map(), room_calls: 0, tools: new Map() }); return aiRows.get(k); };
+    for (const r of db.all('SELECT provider, COUNT(*) AS n, COUNT(DISTINCT user_id) AS accounts, SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS active FROM connections WHERE revoked IS NULL' + userIs('user_id') + ' GROUP BY provider', since)) {
+      const a = aiOf(r.provider); a.connected = r.n; a.accounts = r.accounts; a.active = r.active || 0; }
+    for (const r of db.all(`SELECT c.provider, COUNT(*) AS n, COUNT(DISTINCT m.room_id) AS rooms FROM messages m JOIN connections c ON c.id = m.sender_id
+      WHERE m.sender_kind = 'agent' AND m.created >= ?` + userIs('c.user_id') + ' GROUP BY c.provider', since)) { const a = aiOf(r.provider); a.messages = r.n; a.rooms = r.rooms; }
+    for (const r of db.all(`SELECT c.provider, a.plugin, COUNT(*) AS n FROM plugin_actions a JOIN connections c ON c.id = a.ai_conn WHERE a.created >= ?` + userIs('c.user_id') + ' GROUP BY c.provider, a.plugin', since)) {
+      const a = aiOf(r.provider); a.app_calls += r.n; a.apps.set(appName(r.plugin), r.n); }
+    for (const r of db.all('SELECT c.provider, x.tool, COUNT(*) AS n FROM mcp_calls x JOIN connections c ON c.id = x.connection_id WHERE x.at >= ?' + userIs('c.user_id') + ' GROUP BY c.provider, x.tool', since)) {
+      const a = aiOf(r.provider); a.room_calls += r.n; a.tools.set(r.tool, r.n); }
+    const top = (m, n = 3) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, n).map(([k, v]) => `${k} (${v})`).join(', ');
+    const ais = [...aiRows.values()].map(({ apps, tools, ...a }) => ({ ...a, top_apps: top(apps), top_room_tools: top(tools) })).sort((x, y) => y.accounts - x.accounts || y.messages - x.messages);
     const charge = tableThere('room_charge_agreed') ? db.get('SELECT COUNT(*) AS n, COUNT(DISTINCT room_id) AS rooms FROM room_charge_agreed WHERE at >= ?' + userIs('user_id'), since) : { n: 0, rooms: 0 };
     const sched = tableThere('room_schedules') ? db.all('SELECT COALESCE(last_status, ?) AS status, COUNT(*) AS n FROM room_schedules WHERE enabled = 1' + userIs('user_id') + ' GROUP BY 1', 'not run yet') : [];
     return {
-      days: Number(days) || 30, scope: pick ? scope : 'all',
+      days: Number(days) || 30, scope: pick ? scope : 'all', ais,
       apps: { calls: acts.length, rooms: new Set(acts.map((a) => a.room_id)).size, rooms_with_apps_on: db.get('SELECT COUNT(DISTINCT room_id) AS n FROM room_plugins WHERE 1 = 1' + roomIs()).n, tools: appTools,
         errors: [...errors.entries()].map(([error, n]) => ({ error: error.slice(0, 200), n })).sort((a, b) => b.n - a.n).slice(0, 12) },
       room_tools: { tools: roomTools, errors: roomToolErrors },

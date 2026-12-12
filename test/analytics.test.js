@@ -56,6 +56,11 @@ test('room analytics count who spoke, how fast, tasks and apps; only the owner a
 
   const mine = (await ed.get('/api/admin/tool-analytics?days=30&scope=mine')).body, others = (await ed.get('/api/admin/tool-analytics?days=30&scope=others')).body;
   assert.equal(mine.apps.calls, 2); assert.equal(mine.super_collab.parts, 1); assert.equal(others.apps.calls, 0); assert.equal(others.super_collab.parts, 0);
+  db.run("INSERT INTO connections (id, user_id, provider, label, token_hash, last_seen, created) SELECT 'c1', id, 'claude', 'Claude', 'h1', ?, ? FROM users WHERE email = 'ed@example.com'", Date.now(), Date.now());
+  db.run("INSERT INTO mcp_calls (at, connection_id, label, tool, outcome, ms) VALUES (?, 'c1', 'Claude', 'rooms_post', 'ok', 20)", Date.now());
+  const withAis = (await ed.get('/api/admin/tool-analytics?days=30&scope=mine')).body.ais.find((a) => a.ai === 'Claude');
+  assert.equal(withAis.accounts, 1); assert.equal(withAis.messages, 2); assert.equal(withAis.app_calls, 2); assert.match(withAis.top_apps, /GitHub \(2\)/); assert.match(withAis.top_room_tools, /rooms_post \(1\)/);
+  assert.equal((await ed.get('/api/admin/tool-analytics?days=30&scope=others')).body.ais.length, 0);
   const nia = person(); await nia.post('/api/signup', { email: 'nia@example.com', name: 'Nia', password: 'correct horse' });
   const hers = (await nia.post('/api/rooms', { name: 'Hers' })).body.room.id;
   assert.equal((await nia.get(`/api/rooms/${hers}/analytics`)).status, 404, 'not open to other accounts yet');
