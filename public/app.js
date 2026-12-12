@@ -3647,10 +3647,28 @@ async function analyticsDialog() {
   const num = (x, unit = '') => (x == null ? 'n/a' : x + unit);
   const tile = (label, value, note) => h('div', { class: 'antile' }, h('div', { class: 'anval' }, String(value)), h('div', { class: 'anlabel' }, label), note ? h('div', { class: 'muted small' }, note) : null);
   const table = (heads, rows) => h('div', { class: 'antablebox' }, h('table', { class: 'antable' }, h('thead', {}, h('tr', {}, heads.map((x) => h('th', {}, x)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c == null ? 'n/a' : String(c))))))));
+  // Charts, only where a picture says more than the table under it. One blue for amounts; red is kept for failures and always carries its label.
+  const tip = h('div', { class: 'antip', role: 'status' });
+  const sized = (cls, prop, pct) => { const el = h('i', cls ? { class: cls } : {}); el.style[prop] = pct + '%'; return el; }; // set from script: the site's rules do not allow inline style text
+  const tipOn = (el, text) => { el.tabIndex = 0; const on = () => { tip.textContent = text; tip.classList.add('on'); const r = el.getBoundingClientRect(), b = body.getBoundingClientRect(); tip.style.left = Math.max(0, Math.min(b.width - 220, r.left - b.left + r.width / 2 - 110)) + 'px'; tip.style.top = (r.top - b.top - 34) + 'px'; }, offf = () => tip.classList.remove('on');
+    el.addEventListener('mouseenter', on); el.addEventListener('focus', on); el.addEventListener('mouseleave', offf); el.addEventListener('blur', offf); return el; };
+  // Horizontal bars: rows of { label, value, bad?, note } against the largest total.
+  const bars = (title, rows, { unit = '', badLabel = '' } = {}) => { const top = Math.max(1, ...rows.map((r) => r.value + (r.bad || 0)));
+    return h('figure', { class: 'anfig' }, h('figcaption', {}, title),
+      badLabel ? h('div', { class: 'anlegend' }, h('span', {}, h('i', { class: 'answ' }), 'Worked'), h('span', {}, h('i', { class: 'answ bad' }), badLabel)) : null,
+      rows.map((r) => tipOn(h('div', { class: 'anbar' }, h('span', { class: 'anbarlabel' }, r.label),
+        h('span', { class: 'anbartrack' }, r.value ? sized('', 'width', (r.value / top) * 100) : null, r.bad ? sized('bad', 'width', (r.bad / top) * 100) : null),
+        h('span', { class: 'anbarval' }, `${r.value}${unit}${r.bad ? ` · ${r.bad} ${badLabel.toLowerCase()}` : ''}`)), `${r.label}: ${r.value}${unit}${r.bad ? `, ${r.bad} ${badLabel.toLowerCase()}` : ''}${r.note ? ' · ' + r.note : ''}`))); };
+  // Columns over time: one per day.
+  const columns = (title, days) => { const top = Math.max(1, ...days.map((d) => d.people + d.ais));
+    const nice = (d) => new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return h('figure', { class: 'anfig' }, h('figcaption', {}, title),
+      h('div', { class: 'ancols' }, h('span', { class: 'anmax' }, String(top)), days.map((d) => tipOn(h('span', { class: 'ancol' }, sized('', 'height', ((d.people + d.ais) / top) * 100)), `${nice(d.day)}: ${d.people + d.ais} messages (${d.people} from people, ${d.ais} from AIs)`))),
+      h('div', { class: 'anaxis' }, h('span', {}, nice(days[0].day)), h('span', {}, nice(days[days.length - 1].day)))); };
   const drawRoom = async () => {
     if (!anRoom) return fill(body, h('p', { class: 'muted' }, 'You have no rooms of your own yet. Create a room and bring some AIs in, then come back.'));
     fill(body, h('p', { class: 'muted small' }, 'Loading…'));
-    let r; try { r = await api('GET', `/api/rooms/${anRoom}/analytics?days=${anDays}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
+    let r; try { r = await api('GET', `/api/rooms/${anRoom}/analytics?days=${anDays}&tz=${-new Date().getTimezoneOffset()}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
     const t = r.totals, k = r.tasks;
     fill(body,
       t.messages ? null : h('p', { class: 'muted' }, 'Nothing was said in this room in this period.'),
@@ -3660,6 +3678,11 @@ async function analyticsDialog() {
         tile('Answered', num(t.answered_pct, '%'), 'of what people said got an AI reply within 10 minutes'),
         tile('First reply', secs(t.median_first_reply_s), 'typical wait after a person speaks'),
         tile('Who did the talking', r.balance.reading || 'n/a', r.balance.gini == null ? 'needs two AIs or more' : `balance score ${r.balance.gini} (0 is even, 1 is one AI only)`)),
+      tip,
+      r.by_day.length > 1 || r.ais.filter((a) => a.messages).length > 1 ? h('div', { class: 'anfigs' },
+        r.by_day.length > 1 ? columns('Messages per day', r.by_day) : null,
+        r.ais.filter((a) => a.messages).length > 1 ? bars('Messages from each AI', r.ais.filter((a) => a.messages).map((a) => ({ label: a.name, value: a.messages, note: `${a.share}% of what the AIs said` }))) : null,
+        r.ais.filter((a) => a.median_reply_s != null).length > 1 ? bars('Typical reply time, in seconds (shorter is faster)', r.ais.filter((a) => a.median_reply_s != null).map((a) => ({ label: a.name, value: a.median_reply_s })), { unit: ' s' }) : null) : null,
       h('h3', {}, 'Each AI'),
       r.ais.length ? table(['AI', 'Messages', 'Share', 'Words per message', 'First to answer', 'Typical reply', 'Parts taken', 'Passed', 'First time', 'Sent back', 'Checks done', 'App reads', 'App changes', 'App failures'],
         r.ais.map((a) => [a.name, a.messages, num(a.share, '%'), a.avg_words, a.first_to_answer, secs(a.median_reply_s), a.parts, a.passed, a.first_time, a.sent_back, a.checks, a.app_reads, a.app_changes, a.app_failed]))
@@ -3689,6 +3712,11 @@ async function analyticsDialog() {
         tile('Parts finished', num(c.done_pct, '%'), `${num(c.first_time_pct, '%')} right the first time`),
         tile('Sent back', c.sent_back, `${c.nudges} reminders to AIs that went quiet`),
         tile('AI in charge', ch.times_switched_on, `${ch.changes_without_ok} changes made with no OK`)),
+      tip,
+      h('div', { class: 'anfigs' },
+        r.ais.filter((a) => a.accounts).length > 1 ? bars('Accounts with each AI set up', r.ais.filter((a) => a.accounts).slice(0, 12).map((a) => ({ label: a.ai, value: a.accounts, note: `${a.active} active in this period` }))) : null,
+        (() => { const by = new Map(); for (const t of r.apps.tools) { const g = by.get(t.app) || { label: t.app, value: 0, bad: 0 }; g.value += t.calls - t.failed; g.bad += t.failed; by.set(t.app, g); }
+          return by.size > 1 ? bars('App calls, by app', [...by.values()].sort((a, b) => (b.value + b.bad) - (a.value + a.bad)).slice(0, 12), { badLabel: 'Failed' }) : null; })()),
       h('h3', {}, 'Which AIs people connect, and what those AIs do'),
       r.ais.length ? table(['AI', 'Accounts with it', 'Set up', 'Active in this period', 'Messages', 'Rooms it spoke in', 'Room tool calls', 'Most used room tools', 'App calls', 'Most used apps'],
         r.ais.map((a) => [a.ai, a.accounts, a.connected, a.active, a.messages, a.rooms, a.room_calls, a.top_room_tools || 'none', a.app_calls, a.top_apps || 'none'])) : h('p', { class: 'muted small' }, 'No AIs are set up in this group.'),
