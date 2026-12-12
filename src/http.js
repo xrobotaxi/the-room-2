@@ -349,6 +349,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       const { token, user } = await core.appleSignIn(who);
       return send(res, 200, { user: meView(user) }, { 'set-cookie': setCookie(token, 30 * 86400) });
     }
+    if (is('POST', 'auth', 'google-app')) {
+      if (authLimited(req)) throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
+      const body = await readJson(req);
+      let who;
+      try { who = google.redeem(body.code); } catch { throw new AppError(401, 'google_failed', 'Google sign-in did not check out. Please try again.'); }
+      const { token, user } = await core.googleSignIn(who);
+      return send(res, 200, { user: meView(user) }, { 'set-cookie': setCookie(token, 30 * 86400) });
+    }
     if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled(), apple: apple.enabled() });
     // For the public pricing page: are paid plans open to everyone yet?
     if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });
@@ -568,13 +576,16 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
           const me = core.userFromSession(cookie(req));
           if (!me) { res.writeHead(302, { location: '/' }); return res.end(); }
           g = google.start({ purpose: 'delete', userId: me.id, hint: me.email || '' });
-        } else g = google.start();
+        } else g = google.start(url.searchParams.get('for') === 'app' ? { purpose: 'app' } : {});
         res.writeHead(302, { location: g.url, 'set-cookie': gCookie(g.state, 600), 'cache-control': 'no-store' });
         return res.end();
       }
       if (p === '/auth/google/callback' && req.method === 'GET') {
         const fail = (why) => { res.writeHead(302, { location: '/?signin=failed', 'set-cookie': gCookie('', 0), 'cache-control': 'no-store' }); res.end(); };
-        if (!google.enabled() || url.searchParams.get('error')) return fail();
+        // The iPhone app started this: hand it back to the app's own address, whatever happens (the app shows the error).
+        const toApp = (q) => { res.writeHead(302, { location: 'twobot2://auth?' + q, 'set-cookie': gCookie('', 0), 'cache-control': 'no-store' }); res.end(); };
+        const isAppFlow = google.purposeOf(url.searchParams.get('state')) === 'app';
+        if (!google.enabled() || url.searchParams.get('error')) return isAppFlow ? toApp('error=1') : fail();
         try {
           const who = await google.finish({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), cookieState: readCookie(req, GCOOKIE) });
           if (who.purpose === 'delete') {
@@ -585,10 +596,11 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
             res.writeHead(302, { location: ok ? '/?delete=confirmed' : '/?delete=wrong_google', 'set-cookie': gCookie('', 0), 'cache-control': 'no-store' });
             return res.end();
           }
+          if (who.purpose === 'app') return toApp('code=' + google.handoff(who));
           const { token } = await core.googleSignIn(who);
           res.writeHead(302, { location: '/', 'set-cookie': [setCookie(token, 30 * 86400), gCookie('', 0)], 'cache-control': 'no-store' });
           return res.end();
-        } catch { return fail(); }
+        } catch { return isAppFlow ? toApp('error=1') : fail(); }
       }
       if (p === '/auth/apple/start' && req.method === 'GET') {
         if (!apple.enabled()) { res.writeHead(302, { location: '/?signin=off' }); return res.end(); }
