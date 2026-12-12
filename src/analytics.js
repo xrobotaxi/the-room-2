@@ -25,13 +25,19 @@ export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p
   const sinceOf = (days) => { const d = Number(days); return d > 0 && d <= 365 ? now() - d * 86_400_000 : 0; };
   const tableThere = (name) => Boolean(db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", name));
 
-  function roomReport(roomId, days) {
+  // tzMin: the viewer's offset from UTC in minutes (as JavaScript gives it, negated), so a "day" is their day.
+  function roomReport(roomId, days, tzMin = 0) {
     const since = sinceOf(days);
+    const off = Math.max(-840, Math.min(840, Number(tzMin) || 0)) * 60_000;
+    const perDay = new Map();
     const msgs = db.all("SELECT sender_kind AS kind, sender_id AS sid, sender_name AS name, body, created FROM messages WHERE room_id = ? AND created >= ? AND sender_kind IN ('human', 'agent') ORDER BY id", roomId, since);
     const ais = new Map(); // conn id -> stats
     const ai = (id, name) => { if (!ais.has(id)) ais.set(id, { id, name, messages: 0, words: 0, replies: [], first: 0, parts: 0, passed: 0, first_time: 0, sent_back: 0, checks: 0, app_reads: 0, app_changes: 0, app_failed: 0 }); const a = ais.get(id); if (name) a.name = name; return a; };
     let people = 0, asks = 0, answered = 0, open = null; // open: the person's message the AIs are now answering
     for (const m of msgs) {
+      const day = new Date(m.created + off).toISOString().slice(0, 10), d = perDay.get(day) || { day, people: 0, ais: 0 };
+      if (m.kind === 'human') d.people++; else d.ais++;
+      perDay.set(day, d);
       if (m.kind === 'human') { people++; asks++; open = { at: m.created, seen: new Set() }; continue; }
       const a = ai(m.sid || m.name, m.name); a.messages++; a.words += words(m.body);
       if (open && !open.seen.has(a.id) && m.created - open.at <= REPLY_WINDOW_MS) {
@@ -75,6 +81,7 @@ export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p
         first_time_pct: pct(done.filter((p) => !p.rejects).length, done.length), sent_back: parts.reduce((n, p) => n + (p.rejects || 0), 0),
         median_minutes: mins.length ? Math.round(median(mins)) : null, messages_per_done: done.length ? Math.round((aiMsgs / done.length) * 10) / 10 : null },
       apps: [...apps.values()].sort((a, b) => (b.reads + b.changes) - (a.reads + a.changes)),
+      by_day: [...perDay.values()].slice(-60),
       ais: rows,
     };
   }

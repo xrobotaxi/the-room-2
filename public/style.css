@@ -2967,3 +2967,28 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .antable th, .antable td { text-align: right; padding: 9px 12px; border-top: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .antable thead th { border-top: 0; font-weight: 600; color: var(--muted); font-size: .78rem; white-space: normal; vertical-align: bottom; }
 .antable th:first-child, .antable td:first-child { text-align: left; white-space: normal; }
+
+/* Analytics charts */
+.anpage { --an-s: #338ced; --an-bad: #dc3c3d; } body.light .anpage { --an-s: #257de0; }
+.anpage .stack { position: relative; }
+.anfigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.anfigs:empty { display: none; }
+.anfig { margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.anfig figcaption { font-size: .88rem; font-weight: 600; }
+.anbar { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; gap: 10px; align-items: center; font-size: .85rem; padding: 3px 0; border-radius: 6px; }
+.anbar:focus-visible, .ancol:focus-visible { outline: 2px solid var(--an-s); outline-offset: 2px; }
+.anbarlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anbartrack { display: flex; gap: 2px; height: 14px; }
+.anbartrack i { display: block; height: 100%; min-width: 2px; background: var(--an-s); border-radius: 0 4px 4px 0; }
+.anbartrack i.bad { background: var(--an-bad); }
+.anbarval { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.anlegend { display: flex; gap: 14px; font-size: .8rem; color: var(--muted); } .anlegend span { display: inline-flex; align-items: center; gap: 6px; }
+.answ { width: 10px; height: 10px; border-radius: 3px; background: var(--an-s); display: inline-block; } .answ.bad { background: var(--an-bad); }
+.ancols { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); border-top: 1px dashed var(--line); }
+.ancols .anmax { position: absolute; top: 2px; right: 0; font-size: .72rem; color: var(--muted); }
+.ancol { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 3px; }
+.ancol i { display: block; width: 100%; max-width: 24px; min-height: 1px; background: var(--an-s); border-radius: 4px 4px 0 0; }
+.ancol:hover i, .anbar:hover .anbartrack i { filter: brightness(1.15); }
+.anaxis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+.antip { position: absolute; z-index: 5; width: 220px; padding: 6px 9px; border-radius: 8px; background: var(--ink); color: var(--paper, #fff); font-size: .78rem; line-height: 1.3; text-align: center; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.antip.on { opacity: 1; }

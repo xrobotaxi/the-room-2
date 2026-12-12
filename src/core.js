@@ -1293,11 +1293,11 @@ export function createCore({ db, box, cfg }) {
   // Tool analytics (how 2Bot2's own tools are doing across the site) are for the owner accounts only, always.
   const analytics = createAnalytics({ db, now, appName: (p) => plugins.prettyTool(p, '').split(':')[0], aiName: (p) => PROVIDERS[p]?.name || p });
   const analyticsOn = (user) => isAdmin(user);
-  function roomAnalytics(user, roomId, days) {
+  function roomAnalytics(user, roomId, days, tzMin) {
     if (!user || !analyticsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
     const room = requireMember(user, roomId);
     if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can see a room\'s analytics.');
-    return { room: { id: room.id, name: room.name }, ...analytics.roomReport(room.id, days) };
+    return { room: { id: room.id, name: room.name }, ...analytics.roomReport(room.id, days, tzMin) };
   }
   // scope 'mine' is the owner accounts' own rooms (all of them together); 'others' is everyone else; 'all' is the whole site.
   function toolAnalytics(user, days, scope) {
