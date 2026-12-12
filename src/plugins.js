@@ -167,6 +167,7 @@ async function callApp(env, app, url, { method = 'GET', headers = {}, body, raw 
   catch { fail(502, 'app_down', `${app} could not be reached. Try again in a moment.`); }
   if (res.status === 401) fail(502, 'app_auth', `${app} did not accept the saved sign-in. The owner needs to connect ${app} again.`);
   if (res.status === 403 || res.status === 404) fail(404, 'app_missing', `${app} says that was not found, or this connection is not allowed to do it.`);
+  if (res.status === 402) fail(402, 'app_unpaid', app === 'Shopify' ? 'The Shopify store\'s plan is not active (for example, a trial that ended), so Shopify will not answer. The store\'s owner needs to pick a plan in Shopify.' : `${app} says payment is needed: the plan is not active or the balance is empty. The owner needs to sort that out in ${app}.`);
   if (res.status === 429) fail(429, 'app_busy', `${app} says too many requests. Try again in a minute.`);
   if (res.status < 200 || res.status > 299) fail(502, 'app_error', `${app} answered with an error (${res.status}).`);
   if (raw) return res.text;
@@ -192,6 +193,15 @@ async function googleToken(env) {
   return next.access;
 }
 const g = async (env, url, opts = {}) => callApp(env, 'Google', url, { ...opts, headers: { authorization: 'Bearer ' + await googleToken(env), ...(opts.headers || {}) } });
+// Which Google account a connection is signed in to, so the owner can tell one mailbox from another. Each app asks with the access it already has.
+async function googleLabel(env, plugin) {
+  try {
+    if (plugin === 'gmail') return one((await g(env, 'https://gmail.googleapis.com/gmail/v1/users/me/profile')).emailAddress, 120);
+    if (plugin === 'drive') return one((await g(env, 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')).user?.emailAddress, 120);
+    if (plugin === 'calendar') { const s = one((await g(env, 'https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1')).summary, 120); return /@/.test(s) ? s : ''; }
+  } catch { /* the label is a nicety */ }
+  return '';
+}
 const hdr = (m, name) => (m.payload?.headers || []).find((x) => x.name?.toLowerCase() === name)?.value || '';
 const b64 = (s) => { try { return Buffer.from(String(s || ''), 'base64url').toString('utf8'); } catch { return ''; } };
 function mailText(part) { // the plain-text part of a message, wherever it sits
@@ -313,7 +323,7 @@ const HF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hfStart = (path) => async (env, a) => { const r = await hf(env, path, { method: 'POST', body: { prompt: a.prompt } }); return { started: true, request_id: r.request_id, status: r.status, note: 'Use check_request with this request_id in a minute to get the result.' }; };
 const promptOf = (a) => { const prompt = text(a?.prompt, 1500); if (!prompt) fail(400, 'bad_args', 'Describe what to make.'); return { prompt }; };
 const HIGGSFIELD = {
-  id: 'higgsfield', name: 'Higgsfield', blurb: 'Make an image or a short video. Each one costs money from your Higgsfield API balance, so every request waits for your OK.',
+  id: 'higgsfield', name: 'Higgsfield', blurb: 'Make an image or a short video. This uses the Higgsfield API, which has its own prepaid balance in US dollars. It does not use the credits or the plan from higgsfield.ai, so add money to the API balance first. Each request waits for your OK.',
   needs: [{ key: 'id', label: 'Higgsfield API key id' }, { key: 'secret', label: 'Higgsfield API key secret', secret: true }],
   async connect(input, fetch) {
     const id = String(input?.id ?? '').trim(), secret = String(input?.secret ?? '').trim();
@@ -406,6 +416,13 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     return { ok: true };
   }
 
+  // Google connections made before the account was shown get their label the next time the Connected apps page is opened.
+  async function labelGoogle(c) {
+    if (!c || PLUGINS[c.plugin]?.oauth !== 'google' || metaOf(c).label) return;
+    const label = await googleLabel(envFor(c, null, ''), c.plugin);
+    if (label) db.run('UPDATE plugin_connections SET meta = ? WHERE id = ?', JSON.stringify({ ...metaOf(c), label }), c.id);
+  }
+  const labelAll = async (userId) => { for (const c of db.all("SELECT * FROM plugin_connections WHERE user_id = ? AND plugin IN ('gmail', 'drive', 'calendar')", userId)) await labelGoogle(c); };
   const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, apps, meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
     saveSecret: (s) => db.run('UPDATE plugin_connections SET secret_enc = ? WHERE id = ?', box.seal(s), c.id) });
   // What a person sees of a result: one short line the tool writes itself (the full result goes to the AI that asked).
@@ -558,6 +575,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (!P.scopes.every((s) => granted.includes(s))) fail(400, 'no_access', `Google did not give ${P.name} the access it asked for. Try again and leave every box ticked.`);
     db.run('INSERT INTO plugin_connections (id, user_id, plugin, status, created, secret_enc, meta, writes) VALUES (?, ?, ?, ?, ?, ?, ?, 0)', rid('pc_', 8), userId, st.p, 'connected', now(),
       box.seal({ access: j.access_token, refresh: j.refresh_token || null, exp: now() + (Number(j.expires_in) || 3000) * 1000 }), null);
+    await labelGoogle(db.get('SELECT * FROM plugin_connections WHERE user_id = ? AND plugin = ?', userId, st.p));
     return { plugin: st.p };
   }
   // Signing in with another app (Dropbox, Etsy). Same shape as Google: a sealed state that names the person and the app and
@@ -595,5 +613,5 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
   const folderFile = (roomId, name, version) => { const f = version ? db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? AND version = ?', roomId, name, version)
     : db.get('SELECT name, version, text FROM plugin_room_files WHERE room_id = ? AND name = ? ORDER BY version DESC LIMIT 1', roomId, name); if (!f) fail(404, 'no_file', 'There is no such file in the room folder.'); return f; };
   const prettyTool = (plugin, tool) => `${PLUGINS[plugin]?.name || plugin}: ${String(tool).replace(/_/g, ' ')}`;
-  return { catalog, connections, connect, disconnect, setWrites, setRoom, roomView, call, decide, setCharge, chargeLead, chargeView, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
+  return { catalog, connections, connect, disconnect, setWrites, setRoom, roomView, call, decide, setCharge, chargeLead, chargeView, labelAll, describe, connectionFor, prettyTool, googleStart, googleFinish, signinStart, signinFinish, folderList, folderFile };
 }

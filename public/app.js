@@ -3803,7 +3803,8 @@ async function openAppsPage(note = '') {
     if (p) {
       const c = connOf(p.id);
       let setup;
-      if (c) setup = h('div', { class: 'stack' }, h('p', {}, badge('Connected', 'good'), '  ', c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet. Tick its box under Room options in a room.'),
+      const acct = c ? (/\(([^)]+)\)\s*$/.exec(c.name || '') || [])[1] : '';
+      if (c) setup = h('div', { class: 'stack' }, acct ? h('p', { class: 'small' }, 'Connected as ', h('strong', {}, acct)) : null, h('p', {}, badge('Connected', 'good'), '  ', c.rooms.length ? `On in ${c.rooms.length} ${c.rooms.length === 1 ? 'room' : 'rooms'}.` : 'Not on in any room yet. Tick its box under Room options in a room.'),
         c.can_write ? h('label', { class: 'appwrites' }, h('span', { class: 'grow' }, h('strong', {}, 'Let AIs ask to make changes'),
           h('span', { class: 'muted small' }, c.writes ? 'On. An AI can ask to change something, and each change still waits for your Approve in the room.' : 'Off. Your AIs can only read. They cannot even ask to change anything until you turn this on.')),
           h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: c.writes, onchange: (e) => go2(() => post(`/api/plugins/${c.id}/writes`, { on: e.target.checked })) })) : null,
