@@ -1201,7 +1201,8 @@ export function createCore({ db, box, cfg }) {
   // The room owner's Settings switch turns it on for the rooms they own.
   const collabOn = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && prefOn(o, 'collab')); };
   // Room plugins: apps an account connects once and each room switches on. Being tried on the owner's accounts first.
-  const plugins = createPlugins({ db, bus, now, rid, box, fetch: (url, opts) => (cfg.pluginFetch || safePost)(url, opts, { allowPrivate: false }),
+  // Connected apps may send back up to 512 KB per answer (other outbound calls keep the 64 KB limit). The AI still gets a trimmed result.
+  const plugins = createPlugins({ db, bus, now, rid, box, fetch: (url, opts) => (cfg.pluginFetch || safePost)(url, { maxBytes: 524_288, ...opts }, { allowPrivate: false }),
     google: { get id() { return cfg.googleClientId; }, get secret() { return cfg.googleClientSecret; } },
     apps: { dropbox: { get id() { return cfg.dropboxAppKey; }, get secret() { return cfg.dropboxAppSecret; } }, etsy: { get id() { return cfg.etsyKeystring; }, get secret() { return cfg.etsySharedSecret; } } },
     publicUrl: () => cfg.publicUrl });
