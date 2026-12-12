@@ -13,7 +13,7 @@ for (const btn of document.querySelectorAll('.pr-toggle button')) {
 fetch('/api/billing/public').then((r) => r.json()).then((b) => {
   if (!b.open) return;
   const launch = document.querySelector('.pr-launch');
-  if (launch) launch.innerHTML = b.pro ? '<strong>Plus and Pro are open.</strong> Start on Free and upgrade whenever you like.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.';
+  if (launch) launch.innerHTML = b.pro ? '<strong>Plus and Pro are open.</strong> Plus is free for your first month.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.';
   document.querySelector('.pr-prelaunch')?.remove();
   const invite = document.querySelector('.pr-invite strong'); if (invite) invite.textContent = 'Invite friends, get Plus free.';
   for (const [plan, ok] of [['plus', true], ['pro', b.pro]]) {
@@ -22,7 +22,7 @@ fetch('/api/billing/public').then((r) => r.json()).then((b) => {
     card.querySelector('.pr-soon')?.remove();
     const btn = card.querySelector('.pr-btn');
     const a = document.createElement('a');
-    a.className = btn.className; a.href = '/?upgrade=' + plan; a.textContent = plan === 'plus' ? 'Start Plus free' : 'Start Pro';
+    a.className = btn.className; a.href = '/?upgrade=' + plan; a.textContent = plan === 'plus' ? 'Start my free month' : 'Get Pro';
     btn.replaceWith(a);
   }
 }).catch(() => {});

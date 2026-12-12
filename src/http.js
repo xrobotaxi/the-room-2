@@ -126,11 +126,11 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   function pricingHtml(html) {
     if (!(billing?.enabled() && cfg.billingPublic)) return html;
     const pro = core.proOffered().length > 0;
-    html = html.replace(/<p class="pr-launch">[\s\S]*?<\/p>/, `<p class="pr-launch">${pro ? '<strong>Plus and Pro are open.</strong> Start on Free and upgrade whenever you like.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.'}</p>`)
+    html = html.replace(/<p class="pr-launch">[\s\S]*?<\/p>/, `<p class="pr-launch">${pro ? '<strong>Plus and Pro are open.</strong> Plus is free for your first month.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.'}</p>`)
       .replace(/<span class="pr-prelaunch">[\s\S]*?<\/span>/, '')
       .replace('<strong>When Plus opens: invite friends, get Plus free.</strong>', '<strong>Invite friends, get Plus free.</strong>')
       .replace('Your first month of Plus will be free.', 'Your first month of Plus is free.');
-    for (const [plan, ok, cls, label] of [['plus', true, 'pr-btn-red', 'Start Plus free'], ['pro', pro, 'pr-btn-light', 'Start Pro']]) {
+    for (const [plan, ok, cls, label] of [['plus', true, 'pr-btn-red', 'Start my free month'], ['pro', pro, 'pr-btn-light', 'Get Pro']]) {
       if (!ok) continue;
       html = html.replace(new RegExp(`(<h2 id="plan-${plan}">[^<]*?) <span class="pr-soon">[^<]*</span>`), '$1')
         .replace(new RegExp(`<button class="pr-btn ${cls}" type="button" disabled>[^<]*</button>`), `<a class="pr-btn ${cls}" href="/?upgrade=${plan}">${label}</a>`);
