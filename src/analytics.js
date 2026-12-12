@@ -165,7 +165,7 @@ export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p
     const n = fresh.length, count = (m) => fresh.filter((u) => m.has(u.id)).length;
     const stages = [['Signed up', n], ['Chose a plan', fresh.filter((u) => u.plan_picked).length], ['Made a room', count(firstRoom)], ['Wrote a message', count(firstSaid)], ['Set up an AI', count(firstAi)], ['Got an AI reply', count(firstTalk)]]
       .map(([stage, k]) => ({ stage, accounts: k, of_signups_pct: pct(k, n) }));
-    const waits = fresh.filter((u) => firstTalk.has(u.id)).map((u) => (firstTalk.get(u.id) - u.created) / 60_000);
+    const waits = fresh.filter((u) => firstTalk.has(u.id)).map((u) => Math.max(0, (firstTalk.get(u.id) - u.created) / 60_000));
     // 2. Free to paid.
     const plans = db.all(`SELECT COALESCE(plan, 'free') AS plan, COALESCE(sub_status, '') AS st, plan_comp AS comp, COUNT(*) AS n FROM users WHERE 1 = 1` + who('id') + ' GROUP BY 1, 2, 3');
     const sum = (f) => plans.filter(f).reduce((a, r) => a + r.n, 0);
@@ -202,6 +202,33 @@ export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p
       ['Connected an app', has('plugin_connections') ? db.get('SELECT COUNT(DISTINCT user_id) AS n FROM plugin_connections WHERE 1 = 1' + who('user_id')).n : 0],
       ['Scheduled task', has('room_schedules') ? db.get('SELECT COUNT(DISTINCT user_id) AS n FROM room_schedules WHERE 1 = 1' + who('user_id')).n : 0],
     ].map(([feature, k]) => ({ feature, accounts: k, of_all_pct: pct(k, total) })).sort((a, b) => b.accounts - a.accounts);
+    // 7. Time in rooms with AIs. The site does not time visits, so a "sitting" is worked out from activity: a run of messages
+    // in one room with no gap longer than 10 minutes, that has at least one message from a person and one from an AI.
+    // Its length is first message to last (one minute at least). Counted for the room's owner.
+    const GAP = 600_000, back = Math.min(since || now() - 365 * DAY, now() - 8 * WEEK);
+    const sittings = [];
+    let cur = null; const close = () => { if (cur && cur.h && cur.a) sittings.push({ owner: cur.owner, start: cur.start, min: Math.max(1, (cur.last - cur.start) / 60_000), msgs: cur.h + cur.a }); cur = null; };
+    for (const m of db.all(`SELECT m.room_id AS r, m.sender_kind AS k, m.created AS t, rm.owner_id AS o FROM messages m JOIN rooms rm ON rm.id = m.room_id
+      WHERE m.created >= ? AND m.sender_kind IN ('human', 'agent')` + who('rm.owner_id') + ' ORDER BY m.room_id, m.id', back)) {
+      if (!cur || cur.room !== m.r || m.t - cur.last > GAP) { close(); cur = { room: m.r, owner: m.o, start: m.t, last: m.t, h: 0, a: 0 }; }
+      cur.last = m.t; if (m.k === 'human') cur.h++; else cur.a++;
+    }
+    close();
+    const inPeriod = sittings.filter((x) => x.start >= since), mins = inPeriod.map((x) => x.min);
+    const share = (lo, hi) => pct(mins.filter((x) => x >= lo && x < hi).length, mins.length);
+    const byWeek = []; for (let w = thisWeek - 7; w <= thisWeek; w++) { const xs = sittings.filter((x) => Math.floor((x.start + off) / WEEK) === w).map((x) => x.min);
+      byWeek.push({ week_of: new Date(w * WEEK - off).toISOString().slice(0, 10), sittings: xs.length, typical_minutes: xs.length ? Math.round(median(xs) * 10) / 10 : 0 }); }
+    const newIds = new Set(fresh.map((u) => u.id)), firstOf = new Map();
+    for (const x of sittings) if (newIds.has(x.owner) && (!firstOf.has(x.owner) || x.start < firstOf.get(x.owner).start)) firstOf.set(x.owner, x);
+    const firsts = [...firstOf.values()].map((x) => x.min);
+    const newest = db.all('SELECT id, name, created FROM users WHERE 1 = 1' + who('id') + ' ORDER BY created DESC LIMIT 15').map((u) => { const xs = sittings.filter((x) => x.owner === u.id);
+      return { name: String(u.name || '').split(' ')[0] || 'Someone', signed_up: new Date(u.created + off).toISOString().slice(0, 10), sittings: xs.length, total_minutes: Math.round(xs.reduce((a, x) => a + x.min, 0)),
+        longest_minutes: xs.length ? Math.round(Math.max(...xs.map((x) => x.min))) : 0, first_minutes: xs.length ? Math.round(xs.reduce((a, x) => (x.start < a.start ? x : a)).min) : null }; });
+    const room_time = { sittings: inPeriod.length, accounts: new Set(inPeriod.map((x) => x.owner)).size, typical_minutes: mins.length ? Math.round(median(mins) * 10) / 10 : null,
+      average_minutes: mins.length ? Math.round((mins.reduce((a, b) => a + b, 0) / mins.length) * 10) / 10 : null, typical_messages: inPeriod.length ? Math.round(median(inPeriod.map((x) => x.msgs))) : null,
+      spread: [['Under 2 minutes', share(0, 2)], ['2 to 10 minutes', share(2, 10)], ['10 to 30 minutes', share(10, 30)], ['30 minutes or more', share(30, Infinity)]].map(([length, p]) => ({ length, pct: p })),
+      new_accounts_first_sitting: { accounts: firsts.length, of_new: n, typical_minutes: firsts.length ? Math.round(median(firsts) * 10) / 10 : null },
+      by_week: byWeek, newest };
     // 6. Free plan limits people ran into.
     const limits = has('events') ? db.all("SELECT name, COUNT(*) AS n, COUNT(DISTINCT user_id) AS accounts FROM events WHERE at >= ? AND name LIKE 'limit_%'" + who('user_id') + ' GROUP BY name', since) : [];
     const LIMIT = { limit_rooms: 'Rooms of your own', limit_people: 'People in a room', limit_ais: 'AIs in a room at once' };
@@ -213,7 +240,7 @@ export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p
         new_signups: n, new_paid_or_trial: paidNew, new_paid_pct: pct(paidNew, n), picks: { free: picks.free || 0, plus: picks.plus || 0, pro: picks.pro || 0 } },
       retention: cohorts,
       active: { day: act(DAY), week: act(7 * DAY), month: act(30 * DAY), series },
-      features: feats,
+      features: feats, room_time,
       limits: Object.keys(LIMIT).map((k) => { const r = limits.find((x) => x.name === k); return { limit: LIMIT[k], times: r?.n || 0, accounts: r?.accounts || 0 }; }),
     };
   }

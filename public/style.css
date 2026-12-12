@@ -2984,8 +2984,8 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .anbarval { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .anlegend { display: flex; gap: 14px; font-size: .8rem; color: var(--muted); } .anlegend span { display: inline-flex; align-items: center; gap: 6px; }
 .answ { width: 10px; height: 10px; border-radius: 3px; background: var(--an-s); display: inline-block; } .answ.bad { background: var(--an-bad); }
-.ancols { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); border-top: 1px dashed var(--line); }
-.ancols .anmax { position: absolute; top: 2px; right: 0; font-size: .72rem; color: var(--muted); }
+.ancols { margin-top: 14px; position: relative; display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); border-top: 1px dashed var(--line); }
+.ancols .anmax { position: absolute; top: -16px; right: 0; font-size: .72rem; color: var(--muted); }
 .ancol { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 3px; }
 .ancol i { display: block; width: 100%; max-width: 24px; min-height: 1px; background: var(--an-s); border-radius: 4px 4px 0 0; }
 .ancol:hover i, .anbar:hover .anbartrack i { filter: brightness(1.15); }
