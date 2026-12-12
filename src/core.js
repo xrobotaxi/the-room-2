@@ -1291,7 +1291,7 @@ export function createCore({ db, box, cfg }) {
   function setRoomPlugin(user, roomId, connectionId, on) { pluginGate(user); const room = pluginOwnerOnly(user, roomId); return viaPlugins(() => plugins.setRoom(room.id, user.id, String(connectionId), Boolean(on))); }
   // Analytics (see analytics.js). Room analytics are being tried on the owner accounts first; they are meant for Pro once approved.
   // Tool analytics (how 2Bot2's own tools are doing across the site) are for the owner accounts only, always.
-  const analytics = createAnalytics({ db, now, appName: (p) => plugins.prettyTool(p, '').split(':')[0] });
+  const analytics = createAnalytics({ db, now, appName: (p) => plugins.prettyTool(p, '').split(':')[0], aiName: (p) => PROVIDERS[p]?.name || p });
   const analyticsOn = (user) => isAdmin(user);
   function roomAnalytics(user, roomId, days) {
     if (!user || !analyticsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
