@@ -14,6 +14,7 @@ import { createCollab, BoardError, COLLAB_NOTE } from './collab.js';
 import { createSmart, SKILLS } from './smart.js';
 import { createSharpen, JUST_ANSWER } from './sharpen.js';
 import { createPlugins, PluginError } from './plugins.js';
+import { createAnalytics } from './analytics.js';
 import { createMemory, MemoryError, MEMORY_NOTE } from './memory.js';
 import { createSchedules, ScheduleError } from './schedules.js';
 import { createReader, ReadError } from './webread.js';
@@ -1288,6 +1289,20 @@ export function createCore({ db, box, cfg }) {
     return { ...plugins.roomView(room.id), owner: room.role === 'owner', mine: room.role === 'owner' ? plugins.connections(user.id).map((c) => ({ id: c.id, plugin: c.plugin, name: c.name, on: c.rooms.includes(room.id) })) : [] };
   }
   function setRoomPlugin(user, roomId, connectionId, on) { pluginGate(user); const room = pluginOwnerOnly(user, roomId); return viaPlugins(() => plugins.setRoom(room.id, user.id, String(connectionId), Boolean(on))); }
+  // Analytics (see analytics.js). Room analytics are being tried on the owner accounts first; they are meant for Pro once approved.
+  // Tool analytics (how 2Bot2's own tools are doing across the site) are for the owner accounts only, always.
+  const analytics = createAnalytics({ db, now, appName: (p) => plugins.prettyTool(p, '').split(':')[0] });
+  const analyticsOn = (user) => isAdmin(user);
+  function roomAnalytics(user, roomId, days) {
+    if (!user || !analyticsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
+    const room = requireMember(user, roomId);
+    if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can see a room\'s analytics.');
+    return { room: { id: room.id, name: room.name }, ...analytics.roomReport(room.id, days) };
+  }
+  function toolAnalytics(user, days) {
+    if (!user || !isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.');
+    return analytics.toolReport(days);
+  }
   // AI in charge: the room's owner lets the AIs make changes without an OK for up to three hours, and names the lead. Owner accounts only, as an experiment.
   function setRoomCharge(user, roomId, b = {}) {
     pluginGate(user); if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.');
@@ -3288,7 +3303,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, setRoomCharge, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,

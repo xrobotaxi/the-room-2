@@ -3584,6 +3584,7 @@ async function afterStripe(kind) {
 // A thin strip down the left edge. The house goes back to the rooms; every other icon opens what used to sit in the
 // account menu. Connected apps opens as a full page beside the strip instead of a small dialog.
 const RAIL_ICONS = {
+  analytics: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   apps: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>',
@@ -3626,9 +3627,88 @@ function ensureRail() {
     item('trophies', 'Trophies', trophiesDialog),
     item('plan', 'Plan', () => planDialog()),
     item('about', 'About me', briefingDialog),
+    state.user.analytics ? item('analytics', 'Analytics', analyticsDialog) : null,
     state.user.usage_meter ? item('usage', 'Usage bars', usageDialog) : null,
     state.user.admin ? item('admin', 'Accounts (owner)', () => go('/admin')) : null);
   document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0); inboxCount();
+}
+// Analytics (testing, owner accounts). Room analytics: how the AIs in one of your rooms worked together. Site tools: how 2Bot2's
+// own tools are doing everywhere, shown to the site's owners only. Counts and times; never what anyone wrote.
+let anTab = 'room', anRoom = null, anDays = '7';
+async function analyticsDialog() {
+  const body = h('div', { class: 'stack' }), msg = h('p', { class: 'error', role: 'alert' });
+  let rooms = []; try { rooms = (await api('GET', '/api/rooms')).rooms.filter((r) => r.role === 'owner'); } catch { /* shown below */ }
+  if (!anRoom || !rooms.some((r) => r.id === anRoom)) anRoom = rooms.some((r) => r.id === state.room?.id) ? state.room.id : rooms[0]?.id || null;
+  const secs = (x) => (x == null ? 'n/a' : x < 90 ? `${x} s` : `${Math.round(x / 60)} min`);
+  const num = (x, unit = '') => (x == null ? 'n/a' : x + unit);
+  const tile = (label, value, note) => h('div', { class: 'antile' }, h('div', { class: 'anval' }, String(value)), h('div', { class: 'anlabel' }, label), note ? h('div', { class: 'muted small' }, note) : null);
+  const table = (heads, rows) => h('div', { class: 'antablebox' }, h('table', { class: 'antable' }, h('thead', {}, h('tr', {}, heads.map((x) => h('th', {}, x)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c == null ? 'n/a' : String(c))))))));
+  const drawRoom = async () => {
+    if (!anRoom) return fill(body, h('p', { class: 'muted' }, 'You have no rooms of your own yet. Create a room and bring some AIs in, then come back.'));
+    fill(body, h('p', { class: 'muted small' }, 'Loading…'));
+    let r; try { r = await api('GET', `/api/rooms/${anRoom}/analytics?days=${anDays}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
+    const t = r.totals, k = r.tasks;
+    fill(body,
+      t.messages ? null : h('p', { class: 'muted' }, 'Nothing was said in this room in this period.'),
+      h('div', { class: 'antiles' },
+        tile('Messages', t.messages, `${t.from_people} from people · ${t.from_ais} from AIs`),
+        tile('AIs that took part', t.ais),
+        tile('Answered', num(t.answered_pct, '%'), 'of what people said got an AI reply within 10 minutes'),
+        tile('First reply', secs(t.median_first_reply_s), 'typical wait after a person speaks'),
+        tile('Who did the talking', r.balance.reading || 'n/a', r.balance.gini == null ? 'needs two AIs or more' : `balance score ${r.balance.gini} (0 is even, 1 is one AI only)`)),
+      h('h3', {}, 'Each AI'),
+      r.ais.length ? table(['AI', 'Messages', 'Share', 'Words per message', 'First to answer', 'Typical reply', 'Parts taken', 'Passed', 'First time', 'Sent back', 'Checks done', 'App reads', 'App changes', 'App failures'],
+        r.ais.map((a) => [a.name, a.messages, num(a.share, '%'), a.avg_words, a.first_to_answer, secs(a.median_reply_s), a.parts, a.passed, a.first_time, a.sent_back, a.checks, a.app_reads, a.app_changes, a.app_failed]))
+        : h('p', { class: 'muted small' }, 'No AI took part in this period.'),
+      h('h3', {}, 'Team tasks'),
+      k.parts ? h('div', { class: 'antiles' },
+        tile('Parts of work', k.parts, `across ${k.team_tasks} team ${k.team_tasks === 1 ? 'task' : 'tasks'}`),
+        tile('Finished', num(k.done_pct, '%'), `${k.done} checked and passed`),
+        tile('Right the first time', num(k.first_time_pct, '%'), `${k.sent_back} sent back for fixes`),
+        tile('Time per part', k.median_minutes == null ? 'n/a' : `${k.median_minutes} min`, 'typical, from handed out to passed'),
+        tile('Talk per finished part', num(k.messages_per_done), 'AI messages for each part finished'))
+        : h('p', { class: 'muted small' }, 'No team tasks in this period. Switch on Super Collab under Room options and give the room a team task to see this.'),
+      h('h3', {}, 'Connected apps'),
+      r.apps.length ? table(['App', 'Reads', 'Changes', 'Changes with no OK', 'Failed', 'Waiting'], r.apps.map((a) => [a.name, a.reads, a.changes, a.no_ok, a.failed, a.waiting]))
+        : h('p', { class: 'muted small' }, 'No app was used in this period. To compare a run with tools and one without, run the same task in two rooms and open each report.'),
+      h('p', { class: 'muted small' }, 'Counts and times only. Nothing anyone wrote is shown or stored in this report.'));
+  };
+  const drawTools = async () => {
+    fill(body, h('p', { class: 'muted small' }, 'Loading…'));
+    let r; try { r = await api('GET', `/api/admin/tool-analytics?days=${anDays === '0' ? '365' : anDays}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
+    const c = r.super_collab, ch = r.ai_in_charge;
+    fill(body,
+      h('p', { class: 'muted small' }, 'Every account on the site, added together. Only the site\'s owner accounts can open this page. Counts and error lines only.'),
+      h('div', { class: 'antiles' },
+        tile('App calls', r.apps.calls, `in ${r.apps.rooms} rooms · apps are on in ${r.apps.rooms_with_apps_on}`),
+        tile('Team tasks', c.team_tasks, `${c.parts} parts in ${c.rooms} rooms`),
+        tile('Parts finished', num(c.done_pct, '%'), `${num(c.first_time_pct, '%')} right the first time`),
+        tile('Sent back', c.sent_back, `${c.nudges} reminders to AIs that went quiet`),
+        tile('AI in charge', ch.times_switched_on, `${ch.changes_without_ok} changes made with no OK`)),
+      h('h3', {}, 'Connected app tools'),
+      r.apps.tools.length ? table(['App', 'Tool', 'Kind', 'Calls', 'Worked', 'Failed', 'Fail rate', 'Rejected', 'Nobody answered', 'Waiting', 'No OK', 'Rooms'],
+        r.apps.tools.map((t) => [t.app, t.tool.replace(/_/g, ' '), t.kind === 'write' ? 'change' : 'read', t.calls, t.done, t.failed, num(t.fail_pct, '%'), t.rejected, t.lapsed, t.waiting, t.no_ok, t.rooms])) : h('p', { class: 'muted small' }, 'No app calls in this period.'),
+      r.apps.errors.length ? h('div', {}, h('h3', {}, 'Most common app errors'), table(['Error', 'Times'], r.apps.errors.map((e) => [e.error, e.n]))) : null,
+      h('h3', {}, 'Room tools the AIs call'),
+      r.room_tools.tools.length ? table(['Tool', 'Calls', 'Failed', 'Fail rate', 'Average time'], r.room_tools.tools.map((t) => [t.tool, t.calls, t.failed, num(t.fail_pct, '%'), `${t.avg_ms} ms`])) : h('p', { class: 'muted small' }, 'No calls logged in this period. This log only keeps recent calls.'),
+      r.room_tools.errors.length ? h('div', {}, h('h3', {}, 'Most common room tool errors'), table(['Tool', 'Error', 'Times'], r.room_tools.errors.map((e) => [e.tool, e.error, e.n]))) : null,
+      h('h3', {}, 'Smart Roles, by kind of work'),
+      r.smart_roles.length ? table(['Kind of work', 'Tasks', 'Finished', 'Right the first time'], r.smart_roles.map((x) => [x.skill, x.tasks, x.done, num(x.first_time_pct, '%')])) : h('p', { class: 'muted small' }, 'Nothing recorded in this period.'),
+      h('h3', {}, 'Scheduled work'),
+      r.scheduled_work.length ? table(['Last result', 'Scheduled tasks'], r.scheduled_work.map((x) => [x.status, x.n])) : h('p', { class: 'muted small' }, 'No scheduled tasks are switched on.'));
+  };
+  const draw = () => {
+    const tab = (id, label) => h('button', { type: 'button', class: 'wbtab' + (anTab === id ? ' on' : ''), role: 'tab', 'aria-selected': String(anTab === id), onclick: () => { anTab = id; draw(); } }, label);
+    const roomPick = h('select', { 'aria-label': 'Room', onchange: (e) => { anRoom = e.target.value; draw(); } }, rooms.map((r) => h('option', { value: r.id, ...(r.id === anRoom ? { selected: true } : {}) }, r.name)));
+    const range = h('select', { 'aria-label': 'Period', onchange: (e) => { anDays = e.target.value; draw(); } }, [['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['0', 'All time']].map(([v, l]) => h('option', { value: v, ...(v === anDays ? { selected: true } : {}) }, l)));
+    dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg anpage' },
+      h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('room', 'Room analytics'), state.user.admin ? tab('tools', 'Site tools (only you)') : null), h('p', { class: 'muted small' }, anTab === 'room' ? 'How the AIs in one of your rooms worked together.' : 'How 2Bot2\'s own tools are doing across the whole site.')),
+        h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')),
+      h('div', { class: 'row anpick' }, anTab === 'room' && rooms.length ? roomPick : null, range), msg, body));
+    if (!dialog.open) dialog.showModal();
+    (anTab === 'room' ? drawRoom : drawTools)();
+  };
+  draw();
 }
 // Inbox (testing): everything waiting for you in one place, across rooms. App requests from AIs that need a yes or no, and scheduled tasks that did not run.
 let inboxTimer = null;
