@@ -65,5 +65,16 @@ test('room analytics count who spoke, how fast, tasks and apps; only the owner a
   const hers = (await nia.post('/api/rooms', { name: 'Hers' })).body.room.id;
   assert.equal((await nia.get(`/api/rooms/${hers}/analytics`)).status, 404, 'not open to other accounts yet');
   assert.equal((await nia.get('/api/admin/tool-analytics')).status, 404);
+  assert.equal((await nia.get('/api/admin/growth-analytics')).status, 404);
+  await nia.post('/api/event', { name: 'plan_pick_plus' }); await nia.post('/api/event', { name: 'anything_else' });
+  db.run("INSERT INTO messages (room_id, sender_kind, sender_id, sender_name, body, created) SELECT ?, 'human', id, 'Nia', 'hello', ? FROM users WHERE email = 'nia@example.com'", hers, Date.now());
+  const g = (await ed.get('/api/admin/growth-analytics?days=30')).body;
+  assert.equal(g.scope, 'others'); assert.equal(g.accounts, 1, 'the owner account is left out by default');
+  const stage = (name) => g.funnel.stages.find((x) => x.stage === name).accounts;
+  assert.equal(stage('Signed up'), 1); assert.equal(stage('Made a room'), 1); assert.equal(stage('Wrote a message'), 1); assert.equal(stage('Set up an AI'), 0); assert.equal(stage('Got an AI reply'), 0);
+  assert.deepEqual(g.paid.picks, { free: 0, plus: 1, pro: 0 }); assert.equal(g.paid.free, 1); assert.equal(g.active.day, 1); assert.equal(g.active.series.length, 30);
+  assert.equal(g.retention[0].signed_up, 1);
+  const mineG = (await ed.get('/api/admin/growth-analytics?days=30&scope=mine')).body;
+  assert.equal(mineG.accounts, 1); assert.equal(mineG.funnel.stages.find((x) => x.stage === 'Got an AI reply').accounts, 1);
   assert.equal((await nia.get(`/api/rooms/${room}/analytics`)).status, 404);
 });

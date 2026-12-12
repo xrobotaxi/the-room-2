@@ -3499,6 +3499,7 @@ async function renderPlanPicker(next) {
   const pick = async (id) => {
     err.textContent = '';
     try {
+      post('/api/event', { name: 'plan_pick_' + id }).catch(() => {}); // counted for the owner's growth page
       await planPost('free'); // the plan screen is done either way
       if (id !== 'free') return toStripe('/api/billing/checkout', { plan: id, period });
       if (/^\/join\//.test(next)) return go(next);
@@ -3638,7 +3639,7 @@ function ensureRail() {
 }
 // Analytics (testing, owner accounts). Room analytics: how the AIs in one of your rooms worked together. Site tools: how 2Bot2's
 // own tools are doing everywhere, shown to the site's owners only. Counts and times; never what anyone wrote.
-let anTab = 'room', anRoom = null, anDays = '7', anScope = 'mine';
+let anTab = 'room', anRoom = null, anDays = '7', anScope = 'mine', anGScope = 'others';
 async function analyticsDialog() {
   const body = h('div', { class: 'stack' }), msg = h('p', { class: 'error', role: 'alert' });
   let rooms = []; try { rooms = (await api('GET', '/api/rooms')).rooms.filter((r) => r.role === 'owner'); } catch { /* shown below */ }
@@ -3664,6 +3665,11 @@ async function analyticsDialog() {
     const nice = (d) => new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
     return h('figure', { class: 'anfig' }, h('figcaption', {}, title),
       h('div', { class: 'ancols' }, h('span', { class: 'anmax' }, String(top)), days.map((d) => tipOn(h('span', { class: 'ancol' }, sized('', 'height', ((d.people + d.ais) / top) * 100)), `${nice(d.day)}: ${d.people + d.ais} messages (${d.people} from people, ${d.ais} from AIs)`))),
+      h('div', { class: 'anaxis' }, h('span', {}, nice(days[0].day)), h('span', {}, nice(days[days.length - 1].day)))); };
+  const columns30 = (title, days, key, word) => { const top = Math.max(1, ...days.map((d) => d[key]));
+    const nice = (d) => new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return h('figure', { class: 'anfig' }, h('figcaption', {}, title),
+      h('div', { class: 'ancols' }, h('span', { class: 'anmax' }, String(top)), days.map((d) => tipOn(h('span', { class: 'ancol' }, sized('', 'height', (d[key] / top) * 100)), `${nice(d.day)}: ${d[key]} ${word}`))),
       h('div', { class: 'anaxis' }, h('span', {}, nice(days[0].day)), h('span', {}, nice(days[days.length - 1].day)))); };
   const drawRoom = async () => {
     if (!anRoom) return fill(body, h('p', { class: 'muted' }, 'You have no rooms of your own yet. Create a room and bring some AIs in, then come back.'));
@@ -3733,18 +3739,53 @@ async function analyticsDialog() {
       h('h3', {}, 'Scheduled work'),
       r.scheduled_work.length ? table(['Last result', 'Scheduled tasks'], r.scheduled_work.map((x) => [x.status, x.n])) : h('p', { class: 'muted small' }, 'No scheduled tasks are switched on.'));
   };
+  const drawGrowth = async () => {
+    fill(body, h('p', { class: 'muted small' }, 'Loading…'));
+    let r; try { r = await api('GET', `/api/admin/growth-analytics?days=${anDays === '0' ? '365' : anDays}&scope=${anGScope}&tz=${-new Date().getTimezoneOffset()}`); } catch (ex) { return fill(body, h('p', { class: 'error' }, ex.message || 'The report could not be loaded.')); }
+    const f = r.funnel, p = r.paid, top = f.stages[0].accounts;
+    const maxWeeks = Math.max(0, ...r.retention.map((c) => c.came_back_pct.length));
+    fill(body, tip,
+      h('p', { class: 'muted small' }, (r.scope === 'mine' ? 'Only your owner accounts.' : r.scope === 'others' ? 'Every account except your owner accounts.' : 'Every account, yours included.') + ' Whole accounts and counts only. Nobody else can open this page.'),
+      h('div', { class: 'antiles' },
+        tile('Accounts', r.accounts, `${p.new_signups} new in this period`),
+        tile('Active today', r.active.day, `${r.active.week} this week · ${r.active.month} in 30 days`),
+        tile('On a paid plan', p.trial + p.paying, `${p.trial} in the free month · ${p.paying} paying`),
+        tile('New sign-ups that went paid', num(p.new_paid_pct, '%'), `${p.new_paid_or_trial} of ${p.new_signups}, free month included`),
+        tile('First AI reply', f.median_minutes_to_first_ai_reply == null ? 'n/a' : f.median_minutes_to_first_ai_reply < 90 ? `${f.median_minutes_to_first_ai_reply} min` : `${Math.round(f.median_minutes_to_first_ai_reply / 60)} h`, 'typical time from sign-up, for those who got one')),
+      h('div', { class: 'anfigs' },
+        top ? bars('Sign-up funnel: accounts made in this period', f.stages.map((x) => ({ label: x.stage, value: x.accounts, note: `${x.of_signups_pct}% of sign-ups` }))) : null,
+        columns30('Active accounts per day, last 30 days', r.active.series, 'active', 'active'),
+        columns30('New sign-ups per day, last 30 days', r.active.series, 'signups', 'new')),
+      h('h3', {}, 'Sign-up funnel'),
+      top ? table(['Step', 'Accounts', 'Of sign-ups'], f.stages.map((x) => [x.stage, x.accounts, num(x.of_signups_pct, '%')])) : h('p', { class: 'muted small' }, 'Nobody signed up in this period.'),
+      h('p', { class: 'muted small' }, 'The biggest drop between two steps is where new people are getting stuck.'),
+      h('h3', {}, 'Free to paid'),
+      table(['', 'Accounts'], [['Free', p.free], ['Plus (free month or paying)', p.plus], ['Pro', p.pro], ['Given a plan by you', p.given]]),
+      h('h4', {}, 'What new accounts pressed on the plan screen'),
+      table(['Button', 'Times'], [['Start my free month (Plus)', p.picks.plus], ['Get Pro', p.picks.pro], ['Continue with Free', p.picks.free]]),
+      h('p', { class: 'muted small' }, 'Button presses are counted from December 12, 2026, when counting was switched on.'),
+      h('h3', {}, 'Who comes back'),
+      r.retention.length ? table(['Signed up in the week of', 'Accounts', ...Array.from({ length: maxWeeks }, (_, i) => `Wrote again ${i + 1} ${i ? 'weeks' : 'week'} later`)],
+        r.retention.map((c) => [new Date(c.week_of + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' }), c.signed_up, ...Array.from({ length: maxWeeks }, (_, i) => (c.came_back_pct[i] == null ? '' : c.came_back_pct[i] + '%'))]))
+        : h('p', { class: 'muted small' }, 'Nobody signed up in the last 8 weeks.'),
+      h('h3', {}, 'Features: accounts that have ever used each one'),
+      table(['Feature', 'Accounts', 'Of all accounts'], r.features.map((x) => [x.feature, x.accounts, num(x.of_all_pct, '%')])),
+      h('h3', {}, 'Free plan limits people ran into'),
+      table(['Limit', 'Times', 'Accounts'], r.limits.map((x) => [x.limit, x.times, x.accounts])),
+      h('p', { class: 'muted small' }, 'Each of these is a moment someone wanted more than Free gives. Counted from December 12, 2026.'));
+  };
   const draw = () => {
     const tab = (id, label) => h('button', { type: 'button', class: 'wbtab' + (anTab === id ? ' on' : ''), role: 'tab', 'aria-selected': String(anTab === id), onclick: () => { anTab = id; draw(); } }, label);
     const roomPick = h('select', { 'aria-label': 'Room', onchange: (e) => { anRoom = e.target.value; draw(); } }, rooms.map((r) => h('option', { value: r.id, ...(r.id === anRoom ? { selected: true } : {}) }, r.name)));
     const range = h('select', { 'aria-label': 'Period', onchange: (e) => { anDays = e.target.value; draw(); } }, [['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['0', 'All time']].map(([v, l]) => h('option', { value: v, ...(v === anDays ? { selected: true } : {}) }, l)));
     dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg anpage' },
-      h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('room', 'Room analytics'), state.user.admin ? tab('tools', 'Site tools (only you)') : null), h('p', { class: 'muted small' }, anTab === 'room' ? 'How the AIs in one of your rooms worked together.' : 'How 2Bot2\'s own tools are doing across the whole site.')),
+      h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('room', 'Room analytics'), state.user.admin ? tab('growth', 'Growth (only you)') : null, state.user.admin ? tab('tools', 'Site tools (only you)') : null), h('p', { class: 'muted small' }, anTab === 'room' ? 'How the AIs in one of your rooms worked together.' : anTab === 'growth' ? 'Is the site getting people, and keeping them?' : 'How 2Bot2\'s own tools are doing across the whole site.')),
         h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close')),
       h('div', { class: 'row anpick' }, anTab === 'room' && rooms.length ? roomPick : null,
-        anTab === 'tools' ? h('select', { 'aria-label': 'Whose use', onchange: (e) => { anScope = e.target.value; draw(); } }, [['mine', 'Just me'], ['others', 'Everyone else'], ['all', 'Everyone']].map(([v, l]) => h('option', { value: v, ...(v === anScope ? { selected: true } : {}) }, l))) : null,
+        anTab !== 'room' ? h('select', { 'aria-label': 'Whose use', onchange: (e) => { if (anTab === 'growth') anGScope = e.target.value; else anScope = e.target.value; draw(); } }, [['mine', 'Just me'], ['others', 'Everyone else'], ['all', 'Everyone']].map(([v, l]) => h('option', { value: v, ...(v === (anTab === 'growth' ? anGScope : anScope) ? { selected: true } : {}) }, l))) : null,
         range), msg, body));
     if (!dialog.open) dialog.showModal();
-    (anTab === 'room' ? drawRoom : drawTools)();
+    (anTab === 'room' ? drawRoom : anTab === 'growth' ? drawGrowth : drawTools)();
   };
   draw();
 }

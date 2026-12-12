@@ -147,5 +147,76 @@ export function createAnalytics({ db, now, appName = (p) => p, aiName = (p) => p
     };
   }
 
-  return { roomReport, toolReport };
+  // Growth, for the site's owners: the sign-up funnel, free to paid, who comes back, how many are active, which features get
+  // used and how often people hit a Free limit. Whole accounts and counts; nothing anyone wrote.
+  function growthReport(days, { scope = 'others', userIds = [], tzMin = 0 } = {}) {
+    const since = sinceOf(days || 30), DAY = 86_400_000;
+    const ids = userIds.filter((x) => /^[A-Za-z0-9_-]+$/.test(String(x))).map((x) => `'${x}'`).join(', ') || "''";
+    const pick = scope === 'mine' ? 'IN' : scope === 'others' ? 'NOT IN' : null;
+    const who = (col) => (pick ? ` AND ${col} ${pick} (${ids})` : '');
+    const off = Math.max(-840, Math.min(840, Number(tzMin) || 0)) * 60_000;
+    const has = (t) => tableThere(t);
+    // 1. The funnel, for accounts made in the period.
+    const fresh = db.all('SELECT id, created, plan_picked FROM users WHERE created >= ?' + who('id'), since);
+    const firstRoom = new Map(db.all('SELECT owner_id AS u, MIN(created) AS t FROM rooms GROUP BY owner_id').map((r) => [r.u, r.t]));
+    const firstAi = new Map(db.all('SELECT user_id AS u, MIN(created) AS t FROM connections GROUP BY user_id').map((r) => [r.u, r.t]));
+    const firstTalk = new Map(db.all("SELECT c.user_id AS u, MIN(m.created) AS t FROM messages m JOIN connections c ON c.id = m.sender_id WHERE m.sender_kind = 'agent' GROUP BY c.user_id").map((r) => [r.u, r.t]));
+    const firstSaid = new Map(db.all("SELECT sender_id AS u, MIN(created) AS t FROM messages WHERE sender_kind = 'human' GROUP BY sender_id").map((r) => [r.u, r.t]));
+    const n = fresh.length, count = (m) => fresh.filter((u) => m.has(u.id)).length;
+    const stages = [['Signed up', n], ['Chose a plan', fresh.filter((u) => u.plan_picked).length], ['Made a room', count(firstRoom)], ['Wrote a message', count(firstSaid)], ['Set up an AI', count(firstAi)], ['Got an AI reply', count(firstTalk)]]
+      .map(([stage, k]) => ({ stage, accounts: k, of_signups_pct: pct(k, n) }));
+    const waits = fresh.filter((u) => firstTalk.has(u.id)).map((u) => (firstTalk.get(u.id) - u.created) / 60_000);
+    // 2. Free to paid.
+    const plans = db.all(`SELECT COALESCE(plan, 'free') AS plan, COALESCE(sub_status, '') AS st, plan_comp AS comp, COUNT(*) AS n FROM users WHERE 1 = 1` + who('id') + ' GROUP BY 1, 2, 3');
+    const sum = (f) => plans.filter(f).reduce((a, r) => a + r.n, 0);
+    const live = (r) => !r.comp && (r.plan === 'plus' || r.plan === 'pro');
+    const picks = has('events') ? Object.fromEntries(db.all("SELECT name, COUNT(*) AS n FROM events WHERE at >= ? AND name LIKE 'plan_pick_%'" + who('user_id') + ' GROUP BY name', since).map((r) => [r.name.slice(10), r.n])) : {};
+    const paidNew = db.get("SELECT COUNT(*) AS n FROM users WHERE created >= ? AND plan_comp IS NULL AND plan IN ('plus', 'pro') AND sub_status IN ('trialing', 'active', 'past_due')" + who('id'), since).n;
+    // 3. Coming back: of the accounts made each week, how many wrote something in each later week.
+    const WEEK = 7 * DAY, thisWeek = Math.floor((now() + off) / WEEK), cohorts = [];
+    const said = db.all("SELECT sender_id AS u, created AS t FROM messages WHERE sender_kind = 'human' AND created >= ?", now() - 9 * WEEK);
+    const weeksOf = new Map(); for (const m of said) { const w = Math.floor((m.t + off) / WEEK); if (!weeksOf.has(m.u)) weeksOf.set(m.u, new Set()); weeksOf.get(m.u).add(w); }
+    const recent = db.all('SELECT id, created FROM users WHERE created >= ?' + who('id'), now() - 8 * WEEK);
+    for (let w = thisWeek - 7; w <= thisWeek; w++) {
+      const mine = recent.filter((u) => Math.floor((u.created + off) / WEEK) === w); if (!mine.length) continue;
+      const back = []; for (let k = 1; w + k <= thisWeek && k <= 4; k++) back.push(pct(mine.filter((u) => weeksOf.get(u.id)?.has(w + k)).length, mine.length));
+      cohorts.push({ week_of: new Date(w * WEEK - off).toISOString().slice(0, 10), signed_up: mine.length, came_back_pct: back });
+    }
+    // 4. Active accounts: wrote at least one message.
+    const act = (ms) => db.get("SELECT COUNT(DISTINCT sender_id) AS n FROM messages WHERE sender_kind = 'human' AND created >= ? AND sender_id IN (SELECT id FROM users)" + who('sender_id'), now() - ms).n;
+    const perDay = new Map();
+    for (const r of db.all("SELECT sender_id AS u, created AS t FROM messages WHERE sender_kind = 'human' AND created >= ? AND sender_id IN (SELECT id FROM users)" + who('sender_id'), now() - 30 * DAY)) { const d = new Date(r.t + off).toISOString().slice(0, 10); if (!perDay.has(d)) perDay.set(d, new Set()); perDay.get(d).add(r.u); }
+    const signPerDay = new Map(); for (const u of db.all('SELECT created FROM users WHERE created >= ?' + who('id'), now() - 30 * DAY)) { const d = new Date(u.created + off).toISOString().slice(0, 10); signPerDay.set(d, (signPerDay.get(d) || 0) + 1); }
+    const series = []; for (let i = 29; i >= 0; i--) { const d = new Date(now() + off - i * DAY).toISOString().slice(0, 10); series.push({ day: d, active: perDay.get(d)?.size || 0, signups: signPerDay.get(d) || 0 }); }
+    // 5. Features: how many accounts have ever used each one.
+    const total = db.get('SELECT COUNT(*) AS n FROM users WHERE 1 = 1' + who('id')).n;
+    const owned = (sql) => db.get(`SELECT COUNT(DISTINCT r.owner_id) AS n FROM rooms r WHERE ${sql}` + who('r.owner_id')).n;
+    const feats = [
+      ['More than one AI in a room', db.get(`SELECT COUNT(DISTINCT u) AS n FROM (SELECT c.user_id AS u FROM presence p JOIN connections c ON c.id = p.connection_id WHERE 1 = 1` + who('c.user_id') + ' GROUP BY p.room_id, c.user_id HAVING COUNT(*) > 1)').n],
+      ['Invited another person', owned('(SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.id) > 1')],
+      ['Work board task', has('tasks') ? owned('EXISTS (SELECT 1 FROM tasks t WHERE t.room_id = r.id)') : 0],
+      ['Super Collab team task', owned('EXISTS (SELECT 1 FROM team_tasks t WHERE t.room_id = r.id)')],
+      ['Smart Roles on', owned('r.smart = 1')],
+      ['Room notes', owned("r.notes IS NOT NULL AND r.notes != ''")],
+      ['Own API key', db.get('SELECT COUNT(DISTINCT c.user_id) AS n FROM api_keys k JOIN connections c ON c.id = k.connection_id WHERE 1 = 1' + who('c.user_id')).n],
+      ['Connected an app', has('plugin_connections') ? db.get('SELECT COUNT(DISTINCT user_id) AS n FROM plugin_connections WHERE 1 = 1' + who('user_id')).n : 0],
+      ['Scheduled task', has('room_schedules') ? db.get('SELECT COUNT(DISTINCT user_id) AS n FROM room_schedules WHERE 1 = 1' + who('user_id')).n : 0],
+    ].map(([feature, k]) => ({ feature, accounts: k, of_all_pct: pct(k, total) })).sort((a, b) => b.accounts - a.accounts);
+    // 6. Free plan limits people ran into.
+    const limits = has('events') ? db.all("SELECT name, COUNT(*) AS n, COUNT(DISTINCT user_id) AS accounts FROM events WHERE at >= ? AND name LIKE 'limit_%'" + who('user_id') + ' GROUP BY name', since) : [];
+    const LIMIT = { limit_rooms: 'Rooms of your own', limit_people: 'People in a room', limit_ais: 'AIs in a room at once' };
+    return {
+      days: Number(days) || 30, scope, accounts: total,
+      funnel: { stages, median_minutes_to_first_ai_reply: waits.length ? Math.round(median(waits)) : null },
+      paid: { free: total - sum((r) => Boolean(r.comp)) - sum((r) => live(r) && ['trialing', 'active', 'past_due'].includes(r.st)), trial: sum((r) => live(r) && r.st === 'trialing'), paying: sum((r) => live(r) && (r.st === 'active' || r.st === 'past_due')), given: sum((r) => Boolean(r.comp)),
+        plus: sum((r) => live(r) && r.plan === 'plus' && ['trialing', 'active', 'past_due'].includes(r.st)), pro: sum((r) => live(r) && r.plan === 'pro' && ['trialing', 'active', 'past_due'].includes(r.st)),
+        new_signups: n, new_paid_or_trial: paidNew, new_paid_pct: pct(paidNew, n), picks: { free: picks.free || 0, plus: picks.plus || 0, pro: picks.pro || 0 } },
+      retention: cohorts,
+      active: { day: act(DAY), week: act(7 * DAY), month: act(30 * DAY), series },
+      features: feats,
+      limits: Object.keys(LIMIT).map((k) => { const r = limits.find((x) => x.name === k); return { limit: LIMIT[k], times: r?.n || 0, accounts: r?.accounts || 0 }; }),
+    };
+  }
+
+  return { roomReport, toolReport, growthReport };
 }
