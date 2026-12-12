@@ -2994,3 +2994,5 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .antip.on { opacity: 1; }
 
 .anpage h4 { margin: 6px 0 0; font-size: .9rem; color: var(--muted); font-weight: 600; }
+
+.acctais summary { cursor: pointer; padding: 4px 0; } .acctais > div { padding: 3px 0 3px 12px; color: var(--muted); } .acctais > div strong { color: var(--ink); font-weight: 600; }

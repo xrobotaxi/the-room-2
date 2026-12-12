@@ -3422,6 +3422,11 @@ async function renderAdmin() {
           h('div', { class: 'small' }, `Signed up ${day(a.created)} with ${a.sign_in} · last active ${day(a.last_active)}`),
           h('div', { class: 'small' }, `${a.rooms_owned} room${a.rooms_owned === 1 ? '' : 's'} of their own, in ${a.rooms_in} · ${a.assistants} AI assistant${a.assistants === 1 ? '' : 's'} · ${a.invites} friend${a.invites === 1 ? '' : 's'} invited`),
           h('div', { class: 'small' }, a.paid ? `Pays for: ${a.paid}` : 'Pays for: nothing'),
+          (() => { const live = (a.ais || []).filter((x) => x.state === 'set up'), n = (k) => live.filter((x) => x.runs_on === k).length, rest = (a.ais || []).length - live.length;
+            const when = (t) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+            const line = (x) => h('div', { class: 'small wraptext' }, `${x.name} · ${x.kind} · `, h('strong', {}, x.runs_on === 'site' ? 'Pro AI on your keys' : x.runs_on === 'own_key' ? 'their own API key' : 'their own AI'), ` · ${x.state}${x.last_seen ? ', last used ' + when(x.last_seen) : ''}`);
+            return [h('div', { class: 'small' }, h('strong', {}, 'Replies on your keys: '), `${a.site_replies.month} this month · ${a.site_replies.total} all time${a.site_replies.last ? ' · last ' + when(a.site_replies.last) : ''}`),
+              (a.ais || []).length ? h('details', { class: 'small acctais' }, h('summary', {}, `AIs: ${n('own_ai')} their own · ${n('own_key')} on their own API key · ${n('site')} Pro AI on your keys${rest ? ` · ${rest} removed or never finished` : ''}`), (a.ais || []).map(line)) : null]; })(),
           h('div', { class: 'row' }, h('label', { class: 'small muted' }, 'Given plan'), sel),
           h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.beta_themes, 'aria-label': `Testing themes for ${a.email}`, onchange: async (e) => {
             err.textContent = '';
