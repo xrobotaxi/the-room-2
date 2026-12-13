@@ -66,6 +66,7 @@ function Stage({ progress }) {
 export default function SignIn() {
   const { setUser } = useSession(); const pad = useSafeAreaInsets();
   const [signup, setSignup] = useState(false);
+  const [showEmail, setShowEmail] = useState(false); // email sign-in stays folded into one button until it is tapped
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
 
@@ -115,17 +116,21 @@ export default function SignIn() {
             <Svg width={18} height={18} viewBox="0 0 48 48"><Path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" /><Path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" /><Path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C.9 16.400 0 20.100 0 24s.9 7.600 2.600 10.800l7.900-6.100z" /><Path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.900 2.300-8.300 2.300-6.300 0-11.600-4.100-13.500-9.800l-7.900 6.100C6.500 42.600 14.600 48 24 48z" /></Svg>
             <Text style={{ color: '#1f1f1f', fontSize: 17, fontWeight: '500' }}>Continue with Google</Text>
           </Pressable>
-          {Platform.OS === 'ios' && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4 }}>
-              <View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><Text style={{ color: C.mute, fontSize: 13 }}>or use your email</Text><View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
-            </View>)}
-          {signup && <View><Text style={label}>Your name</Text><TextInput accessibilityLabel="Your name" style={input} placeholder="First and last name" placeholderTextColor="#7d818d" autoComplete="name" value={name} onChangeText={setName} /></View>}
-          <View><Text style={label}>Email address</Text><TextInput accessibilityLabel="Email address" style={input} placeholder="you@example.com" placeholderTextColor="#7d818d" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} /></View>
-          <View><Text style={label}>Password</Text><View><TextInput accessibilityLabel="Password" style={[input, { paddingRight: 52 }]} placeholder={signup ? 'At least 8 characters' : 'Your password'} placeholderTextColor="#7d818d" secureTextEntry={!showPw} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} onSubmitEditing={submit} /><Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' }}><Icon name={showPw ? 'eyeoff' : 'eye'} color={C.mute} size={22} /></Pressable></View></View>
           <ErrorText>{err}</ErrorText>
-          {busy ? <View style={{ height: 52, justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <Button title={signup ? 'Create my account' : 'Sign in'} onPress={submit} />}
+          {!showEmail ? (
+            <Pressable onPress={() => setShowEmail(true)} accessibilityRole="button" accessibilityLabel="Continue with email" style={{ height: 52, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: C.text, fontSize: 17, fontWeight: '500' }}>Continue with email</Text>
+            </Pressable>
+          ) : (
+            <>
+              {signup && <View><Text style={label}>Your name</Text><TextInput accessibilityLabel="Your name" style={input} placeholder="First and last name" placeholderTextColor="#7d818d" autoComplete="name" value={name} onChangeText={setName} /></View>}
+              <View><Text style={label}>Email address</Text><TextInput accessibilityLabel="Email address" style={input} placeholder="you@example.com" placeholderTextColor="#7d818d" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} /></View>
+              <View><Text style={label}>Password</Text><View><TextInput accessibilityLabel="Password" style={[input, { paddingRight: 52 }]} placeholder={signup ? 'At least 8 characters' : 'Your password'} placeholderTextColor="#7d818d" secureTextEntry={!showPw} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} onSubmitEditing={submit} /><Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' }}><Icon name={showPw ? 'eyeoff' : 'eye'} color={C.mute} size={22} /></Pressable></View></View>
+              {busy ? <View style={{ height: 52, justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <Button title={signup ? 'Create my account' : 'Sign in'} onPress={submit} />}
+            </>
+          )}
         </View>
-        <Pressable onPress={() => { setSignup(!signup); setErr(''); }} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', marginTop: 10 }}>
+        <Pressable onPress={() => { if (!showEmail) { setSignup(true); setShowEmail(true); } else setSignup(!signup); setErr(''); }} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', marginTop: 10 }}>
           <Text style={{ color: C.mute, fontSize: 14 }}>{signup ? 'Already have an account? ' : 'New here? '}<Text style={{ color: C.text, fontWeight: '600' }}>{signup ? 'Sign in' : 'Create a free account'}</Text></Text>
         </Pressable>
         <Text style={{ color: C.mute, fontSize: 12, lineHeight: 18, textAlign: 'center' }}>By continuing you agree to the <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE + '/terms')}>Terms</Text> and <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE + '/privacy')}>Privacy Policy</Text>.</Text>
