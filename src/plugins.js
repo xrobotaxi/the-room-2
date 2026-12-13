@@ -10,6 +10,7 @@
 // before any real app (Slack, Gmail) is connected.
 
 import { moreApps } from './plugin-apps.js';
+import { makeFile, MakeError } from './makefile.js';
 
 export class PluginError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -412,8 +413,29 @@ const PICTURES = {
       run: nbMake, show: (r) => `Picture posted (${r.picture})` },
   ],
 };
+// Make files: the AI sends the content, the site writes a real Word, PDF, Excel, CSV, Markdown or text file and posts it in the room.
+// No outside service and no cost, so it runs at once without waiting for the owner (it only adds a file to the room, like a message).
+const FILE_FORMATS = ['docx', 'pdf', 'xlsx', 'csv', 'md', 'txt'];
+const fileNameOf = (name, format) => { const base = one(name, 90).replace(/\.(docx|pdf|xlsx|csv|md|txt)$/i, '').replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 80); return (base || 'document') + '.' + format; };
+const DOCS = {
+  id: 'documents', name: 'Make files', blurb: 'AIs in the room can make a Word, PDF or Excel file (or CSV, Markdown, text) and post it here as a download. They send the content, 2Bot2 builds the file. Nothing leaves 2Bot2 and it costs nothing.',
+  tools: [
+    { name: 'make_file', kind: 'read', description: 'Make a real file and post it in the room as a download. format: docx (Word), pdf, xlsx (Excel), csv, md or txt. For docx, pdf, md and txt send "content" as Markdown: # headings, **bold**, *italic*, - bullets, 1. numbered lines, | tables |, --- rules. For xlsx and csv send "sheets": [{name, rows: [[cell, ...], ...]}], the first row is the header; a cell that starts with = is a formula. The file is posted at once under your name. Up to 30 MB.',
+      schema: { type: 'object', properties: { format: { type: 'string', enum: FILE_FORMATS }, name: { type: 'string', maxLength: 90, description: 'File name without the extension, for example Q1 plan.' }, title: { type: 'string', maxLength: 200, description: 'Optional big title at the top (docx, pdf, md, txt).' },
+        content: { type: 'string', maxLength: 400000, description: 'The text, as Markdown, for docx, pdf, md and txt.' }, sheets: { type: 'array', maxItems: 20, description: 'For xlsx and csv: [{name, rows}].', items: { type: 'object' } },
+        message: { type: 'string', maxLength: 300, description: 'Optional one line to post with the file.' } }, required: ['format'], additionalProperties: false },
+      check: (a) => { const format = String(a?.format ?? '').toLowerCase(); if (!FILE_FORMATS.includes(format)) fail(400, 'bad_args', 'format must be docx, pdf, xlsx, csv, md or txt.');
+        return { format, name: fileNameOf(a?.name || a?.title, format), title: one(a?.title, 200), content: typeof a?.content === 'string' ? a.content.slice(0, 400_000) : '', sheets: Array.isArray(a?.sheets) ? a.sheets : undefined, message: one(a?.message, 300) }; },
+      run: (env, a) => {
+        let out; try { out = makeFile(a); } catch (e) { if (e instanceof MakeError) fail(400, 'bad_args', e.message); throw e; }
+        const posted = env.postPicture({ name: a.name, mime: out.mime, data: out.data, any: true, caption: a.message || `Made a file: ${a.name}` });
+        return { posted: true, file: posted.id, name: a.name, size: out.data.length, note: 'The file is posted in the room as a download.' };
+      },
+      show: (r) => `File posted: ${r.name} (${r.size < 1024 * 1024 ? Math.max(1, Math.round(r.size / 1024)) + ' KB' : (r.size / 1048576).toFixed(1) + ' MB'})` },
+  ],
+};
 const MORE = moreApps({ callApp, fail, one, text, PluginError });
-Object.assign(PLUGINS, { pictures: PICTURES, folder: MORE.apps.folder, github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, figma: MORE.apps.figma, shopify: MORE.apps.shopify, notion: MORE.apps.notion,
+Object.assign(PLUGINS, { pictures: PICTURES, documents: DOCS, folder: MORE.apps.folder, github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, figma: MORE.apps.figma, shopify: MORE.apps.shopify, notion: MORE.apps.notion,
   airtable: MORE.apps.airtable, linear: MORE.apps.linear, slack: MORE.apps.slack, dropbox: MORE.apps.dropbox, etsy: MORE.apps.etsy, huggingface: MORE.apps.huggingface, websearch: MORE.apps.websearch, render: MORE.apps.render, stripe: MORE.apps.stripe, sentry: MORE.apps.sentry, trello: MORE.apps.trello, asana: MORE.apps.asana, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
 
 export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps = {}, publicUrl = () => '', postPicture = null }) {

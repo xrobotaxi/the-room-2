@@ -409,6 +409,29 @@ test('Picture editor: Nano Banana changes a picture posted in the room and posts
   await ed.post(`/api/rooms/${room}/charge`, { on: false });
 });
 
+test('Make files: an AI sends content and the room gets a real Word, PDF or Excel file at once; files up to 30 MB, 20 per post', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Files room' })).body.room.id;
+  const id = (await ed.post('/api/plugins/connect', { plugin: 'documents', input: {} })).body.id;
+  await ed.post(`/api/rooms/${room}/plugins/${id}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  const call = (args) => bot.tool('rooms_plugins', { room, action: 'call', plugin: 'documents', tool: 'make_file', args });
+  const w = await call({ format: 'docx', name: 'Q1 plan', title: 'Q1 plan', content: '## Goals\n- **Ship** the app\n\n| a | b |\n|---|---|\n| 1 | 2 |' });
+  assert.equal(w.data.status, 'done', 'runs at once, no OK needed'); assert.equal(w.data.result.name, 'Q1 plan.docx');
+  const pdf = await call({ format: 'pdf', name: 'Notes', content: 'Hello **there**.' }); assert.equal(pdf.data.status, 'done');
+  const xl = await call({ format: 'xlsx', name: 'Budget', sheets: [{ name: 'B', rows: [['Item', 'Total'], ['Pens', '=1+2']] }] }); assert.equal(xl.data.status, 'done');
+  assert.match(JSON.stringify(await call({ format: 'pdf', name: 'Empty', content: '   ' })), /content/);
+  assert.match(JSON.stringify(await call({ format: 'exe', name: 'x', content: 'x' })), /format must be/);
+  const msgs = (await ed.get(`/api/rooms/${room}`)).body.messages, docx = msgs.find((m) => m.text === 'Made a file: Q1 plan.docx');
+  assert.ok(docx && docx.kind === 'agent' && docx.from === 'Claude');
+  assert.equal(docx.attachments[0].type, 'application/octet-stream'); assert.equal(docx.attachments[0].name, 'Q1 plan.docx'); assert.ok(docx.attachments[0].size > 500);
+  const pdfMsg = msgs.find((m) => m.text === 'Made a file: Notes.pdf'); assert.ok(pdfMsg);
+  // AI posts: more than 3 files and more than 5 MB now go through, like a person's uploads
+  const big = Buffer.alloc(6 * 1024 * 1024, 1).toString('base64');
+  const posted = await bot.tool('rooms_post', { room, text: 'Big one.', files: Array.from({ length: 4 }, (_, i) => ({ name: `f${i}.bin`, data_base64: i === 0 ? big : 'AAAA' })) });
+  assert.equal(posted.data.posted, true);
+});
+
 test('a Google connection shows which account it is; a 402 from an app reads as a plan problem', async () => {
   const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
   const gm = (await ed.get('/api/plugins')).body.connections.find((c) => c.plugin === 'gmail');

@@ -19,6 +19,7 @@ const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; char
 const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const MAX_BODY = 262_144;
 const MAX_UPLOAD = 30 * 1024 * 1024;
+const MAX_MCP_BODY = 42 * 1024 * 1024; // a 30 MB file as base64 text, plus the rest of the call
 const COOKIE = 'rooms_session';
 // Room template pages (public/pages/rooms/*.html), each a starting point for a room.
 export const ROOM_TEMPLATES = ['ai-debate', 'ai-board-meeting', 'ai-brainstorm', 'ai-homework-help'];
@@ -58,17 +59,20 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   // A request body that trickles in forever would hold a connection open; cut it off after a deadline.
   const deadline = (req, ms) => { const t = setTimeout(() => req.destroy(), ms); t.unref?.(); return () => clearTimeout(t); };
 
-  async function readJson(req) {
+  // Only an assistant's room call may be large (a file posted as base64 text, up to 30 MB), and only a couple at a time, so memory stays safe.
+  let bigBodies = 0;
+  async function readJson(req, limit = MAX_BODY) {
     const chunks = [];
-    let size = 0;
-    const done = deadline(req, 30_000);
+    let size = 0, big = false;
+    const done = deadline(req, limit > MAX_BODY ? 120_000 : 30_000);
     try {
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > MAX_BODY) throw new AppError(413, 'too_large', 'Request is too large.');
+        if (size > limit) throw new AppError(413, 'too_large', 'Request is too large.');
+        if (size > MAX_BODY && !big) { if (bigBodies >= 2) throw new AppError(503, 'busy', 'Too many large uploads at once. Try again in a moment.'); big = true; bigBodies++; }
         chunks.push(chunk);
       }
-    } finally { done(); }
+    } finally { done(); if (big) bigBodies--; }
     if (!size) return {};
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AppError(400, 'bad_json', 'Request was not valid JSON.'); }
   }
@@ -223,7 +227,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     else if (++hit.count > 240) return send(res, 429, { error: { code: 'slow_down', message: 'Too many requests. Slow down.' } }, { 'retry-after': '30' });
 
     let payload;
-    try { payload = await readJson(req); } catch (e) {
+    try { payload = await readJson(req, MAX_MCP_BODY); } catch (e) {
       return send(res, 200, { jsonrpc: '2.0', id: null, error: { code: -32700, message: e.message } });
     }
     // If the assistant's side drops the connection while a long wait is parked, tell the wait, so the room stops showing
