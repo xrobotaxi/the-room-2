@@ -363,11 +363,60 @@ const HIGGSFIELD = {
       show: (r) => (r.status === 'completed' ? [...r.images, r.video].filter(Boolean).join(' ') || 'Done' : `Status: ${r.status}`) },
   ],
 };
+// ---- Picture editor: Google's Nano Banana through the owner's own Gemini API key. It can change a picture that was posted in the room,
+// which Higgsfield's API cannot. The finished picture is posted back into the room, so people see it and other tools can use it. ----
+const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
+const NB_MODEL = 'gemini-nano-banana-2.1';
+const nbCall = (env, path, opts = {}) => callApp(env, 'Gemini', GEMINI_API + path, { ...opts, headers: { 'x-goog-api-key': env.secret.key } });
+// The answer holds the picture as base64, in one of two places depending on how the model replied.
+const nbPicture = (r) => {
+  const hit = (o) => (o && typeof o.data === 'string' && o.data.length > 100 ? { data: o.data, mime: String(o.mime_type || 'image/jpeg') } : null);
+  let got = hit(r?.output_image);
+  for (const st of Array.isArray(r?.steps) ? r.steps : []) for (const c of Array.isArray(st?.content) ? st.content : []) if (!got && c?.type === 'image') got = hit(c);
+  for (const c of Array.isArray(r?.outputs) ? r.outputs : []) if (!got && c?.type === 'image') got = hit(c);
+  return got;
+};
+const nbMake = async (env, a) => {
+  const input = [{ type: 'text', text: a.prompt }];
+  if (a.picture) { const f = env.pictureData(a.picture); input.push({ type: 'image', mime_type: f.mime, data: f.data.toString('base64') }); }
+  const r = await nbCall(env, '/interactions', { method: 'POST', maxBytes: 2_000_000, body: { model: NB_MODEL, input, response_format: { type: 'image', mime_type: 'image/jpeg', ...(a.shape ? { aspect_ratio: HF_SHAPES[a.shape] } : {}) } } });
+  const pic = nbPicture(r);
+  if (!pic) fail(502, 'app_error', 'Gemini did not send back a picture. It may have declined the request; try describing the change differently.');
+  const data = Buffer.from(pic.data, 'base64'), mime = ['image/png', 'image/jpeg', 'image/webp'].includes(pic.mime) ? pic.mime : 'image/jpeg';
+  const posted = env.postPicture({ name: `${a.picture ? 'edited' : 'picture'}-${env.now()}.${mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'}`, mime, data,
+    caption: `${a.picture ? 'Edited picture' : 'New picture'} from the picture editor: "${a.prompt.slice(0, 140)}${a.prompt.length > 140 ? '...' : ''}"` });
+  return { posted: true, picture: posted.id, from_picture: Boolean(a.picture), note: 'The picture is posted in the room. Its id can be used as "picture" for another edit or for a Higgsfield video.' };
+};
+const nbArgs = (needPicture) => (a) => {
+  const { prompt } = promptOf(a); const picture = String(a?.picture ?? '').trim();
+  if (needPicture && !picture) fail(400, 'bad_args', 'Say which picture to change: give its id (it starts with f_ and is in the message\'s attachments list).');
+  if (picture && !/^f_[A-Za-z0-9_-]{6,40}$/.test(picture)) fail(400, 'bad_args', 'For picture, give the id of a picture posted in this room (it starts with f_).');
+  const shape = String(a?.shape ?? '').trim().toLowerCase(); if (shape && !HF_SHAPES[shape]) fail(400, 'bad_args', 'Shape is wide, tall or square.');
+  return { prompt, ...(picture ? { picture } : {}), ...(shape ? { shape } : {}) };
+};
+const PICTURES = {
+  id: 'pictures', name: 'Picture editor', blurb: 'Change a picture that was posted in the room, or make a new one, with Google\'s Nano Banana. It uses your own Gemini API key, and Google bills that key for each picture. Each request waits for your OK.',
+  needs: [{ key: 'key', label: 'Gemini API key', secret: true }],
+  async connect(input, fetch) {
+    const key = String(input?.key ?? '').trim();
+    if (!/^[A-Za-z0-9_-]{20,200}$/.test(key)) fail(400, 'bad_token', 'That does not look like a Gemini API key.');
+    await nbCall({ fetch, secret: { key } }, '/models?pageSize=1'); // a refused key answers 400 or 403
+    return { secret: { key }, meta: {} };
+  },
+  tools: [
+    { name: 'edit_picture', kind: 'write', description: 'Change a picture that was posted in this room (Nano Banana): give its attachment id as "picture" and say exactly what to change and what must stay the same. The result is posted in the room as a new picture. Small text can come out wrong, so check it. Costs money on the Gemini API key.',
+      schema: { type: 'object', properties: { picture: { type: 'string', description: 'The id (f_...) of a picture attached to a message in this room.' }, prompt: { type: 'string', maxLength: 1500 } }, required: ['picture', 'prompt'], additionalProperties: false }, check: nbArgs(true),
+      run: nbMake, show: (r) => `Edited picture posted (${r.picture})` },
+    { name: 'make_picture', kind: 'write', description: 'Make one new picture from a description (Nano Banana). The result is posted in the room. Costs money on the Gemini API key.',
+      schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 1500 }, shape: { type: 'string', enum: ['wide', 'tall', 'square'], description: 'Optional.' } }, required: ['prompt'], additionalProperties: false }, check: nbArgs(false),
+      run: nbMake, show: (r) => `Picture posted (${r.picture})` },
+  ],
+};
 const MORE = moreApps({ callApp, fail, one, text, PluginError });
-Object.assign(PLUGINS, { folder: MORE.apps.folder, github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, figma: MORE.apps.figma, shopify: MORE.apps.shopify, notion: MORE.apps.notion,
+Object.assign(PLUGINS, { pictures: PICTURES, folder: MORE.apps.folder, github: GITHUB, gmail: GMAIL, drive: DRIVE, calendar: CALENDAR, figma: MORE.apps.figma, shopify: MORE.apps.shopify, notion: MORE.apps.notion,
   airtable: MORE.apps.airtable, linear: MORE.apps.linear, slack: MORE.apps.slack, dropbox: MORE.apps.dropbox, etsy: MORE.apps.etsy, huggingface: MORE.apps.huggingface, websearch: MORE.apps.websearch, render: MORE.apps.render, stripe: MORE.apps.stripe, sentry: MORE.apps.sentry, trello: MORE.apps.trello, asana: MORE.apps.asana, elevenlabs: ELEVENLABS, higgsfield: HIGGSFIELD });
 
-export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps = {}, publicUrl = () => '' }) {
+export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps = {}, publicUrl = () => '', postPicture = null }) {
   // The tables are made in db.js.
 
   const ping = (roomId) => bus.emit('room:' + roomId, { type: 'plugins' });
@@ -448,7 +497,16 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (!publicUrl()) fail(502, 'app_error', 'This site has no public address set, so the picture cannot be handed over.');
     return `${publicUrl()}/f/${Buffer.from(box.seal({ f: f.id, e: now() + 30 * 60_000 }), 'base64').toString('base64url')}`;
   };
-  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, apps, pictureLink: pictureLinkIn(roomId), meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
+  // The bytes of a picture posted in this room, for an app that takes the picture itself rather than a link. Kept under 4 MB so the request stays small.
+  const pictureDataIn = (roomId) => (fileId) => {
+    const f = db.get('SELECT mime, size, data FROM attachments WHERE id = ? AND room_id = ?', String(fileId), roomId);
+    if (!f) fail(404, 'no_file', 'There is no such picture in this room. Use the id from the message\'s attachments list.');
+    if (!PICTURE_TYPES.has(f.mime)) fail(400, 'bad_args', 'That file is not a picture (PNG, JPEG, WebP or GIF).');
+    if (f.size > 4_000_000) fail(413, 'bad_args', 'That picture is over 4 MB. Post a smaller copy and use that.');
+    return { mime: f.mime, data: Buffer.from(f.data) };
+  };
+  const postPictureIn = (roomId, byName, aiConn) => (pic) => { if (!postPicture) fail(502, 'app_error', 'Pictures cannot be posted from here.'); return postPicture({ roomId, byName, aiConn, ...pic }); };
+  const envFor = (c, roomId, byName, aiConn = null) => ({ db, roomId, byName, now, fetch, google, apps, pictureLink: pictureLinkIn(roomId), pictureData: pictureDataIn(roomId), postPicture: postPictureIn(roomId, byName, aiConn), meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
     saveSecret: (s) => db.run('UPDATE plugin_connections SET secret_enc = ? WHERE id = ?', box.seal(s), c.id) });
   // What a person sees of a result: one short line the tool writes itself (the full result goes to the AI that asked).
   const shownOf = (a) => { if (!a.result) return ''; const r = JSON.parse(a.result); if (r?.error) return one(r.error, 200); try { return one(toolOf(a.plugin, a.tool)?.show?.(r) ?? '', 300); } catch { return ''; } };
@@ -477,7 +535,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
   db.run('CREATE TABLE IF NOT EXISTS room_charge_agreed (room_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL)');
   const CHARGE_MS = 3 * 3_600_000;
   const chargeOf = (roomId) => { const r = db.get('SELECT * FROM room_charge WHERE room_id = ?', roomId); return r && r.until > now() ? r : null; };
-  const madeSince = (roomId, tool, since) => db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND plugin = 'higgsfield' AND tool = ? AND decided_by = 'auto' AND status = 'done' AND created >= ?", roomId, tool, since).n; // a request the app refused made nothing, so it does not use up the limit
+  const madeSince = (roomId, tool, since) => db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND plugin IN ('higgsfield', 'pictures') AND tool = ? AND decided_by = 'auto' AND status = 'done' AND created >= ?", roomId, tool, since).n; // a request the app refused made nothing, so it does not use up the limit
   // Why this change still needs the owner while an AI is in charge, or null when it may run.
   function chargeBlock(ch, c, tool, args) {
     if (c.user_id !== ch.user_id) return 'this app belongs to someone else';
@@ -489,14 +547,16 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
       const own = String(db.get('SELECT email FROM users WHERE id = ?', ch.user_id)?.email || '').toLowerCase();
       if (!own || String(args?.to || '').toLowerCase() !== own) return 'email to anyone but the owner always needs the owner';
     }
-    if (c.plugin === 'higgsfield') {
-      const max = tool === 'make_video' ? ch.max_videos : ch.max_images;
-      if (madeSince(ch.room_id, tool, ch.started) >= max) return `the limit of ${max} ${tool === 'make_video' ? 'videos' : 'pictures'} for this run is used up`;
+    if (c.plugin === 'higgsfield' || c.plugin === 'pictures') { // pictures from either app share one limit
+      const video = tool === 'make_video', max = video ? ch.max_videos : ch.max_images;
+      const made = video ? madeSince(ch.room_id, 'make_video', ch.started) : picturesSince(ch.room_id, ch.started);
+      if (tool !== 'check_request' && made >= max) return `the limit of ${max} ${video ? 'videos' : 'pictures'} for this run is used up`;
     }
     return null;
   }
+  const picturesSince = (roomId, since) => ['make_image', 'edit_picture', 'make_picture'].reduce((n, t) => n + madeSince(roomId, t, since), 0);
   const chargeView = (roomId) => { const ch = chargeOf(roomId); return ch ? { on: true, until: ch.until, lead: ch.lead_conn, lead_name: ch.lead_name, max_images: ch.max_images, max_videos: ch.max_videos,
-    images: madeSince(roomId, 'make_image', ch.started), videos: madeSince(roomId, 'make_video', ch.started),
+    images: picturesSince(roomId, ch.started), videos: madeSince(roomId, 'make_video', ch.started),
     changes: db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND decided_by = 'auto' AND created >= ?", roomId, ch.started).n } : { on: false }; };
   function setCharge(roomId, userId, { on, lead = null, lead_name = null, max_images = 6, max_videos = 2, agreed = null } = {}) {
     if (on && agreed) db.run('INSERT INTO room_charge_agreed (room_id, user_id, at) VALUES (?, ?, ?)', roomId, userId, agreed);
@@ -528,7 +588,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
       const ch = chargeOf(roomId), why = ch ? chargeBlock(ch, c, tool, clean) : null;
       if (ch && !why) { // an AI is in charge: it runs now, and the log says nobody approved it
         try {
-          const result = await t.run(envFor(c, roomId, row.by_name), clean);
+          const result = await t.run(envFor(c, roomId, row.by_name, aiConn), clean);
           db.run("UPDATE plugin_actions SET status = 'done', result = ?, decided_by = 'auto', decided = ? WHERE id = ?", JSON.stringify(result), now(), row.id);
           ping(roomId);
           return { status: 'done', result, shown: shownOf({ plugin: c.plugin, tool, result: JSON.stringify(result) }), note: 'Done without waiting: an AI is in charge of this room.' };
@@ -542,7 +602,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
       return { status: 'pending', action_id: row.id, note: why ? `This one still needs the room owner: ${why}. It has not happened yet.` : 'This needs the room owner to approve it first. It has not happened yet.' };
     }
     let result;
-    try { result = await t.run(envFor(c, roomId, row.by_name), clean); }
+    try { result = await t.run(envFor(c, roomId, row.by_name, aiConn), clean); }
     catch (e) {
       db.run("INSERT INTO plugin_actions (id, room_id, connection_id, plugin, tool, kind, args, by_name, status, result, created, decided, ai_conn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?)",
         row.id, roomId, connectionId, c.plugin, tool, 'read', row.args, row.by_name, JSON.stringify({ error: one(e instanceof PluginError ? e.message : 'It did not work.', 200) }), row.created, now(), aiConn);
@@ -567,7 +627,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (!writesOn(c)) { db.run("UPDATE plugin_actions SET status = 'cancelled', decided = ? WHERE id = ?", now(), actionId); ping(roomId); fail(409, 'writes_off', 'Changes are switched off for this app, so this request was cancelled.'); }
     const t = toolOf(a.plugin, a.tool);
     try {
-      const result = await t.run(envFor(c, roomId, a.by_name), JSON.parse(a.args));
+      const result = await t.run(envFor(c, roomId, a.by_name, a.ai_conn), JSON.parse(a.args));
       db.run("UPDATE plugin_actions SET status = 'done', result = ?, decided_by = ?, decided = ? WHERE id = ?", JSON.stringify(result), userId, now(), actionId);
     } catch (e) {
       db.run("UPDATE plugin_actions SET status = 'failed', result = ?, decided_by = ?, decided = ? WHERE id = ?", JSON.stringify({ error: one(e instanceof PluginError ? e.message : 'It did not work.', 200) }), userId, now(), actionId);
