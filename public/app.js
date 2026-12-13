@@ -4478,9 +4478,16 @@ async function renderRoom(roomId, rooms, notice) {
   // Files you attach wait here, above the message bar, until you press Send (with or without a note).
   const staged = [];
   const stagedTray = h('div', { class: 'staged', hidden: true });
+  const stagedUrls = new Map(); // a small preview for each picture waiting to be sent; freed once it leaves the tray
   const drawStaged = () => {
     stagedTray.hidden = !staged.length;
-    stagedTray.replaceChildren(...staged.map((f, i) => h('span', { class: 'stagedchip' }, h('span', { class: 'stagedname' }, f.name + ' · ' + prettySize(f.size)),
+    for (const [f, u] of stagedUrls) if (!staged.includes(f)) { URL.revokeObjectURL(u); stagedUrls.delete(f); }
+    const thumb = (f) => {
+      if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) return null;
+      if (!stagedUrls.has(f)) stagedUrls.set(f, URL.createObjectURL(f));
+      return h('img', { class: 'stagedthumb', src: stagedUrls.get(f), alt: 'Preview of ' + f.name });
+    };
+    stagedTray.replaceChildren(...staged.map((f, i) => h('span', { class: thumb(f) ? 'stagedchip haspic' : 'stagedchip' }, thumb(f), h('span', { class: 'stagedname' }, f.name + ' · ' + prettySize(f.size)),
       h('button', { type: 'button', class: 'stagedx', 'aria-label': 'Remove ' + f.name, onclick: () => { staged.splice(i, 1); drawStaged(); } }, '×'))));
     if (staged.length) box.focus();
   };
@@ -4573,15 +4580,15 @@ async function renderRoom(roomId, rooms, notice) {
   });
 
   // The plus button at the left of the message bar: pictures, files, and whole folders (sent as one zip).
-  const MAX_FILE = 10 * 1024 * 1024;
+  const MAX_FILE = 30 * 1024 * 1024;
   // Pictures of any size are accepted: a big one is shrunk first (see shrinkPhoto), so only a huge non-picture file is turned away.
   const uploadFiles = async (files) => {
     err.textContent = '';
     files = [...files];
     for (let f of files) {
       if (f.size > MAX_FILE && /^image\//.test(f.type)) { err.textContent = `Shrinking ${f.name}...`; f = await shrinkPhoto(f); err.textContent = ''; }
-      if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 10 MB, so it was skipped.`; continue; }
-      if (staged.length < 10) staged.push(f);
+      if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 30 MB, so it was skipped.`; continue; }
+      if (staged.length < 20) staged.push(f);
     }
     drawStaged();
   };
@@ -4629,7 +4636,7 @@ async function renderRoom(roomId, rooms, notice) {
     try {
       const top = (files[0].webkitRelativePath || '').split('/')[0] || 'folder';
       const total = files.reduce((n, f) => n + f.size, 0);
-      if (total > MAX_FILE) { err.textContent = `That folder is ${prettySize(total)}. Folders can be 10 MB at most.`; return; }
+      if (total > MAX_FILE) { err.textContent = `That folder is ${prettySize(total)}. Folders can be 30 MB at most.`; return; }
       const blob = await zipFiles(files);
       await uploadFiles([new File([blob], top + '.zip', { type: 'application/zip' })]);
     } catch (ex) { err.textContent = ex.message; }

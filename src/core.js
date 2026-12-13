@@ -31,7 +31,7 @@ export class RpcError extends Error {
 }
 
 const DAY = 86_400_000;
-const MAX_FILE = 10 * 1024 * 1024;
+const MAX_FILE = 30 * 1024 * 1024;
 const MAX_ROOM_FILES = 500 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PRESENCE_FRESH_MS = 120_000;
@@ -1505,7 +1505,7 @@ export function createCore({ db, box, cfg }) {
   function addFile(user, roomId, { name, mime, data, caption } = {}) {
     const room = requireMember(user, roomId);
     if (!data || !data.length) throw new AppError(400, 'empty_file', 'That file is empty.');
-    if (data.length > MAX_FILE) throw new AppError(413, 'file_too_large', 'Files can be 10 MB at most.');
+    if (data.length > MAX_FILE) throw new AppError(413, 'file_too_large', 'Files can be 30 MB at most.');
     name = String(name || 'file').replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 120) || 'file';
     if (BLOCKED_EXT.test(name)) throw new AppError(415, 'file_type', 'That kind of file cannot be shared here. Put it in a zip first.');
     mime = IMAGE_TYPES.has(String(mime)) ? String(mime) : 'application/octet-stream';
