@@ -1223,7 +1223,20 @@ export function createCore({ db, box, cfg }) {
   const plugins = createPlugins({ db, bus, now, rid, box, fetch: (url, opts) => (cfg.pluginFetch || safePost)(url, { maxBytes: 524_288, ...opts }, { allowPrivate: false }),
     google: { get id() { return cfg.googleClientId; }, get secret() { return cfg.googleClientSecret; } },
     apps: { dropbox: { get id() { return cfg.dropboxAppKey; }, get secret() { return cfg.dropboxAppSecret; } }, etsy: { get id() { return cfg.etsyKeystring; }, get secret() { return cfg.etsySharedSecret; } } },
-    publicUrl: () => cfg.publicUrl });
+    publicUrl: () => cfg.publicUrl,
+    // A picture an app made is posted in the room as a 2Bot2 message, so people see it and AIs get its id.
+    postPicture: ({ roomId, byName, aiConn, name, mime, data, caption }) => {
+      if (!IMAGE_TYPES.has(mime) || !data?.length || data.length > MAX_FILE) throw new AppError(502, 'app_error', 'The app sent back something that is not a usable picture.');
+      const used = db.get('SELECT COALESCE(SUM(size), 0) AS n FROM attachments WHERE room_id = ?', roomId).n;
+      if (used + data.length > MAX_ROOM_FILES) throw new AppError(413, 'room_full', 'This room has used up its file space (500 MB).');
+      // It shows as a message from the AI that asked. A person trying the tool gets it under the room owner's name.
+      const owner = db.get('SELECT id, name FROM users WHERE id = ?', roomOwnerId(roomId));
+      const out = addMessage({ roomId, ...(aiConn ? { kind: 'agent', senderId: aiConn, senderName: byName || 'AI' } : { kind: 'human', senderId: owner?.id, senderName: owner?.name || 'Owner' }), body: String(caption || 'A picture from the picture editor.').slice(0, 400), noEmit: true });
+      const id = rid('f_', 12);
+      db.run('INSERT INTO attachments (id, room_id, message_id, uploader_id, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, roomId, out.message.id, '2bot2', String(name || 'picture.jpg').slice(0, 120), mime, data.length, data, now());
+      bus.emit('room:' + roomId, { type: 'message', message: fmt(db.get('SELECT * FROM messages WHERE id = ?', out.message.id)) });
+      return { id };
+    } });
   const pluginsOn = (user) => betaOn(user) || previewOn(user); // the owner, accounts the owner opened testing for (Admin page), and PREVIEW_EMAILS
 
   // ---------- room memory and scheduled room work (being tried on the owner's accounts first) ----------

@@ -16,7 +16,7 @@ const ghBranches = { main: 'm1' }, ghTrees = [], ghCommits = [], ghPulls = [];
 async function fakeGitHub(url, opts = {}) {
   const u = new URL(url);
   if (u.host !== 'api.github.com') { // Google, ElevenLabs, Higgsfield
-    gCalls.push({ host: u.host, path: u.pathname, method: opts.method || 'POST', auth: opts.headers?.authorization || opts.headers?.['xi-api-key'], body: opts.body });
+    gCalls.push({ host: u.host, path: u.pathname, method: opts.method || 'POST', auth: opts.headers?.authorization || opts.headers?.['xi-api-key'] || opts.headers?.['x-goog-api-key'], body: opts.body });
     const ok = (o) => ({ status: 200, text: typeof o === 'string' ? o : JSON.stringify(o) });
     if (u.host === 'oauth2.googleapis.com') { const b = new URLSearchParams(opts.body); return b.get('grant_type') === 'authorization_code' ? (b.get('code') === 'good' ? ok({ access_token: 'at1', refresh_token: 'rt1', expires_in: 1, scope: 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send' }) : { status: 400, text: '{}' }) : ok({ access_token: 'at2', expires_in: 3600 }); }
     if (u.host === 'gmail.googleapis.com') { if (!/^Bearer at[12]$/.test(opts.headers?.authorization || '')) return { status: 401, text: '{}' };
@@ -25,6 +25,10 @@ async function fakeGitHub(url, opts = {}) {
       if (u.pathname.endsWith('/messages')) return ok({ messages: [{ id: 'msg01' }] });
       return ok({ snippet: 'Hello there', payload: { mimeType: 'text/plain', body: { data: Buffer.from('Full body').toString('base64url') }, headers: [{ name: 'From', value: 'A <a@example.com>' }, { name: 'Subject', value: 'Hi' }, { name: 'Date', value: 'Mon' }] } }); }
     if (u.host === 'api.elevenlabs.io') { if (opts.headers?.['xi-api-key'] !== 'sk_' + 'e'.repeat(30)) return { status: 401, text: '{}' }; return u.pathname === '/v1/voices' ? { status: 200, text: '{"voices":[{"trunc' } : u.pathname === '/v2/voices' ? ok({ voices: [{ voice_id: 'v1', name: 'Ava', category: 'premade' }] }) : ok({ tier: 'creator', character_count: 5, character_limit: 100 }); }
+    if (u.host === 'generativelanguage.googleapis.com') { if (opts.headers?.['x-goog-api-key'] !== 'AIza' + 'g'.repeat(30)) return { status: 403, text: '{}' };
+      if (u.pathname.endsWith('/models')) return ok({ models: [] });
+      const b = JSON.parse(opts.body); if (/refuse/.test(b.input[0].text)) return ok({ steps: [] });
+      return ok({ output_image: { mime_type: 'image/jpeg', data: Buffer.from('JPEGDATA'.repeat(40)).toString('base64') } }); }
     if (u.host === 'api.higgsfield.ai') { if (opts.headers?.authorization !== 'Key keyid123:' + 's'.repeat(24)) return { status: 401, text: '{}' };
       if (u.pathname.startsWith('/requests/0000')) return { status: 404, text: '{}' };
       if (u.pathname.startsWith('/requests/')) return ok({ status: 'completed', images: [{ url: 'https://cdn.example.com/i.jpg' }] });
@@ -370,6 +374,39 @@ test('Higgsfield: a video can start from a picture posted in the room; a refused
   const w = await call({ prompt: 'a kite', shape: 'tall' }); assert.equal(w.data.status, 'waiting_for_approval');
   const cards = (await ed.get(`/api/rooms/${room}/plugins`)).body.pending; await ed.post(`/api/rooms/${room}/plugin-actions/${cards.at(-1).id}`, { approve: true });
   const t = vids().at(-1); assert.ok(t.path.endsWith('/text-to-video')); assert.equal(JSON.parse(t.body).aspect_ratio, '9:16');
+});
+
+test('Picture editor: Nano Banana changes a picture posted in the room and posts the result back; it shares the picture limit', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Edit room' })).body.room.id;
+  assert.equal((await ed.post('/api/plugins/connect', { plugin: 'pictures', input: { key: 'AIza' + 'x'.repeat(30) } })).status, 404);
+  const pe = (await ed.post('/api/plugins/connect', { plugin: 'pictures', input: { key: 'AIza' + 'g'.repeat(30) } })).body.id;
+  await ed.post(`/api/plugins/${pe}/writes`, { on: true }); await ed.post(`/api/rooms/${room}/plugins/${pe}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  await bot.tool('rooms_post', { room, text: 'The screenshot.', files: [{ name: 'shot.png', mime: 'image/png', data_base64: png }] });
+  const pic = (await ed.get(`/api/rooms/${room}`)).body.messages.find((m) => m.text === 'The screenshot.').attachments[0].id;
+  const call = (tool, args) => bot.tool('rooms_plugins', { room, action: 'call', plugin: 'pictures', tool, args });
+  assert.match(JSON.stringify(await call('edit_picture', { prompt: 'change the name' })), /which picture/);
+  const w = await call('edit_picture', { picture: pic, prompt: 'Change the name to Jack. Keep everything else.' });
+  assert.equal(w.data.status, 'waiting_for_approval');
+  const gem = () => gCalls.filter((c) => c.host === 'generativelanguage.googleapis.com' && c.path.endsWith('/interactions'));
+  assert.equal(gem().length, 0, 'nothing is spent before the OK');
+  const card = (await ed.get(`/api/rooms/${room}/plugins`)).body.pending[0];
+  await ed.post(`/api/rooms/${room}/plugin-actions/${card.id}`, { approve: true });
+  const sent = JSON.parse(gem().at(-1).body);
+  assert.equal(sent.model, 'gemini-nano-banana-2.1'); assert.equal(sent.input[1].type, 'image'); assert.equal(sent.input[1].data, png);
+  const msgs = (await ed.get(`/api/rooms/${room}`)).body.messages, out = msgs.find((m) => /^Edited picture from the picture editor/.test(m.text));
+  assert.ok(out, 'the result is posted in the room'); assert.equal(out.attachments[0].type, 'image/jpeg'); assert.equal(out.kind, 'agent'); assert.equal(out.from, 'Claude');
+  assert.ok(!JSON.stringify((await ed.get('/api/plugins')).body).includes('g'.repeat(30)), 'the key is never sent back');
+  await ed.post(`/api/rooms/${room}/charge`, { on: true, agreed: true, lead: bot.id, max_images: 1, max_videos: 0 });
+  assert.match(JSON.stringify(await call('make_picture', { prompt: 'please refuse this' })), /did not send back a picture/);
+  const made = await call('make_picture', { prompt: 'a red kite', shape: 'tall' });
+  assert.equal(made.data.status, 'done'); assert.match(made.data.result.picture, /^f_/);
+  assert.equal(JSON.parse(gem().at(-1).body).response_format.aspect_ratio, '9:16');
+  const again = await call('edit_picture', { picture: made.data.result.picture, prompt: 'make it blue' });
+  assert.equal(again.data.status, 'waiting_for_approval'); assert.match(again.data.note, /limit of 1 pictures/);
+  await ed.post(`/api/rooms/${room}/charge`, { on: false });
 });
 
 test('a Google connection shows which account it is; a 402 from an app reads as a plan problem', async () => {
