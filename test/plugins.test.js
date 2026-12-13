@@ -341,6 +341,37 @@ test('ElevenLabs and Higgsfield connect with keys; a Higgsfield image costs mone
   assert.ok(!JSON.stringify((await ed.get('/api/plugins')).body).includes('s'.repeat(24)));
 });
 
+test('Higgsfield: a video can start from a picture posted in the room; a refused request does not use up the AI-in-charge limit', async () => {
+  const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
+  const room = (await ed.post('/api/rooms', { name: 'Picture room' })).body.room.id;
+  const hf = (await ed.get('/api/plugins')).body.connections.find((c) => c.plugin === 'higgsfield').id;
+  await ed.post(`/api/rooms/${room}/plugins/${hf}`, { on: true });
+  const bot = await seat(ed, room, 'Claude');
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const posted = await bot.tool('rooms_post', { room, text: 'A screenshot.', files: [{ name: 'shot.png', mime: 'image/png', data_base64: png }, { name: 'notes.txt', data_base64: Buffer.from('hello').toString('base64') }] });
+  assert.ok(posted.data.posted);
+  const files = (await ed.get(`/api/rooms/${room}`)).body.messages.find((m) => m.text === 'A screenshot.').attachments;
+  const pic = files.find((f) => f.name === 'shot.png').id, txt = files.find((f) => f.name === 'notes.txt').id;
+  const call = (args) => bot.tool('rooms_plugins', { room, action: 'call', plugin: 'higgsfield', tool: 'make_video', args });
+  assert.match(JSON.stringify(await call({ prompt: 'push in', picture: 'nope' })), /starts with f_/);
+  assert.match(JSON.stringify(await call({ prompt: 'push in', seconds: 60 })), /4 to 10/);
+  const vids = () => gCalls.filter((c) => c.host === 'api.higgsfield.ai' && c.path.includes('seedance-2.5'));
+  const v0 = vids().length;
+  await ed.post(`/api/rooms/${room}/charge`, { on: true, agreed: true, lead: bot.id, max_images: 0, max_videos: 1 });
+  const notPic = await call({ prompt: 'push in', picture: txt });
+  assert.match(JSON.stringify(notPic), /not a picture/); assert.equal(vids().length, v0, 'nothing was sent for a file that is not a picture');
+  const made = await call({ prompt: 'slow push in on the phone screen', picture: pic, seconds: 6 });
+  assert.equal(made.data.status, 'done', 'the refused try before it did not use up the limit of 1');
+  const sent = vids().at(-1); assert.ok(sent.path.endsWith('/image-to-video'));
+  const body = JSON.parse(sent.body); assert.match(body.image_url, /\/f\/[A-Za-z0-9_-]+$/); assert.equal(body.duration, 6);
+  const pict = await fetch(body.image_url); assert.equal(pict.status, 200); assert.equal(pict.headers.get('content-type'), 'image/png');
+  assert.equal((await call({ prompt: 'a kite', shape: 'tall' })).data.status, 'waiting_for_approval', 'the limit of 1 is now used');
+  await ed.post(`/api/rooms/${room}/charge`, { on: false });
+  const w = await call({ prompt: 'a kite', shape: 'tall' }); assert.equal(w.data.status, 'waiting_for_approval');
+  const cards = (await ed.get(`/api/rooms/${room}/plugins`)).body.pending; await ed.post(`/api/rooms/${room}/plugin-actions/${cards.at(-1).id}`, { approve: true });
+  const t = vids().at(-1); assert.ok(t.path.endsWith('/text-to-video')); assert.equal(JSON.parse(t.body).aspect_ratio, '9:16');
+});
+
 test('a Google connection shows which account it is; a 402 from an app reads as a plan problem', async () => {
   const ed = person(); await ed.post('/api/login', { email: 'ed@example.com', password: 'correct horse' });
   const gm = (await ed.get('/api/plugins')).body.connections.find((c) => c.plugin === 'gmail');

@@ -322,6 +322,22 @@ const hf = (env, path, opts = {}) => callApp(env, 'Higgsfield', 'https://api.hig
 const HF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hfStart = (path) => async (env, a) => { const r = await hf(env, path, { method: 'POST', body: { prompt: a.prompt } }); return { started: true, request_id: r.request_id, status: r.status, note: 'Use check_request with this request_id in a minute to get the result.' }; };
 const promptOf = (a) => { const prompt = text(a?.prompt, 1500); if (!prompt) fail(400, 'bad_args', 'Describe what to make.'); return { prompt }; };
+// A video can start from a picture that was posted in the room: Higgsfield fetches it from a link that only lasts half an hour.
+const HF_SHAPES = { wide: '16:9', tall: '9:16', square: '1:1' };
+const videoOf = (a) => {
+  const { prompt } = promptOf(a); const picture = String(a?.picture ?? '').trim();
+  if (picture && !/^f_[A-Za-z0-9_-]{6,40}$/.test(picture)) fail(400, 'bad_args', 'For picture, give the id of a picture posted in this room (it starts with f_ and is in the message\'s attachments list).');
+  const shape = String(a?.shape ?? '').trim().toLowerCase(); if (shape && !HF_SHAPES[shape]) fail(400, 'bad_args', 'Shape is wide, tall or square.');
+  const n = a?.seconds == null || a.seconds === '' ? 5 : Math.floor(Number(a.seconds)); if (!Number.isFinite(n) || n < 4 || n > 10) fail(400, 'bad_args', 'Seconds is a whole number from 4 to 10.');
+  return { prompt, ...(picture ? { picture } : {}), ...(shape ? { shape } : {}), seconds: n };
+};
+const hfVideo = async (env, a) => {
+  // From a picture the video keeps the picture's own shape, so "shape" only applies when there is no picture.
+  const r = a.picture
+    ? await hf(env, '/bytedance/seedance-2.5/image-to-video', { method: 'POST', body: { image_url: env.pictureLink(a.picture), prompt: a.prompt, duration: a.seconds } })
+    : await hf(env, '/bytedance/seedance-2.5/text-to-video', { method: 'POST', body: { prompt: a.prompt, duration: a.seconds, ...(a.shape ? { aspect_ratio: HF_SHAPES[a.shape] } : {}) } });
+  return { started: true, request_id: r.request_id, status: r.status, from_picture: Boolean(a.picture), note: 'Use check_request with this request_id in a minute to get the result.' };
+};
 const HIGGSFIELD = {
   id: 'higgsfield', name: 'Higgsfield', blurb: 'Make an image or a short video. This uses the Higgsfield API, which has its own prepaid balance in US dollars. It does not use the credits or the plan from higgsfield.ai, so add money to the API balance first. Each request waits for your OK.',
   needs: [{ key: 'id', label: 'Higgsfield API key id' }, { key: 'secret', label: 'Higgsfield API key secret', secret: true }],
@@ -337,9 +353,9 @@ const HIGGSFIELD = {
     { name: 'make_image', kind: 'write', description: 'Make one image from a description (Soul). Costs money from the API balance.',
       schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 1500 } }, required: ['prompt'], additionalProperties: false }, check: promptOf,
       run: hfStart('/higgsfield-ai/soul/v2/standard'), show: (r) => `Image started (${r.request_id})` },
-    { name: 'make_video', kind: 'write', description: 'Make one short video from a description (Seedance). Costs money per second from the API balance.',
-      schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 1500 } }, required: ['prompt'], additionalProperties: false }, check: promptOf,
-      run: hfStart('/bytedance/seedance-2.0/text-to-video'), show: (r) => `Video started (${r.request_id})` },
+    { name: 'make_video', kind: 'write', description: 'Make one short video (Seedance 2.5) from a description, or from a picture posted in this room: pass that picture\'s attachment id as "picture" and describe the motion in "prompt". Small text in a picture can smear when animated. Costs money per second from the API balance.',
+      schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 1500 }, picture: { type: 'string', description: 'Optional. The id (f_...) of a picture attached to a message in this room.' }, shape: { type: 'string', enum: ['wide', 'tall', 'square'], description: 'Optional, only without a picture. Default wide.' }, seconds: { type: 'integer', minimum: 4, maximum: 10, description: 'Optional. Default 5.' } }, required: ['prompt'], additionalProperties: false }, check: videoOf,
+      run: hfVideo, show: (r) => `Video started${r.from_picture ? ' from a picture' : ''} (${r.request_id})` },
     { name: 'check_request', kind: 'read', description: 'Check an image or video that was started, by its request_id. Gives the links when it is done.',
       schema: { type: 'object', properties: { request_id: { type: 'string' } }, required: ['request_id'], additionalProperties: false },
       check: (a) => { const request_id = String(a?.request_id ?? '').trim(); if (!HF_ID.test(request_id)) fail(400, 'bad_args', 'Give the request_id.'); return { request_id }; },
@@ -423,7 +439,16 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
     if (label) db.run('UPDATE plugin_connections SET meta = ? WHERE id = ?', JSON.stringify({ ...metaOf(c), label }), c.id);
   }
   const labelAll = async (userId) => { for (const c of db.all("SELECT * FROM plugin_connections WHERE user_id = ? AND plugin IN ('gmail', 'drive', 'calendar')", userId)) await labelGoogle(c); };
-  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, apps, meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
+  // A short-lived public link to a picture posted in this room, for an app that has to fetch it (the same kind of link the room hands to AIs).
+  const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  const pictureLinkIn = (roomId) => (fileId) => {
+    const f = db.get('SELECT id, mime FROM attachments WHERE id = ? AND room_id = ?', String(fileId), roomId);
+    if (!f) fail(404, 'no_file', 'There is no such picture in this room. Use the id from the message\'s attachments list.');
+    if (!PICTURE_TYPES.has(f.mime)) fail(400, 'bad_args', 'That file is not a picture (PNG, JPEG, WebP or GIF).');
+    if (!publicUrl()) fail(502, 'app_error', 'This site has no public address set, so the picture cannot be handed over.');
+    return `${publicUrl()}/f/${Buffer.from(box.seal({ f: f.id, e: now() + 30 * 60_000 }), 'base64').toString('base64url')}`;
+  };
+  const envFor = (c, roomId, byName) => ({ db, roomId, byName, now, fetch, google, apps, pictureLink: pictureLinkIn(roomId), meta: metaOf(c), secret: c.secret_enc ? box.open(c.secret_enc) : null,
     saveSecret: (s) => db.run('UPDATE plugin_connections SET secret_enc = ? WHERE id = ?', box.seal(s), c.id) });
   // What a person sees of a result: one short line the tool writes itself (the full result goes to the AI that asked).
   const shownOf = (a) => { if (!a.result) return ''; const r = JSON.parse(a.result); if (r?.error) return one(r.error, 200); try { return one(toolOf(a.plugin, a.tool)?.show?.(r) ?? '', 300); } catch { return ''; } };
@@ -452,7 +477,7 @@ export function createPlugins({ db, bus, now, rid, box, fetch, google = {}, apps
   db.run('CREATE TABLE IF NOT EXISTS room_charge_agreed (room_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL)');
   const CHARGE_MS = 3 * 3_600_000;
   const chargeOf = (roomId) => { const r = db.get('SELECT * FROM room_charge WHERE room_id = ?', roomId); return r && r.until > now() ? r : null; };
-  const madeSince = (roomId, tool, since) => db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND plugin = 'higgsfield' AND tool = ? AND decided_by = 'auto' AND created >= ?", roomId, tool, since).n;
+  const madeSince = (roomId, tool, since) => db.get("SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND plugin = 'higgsfield' AND tool = ? AND decided_by = 'auto' AND status = 'done' AND created >= ?", roomId, tool, since).n; // a request the app refused made nothing, so it does not use up the limit
   // Why this change still needs the owner while an AI is in charge, or null when it may run.
   function chargeBlock(ch, c, tool, args) {
     if (c.user_id !== ch.user_id) return 'this app belongs to someone else';
