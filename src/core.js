@@ -1225,15 +1225,15 @@ export function createCore({ db, box, cfg }) {
     apps: { dropbox: { get id() { return cfg.dropboxAppKey; }, get secret() { return cfg.dropboxAppSecret; } }, etsy: { get id() { return cfg.etsyKeystring; }, get secret() { return cfg.etsySharedSecret; } } },
     publicUrl: () => cfg.publicUrl,
     // A picture an app made is posted in the room as a 2Bot2 message, so people see it and AIs get its id.
-    postPicture: ({ roomId, byName, aiConn, name, mime, data, caption }) => {
-      if (!IMAGE_TYPES.has(mime) || !data?.length || data.length > MAX_FILE) throw new AppError(502, 'app_error', 'The app sent back something that is not a usable picture.');
+    postPicture: ({ roomId, byName, aiConn, name, mime, data, caption, any = false }) => {
+      if ((!any && !IMAGE_TYPES.has(mime)) || !data?.length || data.length > MAX_FILE) throw new AppError(502, 'app_error', any ? 'That file is empty or over 30 MB.' : 'The app sent back something that is not a usable picture.');
       const used = db.get('SELECT COALESCE(SUM(size), 0) AS n FROM attachments WHERE room_id = ?', roomId).n;
       if (used + data.length > MAX_ROOM_FILES) throw new AppError(413, 'room_full', 'This room has used up its file space (500 MB).');
       // It shows as a message from the AI that asked. A person trying the tool gets it under the room owner's name.
       const owner = db.get('SELECT id, name FROM users WHERE id = ?', roomOwnerId(roomId));
       const out = addMessage({ roomId, ...(aiConn ? { kind: 'agent', senderId: aiConn, senderName: byName || 'AI' } : { kind: 'human', senderId: owner?.id, senderName: owner?.name || 'Owner' }), body: String(caption || 'A picture from the picture editor.').slice(0, 400), noEmit: true });
       const id = rid('f_', 12);
-      db.run('INSERT INTO attachments (id, room_id, message_id, uploader_id, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, roomId, out.message.id, '2bot2', String(name || 'picture.jpg').slice(0, 120), mime, data.length, data, now());
+      db.run('INSERT INTO attachments (id, room_id, message_id, uploader_id, name, mime, size, data, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, roomId, out.message.id, '2bot2', String(name || 'picture.jpg').slice(0, 120), IMAGE_TYPES.has(mime) ? mime : 'application/octet-stream', data.length, data, now());
       bus.emit('room:' + roomId, { type: 'message', message: fmt(db.get('SELECT * FROM messages WHERE id = ?', out.message.id)) });
       return { id };
     } });
@@ -3164,17 +3164,17 @@ export function createCore({ db, box, cfg }) {
 
   // Files an assistant attaches to its own post: up to 3, each given as base64 text. Same rules as files people share:
   // pictures show inline, everything else is a download, and web pages or programs are refused.
-  const AGENT_FILE_MAX = 5 * 1024 * 1024;
+  const AGENT_FILE_MAX = MAX_FILE; // the same 30 MB a person can attach
   function parseAgentFiles(files) {
     if (files == null) return [];
     if (!Array.isArray(files)) throw new ToolError('files must be a list of {name, mime, data_base64}.');
-    if (files.length > 3) throw new ToolError('Attach at most 3 files per post.');
+    if (files.length > 20) throw new ToolError('Attach at most 20 files per post.');
     return files.map((f, i) => {
       let b64 = String(f?.data_base64 ?? f?.data ?? '').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
       if (!b64 || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(b64)) throw new ToolError(`File ${i + 1}: data_base64 must be the file's bytes as base64 text.`);
       const data = Buffer.from(b64.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
       if (!data.length) throw new ToolError(`File ${i + 1} is empty.`);
-      if (data.length > AGENT_FILE_MAX) throw new ToolError(`File ${i + 1} is over 5 MB. Post a link instead.`);
+      if (data.length > AGENT_FILE_MAX) throw new ToolError(`File ${i + 1} is over 30 MB. Post a link instead.`);
       const name = String(f?.name || `file${i + 1}`).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 120) || `file${i + 1}`;
       if (BLOCKED_EXT.test(name)) throw new ToolError(`File ${i + 1}: that kind of file cannot be shared here. Put it in a zip first.`);
       const mime = IMAGE_TYPES.has(String(f?.mime)) ? String(f.mime) : 'application/octet-stream';
