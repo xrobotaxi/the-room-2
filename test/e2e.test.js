@@ -2462,7 +2462,7 @@ test('per-AI guides: public pages with Computer, iPhone and Android sections, a 
 test('guide screenshots: every picture a guide shows is served as a PNG, and the Perplexity guide covers Computer mode, Connect and the stay message', async () => {
   const html = await (await fetch(`${base}/guides/perplexity`)).text();
   const shots = [...html.matchAll(/<img class="gshot" src="([^"]+)" alt="([^"]+)" width="(\d+)" height="(\d+)"/g)];
-  assert.equal(shots.length, 4, 'four screenshots in the Perplexity guide');
+  assert.equal(shots.length, 5, 'five screenshots in the Perplexity guide (the Authentication: None step was added)');
   for (const [, src, alt] of shots) {
     assert.ok(alt.length > 10, 'each picture has a real description');
     const r = await fetch(`${base}${src}`);
