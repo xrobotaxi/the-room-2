@@ -4574,9 +4574,12 @@ async function renderRoom(roomId, rooms, notice) {
 
   // The plus button at the left of the message bar: pictures, files, and whole folders (sent as one zip).
   const MAX_FILE = 10 * 1024 * 1024;
-  const uploadFiles = (files) => {
+  // Pictures of any size are accepted: a big one is shrunk first (see shrinkPhoto), so only a huge non-picture file is turned away.
+  const uploadFiles = async (files) => {
     err.textContent = '';
-    for (const f of files) {
+    files = [...files];
+    for (let f of files) {
+      if (f.size > MAX_FILE && /^image\//.test(f.type)) { err.textContent = `Shrinking ${f.name}...`; f = await shrinkPhoto(f); err.textContent = ''; }
       if (f.size > MAX_FILE) { err.textContent = `${f.name} is over 10 MB, so it was skipped.`; continue; }
       if (staged.length < 10) staged.push(f);
     }
