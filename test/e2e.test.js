@@ -810,7 +810,7 @@ test('shared files: members can upload and open them, others and signed-out visi
   assert.equal((await upload(ed, 'page.html', 'text/html', Buffer.from('<b>x</b>'))).status, 415);
   assert.equal((await upload(ed, 'run.exe', 'application/octet-stream', Buffer.from('MZ'))).status, 415);
   assert.equal((await upload(ed, 'empty.txt', 'text/plain', Buffer.alloc(0))).status, 400);
-  assert.equal((await upload(ed, 'big.bin', 'application/octet-stream', Buffer.alloc(10 * 1024 * 1024 + 1))).status, 413);
+  assert.equal((await upload(ed, 'big.bin', 'application/octet-stream', Buffer.alloc(30 * 1024 * 1024 + 1))).status, 413);
 });
 
 test('joining: a new arrival is announced once, and the join reply no longer asks for any memory claim', async () => {

@@ -18,7 +18,7 @@ const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; char
 // The version shown on the site and on /healthz: the one in package.json. Bump it in every pull request (see CHANGELOG.md).
 const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 const MAX_BODY = 262_144;
-const MAX_UPLOAD = 10 * 1024 * 1024;
+const MAX_UPLOAD = 30 * 1024 * 1024;
 const COOKIE = 'rooms_session';
 // Room template pages (public/pages/rooms/*.html), each a starting point for a room.
 export const ROOM_TEMPLATES = ['ai-debate', 'ai-board-meeting', 'ai-brainstorm', 'ai-homework-help'];
@@ -80,7 +80,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     try {
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > limit) throw new AppError(413, 'file_too_large', 'Files can be 10 MB at most.');
+        if (size > limit) throw new AppError(413, 'file_too_large', 'Files can be 30 MB at most.');
         chunks.push(chunk);
       }
     } finally { done(); }
@@ -153,7 +153,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': file.startsWith('wallpapers/') ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
-      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com; img-src 'self' blob:; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
       // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
