@@ -703,7 +703,7 @@ const notePhotos = (view) => {
 };
 const IMG_LOGOS = new Set(['deepseek', 'qwen', 'kimi', 'copilot', 'perplexity', 'cursor', 'devin', 'minimax', 'huggingface', 'manus', 'lovable', 'mistral']);
 // The API version of an AI shows the same logo as its memory version.
-const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', api_muse: 'meta_muse', api_minimax: 'minimax', api_manus: 'manus', api_mistral: 'mistral', codex: 'chatgpt_dot', claude_code: 'claude' };
+const API_LOGO = { api_chatgpt: 'chatgpt_dot', api_claude: 'claude', api_gemini: 'gemini_spark', api_grok: 'grok_bot', api_deepseek: 'deepseek', api_kimi: 'kimi', api_qwen: 'qwen', api_huggingface: 'huggingface', api_muse: 'meta_muse', api_minimax: 'minimax', api_manus: 'manus', api_mistral: 'mistral', api_perplexity: 'perplexity', codex: 'chatgpt_dot', claude_code: 'claude' };
 // Does this text @mention the signed-in person by name ("@Edward", or the first word of a longer name)?
 const mentionsMe = (text) => {
   const n = String(state.user?.name || '').trim(); if (!n || !text) return false;

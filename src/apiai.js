@@ -75,6 +75,16 @@ export const API_VENDORS = {
     extra: { reasoning_split: true, reasoning_effort: 'low' },
     note: 'Use a pay-as-you-go API key from MiniMax\'s international platform (platform.minimax.io), not an M Plan subscription key. Other models: MiniMax-M3.1-Flash (faster) or MiniMax-M3.',
   },
+  // Perplexity's old Sonar chat-completions endpoint was retired on Sep 27 2026; the Agent API replaces it (POST /v1/agent, a typed `output` list
+  // instead of `choices`). `style: 'perplexity'` sends it through the Agent API shape below. Model perplexity/sonar with the web_search tool is
+  // Perplexity's own searching model; each reply bills the key's Perplexity credit (model tokens plus a fee per search).
+  perplexity: {
+    name: 'Perplexity', style: 'perplexity', maxParam: 'max_output_tokens',
+    chatUrl: 'https://api.perplexity.ai/v1/agent', checkBody: true,
+    headers: bearer, defaultModel: 'perplexity/sonar', keyUrl: 'https://console.perplexity.ai/',
+    extra: { tools: [{ type: 'web_search' }] },
+    note: 'Make a key in the Perplexity API console. The API is billed separately from a Perplexity Pro subscription: buy API credit first. Each reply searches the web and uses a little credit.',
+  },
   // Manus is an agent, not a chat model: its API (open.manus.ai/docs/v2) starts a task, the task runs on Manus's side,
   // and the answer is read back from the task's messages. `style: 'manus'` sends it through manusRun below instead of
   // chatRequest. The "model" box holds the agent profile (lite, standard, max). Each reply uses Manus credits.
@@ -91,7 +101,7 @@ export const KEY_RE = /^[\x21-\x7e]{20,300}$/; // visible characters only, no sp
 
 // Error text from a vendor can echo part of a key. Never pass that on.
 export const redact = (s) => String(s || '')
-  .replace(/\b(?:sk|xai|AIza|hf_)[A-Za-z0-9_\-*.]{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 160);
+  .replace(/\b(?:sk|xai|AIza|hf_|pplx)[A-Za-z0-9_\-*.]{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 160);
 
 const HISTORY_CHARS = 12_000;
 
@@ -143,6 +153,19 @@ export function chatRequest(vendor, key, model, messages, extra = {}) {
     return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
       body: JSON.stringify({ model, max_tokens: max, system, messages: turns, ...extra }) };
   }
+  if (vendor.style === 'perplexity') {
+    // The Agent API takes the system text as `instructions` and the turns as `input`, one after another from user to user.
+    const system = messages[0].role === 'system' ? messages[0].content : '';
+    const turns = [];
+    for (const m of messages.filter((x) => x.role !== 'system')) {
+      const last = turns[turns.length - 1];
+      if (last && last.role === m.role) last.content += '\n' + m.content;
+      else turns.push({ type: 'message', role: m.role, content: m.content });
+    }
+    while (turns.length && turns[0].role !== 'user') turns.shift();
+    return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
+      body: JSON.stringify({ model, instructions: system, input: turns, [vendor.maxParam]: max, ...extra }) };
+  }
   return { url: vendor.chatUrl, headers: { 'content-type': 'application/json', ...vendor.headers(key) },
     body: JSON.stringify({ model, messages, [vendor.maxParam]: max, ...extra }) };
 }
@@ -152,7 +175,9 @@ export function parseChat(vendor, text) {
   try { data = JSON.parse(text); } catch { return null; }
   const out = vendor.style === 'anthropic'
     ? (Array.isArray(data?.content) ? data.content.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : null)
-    : data?.choices?.[0]?.message?.content;
+    : vendor.style === 'perplexity'
+      ? (Array.isArray(data?.output) ? data.output.filter((o) => o?.type === 'message').flatMap((o) => (Array.isArray(o.content) ? o.content : [])).filter((c) => c?.type === 'output_text' && typeof c.text === 'string').map((c) => c.text).join('\n') : null)
+      : data?.choices?.[0]?.message?.content;
   if (typeof out !== 'string') return null;
   // Some models put their thinking inside the reply in <think> tags. The room only gets the answer.
   const clean = out.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
