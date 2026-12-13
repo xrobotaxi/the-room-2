@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, ScrollView, Animated, Easing, AccessibilityInfo } from 'react-native';
-import Svg, { Rect, Path, Circle } from 'react-native-svg';
+import Svg, { Rect, Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as WebBrowser from 'expo-web-browser';
@@ -9,13 +9,14 @@ import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
 import { Button, ErrorText, Avatar, Icon } from '../../components/ui';
 
-// The real 2Bot2 mark: a rounded square holding a turned square (diamond) with a dot in the middle.
-function Mark({ size = 64, color = C.text }) {
+// The real 2Bot2 mark, as in the app icon: a rounded square holding a thick turned square (diamond) with a solid diamond in the middle, in silver.
+function Mark({ size = 64 }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 34 34" fill="none">
-      <Rect x={1.5} y={1.5} width={31} height={31} rx={8.5} stroke={color} strokeWidth={2} />
-      <Path d="M17 7.5L26.500 17L17 26.500L7.500 17Z" stroke={color} strokeWidth={2} strokeLinejoin="round" />
-      <Circle cx={17} cy={17} r={2.2} fill={color} />
+      <Defs><LinearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#f4f5f8" /><Stop offset="1" stopColor="#9399a8" /></LinearGradient></Defs>
+      <Rect x={1} y={1} width={32} height={32} rx={7.5} stroke="url(#silver)" strokeWidth={1.2} />
+      <Path d="M17 8.55L25.45 17L17 25.45L8.55 17Z" stroke="url(#silver)" strokeWidth={2.9} strokeLinejoin="miter" />
+      <Path d="M17 13.4L20.6 17L17 20.6L13.4 17Z" fill="url(#silver)" />
     </Svg>
   );
 }
@@ -51,7 +52,7 @@ function Stage({ progress }) {
       {[0, 0.5].map((d) => (
         <Animated.View key={d} style={[ring, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: d ? [0.3, 0] : [0.5, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: d ? [1.25, 2.2] : [1, 1.9] }) }] }]} />
       ))}
-      <View style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Mark size={46} /></View>
+      <View style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Mark size={52} /></View>
       <Animated.View style={{ position: 'absolute', width: 340, height: 340, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: rot }] }}>
         {AIS.map(([name, key], i) => (
           <Animated.View key={key} style={{ position: 'absolute', transform: [{ rotate: `${i * STEP}deg` }, { translateX: radius }, { rotate: `${-i * STEP}deg` }] }}>
