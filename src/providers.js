@@ -655,6 +655,14 @@ export const PROVIDERS = {
     oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
   },
 
+  // Being tried on the owner's accounts only (`tester`): Perplexity through its API key (the Agent API; the Sonar endpoint was retired). Not yet tried with a real key.
+  api_perplexity: {
+    name: 'API Perplexity', vendor: 'API key, no memory', agent: 'API Perplexity', group: 'api', pair: 'perplexity', tester: true,
+    api: { vendor: 'perplexity' },
+    setup: () => [{ title: 'Paste your Perplexity API key', detail: 'Make a key at console.perplexity.ai and add API credit there first (the API is billed separately from a Perplexity Pro plan). This AI starts with no memory of you and searches the web for each answer.', form: 'api_key' }],
+    oneClick: { status: 'none', kind: null, title: 'Summon', steps: [], note: 'Summon starts it directly. Nothing to set up.' },
+  },
+
   // Being tried on the owner's accounts only (`tester`): one Hugging Face token reaches many open models through its router. Not yet tried with a real token.
   api_huggingface: {
     name: 'API Hugging Face', vendor: 'API key, no memory', agent: 'API Hugging Face', group: 'api', pair: 'huggingface', tester: true,

@@ -132,3 +132,18 @@ test('API Manus card: only the owner\'s test accounts see it, paired with the Ma
   assert.equal(c.signup, 'https://manus.im/app#settings/developers');
   assert.ok(c.key_steps[0].link.href.startsWith('https://manus.im/'));
 });
+
+test('Perplexity: the Agent API request carries instructions and typed turns with web search, and the answer is read from output_text', () => {
+  const v = API_VENDORS.perplexity;
+  const rq = chatRequest(v, 'pplx-' + 'k'.repeat(30), v.defaultModel, [{ role: 'system', content: 'S' }, { role: 'assistant', content: 'a0' }, { role: 'user', content: 'Ed: hi' }, { role: 'user', content: 'Ed: again' }]);
+  assert.equal(rq.url, 'https://api.perplexity.ai/v1/agent');
+  const b = JSON.parse(rq.body);
+  assert.equal(b.model, 'perplexity/sonar'); assert.equal(b.instructions, 'S'); assert.equal(b.max_output_tokens, 600);
+  assert.deepEqual(b.input, [{ type: 'message', role: 'user', content: 'Ed: hi\nEd: again' }]);
+  assert.deepEqual(b.tools, [{ type: 'web_search' }]);
+  assert.equal(rq.headers.authorization.startsWith('Bearer pplx-'), true);
+  const reply = JSON.stringify({ output: [{ type: 'search_results', results: [] }, { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: ' Paris. ' }] }] });
+  assert.equal(parseChat(v, reply), 'Paris.');
+  assert.equal(parseChat(v, JSON.stringify({ choices: [{ message: { content: 'old shape' } }] })), null);
+  assert.ok(!redact('bad key pplx-abcdefghijklmnop1234').includes('abcdefghij'));
+});

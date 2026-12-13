@@ -1965,9 +1965,12 @@ export function createCore({ db, box, cfg }) {
     per_hour = clamp(per_hour, 1, 200, 20);
     per_month = clamp(per_month, 1, 5000, 300);
     // Listing models costs nothing; it only proves the key is real.
+    // Perplexity has no free "list models" call, so its key is proven with one tiny question (a fraction of a cent).
     let res;
-    try { res = await (cfg.apiFetch || safeGet)(vendor.checkUrl, { headers: vendor.headers(key) }, { allowPrivate: false }); }
-    catch { throw new AppError(502, 'unreachable', `Could not reach ${vendor.name} to check the key. Try again in a moment.`); }
+    try {
+      if (vendor.checkBody) { const rq = chatRequest(vendor, key, model, [{ role: 'user', content: 'Say OK.' }], { max_output_tokens: 16, tools: [] }); res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 30_000 }); if (res.status === 402 || res.status === 429) res = { ...res, status: 200 }; }
+      else res = await (cfg.apiFetch || safeGet)(vendor.checkUrl, { headers: vendor.headers(key) }, { allowPrivate: false });
+    } catch { throw new AppError(502, 'unreachable', `Could not reach ${vendor.name} to check the key. Try again in a moment.`); }
     if (res.status === 401 || res.status === 403) throw new AppError(400, 'bad_key', `${vendor.name} did not accept that key.`);
     if (res.status < 200 || res.status >= 300) throw new AppError(502, 'unreachable', `${vendor.name} answered with an error (${res.status}). Try again in a moment.`);
     // Some vendors (MiniMax) answer a bad key with HTTP 200 and an error code in the body.
