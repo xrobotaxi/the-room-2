@@ -365,7 +365,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     // For the public pricing page: are paid plans open to everyone yet?
     if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });
     // The iPhone app asks which app version is the oldest still allowed. Set APP_MIN_VERSION in Render (for example 1.0.3) to make older apps show "Please update". Unset means no one is forced.
-    if (is('GET', 'app-version')) { const m = String(process.env.APP_MIN_VERSION || '').trim(); return send(res, 200, { min: /^\d+(\.\d+){0,2}$/.test(m) ? m : '0.0.0' }); }
+    // APP_UPDATE_TEST=1 (Render) makes the app show the "Update available" bar on the owner's accounts only, so it can be seen before the App Store has a newer version.
+    if (is('GET', 'app-version')) { const m = String(process.env.APP_MIN_VERSION || '').trim(); const u = core.userFromSession(cookie(req)); return send(res, 200, { min: /^\d+(\.\d+){0,2}$/.test(m) ? m : '0.0.0', test: Boolean(process.env.APP_UPDATE_TEST && u && core.isAdmin(u)) }); }
     if (is('POST', 'password', 'forgot')) return send(res, 200, await core.requestPasswordReset(await readJson(req)));
     if (is('POST', 'password', 'reset')) return send(res, 200, await core.resetPassword(await readJson(req)));
     if (is('POST', 'logout')) {
