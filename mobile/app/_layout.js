@@ -8,6 +8,7 @@ import { registerForPush } from '../lib/push';
 import { get, loadCookie } from '../lib/api';
 import { C, loadTheme, saveTheme, PRO_THEMES } from '../lib/theme';
 import { CallProvider } from '../components/CallHost';
+import UpdateNotice from '../components/UpdateNotice';
 
 export default function Root() {
   const [user, setUser] = useState(undefined); // undefined = still checking, null = signed out
@@ -41,6 +42,7 @@ export default function Root() {
       <CallProvider user={user}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />
       </CallProvider>
+      {user ? <UpdateNotice user={user} /> : null}
       </ThemeProvider>
     </Session.Provider>
     </View>
