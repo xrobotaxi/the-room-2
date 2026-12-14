@@ -364,6 +364,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('GET', 'auth', 'options')) return send(res, 200, { google: google.enabled(), apple: apple.enabled() });
     // For the public pricing page: are paid plans open to everyone yet?
     if (is('GET', 'billing', 'public')) return send(res, 200, { open: Boolean(billing?.enabled() && cfg.billingPublic), pro: Boolean(billing?.enabled() && cfg.billingPublic && core.proOffered().length) });
+    // The iPhone app asks which app version is the oldest still allowed. Set APP_MIN_VERSION in Render (for example 1.0.3) to make older apps show "Please update". Unset means no one is forced.
+    if (is('GET', 'app-version')) { const m = String(process.env.APP_MIN_VERSION || '').trim(); return send(res, 200, { min: /^\d+(\.\d+){0,2}$/.test(m) ? m : '0.0.0' }); }
     if (is('POST', 'password', 'forgot')) return send(res, 200, await core.requestPasswordReset(await readJson(req)));
     if (is('POST', 'password', 'reset')) return send(res, 200, await core.resetPassword(await readJson(req)));
     if (is('POST', 'logout')) {
