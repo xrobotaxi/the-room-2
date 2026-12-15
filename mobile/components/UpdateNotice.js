@@ -7,8 +7,8 @@ import { checkForUpdate, shouldNudge, dismissNudge } from '../lib/update';
 export default function UpdateNotice({ user }) {
   const [u, setU] = useState(null);
   const [hidden, setHidden] = useState(false);
-  // For now only owner accounts see the gentle notice (a new feature goes to the owner first). The required screen is for everyone, but only if the site says so.
-  const run = async () => { const r = await checkForUpdate(); if (r.required) setU(r); else if (r.latest && user?.admin && await shouldNudge(r.latest)) { setHidden(false); setU(r); } else setU(null); };
+  // Everyone gets the gentle notice (back after 3 days if dismissed). The full-screen one shows only if the site says this version is too old.
+  const run = async () => { const r = await checkForUpdate(); if (r.required) setU(r); else if (r.latest && (r.test || await shouldNudge(r.latest))) { setHidden(false); setU(r); } else setU(null); };
   useEffect(() => {
     run();
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
