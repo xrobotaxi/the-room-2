@@ -21,7 +21,7 @@ const Bar = ({ pct, color, tall }) => (
 const Tile = ({ n, label, color }) => (
   <View style={{ flex: 1, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 8 }}>
     <Text style={{ color: color || C.text, fontSize: 24, fontWeight: '700' }}>{n}</Text>
-    <Text style={{ color: C.mute, fontSize: 11.5, marginTop: 2 }}>{label}</Text>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: C.mute, fontSize: 11.5, marginTop: 2 }}>{label}</Text>
   </View>
 );
 
