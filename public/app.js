@@ -3621,6 +3621,24 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.o
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
 // 'See plans' inside a page or box: close it and open Plan. As a page, that close must not undo the Plan page that is opening.
 function toPlan(note = '') { if (dialog.open && dialog.classList.contains('aspage')) railSwitching++; dialog.close(); return planDialog(note); }
+// Guardrails box in Room options. What is typed is kept here until it is saved, so a redraw does not lose it.
+const guardDraft = {};
+function guardBox(roomId, gr, owner) {
+  const paid = Boolean(state.user?.paid), msg = h('p', { class: 'muted small', role: 'status' });
+  if (!owner) return h('p', { class: 'optnote guardtext' }, gr.text);
+  const count = h('span', { class: 'muted small' });
+  const ta = h('textarea', { class: 'guardta', rows: 6, maxlength: gr.max, 'aria-label': 'Guardrails for this room', placeholder: 'One rule per line. For example:\nKeep answers under 150 words.\nDo not change files without asking me first.\nStay on the topic of this room.' });
+  ta.value = guardDraft[roomId] ?? gr.text; if (!paid) ta.disabled = true;
+  const tick = () => { count.textContent = `${ta.value.length.toLocaleString('en-US')} / ${gr.max.toLocaleString('en-US')}`; };
+  ta.addEventListener('input', () => { guardDraft[roomId] = ta.value; tick(); msg.textContent = ''; }); tick();
+  const save = h('button', { type: 'button', class: 'small', onclick: async () => {
+    try { const r = await api('POST', `/api/rooms/${roomId}/guardrails`, { text: ta.value }); delete guardDraft[roomId]; if (state.room?.id === roomId && state.view?.room) state.view.room.guardrails = r.guardrails; gr.text = r.guardrails.text; gr.on = r.guardrails.on;
+      msg.textContent = r.guardrails.on ? 'Saved. The AIs in this room have been told.' : r.guardrails.text ? 'Saved. Switch Guardrails on above to use them.' : 'Cleared.'; }
+    catch (ex) { msg.textContent = ex.message || 'That did not save.'; } } }, 'Save guardrails');
+  return h('div', { class: 'guardbox' }, ta,
+    paid ? h('div', { class: 'row spread' }, save, count) : h('div', { class: 'row spread' }, h('span', { class: 'muted small' }, 'Guardrails come with Plus and Pro.'), h('button', { type: 'button', class: 'quiet small linkish', onclick: () => toPlan('Guardrails come with Plus and Pro.') }, 'See plans')),
+    msg, h('p', { class: 'muted small' }, 'These are instructions the AIs are given. They guide the AIs; they do not block messages.'));
+}
 const PAID_NOTE = 'Connected apps, the Inbox and Smart Roles come with Plus and Pro.';
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
 function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? appsPageKey : location.pathname === '/admin' ? 'admin' : 'home'))); }
@@ -3641,7 +3659,7 @@ function ensureRail() {
     item('trophies', 'Trophies', trophiesDialog),
     item('plan', 'Plan', () => planDialog()),
     item('about', 'About me', briefingDialog),
-    state.user.analytics ? item('analytics', 'Analytics', analyticsDialog) : null,
+    item('analytics', 'Room analytics', () => (state.user?.analytics ? analyticsDialog() : planDialog('Room analytics come with Pro.'))),
     state.user.usage_meter ? item('usage', 'Usage bars', usageDialog) : null,
     state.user.admin ? item('admin', 'Accounts (owner)', () => go('/admin')) : null);
   document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0); inboxCount();
@@ -5183,9 +5201,12 @@ async function renderRoom(roomId, rooms, notice) {
           try { await set(want); optFlash = { key, on: want, at: Date.now() }; } catch (ex) { optMsg = ex.message || 'That did not work.'; optFlash = null; }
           if (workOpen && dialog.open && workTab === 'options') drawWork();
         } }));
+      const gr = view.room.guardrails || { text: '', on: false, max: 2000 };
       const roomRows = [
         { key: 'sharp', title: 'Sharpen my idea', desc: 'The AI asks you a few questions first, so the answer fits what you want.', on: sharpOn(), set: (v) => { try { localStorage.setItem(sharpKey, v ? '1' : '0'); } catch { /* storage unavailable */ } } },
         owner || view.room.quiet ? { key: 'quiet', title: 'Quiet room', desc: 'AIs answer only when @mentioned, or @all.', on: Boolean(view.room.quiet), disabled: !owner, set: async (v) => { view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: v })).quiet; } } : null,
+        owner || gr.on ? { key: 'guard', title: 'Guardrails', badge: state.user?.paid ? '' : 'Plus and Pro', desc: 'Rules you type below. While on, every AI in this room is told to follow them.', on: Boolean(gr.on), disabled: !owner,
+          set: async (v) => { if (!state.user?.paid) throw new Error('Guardrails come with Plus and Pro. Open Plan to upgrade.'); const typed = guardDraft[roomId]; view.room.guardrails = (await post(`/api/rooms/${roomId}/guardrails`, v && typed != null ? { on: v, text: typed } : { on: v })).guardrails; delete guardDraft[roomId]; } } : null,
         owner && !sr && !state.user?.paid ? { key: 'smart', title: 'Smart Roles', badge: 'Plus and Pro', desc: 'Picks the lead and who gets each part by track record.', on: false, set: async () => { throw new Error('Smart Roles comes with Plus and Pro. Open Plan to upgrade.'); } } : null,
         owner && sr ? { key: 'smart', title: 'Smart Roles', badge: 'Testing', desc: 'Picks the lead and who gets each part by track record.', on: Boolean(sr.on), set: async (v) => { sr.on = (await post(`/api/rooms/${roomId}/smart`, { on: v })).smart; } } : null,
         owner ? { key: 'theme', title: 'Offer my theme to guests', desc: isPro() ? 'They choose whether to see it.' : 'A Pro feature.', on: Boolean(view.room.theme_share && isPro()), disabled: !isPro(), set: async (v) => { view.room.theme_share = (await post(`/api/rooms/${roomId}/theme-share`, { on: v })).theme_share; } } : null,
@@ -5199,6 +5220,7 @@ async function renderRoom(roomId, rooms, notice) {
       dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard wbopts' }, workHead(),
         h('div', { class: 'optcards' },
           h('div', { class: 'optstack' }, h('section', { class: 'optcard' }, h('h3', {}, 'This room'), roomRows.map(row)),
+            owner || gr.on ? h('section', { class: 'optcard' }, h('h3', {}, 'Guardrails for this room'), guardBox(roomId, gr, owner)) : null,
             pv?.owner && state.user?.admin ? h('section', { class: 'optcard' }, h('h3', {}, 'Who is in charge'), chargeBox(pv)) : null),
           h('section', { class: 'optcard' }, h('h3', {}, 'Apps your AIs can use'),
             !state.user?.paid ? h('div', { class: 'stack' }, h('p', { class: 'muted small optnote' }, 'Connect GitHub, Google, ElevenLabs and more with your own keys, so the AIs in this room can use them. Comes with Plus and Pro.'), h('div', { class: 'optlinks' }, h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => planDialog(PAID_NOTE)) }, 'See plans')))

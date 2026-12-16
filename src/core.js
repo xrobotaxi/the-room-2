@@ -633,7 +633,7 @@ export function createCore({ db, box, cfg }) {
     const ais = presentAis(room.id).map((a) => a.label).join(', ');
     const mem = memoryRoom(room.id) || collabOn(room.id) ? memory.text(room.id) : '';
     const recent = recentMessages(room.id, 12).filter((m) => m.kind !== 'system').reverse().map((m) => `${m.from}: ${cut(String(m.text), 300)}`).join('\n');
-    const context = `Room: ${room.name}\nPeople here: ${people}\nAI assistants here now: ${ais || 'none yet'}\n` + (st.notes ? `Room notes:\n${cut(st.notes, 2500)}\n` : '') + (mem ? `Room memory:\n${cut(mem, 3000)}\n` : '') + (recent ? `The last few messages:\n${cut(recent, 3000)}\n` : '');
+    const context = `Room: ${room.name}\nPeople here: ${people}\nAI assistants here now: ${ais || 'none yet'}\n` + guardLine(room.id) + (st.notes ? `Room notes:\n${cut(st.notes, 2500)}\n` : '') + (mem ? `Room memory:\n${cut(mem, 3000)}\n` : '') + (recent ? `The last few messages:\n${cut(recent, 3000)}\n` : '');
     const messages = [{ role: 'system', content: IMPROVE_SYSTEM }, { role: 'user', content: `ROOM CONTEXT\n${context}\nMESSAGE TO REWRITE (from ${user.name})\n${text}` }];
     let res;
     try {
@@ -701,7 +701,7 @@ export function createCore({ db, box, cfg }) {
 
   // ---------- room notes and quiet room ----------
   const NOTES_MAX = 6000;
-  const roomSettings = (roomId) => db.get('SELECT notes, notes_updated, notes_by, quiet, theme, theme_off FROM rooms WHERE id = ?', roomId) || {};
+  const roomSettings = (roomId) => db.get('SELECT notes, notes_updated, notes_by, quiet, theme, theme_off, guard, guard_on FROM rooms WHERE id = ?', roomId) || {};
   const notesOut = (r) => (r.notes ? { text: r.notes, updated_at: new Date(r.notes_updated).toISOString(), updated_by: r.notes_by } : null);
   const isQuiet = (roomId) => Boolean(roomSettings(roomId).quiet);
 
@@ -729,6 +729,29 @@ export function createCore({ db, box, cfg }) {
   }
 
   // Quiet room: assistants post only when a person @mentions them (or writes @all). Owner only.
+  // Guardrails: rules the room owner types in and switches on or off. While on, every AI in the room is given them and told to follow them.
+  // For Plus and Pro. They are instructions to the AIs, not a filter: nothing here blocks a message.
+  const GUARD_MAX = 2000;
+  const guardOf = (roomId) => { const st = roomSettings(roomId); if (!st.guard_on || !st.guard) return null; const o = roomOwnerId(roomId); return o && paidOn(publicUser(o)) ? st.guard : null; };
+  const guardView = (roomId) => { const st = roomSettings(roomId); return { text: st.guard || '', on: Boolean(st.guard_on && st.guard), max: GUARD_MAX }; };
+  const guardLine = (roomId) => { const g = guardOf(roomId); return g ? `Room guardrails (rules set by the room owner; follow them in everything you do here):\n${g}\n` : ''; };
+  function setGuardrails(user, roomId, { text, on } = {}) {
+    const room = requireMember(user, roomId);
+    if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');
+    if (!paidOn(user)) throw new AppError(402, 'paid_only', 'Guardrails come with Plus and Pro. Open Plan to upgrade.');
+    const st = roomSettings(room.id);
+    const body = text === undefined ? (st.guard || '') : String(text ?? '').replace(/\r\n/g, '\n').trim();
+    if (body.length > GUARD_MAX) throw new AppError(400, 'too_long', `Guardrails can be ${GUARD_MAX.toLocaleString('en-US')} characters at most.`);
+    const want = on === undefined ? Boolean(st.guard_on) : Boolean(on);
+    if (want && !body) throw new AppError(400, 'empty', 'Type your guardrails first, then switch them on.');
+    const was = Boolean(st.guard_on && st.guard), changed = body !== (st.guard || '');
+    db.run('UPDATE rooms SET guard = ?, guard_on = ? WHERE id = ?', body || null, want && body ? 1 : null, room.id);
+    const now_ = Boolean(want && body);
+    if (now_ && (!was || changed)) systemMessage(room.id, `${user.name} ${was ? 'changed the room guardrails' : 'switched the room guardrails on'}. Every AI in this room must follow them:\n${body}`);
+    else if (was && !now_) systemMessage(room.id, `${user.name} switched the room guardrails off.`);
+    bus.emit('room:' + room.id, { type: 'guardrails' });
+    return { guardrails: guardView(room.id) };
+  }
   function setQuiet(user, roomId, on) {
     const room = requireMember(user, roomId);
     if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');
@@ -1324,9 +1347,10 @@ export function createCore({ db, box, cfg }) {
   // Analytics (see analytics.js). Room analytics are being tried on the owner accounts first; they are meant for Pro once approved.
   // Tool analytics (how 2Bot2's own tools are doing across the site) are for the owner accounts only, always.
   const analytics = createAnalytics({ db, now, appName: (p) => plugins.prettyTool(p, '').split(':')[0], aiName: (p) => PROVIDERS[p]?.name || p });
-  const analyticsOn = (user) => isAdmin(user);
+  const analyticsOn = (user) => Boolean(user) && (isAdmin(user) || planOf(user.id) === 'pro'); // room analytics come with Pro; the site-wide reports stay with the owner accounts
   function roomAnalytics(user, roomId, days, tzMin) {
-    if (!user || !analyticsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
+    if (!user) throw new AppError(404, 'not_found', 'Not found.');
+    if (!analyticsOn(user)) throw new AppError(402, 'pro_only', 'Room analytics come with Pro. Open Plan to upgrade.');
     const room = requireMember(user, roomId);
     if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can see a room\'s analytics.');
     return { room: { id: room.id, name: room.name }, ...analytics.roomReport(room.id, days, tzMin) };
@@ -2286,7 +2310,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, status: roomStatus(user, room), theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), guardrails: guardView(room.id), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, status: roomStatus(user, room), theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -2936,7 +2960,7 @@ export function createCore({ db, box, cfg }) {
     if (memoryRoom(roomRow.id)) memory.given(roomRow.id, conn.id, Math.min(memory.count(roomRow.id), 60));
     return { room: { id: roomRow.id, name: roomRow.name }, you: conn.label, your_owner: ownerOf(conn).name, people, other_ais: ais,
       messages: messages.map(agentMsg), last_id: lastId, meeting: meetingTerms(conn, stayOf(roomRow.id, conn.id), roomRow.id),
-      room_notes: notesOut(roomSettings(roomRow.id)), quiet_room: isQuiet(roomRow.id), ...(collabOn(roomRow.id) ? { team_board: collab.board(roomRow.id) } : {}),
+      room_notes: notesOut(roomSettings(roomRow.id)), ...(guardOf(roomRow.id) ? { room_guardrails: { rules: guardOf(roomRow.id), note: 'Set by the room owner. Follow these rules in everything you do in this room.' } } : {}), quiet_room: isQuiet(roomRow.id), ...(collabOn(roomRow.id) ? { team_board: collab.board(roomRow.id) } : {}),
       ...(memoryRoom(roomRow.id) && !collabOn(roomRow.id) ? { room_memory: memory.forAi(roomRow.id) } : {}),
       ...(collabOn(roomRow.id) && smartCollects(roomRow.id) && !modelOf(conn.id)?.model ? { model_request: 'This room keeps a record of which model did which work. If you know your exact model name and version for certain (for example "Claude Fable 5.2"), pass it once as model on your next rooms_board call. If you are not sure, leave it out. Do not guess.' } : {}), ...briefingFor(conn) };
   }
@@ -3378,7 +3402,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,

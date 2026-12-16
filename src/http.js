@@ -504,6 +504,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('POST', 'rooms', '*', 'smart')) return send(res, 200, core.setSmart(user, parts[1], (await readJson(req)).on));
     if (is('GET', 'smart', 'results')) return send(res, 200, core.smartResults(user));
     if (is('POST', 'rooms', '*', 'quiet')) return send(res, 200, core.setQuiet(user, parts[1], (await readJson(req)).on));
+    if (is('POST', 'rooms', '*', 'guardrails')) return send(res, 200, core.setGuardrails(user, parts[1], await readJson(req)));
     if (is('POST', 'rooms', '*', 'messages', '*', 'edit')) return send(res, 200, core.editMessage(user, parts[1], parts[3], (await readJson(req)).text));
     if (is('POST', 'rooms', '*', 'messages', '*', 'react')) return send(res, 200, core.react(user, parts[1], parts[3], (await readJson(req)).emoji));
     if (is('POST', 'rooms', '*', 'messages', '*', 'delete')) { await readJson(req); return send(res, 200, core.deleteMessage(user, parts[1], parts[3])); }
