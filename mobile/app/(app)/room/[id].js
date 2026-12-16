@@ -60,7 +60,7 @@ export default function Room() {
   const view = viewRaw && String(viewRaw.room?.id) === String(id) ? viewRaw : null;
   useEffect(() => { setView(null); setJump(null); setHl(null); setStaged([]); lastCount.current = 0; stick.current = true; }, [id]);
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
-  // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown on admin accounts first, like the per-AI Summon.
+  // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown to everyone; grayed out without a Pro plan. (The per-AI Summon stays on owner accounts.)
   const [selMsg, setSelMsg] = useState(null);
   const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
   // iOS shows one sheet at a time, so the People panel closes while the AI permission is asked, then comes back.
@@ -337,7 +337,8 @@ export default function Room() {
                 </Pressable>))}
             </View>
             <Button title={working ? 'Summoning…' : 'Summon AI assistants'} icon="bell" onPress={summonAll} disabled={!ready.length || working} style={{ marginTop: 12, minHeight: 54 }} />
-            {user?.admin ? <Button title="Pro AIs" kind="blue" icon="bot" onPress={openPro} style={{ marginTop: 10, minHeight: 50 }} /> : null}
+            {/* Everyone sees Pro AIs. Without a Pro plan it looks grayed out; tapping it opens the same sheet, which says the AIs come with Pro. */}
+            <Button title="Pro AIs" kind={user?.plan === 'pro' ? 'blue' : 'plain'} icon="bot" onPress={openPro} style={{ marginTop: 10, minHeight: 50, ...(user?.plan === 'pro' ? {} : { opacity: 0.55 }) }} />
             <Button title="Share room link" kind="plain" onPress={share} style={{ marginTop: 10, minHeight: 48 }} />
             <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 10 }}>{ready.length ? 'One tap brings every AI you have connected into the room.' : mine.length ? 'All of your AIs are already here.' : ''} <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE)}>Connect new ones on 2bot2.com.</Text></Text>
           </View>
