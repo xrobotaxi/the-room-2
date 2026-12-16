@@ -3204,8 +3204,10 @@ export function createCore({ db, box, cfg }) {
       db.get(`SELECT COALESCE(MAX(created), 0) AS t FROM messages WHERE room_id = ? AND sender_kind = 'human'`, roomId).t,
       db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ?', roomId).t);
     // While a team task is running the AIs are meant to work between themselves, so the pause comes four times later.
+    // Rooms made by an owner account (testing): the AIs keep working without a person typing. The "AI messages in a row" pause and the two-AI trading pause are off there; the repeat and thank-you guards still stop useless loops, and the plan's reply limits still apply.
+    const workFree = isAdmin(db.get('SELECT u.email FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = ?', roomId));
     const streakMax = collabOn(roomId) && collab.active(roomId) ? cfg.agentStreakMax * 4 : cfg.agentStreakMax;
-    const tail = db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT ?`, roomId, lastPerson, streakMax);
+    const tail = workFree ? [] : db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT ?`, roomId, lastPerson, streakMax);
     if (tail.length >= streakMax && tail.every((m) => m.sender_kind === 'agent')) {
       throw new ToolError(`Paused: ${streakMax} AI messages in a row. Wait for a person to speak (keep calling rooms_wait).`);
     }
@@ -3220,7 +3222,7 @@ export function createCore({ db, box, cfg }) {
       if (mine.length >= 20 && run.some((m) => m.sender_id === conn.id && norm(m.body) === mine)) throw new ToolError('Paused: you already said that in this exchange. Wait for a person to speak (keep calling rooms_wait).');
       if (polite(body) && polite(run[0].body) && run[0].sender_id !== conn.id) throw new ToolError('Skipped: that reply adds nothing new, and the last message was a courtesy too. Stay silent and keep calling rooms_wait.');
       const PAIR = 6, pair = run.slice(0, PAIR);
-      if (!(collabOn(roomId) && collab.active(roomId)) && pair.length === PAIR && pair[0].sender_id !== conn.id && new Set(pair.map((m) => m.sender_id)).size === 2
+      if (!workFree && !(collabOn(roomId) && collab.active(roomId)) && pair.length === PAIR && pair[0].sender_id !== conn.id && new Set(pair.map((m) => m.sender_id)).size === 2
         && pair.every((m, i) => m.sender_id === pair[i % 2].sender_id) && pair[1].sender_id === conn.id) {
         throw new ToolError(`Paused: you and one other AI have traded ${PAIR} messages with nobody else speaking. Wait for a person to speak (keep calling rooms_wait).`);
       }

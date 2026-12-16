@@ -400,3 +400,18 @@ test('API Manus: a test account sets its key, and each reply in the room runs on
   assert.ok(calls.some((c) => c.includes('task.sendMessage')));
   app.cfg.apiFetch = null; app.cfg.previewEmails = []; app.cfg.manusPollMs = undefined; app.cfg.manusWaitMs = undefined;
 });
+
+test('rooms made by an owner account: AIs keep working past the "AI messages in a row" pause and the two-AI pause; other rooms still pause', async () => {
+  const owner = await newPerson('FreeOwner', 'plus'), other = await newPerson('NormalEd', 'plus');
+  const was = app.cfg.adminEmails; app.cfg.adminEmails = [owner.me.email];
+  try {
+    for (const [who, expectOk] of [[owner, true], [other, false]]) {
+      const room = (await who.post('/api/rooms', { name: 'Work' })).body.room;
+      const a = await seat(who, room, 'claude', 'Alpha'), b = await seat(who, room, 'other', 'Beta');
+      await who.post(`/api/rooms/${room.id}/messages`, { text: 'Work through the plan.' });
+      let blocked = false;
+      for (let i = 0; i < 12; i++) { const r = await (i % 2 ? b : a).tool('rooms_post', { room: room.id, text: `Step ${i + 1}: a new point about part ${i + 1} of the plan.` }); if (!r.ok) { blocked = /Paused/.test(r.text); break; } }
+      assert.equal(!blocked, expectOk, expectOk ? 'owner room never pauses' : 'a normal room pauses');
+    }
+  } finally { app.cfg.adminEmails = was; }
+});
