@@ -335,7 +335,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');

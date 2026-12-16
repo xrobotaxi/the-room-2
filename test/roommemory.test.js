@@ -68,8 +68,7 @@ test('room memory and scheduled work are hidden from accounts outside the test',
   assert.equal((await al.get(`/api/rooms/${room.id}/memory`)).status, 404);
   assert.equal((await mem(al, room, { action: 'add', text: 'Launch is Monday' })).status, 404);
   assert.equal((await al.post(`/api/rooms/${room.id}/schedules`, { action: 'create' })).status, 404);
-  assert.equal((await al.get('/api/inbox')).status, 404);
-  assert.ok(!al.me.inbox);
+  assert.equal((await al.get('/api/inbox')).status, 200); // the Inbox comes with Plus and Pro; room memory and schedules stay in the test
   const bot = await seat(al, room, 'claude', 'Claude');
   assert.equal(bot.join.room_memory, undefined);
   await bot.tool('rooms_post', { room: room.id, text: 'REMEMBER: the budget is 500 dollars' });

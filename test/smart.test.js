@@ -54,9 +54,10 @@ test('quality and model names', () => {
 
 test('other accounts get none of it: no switch, no log, no model question', async () => {
   const sam = await newPerson('sam@example.com');
+  app.db.run('UPDATE users SET plan_comp = NULL WHERE email = ?', 'sam@example.com'); // a Free account: Smart Roles comes with Plus and Pro
   const room = (await sam.post('/api/rooms', { name: 'Plain' })).body.room;
-  assert.equal((await sam.post(`/api/rooms/${room.id}/smart`, { on: true })).status, 404);
-  assert.equal((await sam.get('/api/smart/results')).status, 404);
+  assert.equal((await sam.post(`/api/rooms/${room.id}/smart`, { on: true })).status, 402);
+  assert.equal((await sam.get('/api/smart/results')).status, 402);
   const a = await seat(sam, room, 'claude', 'Claude'), b = await seat(sam, room, 'gemini_spark', 'ChatGPT');
   assert.equal(a.join.model_request, undefined); assert.equal(a.join.team_board.smart_roles, undefined);
   await must(sam.post(`/api/rooms/${room.id}/board`, { action: 'start', title: 'Job', lead: 'Claude' }));

@@ -1238,6 +1238,8 @@ export function createCore({ db, box, cfg }) {
       return { id };
     } });
   const pluginsOn = (user) => betaOn(user) || previewOn(user); // the owner, accounts the owner opened testing for (Admin page), and PREVIEW_EMAILS
+  // Connected apps, Smart Roles and the Inbox are for Plus and Pro (and the testing accounts). Free accounts see them and are asked to upgrade.
+  const paidOn = (user) => Boolean(user) && (pluginsOn(user) || ['plus', 'pro'].includes(planOf(user.id)));
 
   // ---------- room memory and scheduled room work (being tried on the owner's accounts first) ----------
   // ROOM_MEMORY and ROOM_SCHEDULES = off | preview | on. "preview" is the same group as room plugins: the owner, the accounts
@@ -1288,16 +1290,16 @@ export function createCore({ db, box, cfg }) {
   }
   // Inbox: everything waiting for this person in one place, across rooms. App requests from AIs that need a yes or no
   // (in rooms they own), and scheduled tasks of theirs that did not run.
-  const inboxOn = (user) => pluginsOn(user) || schedulesOn(user);
+  const inboxOn = (user) => paidOn(user) || schedulesOn(user);
   function inbox(user) {
     if (!inboxOn(user)) throw new AppError(404, 'not_found', 'Not found.');
     const approvals = [];
-    if (pluginsOn(user)) for (const r of db.all(`SELECT DISTINCT a.room_id AS id, r.name FROM plugin_actions a JOIN rooms r ON r.id = a.room_id JOIN room_members m ON m.room_id = a.room_id AND m.user_id = ? AND m.role = 'owner' WHERE a.status = 'pending'`, user.id)) {
+    if (paidOn(user)) for (const r of db.all(`SELECT DISTINCT a.room_id AS id, r.name FROM plugin_actions a JOIN rooms r ON r.id = a.room_id JOIN room_members m ON m.room_id = a.room_id AND m.user_id = ? AND m.role = 'owner' WHERE a.status = 'pending'`, user.id)) {
       for (const a of plugins.roomView(r.id).pending) approvals.push({ ...a, room_id: r.id, room: r.name });
     }
     return { approvals, schedule_trouble: schedulesOn(user) ? schedules.trouble(user.id) : [] };
   }
-  const pluginGate = (user) => { if (!user || !pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.'); };
+  const pluginGate = (user) => { if (!user) throw new AppError(404, 'not_found', 'Not found.'); if (!paidOn(user)) throw new AppError(402, 'paid_only', 'Connected apps and Smart Roles come with Plus and Pro. Open Plan to upgrade.'); };
   const viaPlugins = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof PluginError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const pluginOwnerOnly = (user, roomId) => { const room = requireMember(user, roomId); if (room.role !== 'owner') throw new AppError(403, 'owner_only', 'Only the room owner can do this.'); return room; };
   async function pluginsOverview(user) { pluginGate(user); await plugins.labelAll(user.id).catch(() => {}); return { catalog: plugins.catalog(), connections: plugins.connections(user.id) }; }
@@ -1343,7 +1345,7 @@ export function createCore({ db, box, cfg }) {
   }
   // AI in charge: the room's owner lets the AIs make changes without an OK for up to three hours, and names the lead. Owner accounts only, as an experiment.
   function setRoomCharge(user, roomId, b = {}) {
-    pluginGate(user); if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.');
+    if (!user || !isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); pluginGate(user);
     const room = pluginOwnerOnly(user, roomId);
     const ai = b.lead ? presentAis(room.id).find((x) => x.id === String(b.lead)) : null;
     if (b.on && b.agreed !== true) throw new AppError(400, 'agree_first', 'Tick the box first: while AI in charge is on, you are responsible for what the AIs do and for any charges on your accounts.');
@@ -1365,8 +1367,8 @@ export function createCore({ db, box, cfg }) {
     return { status: r.status };
   }
   // AIs and plugins. An AI can use an app only in a room where the room's owner has switched it on, and only if the owner is in the test.
-  const pluginsRoom = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && pluginsOn(publicUser(o)) && plugins.describe(roomId).length); };
-  const pluginsForConn = (conn) => Boolean(conn?.user_id) && pluginsOn(publicUser(conn.user_id));
+  const pluginsRoom = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && paidOn(publicUser(o)) && plugins.describe(roomId).length); };
+  const pluginsForConn = (conn) => Boolean(conn?.user_id) && paidOn(publicUser(conn.user_id));
   const PLUGIN_RESULT_MAX = 6000;
   // One call by an AI. Reads run now and give the result back; a write waits for the room owner and says so.
   async function aiPluginCall(roomId, conn, plugin, tool, args) {
@@ -1395,7 +1397,7 @@ export function createCore({ db, box, cfg }) {
     const tell = (body) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body, toIds: [connId] });
     if (!pluginsRoom(roomId)) {
       // In a tester's room with no app on, say so, so the AI is not left waiting. Any other room: the line is only text.
-      const o = roomOwnerId(roomId); if (!o || !pluginsOn(publicUser(o))) return false;
+      const o = roomOwnerId(roomId); if (!o || !paidOn(publicUser(o))) return false;
       tell('No apps are switched on in this room, so nothing was done. The room owner can switch one on under the message box.'); return true;
     }
     let args = {}; try { args = m[3] ? JSON.parse(m[3]) : {}; } catch { tell('That app line was not valid JSON, so nothing was done.'); return true; }
@@ -1415,7 +1417,7 @@ export function createCore({ db, box, cfg }) {
     return k?.model ? { provider: c.provider, model: k.model, source: 'api' } : c.model_reported ? { provider: c.provider, model: c.model_reported, source: 'self' } : { provider: c.provider, model: null, source: 'unknown' };
   };
   const noteModel = (conn, model) => { const m = String(model ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); if (m && /[A-Za-z]/.test(m) && !db.get('SELECT 1 FROM api_keys WHERE connection_id = ?', conn.id)) db.run('UPDATE connections SET model_reported = ?, model_reported_at = ? WHERE id = ?', m, now(), conn.id); };
-  const smartCollects = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && pluginsOn(publicUser(o))); };
+  const smartCollects = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && paidOn(publicUser(o))); };
   const smart = createSmart({ db, now, presentAis, modelOf, ownerOf: roomOwnerId, collects: smartCollects, enabled: (roomId) => Boolean(db.get('SELECT smart FROM rooms WHERE id = ?', roomId)?.smart),
     toolsOf: (roomId) => { try { return plugins.describe(roomId).map((a) => a.name); } catch { return []; } } });
   function setSmart(user, roomId, on) {
@@ -3376,7 +3378,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,

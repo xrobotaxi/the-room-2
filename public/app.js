@@ -810,7 +810,7 @@ function lockIcon() {
 // A status light with its word. On tester accounts the word hides until you hover the light (it stays for screen readers).
 function stLine(dotCls, label) {
   const dot = h('span', { class: 'dot ' + dotCls });
-  if (!state.user?.plugins) return h('span', { class: 'st' }, dot, label);
+  if (!state.user?.look) return h('span', { class: 'st' }, dot, label);
   dot.title = label; dot.setAttribute('aria-label', label);
   return h('span', { class: 'st stlight', title: label }, dot, h('span', { class: 'sr-only' }, label));
 }
@@ -844,7 +844,7 @@ function needsNudge(a) {
   return a.state === 'away' || a.state === 'summoned' || (a.state === 'available' && a.connected && !a.on_call);
 }
 function nudgeAll(list, roomId) {
-  if (!state.user?.plugins || !list.some(needsNudge)) return null;
+  if (!state.user?.look || !list.some(needsNudge)) return null;
   const label = 'Copy this join message to your AI application';
   const btn = h('button', { type: 'button', class: 'quiet small nudgebtn nudgeall', title: 'Copies one message. Paste it into the AI in its own app.', onclick: async () => {
     try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in your AI application'; }
@@ -854,7 +854,7 @@ function nudgeAll(list, roomId) {
   return btn;
 }
 function nudgeButton(a, roomId) {
-  if (state.user?.plugins || !needsNudge(a)) return null; // testers get one button under the whole list (nudgeAll)
+  if (state.user?.look || !needsNudge(a)) return null; // testers get one button under the whole list (nudgeAll)
 
   const btn = h('button', { type: 'button', class: 'quiet small nudgebtn', title: `Copies one message. Paste it into ${a.label} in its own app.`, onclick: async () => {
     try { await navigator.clipboard.writeText(joinMessage(roomId)); btn.textContent = 'Copied. Paste it in ' + a.label; }
@@ -2197,7 +2197,7 @@ function trophiesDialog() {
     h('p', { class: 'muted small' }, `Every theme has its own: ${Object.keys(TROPHY_THEMES).filter(trophyVisible).map((k) => TROPHY_THEMES[k]).join(', ')}. Some are hidden.`),
     h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
   const mine = state.user.trophies || {}, got = TV().filter((t) => mine[t.id]).length;
-  if (state.user?.plugins) { // the trophy case: earned ones as medals on a shelf, then what is left to earn
+  if (state.user?.look) { // the trophy case: earned ones as medals on a shelf, then what is left to earn
     const all = TV(), won = all.filter((t) => mine[t.id]).sort((x, y) => new Date(mine[y.id]) - new Date(mine[x.id]));
     const todo = all.filter((t) => !mine[t.id] && !t.secret), hidden = all.filter((t) => !mine[t.id] && t.secret);
     const medal = (t) => h('div', { class: 'tmedal' }, h('span', { class: 'tmedalring' }, btnIcon('cup')), h('strong', {}, t.name), h('span', { class: 'muted small' }, TROPHY_THEMES[t.theme]), h('span', { class: 'small tgold' }, ago(mine[t.id])));
@@ -3267,11 +3267,12 @@ const colorsOn = () => { try { return localStorage.getItem('colors') !== 'off'; 
 // Apps that signed in with OAuth (Claude, ChatGPT, ...): when each connected, what it can do, and a button to disconnect it.
 let pluginsChanged = null; // the open room's redraw of its app switches, called when a connection changes
 async function connectedAppsDialog() {
+  if (!state.user?.paid) return planDialog(PAID_NOTE);
   const body = h('div', { class: 'stack' });
   // Apps your AIs can use (GitHub and so on), for the accounts trying them first. Connect once here; each room has its own switch under its message box.
   const outSlot = h('div', { class: 'stack' }); let outMsg = '';
   async function loadOut() {
-    if (!state.user?.plugins) return;
+    if (!state.user?.paid) return;
     let ov; try { ov = await api('GET', '/api/plugins'); } catch { return; }
     const go = async (fn) => { outMsg = ''; try { await fn(); } catch (ex) { outMsg = ex.message || 'That did not work.'; } await loadOut(); if (pluginsChanged) pluginsChanged(); };
     const have = new Set(ov.connections.map((c) => c.plugin));
@@ -3618,20 +3619,21 @@ dialog.addEventListener('close', () => { if (railSwitching > 0) { railSwitching-
 dialog.showModal = function () { if (!this.classList.contains('aspage')) return HTMLDialogElement.prototype.showModal.call(this); this.show(); this.scrollTop = 0; document.activeElement?.blur?.(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.open && dialog.classList.contains('aspage')) dialog.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
+const PAID_NOTE = 'Connected apps, the Inbox and Smart Roles come with Plus and Pro.';
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
 function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? appsPageKey : location.pathname === '/admin' ? 'admin' : 'home'))); }
 function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); document.body.style.removeProperty('--railtop'); }
 function ensureRail() {
-  if (!state.user?.plugins) return dropRail();
+  if (!state.user?.look) return dropRail();
   if (railEl?.isConnected) { railMark(); return setTimeout(railTop, 0); }
   const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps' && key !== 'ais') closeAppsPage(); const page = !['home', 'apps', 'ais', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'ais', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) { railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); dialog.scrollTop = 0; } } });
     b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RAIL_ICONS[key]}</svg>`; return b; };
   railEl = h('nav', { class: 'rail', 'aria-label': 'Main menu' },
     item('home', 'Home: back to your rooms', () => { if (!/^\/(room\/|$)/.test(location.pathname)) go('/'); }),
     item('search', 'Search all rooms', searchDialog),
-    state.user.inbox ? item('inbox', 'Inbox: what is waiting for you', inboxDialog) : null,
+    item('inbox', 'Inbox: what is waiting for you', () => (state.user?.inbox ? inboxDialog() : planDialog(PAID_NOTE))),
     item('ais', 'Your AIs: set up and manage', openAisPage),
-    item('apps', 'Connected apps', openAppsPage),
+    item('apps', 'Connected apps', () => openAppsPage()),
     item('settings', 'Settings', settingsDialog),
     item('themes', 'Themes', themesDialog),
     item('trophies', 'Trophies', trophiesDialog),
@@ -3961,6 +3963,7 @@ async function openAisPage() {
 const APPS_SOON = [['Gmail', 'Search and read mail. Sending waits for your OK.'], ['Google Drive', 'Read and search your docs.'], ['Google Calendar', 'See your calendar. Adding an event waits for your OK.'], ['Dropbox', 'A folder made for 2Bot2. Saving a file waits for your OK.'], ['Etsy', 'See your shop and its listings.']];
 async function openAppsPage(note = '') {
   closeAppsPage();
+  if (!state.user?.paid) return planDialog(PAID_NOTE);
   let tab = 'out', detail = null, msg = typeof note === 'string' ? note : '';
   const side = h('div', { class: 'appsside' }), main = h('div', { class: 'appsmain' });
   appsPageKey = 'apps'; appsPageEl = h('section', { class: 'appspage', 'aria-label': 'Connected apps' }, side, main);
@@ -4038,7 +4041,7 @@ function accountMenu() {
   const editBtn = h('button', { type: 'button', class: 'acctedit', title: 'Change name', 'aria-label': 'Change name', onclick: () => { close(); nameDialog(); } });
   editBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
   // Being tried on the owner's accounts first: with the icon strip on the left holding the rest, this menu is only who you are and Sign out.
-  const railed = Boolean(state.user?.plugins);
+  const railed = Boolean(state.user?.look);
   const moved = (el) => (railed ? null : el);
   const menu = h('div', { class: 'acctmenu', role: 'menu', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'acctwho' }, h('div', { class: 'acctnamerow' }, h('div', { class: 'acctname' }, state.user.name), editBtn), state.user.email ? h('div', { class: 'acctmail small' }, state.user.email) : null),
@@ -4270,7 +4273,7 @@ async function renderRooms(notice) {
 
 async function renderRoom(roomId, rooms, notice) {
   ensureRail();
-  { const back = new URLSearchParams(location.search).get('apps'); if (back && state.user?.plugins) { history.replaceState(null, '', location.pathname); setTimeout(() => openAppsPage(back === 'failed' ? 'Google did not connect. Try again, and leave every box ticked on Google\'s screen.' : ''), 0); } }
+  { const back = new URLSearchParams(location.search).get('apps'); if (back && state.user?.paid) { history.replaceState(null, '', location.pathname); setTimeout(() => openAppsPage(back === 'failed' ? 'Google did not connect. Try again, and leave every box ticked on Google\'s screen.' : ''), 0); } }
   document.body.classList.add('appview'); document.body.classList.remove('ldark-body');
   if (!rooms) rooms = (await api('GET', '/api/rooms')).rooms;
   let view = null;
@@ -4281,7 +4284,7 @@ async function renderRoom(roomId, rooms, notice) {
   speakers.clear();
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), h('span', { class: 'brandname' }, hdead ? '2DEAD2' : '2Bot2')), view ? plateEl(view.room.name) : null, (state.user?.plugins ? null : h('span', { class: 'tab' }, 'Rooms')), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
+    h('div', { class: 'row' }, h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); go('/'); } }, logo(switched), h('span', { class: 'brandname' }, hdead ? '2DEAD2' : '2Bot2')), view ? plateEl(view.room.name) : null, (state.user?.look ? null : h('span', { class: 'tab' }, 'Rooms')), h('a', { class: 'tab tablink', href: '/docs', target: '_blank', rel: 'noopener' }, 'Setup guide')),
     h('div', { class: 'row' }, futureToggle(), colorsToggle(), soundToggle(), themeToggle(), respectMeter(), accountMenu(),
       h('span', { class: 'motto' }, 'THINK', h('br'), 'TOGETHER', h('br'), 'FURTHER')));
 
@@ -5160,12 +5163,12 @@ async function renderRoom(roomId, rooms, notice) {
   let workTab = 'board', optFlash = null, optMsg = '', pluginView = null;
   const workHead = () => {
     const close = h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Close');
-    if (!state.user?.plugins) return h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), close);
+    if (!state.user?.look) return h('div', { class: 'row spread' }, h('div', {}, h('h2', {}, 'Work board'), h('p', { class: 'muted small' }, view.room.name)), close);
     const tab = (id, label) => h('button', { type: 'button', class: 'wbtab' + (workTab === id ? ' on' : ''), role: 'tab', 'aria-selected': workTab === id ? 'true' : 'false', onclick: () => { workTab = id; drawWork(); } }, label);
     return h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('board', 'Work board'), tab('options', 'Room options')), h('p', { class: 'muted small' }, view.room.name)), close);
   };
   function drawWork() {
-    if (workTab === 'options' && state.user?.plugins) {
+    if (workTab === 'options' && state.user?.look) {
       // Two cards of switches: the room's own, and the apps its AIs may use. Flipping one flashes "On" or "Off" beside it for a moment.
       const owner = view.room.role === 'owner', sr = view.room.board?.smart_roles, pv = pluginView;
       const flashFor = (key) => { const f = optFlash; if (!f || f.key !== key) return null; const gone = Date.now() - f.at; if (gone > 1100) return null;
@@ -5181,6 +5184,7 @@ async function renderRoom(roomId, rooms, notice) {
       const roomRows = [
         { key: 'sharp', title: 'Sharpen my idea', desc: 'The AI asks you a few questions first, so the answer fits what you want.', on: sharpOn(), set: (v) => { try { localStorage.setItem(sharpKey, v ? '1' : '0'); } catch { /* storage unavailable */ } } },
         owner || view.room.quiet ? { key: 'quiet', title: 'Quiet room', desc: 'AIs answer only when @mentioned, or @all.', on: Boolean(view.room.quiet), disabled: !owner, set: async (v) => { view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: v })).quiet; } } : null,
+        owner && !sr && !state.user?.paid ? { key: 'smart', title: 'Smart Roles', badge: 'Plus and Pro', desc: 'Picks the lead and who gets each part by track record.', on: false, set: async () => { throw new Error('Smart Roles comes with Plus and Pro. Open Plan to upgrade.'); } } : null,
         owner && sr ? { key: 'smart', title: 'Smart Roles', badge: 'Testing', desc: 'Picks the lead and who gets each part by track record.', on: Boolean(sr.on), set: async (v) => { sr.on = (await post(`/api/rooms/${roomId}/smart`, { on: v })).smart; } } : null,
         owner ? { key: 'theme', title: 'Offer my theme to guests', desc: isPro() ? 'They choose whether to see it.' : 'A Pro feature.', on: Boolean(view.room.theme_share && isPro()), disabled: !isPro(), set: async (v) => { view.room.theme_share = (await post(`/api/rooms/${roomId}/theme-share`, { on: v })).theme_share; } } : null,
       ].filter(Boolean);
@@ -5195,7 +5199,8 @@ async function renderRoom(roomId, rooms, notice) {
           h('div', { class: 'optstack' }, h('section', { class: 'optcard' }, h('h3', {}, 'This room'), roomRows.map(row)),
             pv?.owner && state.user?.admin ? h('section', { class: 'optcard' }, h('h3', {}, 'Who is in charge'), chargeBox(pv)) : null),
           h('section', { class: 'optcard' }, h('h3', {}, 'Apps your AIs can use'),
-            !pv ? h('p', { class: 'muted small optnote' }, 'Loading…')
+            !state.user?.paid ? h('div', { class: 'stack' }, h('p', { class: 'muted small optnote' }, 'Connect GitHub, Google, ElevenLabs and more with your own keys, so the AIs in this room can use them. Comes with Plus and Pro.'), h('div', { class: 'optlinks' }, h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => planDialog(PAID_NOTE)) }, 'See plans')))
+              : !pv ? h('p', { class: 'muted small optnote' }, 'Loading…')
               : pv.owner ? (appRows.length ? appRows.map(row) : h('p', { class: 'muted small optnote' }, 'No apps connected yet.'))
               : h('p', { class: 'muted small optnote' }, pv.enabled.length ? 'On in this room: ' + pv.enabled.map((x) => x.name).join(', ') : 'No apps are on in this room.'),
             connectBtn || folderBtn || logBtn ? h('div', { class: 'optlinks' }, connectBtn, folderBtn, logBtn) : null),),
@@ -5471,7 +5476,7 @@ async function renderRoom(roomId, rooms, notice) {
   let optsOpen = false, appsOnNames = []; try { optsOpen = localStorage.getItem('roomopts') === '1'; } catch { /* storage unavailable */ }
   const drawOpts = () => {
     const cols = [h('div', { class: 'qcol' }, sharpLine(), quietLine(), smartLine(), themeShareLine()), appsSlot];
-    if (!state.user?.plugins) return fill(quietSlot, ...cols);
+    if (!state.user?.look) return fill(quietSlot, ...cols);
     document.body.classList.add('optsui'); // the look being tried with it: the message box keeps its outline all the time
     // The options now live on their own page of the Work board window, so nothing is drawn under the message box.
     fill(quietSlot);
@@ -5508,7 +5513,7 @@ async function renderRoom(roomId, rooms, notice) {
       go);
   };
   const loadPlugins = async () => {
-    if (!state.user?.plugins || state.room?.id !== roomId) return;
+    if (!state.user?.paid || state.room?.id !== roomId) return;
     let pv; try { pv = await api('GET', `/api/rooms/${roomId}/plugins`); } catch { return; }
     pluginPending = pv.owner ? pv.pending : []; drawNeeds(); pluginView = pv;
     appsOnNames = pv.enabled.map((x) => x.name.replace(/\s*\(.*\)$/, ''));
@@ -5635,7 +5640,7 @@ async function renderRoom(roomId, rooms, notice) {
         // Within each group they keep their usual order, so an AI moves up the moment it joins.
         const isApi = (x) => Number(Boolean(x.api) || /^api_/.test(String(x.provider || ''))); // inside each group, your own AIs come before API-key ones
         const rank = (x) => (x.state === 'in_room' ? 0 : x.state === 'summoned' ? 1 : x.state === 'away' ? 2 : 3);
-        const bots = state.user?.plugins ? listedBots.map((x, i) => [x, i]).sort((p, q) => rank(p[0]) - rank(q[0]) || isApi(p[0]) - isApi(q[0]) || p[1] - q[1]).map((p) => p[0]) : listedBots;
+        const bots = state.user?.look ? listedBots.map((x, i) => [x, i]).sort((p, q) => rank(p[0]) - rank(q[0]) || isApi(p[0]) - isApi(q[0]) || p[1] - q[1]).map((p) => p[0]) : listedBots;
         bots.forEach((b) => seenIds.add(b.id));
         out.push(h('div', { class: 'owngroup' }, person(m), mineHere && canCall ? callStrip() : null, bots.length ? h('div', { class: 'ownbots' + (view.members.length > 1 ? ' shared' : '') }, bots.map((b) => agent(b, mineHere ? state.user.name : m.name, m.id))) : null));
       }
@@ -5651,7 +5656,7 @@ async function renderRoom(roomId, rooms, notice) {
     fill(side,
       h('div', { class: 'panel inroom' }, h('h2', {}, 'In this room'), h('p', { class: 'muted small' }, 'Activity reflects recent checks.'),
         rosterGroups(), nudgeAll(mine, roomId), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
-      h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), state.user?.plugins ? null : h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
+      h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), state.user?.look ? null : h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
         // With no assistant set up to call, Summon is a plain button like the ones under it (it opens Choose assistants). It turns red once there is someone to summon.
         !ready.length ? h('button', { class: 'wide', onclick: drawChooser, title: 'Set up an assistant first, then you can summon it' }, btnIcon('bell'), 'Summon assistants') :
@@ -5677,8 +5682,8 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'chathead' },
         h('div', { class: 'titlerow' }, titleEl),
         h('div', { class: 'titletools' }, view.room.role === 'owner' ? h('button', { type: 'button', class: 'quiet', onclick: renameRoomDialog }, 'Rename') : null,
-          workShown() || state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog() }, 'Work board') : null,
-          state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog('options') }, 'Room options') : null),
+          workShown() || state.user?.look ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog() }, 'Work board') : null,
+          state.user?.look ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog('options') }, 'Room options') : null),
         taglineEl, hud, heatEl),
       themeSlot,
       waitSlot,

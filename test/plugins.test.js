@@ -79,12 +79,23 @@ function person() {
 }
 async function signUp(name, email) { const p = person(); assert.equal((await p.post('/api/signup', { email, name, password: 'correct horse' })).status, 200); return p; }
 
-test('plugins are hidden from accounts that are not in the test', async () => {
+test('connected apps are for Plus and Pro: a free account sees the new look, is asked to upgrade, and gets them once on Plus', async () => {
   const ed = await signUp('Ed', 'ed@example.com'), other = await signUp('Other', 'other@example.com');
   assert.equal((await ed.get('/api/me')).body.user.plugins, true);
-  assert.equal((await other.get('/api/me')).body.user.plugins, false);
-  assert.equal((await other.get('/api/plugins')).status, 404);
-  assert.equal((await other.post('/api/plugins/connect', { plugin: 'demo' })).status, 404);
+  const me = (await other.get('/api/me')).body.user;
+  assert.equal(me.plugins, false); // the cards and tools still being tried stay on the owner's accounts
+  assert.equal(me.look, true); // the left menu and the new look are for everyone
+  assert.equal(me.paid, false);
+  const refused = await other.get('/api/plugins');
+  assert.equal(refused.status, 402);
+  assert.match(JSON.stringify(refused.body), /Plus and Pro/);
+  assert.equal((await other.post('/api/plugins/connect', { plugin: 'demo' })).status, 402);
+  assert.equal((await ed.post(`/api/admin/accounts/${me.id}/plan`, { plan: 'plus' })).status, 200);
+  const up = (await other.get('/api/me')).body.user;
+  assert.equal(up.paid, true); assert.equal(up.plugins, false); assert.equal(up.admin, false);
+  assert.equal((await other.get('/api/plugins')).status, 200);
+  assert.equal((await ed.post(`/api/admin/accounts/${me.id}/plan`, { plan: 'free' })).status, 200);
+  assert.equal((await other.get('/api/plugins')).status, 402);
 });
 
 test('connect once, off in every room until switched on, reads run, writes wait for the owner', async () => {
@@ -143,9 +154,9 @@ test('only the room owner switches a plugin on, and a friend in the room cannot 
   await ed.post(`/api/plugins/${conn}/writes`, { on: true });
   await ed.post(`/api/rooms/${room}/plugins/${conn}`, { on: true });
   const w = await ed.post(`/api/rooms/${room}/plugins/${conn}/test`, { tool: 'add_note', args: { text: 'x' } });
-  // The friend is not in the test, so every plugin route is a plain 404 for them.
-  assert.equal((await friend.get(`/api/rooms/${room}/plugins`)).status, 404);
-  assert.equal((await friend.post(`/api/rooms/${room}/plugin-actions/${w.body.action_id}`, { approve: true })).status, 404);
+  // The friend is on the Free plan, so the plugin routes ask them to upgrade.
+  assert.equal((await friend.get(`/api/rooms/${room}/plugins`)).status, 402);
+  assert.equal((await friend.post(`/api/rooms/${room}/plugin-actions/${w.body.action_id}`, { approve: true })).status, 402);
   assert.ok(code);
 });
 
