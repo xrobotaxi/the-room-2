@@ -147,6 +147,8 @@ export function openDb(dataDir) {
   addCol('rooms', 'notes_updated', 'INTEGER');
   addCol('rooms', 'notes_by', 'TEXT');
   addCol('rooms', 'quiet', 'INTEGER');
+  addCol('rooms', 'guard', 'TEXT'); // the room owner's guardrails: rules every AI in the room is told to follow
+  addCol('rooms', 'guard_on', 'INTEGER');
   // Shared theme: the look a Pro owner is using in the room (shown to guests who agree), and the owner's switch to stop sharing it.
   addCol('rooms', 'theme', 'TEXT');
   addCol('rooms', 'theme_off', 'INTEGER');

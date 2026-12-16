@@ -3004,3 +3004,8 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .waitbar:empty { display: none; }
 .waitbar.you { font-weight: 600; }
 .waitbar.paused { font-weight: 600; }
+
+/* Guardrails box in Room options */
+.guardbox { display: grid; gap: 10px; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
+.guardta { width: 100%; min-height: 120px; resize: vertical; font: inherit; }
+.guardtext { white-space: pre-wrap; }

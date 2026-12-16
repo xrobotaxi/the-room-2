@@ -63,7 +63,12 @@ test('room analytics count who spoke, how fast, tasks and apps; only the owner a
   assert.equal((await ed.get('/api/admin/tool-analytics?days=30&scope=others')).body.ais.length, 0);
   const nia = person(); await nia.post('/api/signup', { email: 'nia@example.com', name: 'Nia', password: 'correct horse' });
   const hers = (await nia.post('/api/rooms', { name: 'Hers' })).body.room.id;
-  assert.equal((await nia.get(`/api/rooms/${hers}/analytics`)).status, 404, 'not open to other accounts yet');
+  const refused = await nia.get(`/api/rooms/${hers}/analytics`);
+  assert.equal(refused.status, 402, 'room analytics come with Pro'); assert.match(JSON.stringify(refused.body), /Pro/);
+  app.db.run("UPDATE users SET plan_comp = 'plus' WHERE email = 'nia@example.com'"); assert.equal((await nia.get(`/api/rooms/${hers}/analytics`)).status, 402, 'Plus does not have them');
+  app.db.run("UPDATE users SET plan_comp = 'pro' WHERE email = 'nia@example.com'"); assert.equal((await nia.get(`/api/rooms/${hers}/analytics`)).status, 200);
+  assert.equal((await nia.get('/api/me')).body.user.analytics, true); assert.equal((await nia.get('/api/me')).body.user.admin, false);
+  app.db.run("UPDATE users SET plan_comp = NULL WHERE email = 'nia@example.com'"); // back to Free for the counts below
   assert.equal((await nia.get('/api/admin/tool-analytics')).status, 404);
   assert.equal((await nia.get('/api/admin/growth-analytics')).status, 404);
   await nia.post('/api/event', { name: 'plan_pick_plus' }); await nia.post('/api/event', { name: 'anything_else' });
@@ -78,5 +83,5 @@ test('room analytics count who spoke, how fast, tasks and apps; only the owner a
   assert.equal(mineG.room_time.sittings, 1, 'one run of messages with a person and an AI'); assert.equal(mineG.room_time.typical_minutes, 1); assert.equal(g.room_time.sittings, 0, 'Nia wrote but no AI answered');
   assert.equal(mineG.room_time.by_week.length, 8); assert.equal(mineG.room_time.newest[0].sittings, 1);
   assert.equal(mineG.accounts, 1); assert.equal(mineG.funnel.stages.find((x) => x.stage === 'Got an AI reply').accounts, 1);
-  assert.equal((await nia.get(`/api/rooms/${room}/analytics`)).status, 404);
+  assert.notEqual((await nia.get(`/api/rooms/${room}/analytics`)).status, 200, 'never another person\'s room');
 });
