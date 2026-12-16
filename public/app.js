@@ -4315,6 +4315,21 @@ async function renderRoom(roomId, rooms, notice) {
 
   const seen = new Set();
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'Messages' });
+  // "Waiting on" (being tried on the owner's accounts first): one line above the chat that says who the room is
+  // waiting for, and why it went quiet when the AIs are paused. The server works it out from the newest message.
+  const waitBar = h('div', { class: 'waitbar', role: 'status', 'aria-live': 'polite', hidden: true });
+  const drawWaiting = (w) => {
+    if (!state.user?.plugins || !w || !Array.isArray(w.who) || !w.who.length) { waitBar.hidden = true; waitBar.replaceChildren(); return; }
+    waitBar.hidden = false; waitBar.className = 'waitbar ' + (w.kind === 'pause' ? 'pause' : w.kind === 'person' ? 'person' : 'ai');
+    fill(waitBar, h('span', { class: 'waitdot', 'aria-hidden': 'true' }), h('strong', {}, w.kind === 'pause' ? 'Paused. Waiting on: ' : 'Waiting on: '), h('span', { class: 'waitwho' }, w.who.join(', ')), w.reason ? h('span', { class: 'waitwhy muted small' }, w.reason) : null);
+  };
+  let waitTimer = null;
+  const refreshWaiting = () => {
+    if (!state.user?.plugins) return;
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(async () => { try { if (state.room?.id === roomId) drawWaiting((await api('GET', `/api/rooms/${roomId}/waiting`)).waiting); } catch {} }, 500);
+  };
+  drawWaiting(view?.room?.waiting);
   // Rooms on the Free plan show the last 30 days; say so at the top instead of letting older messages silently vanish.
   if (view?.room?.history_hidden) list.append(h('p', { class: 'histnote muted small' }, 'Messages older than 30 days are hidden on the Free plan. They are kept safe and come back with Plus.'));
   // "Grok is typing" with three moving dots, always the last line of the chat. An AI assistant counts as typing from the
@@ -4779,6 +4794,7 @@ async function renderRoom(roomId, rooms, notice) {
     document.querySelectorAll('.plate .pname').forEach((e) => { e.textContent = view.room.name; });
     view.messages.forEach(addMessage);
     drawSide();
+    drawWaiting(view.room.waiting);
     setRoomAis(roomId, [...(view.my_agents || []), ...(view.other_agents || [])].filter((x) => x.state === 'in_room').length);
     if (chooserOpen && dialog.open) drawChooser();
     sharedSync(view); // the owner may have changed the look, or stopped sharing it
@@ -5677,6 +5693,7 @@ async function renderRoom(roomId, rooms, notice) {
           state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog('options') }, 'Room options') : null),
         taglineEl, hud, heatEl),
       themeSlot,
+      waitBar,
       list,
       needSlot,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), promptBar, quietSlot, dimBar),
@@ -5730,6 +5747,7 @@ async function renderRoom(roomId, rooms, notice) {
     if (event.type === 'message') {
       const fresh = !seen.has(event.message.id);
       addMessage(event.message);
+      refreshWaiting();
       if (fresh && event.message.kind !== 'system') {
         if (document.body.classList.contains('future') && event.message.kind === 'agent') futureSound('signal'); else if (!(heroesOn() && event.message.kind === 'human' && event.message.sender_id === state.user.id)) ding(); // Heroes: no beep for your own message
       }
@@ -5741,6 +5759,7 @@ async function renderRoom(roomId, rooms, notice) {
     else if (event.type === 'voice_signal') voiceSignal(event.from, event.data);
     else if (event.type === 'recaps') loadRecaps();
     else if (event.type === 'plugins') loadPlugins();
+    else if (event.type === 'waiting') refreshWaiting();
     else refreshSide();
   };
   // Presence ages without any event, so re-check now and then.

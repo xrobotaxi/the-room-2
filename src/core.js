@@ -2255,7 +2255,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, ...(pluginsOn(user) ? { waiting: waitingOn(room.id) } : {}), theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -3184,6 +3184,69 @@ export function createCore({ db, box, cfg }) {
       return { name, mime, data };
     });
   }
+  // The "AI messages in a row" pause, in one place: agentPost enforces it and the "Waiting on" line reports it.
+  // A person pressing Summon counts as a person speaking: only AI messages written after the latest person message or
+  // Summon count toward the pause, so the hello greetings after a Summon are never blocked by earlier chatter.
+  function aiStreak(roomId) {
+    const lastPerson = Math.max(
+      db.get(`SELECT COALESCE(MAX(created), 0) AS t FROM messages WHERE room_id = ? AND sender_kind = 'human'`, roomId).t,
+      db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ?', roomId).t);
+    // While a team task is running the AIs are meant to work between themselves, so the pause comes four times later.
+    // Rooms made by an owner account (testing): the AIs keep working without a person typing. The "AI messages in a row" pause and the two-AI trading pause are off there; the repeat and thank-you guards still stop useless loops, and the plan's reply limits still apply.
+    const workFree = isAdmin(db.get('SELECT u.email FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = ?', roomId));
+    const streakMax = collabOn(roomId) && collab.active(roomId) ? cfg.agentStreakMax * 4 : cfg.agentStreakMax;
+    const tail = workFree ? [] : db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT ?`, roomId, lastPerson, streakMax);
+    return { lastPerson, workFree, streakMax, paused: tail.length >= streakMax && tail.every((m) => m.sender_kind === 'agent') };
+  }
+
+  // ---------- "Waiting on" (being tried on the owner's accounts first) ----------
+  // One line at the top of the room that says who the room is waiting for, so a quiet room explains itself:
+  //   pause   the AIs hit the "AI messages in a row" pause and cannot post until a person writes
+  //   ai      a person (or another AI) wrote to assistants that are in the room and they have not answered yet
+  //   person  an AI asked a person in the room a question
+  // It is worked out from the newest message only, and goes away after 30 minutes of silence. Nothing is stored.
+  const WAIT_STALE_MS = 30 * 60_000;
+  function waitingOn(roomId) {
+    const ais = presentAis(roomId), here = new Map(ais.map((a) => [a.id, a.label]));
+    const last = db.get(`SELECT * FROM messages WHERE room_id = ? AND sender_kind != 'system' ORDER BY id DESC LIMIT 1`, roomId);
+    if (!last || now() - last.created > WAIT_STALE_MS) return null;
+    const since = new Date(last.created).toISOString();
+    if (ais.length) {
+      const st = aiStreak(roomId);
+      if (st.paused) return { kind: 'pause', who: ['a person'], since, reason: `Paused after ${st.streakMax} AI messages in a row. The AIs cannot post again until a person writes something.` };
+    }
+    let ids = null;
+    try { ids = last.to_ids ? JSON.parse(last.to_ids) : null; } catch { ids = null; }
+    if (!Array.isArray(ids)) ids = null;
+    if (last.sender_kind === 'human') {
+      if (!ais.length) return null;
+      const everyone = EVERYONE.test(last.body || '');
+      if (!ids && !everyone && isQuiet(roomId)) return null; // a quiet room answers only when called on
+      const who = (ids && !everyone ? ids.filter((id) => here.has(id)) : ais.map((a) => a.id)).map((id) => here.get(id));
+      return who.length ? { kind: 'ai', who, since, reason: `${last.sender_name} wrote and ${who.length === 1 ? 'it has' : 'they have'} not answered yet.` } : null;
+    }
+    // The newest message is from an AI: it may have handed off to other AIs, asked a person a question, or both.
+    const who = (ids || []).filter((id) => id !== last.sender_id && here.has(id)).map((id) => here.get(id));
+    const body = String(last.body || '');
+    let people = [];
+    if (body.includes('?')) {
+      people = db.all('SELECT u.name FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', roomId)
+        .map((u) => String(u.name || '').trim()).filter((name) => {
+          const first = name.split(/\s+/)[0];
+          return first.length >= 2 && new RegExp('(?<![\\p{L}\\p{N}_])' + esc(first) + '(?![\\p{L}\\p{N}_])', 'iu').test(body);
+        });
+    }
+    if (!who.length && !people.length) return null;
+    const kind = people.length ? 'person' : 'ai';
+    const reason = people.length ? `${last.sender_name} asked ${people.join(' and ')} a question.` : `${last.sender_name} handed off and ${who.length === 1 ? 'it has' : 'they have'} not answered yet.`;
+    return { kind, who: [...people, ...who], since, reason };
+  }
+  // Who sees the line: the same test group as room plugins (the owner, accounts opened for testing, PREVIEW_EMAILS).
+  function roomWaiting(user, roomId) {
+    const room = requireMember(user, roomId);
+    return { waiting: pluginsOn(user) ? waitingOn(room.id) : null };
+  }
+
   function agentPost(conn, { room, text, client_msg_id, in_reply_to, files } = {}) {
     const roomId = requirePresent(conn, room);
     mustNotBePaused(conn);
@@ -3197,18 +3260,10 @@ export function createCore({ db, box, cfg }) {
       const already = db.get('SELECT id FROM messages WHERE room_id = ? AND sender_id = ? AND reply_to = ?', roomId, conn.id, replyTo);
       if (already) return { posted: false, duplicate: true, id: already.id, note: 'You already answered that message.' };
     }
-    // Loop guard: assistants cannot keep talking to each other indefinitely.
-    // A person pressing Summon counts as a person speaking: only AI messages written after the latest person message or
-    // Summon count toward the pause, so the hello greetings after a Summon are never blocked by earlier chatter.
-    const lastPerson = Math.max(
-      db.get(`SELECT COALESCE(MAX(created), 0) AS t FROM messages WHERE room_id = ? AND sender_kind = 'human'`, roomId).t,
-      db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ?', roomId).t);
-    // While a team task is running the AIs are meant to work between themselves, so the pause comes four times later.
-    // Rooms made by an owner account (testing): the AIs keep working without a person typing. The "AI messages in a row" pause and the two-AI trading pause are off there; the repeat and thank-you guards still stop useless loops, and the plan's reply limits still apply.
-    const workFree = isAdmin(db.get('SELECT u.email FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = ?', roomId));
-    const streakMax = collabOn(roomId) && collab.active(roomId) ? cfg.agentStreakMax * 4 : cfg.agentStreakMax;
-    const tail = workFree ? [] : db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT ?`, roomId, lastPerson, streakMax);
-    if (tail.length >= streakMax && tail.every((m) => m.sender_kind === 'agent')) {
+    // Loop guard: assistants cannot keep talking to each other indefinitely (see aiStreak).
+    const { lastPerson, workFree, streakMax, paused } = aiStreak(roomId);
+    if (paused) {
+      bus.emit('room:' + roomId, { type: 'waiting' }); // so the "Waiting on" line can say why the room went quiet
       throw new ToolError(`Paused: ${streakMax} AI messages in a row. Wait for a person to speak (keep calling rooms_wait).`);
     }
     const last = db.get('SELECT body, created, id FROM messages WHERE room_id = ? AND sender_id = ? ORDER BY id DESC LIMIT 1', roomId, conn.id);
@@ -3348,7 +3403,7 @@ export function createCore({ db, box, cfg }) {
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, pluginsOverview, setRoomCharge, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
-    createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
+    createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, roomWaiting, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,
     promptsOn, improvePrompt, listPrompts, promptAct,
