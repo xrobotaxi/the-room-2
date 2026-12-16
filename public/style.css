@@ -634,6 +634,18 @@ body.appview.nocolors .dots i { background: currentColor; }
 .periodsw button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .testline { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--warn); color: var(--warn); font-size: .88rem; }
 .histnote { text-align: center; margin: 4px 0 12px; }
+/* "Waiting on": one line above the chat that says who the room is waiting for (test accounts first). */
+.waitbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 8px; padding: 7px 12px; border: 1px solid var(--line, rgba(128,128,128,.35)); border-radius: 10px; font-size: 14px; line-height: 1.35; }
+.waitbar[hidden] { display: none; }
+.waitbar .waitdot { width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; align-self: center; flex: none; }
+.waitbar.person .waitdot { background: #f59e0b; }
+.waitbar.pause { border-color: #dc2626; }
+.waitbar.pause .waitdot { background: #dc2626; }
+.waitbar .waitwho { font-weight: 600; }
+.waitbar .waitwhy { flex-basis: 100%; }
+.waitbar .waitdot { animation: waitpulse 1.6s ease-in-out infinite; }
+@keyframes waitpulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
 
 /* Owner-only Accounts page */
 .admintotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }

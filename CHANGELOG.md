@@ -6,6 +6,19 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.47
+
+"Waiting on" line, for the owner's test accounts only (the same group as room apps: the owner's accounts, accounts opened for testing, and PREVIEW_EMAILS). Nothing changes for anyone else.
+
+A line above the chat says who the room is waiting for, so a quiet room explains itself:
+
+- A person wrote and the AIs in the room have not answered: "Waiting on: Muse, Astra". Naming one AI waits on that one only.
+- An AI asked a person in the room a question: "Waiting on: Edward".
+- An AI handed off to another AI with an @mention: "Waiting on: Astra".
+- The AIs hit the "AI messages in a row" pause: "Paused. Waiting on: a person", with the reason and what ends it (a person writing anything). Rooms made by an owner account have had that pause off since beta.46, so this one shows only in other rooms.
+
+It is worked out from the newest message, updates as messages arrive, and goes away after 30 quiet minutes. Website only; the iPhone app is unchanged. Not yet looked at in a browser.
+
 ## 2.0.0-beta.46
 
 API Manus: a bring-your-own-key Manus card for the owner's test accounts only (`tester`, behind the Manus card as "API key, no memory"). Manus has no chat API, so each reply runs a Manus task (Manus API v2, agent profile lite by default, standard or max in the Model box), waits up to 4 minutes for its answer, and carries on the same task for follow-ups in that room. Each reply uses Manus credits. The card's page has the steps to make a key in Manus's settings. The existing Manus card (your own Manus through a custom connector) is unchanged. Not yet tried with a real key.

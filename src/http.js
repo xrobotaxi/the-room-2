@@ -519,6 +519,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('POST', 'rooms', '*', 'voice', 'handoff')) { await readJson(req); return send(res, 200, core.voiceHandoff(user, parts[1], cookie(req))); }
     if (is('GET', 'rooms', '*', 'around', '*')) return send(res, 200, safety.filterView(user, core.messagesAround(user, parts[1], parts[3]), isApp(req)));
     if (is('GET', 'rooms', '*')) return send(res, 200, safety.filterView(user, core.roomView(user, parts[1]), isApp(req)));
+    if (is('GET', 'rooms', '*', 'waiting')) return send(res, 200, core.roomWaiting(user, parts[1]));
     // Report, Block, the word filter and the AI permission (iPhone app only; every app account unless APP_SAFETY says otherwise, see safety.js).
     if (is('POST', 'rooms', '*', 'messages', '*', 'report')) return send(res, 200, safety.report(user, parts[1], parts[3], await readJson(req)));
     if (is('GET', 'blocks')) return send(res, 200, safety.listBlocks(user));
