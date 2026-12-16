@@ -250,9 +250,17 @@ export function createCore({ db, box, cfg }) {
   const trackFromPage = (user, name) => { if (user && /^plan_pick_(free|plus|pro)$/.test(String(name))) track(String(name), user.id); return { ok: true }; };
   const isAdmin = (user) => Boolean(user?.email) && (cfg.adminEmails || []).includes(String(user.email).toLowerCase());
   function requireAdmin(user) { if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); }
+  // The country an account last used the WEBSITE from, for the owner's Accounts page. It comes from the host's own country header:
+  // no address is stored and nothing is sent to another company. The iPhone app never records it (the caller checks).
+  function noteWebCountry(user, code) {
+    code = String(code || '').trim().toUpperCase();
+    if (!user?.id || !/^[A-Z]{2}$/.test(code) || code === 'XX') return;
+    const cur = db.get('SELECT web_country, web_country_at FROM users WHERE id = ?', user.id);
+    if (cur && (cur.web_country !== code || now() - (cur.web_country_at || 0) > 3600_000)) db.run('UPDATE users SET web_country = ?, web_country_at = ? WHERE id = ?', code, now(), user.id);
+  }
   function adminAccounts(user) {
     requireAdmin(user);
-    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.beta_themes, u.vip, u.sub_status, u.plan AS paid_plan, u.plan_period,
+    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.beta_themes, u.vip, u.sub_status, u.plan AS paid_plan, u.plan_period, u.web_country, u.web_country_at,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id AND m.role = 'owner') AS rooms_owned,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id) AS rooms_in,
         (SELECT COUNT(*) FROM connections c WHERE c.user_id = u.id) AS assistants,
@@ -267,7 +275,7 @@ export function createCore({ db, box, cfg }) {
     const siteUse = new Map(db.all('SELECT user_id, COALESCE(SUM(weight), 0) AS total, COALESCE(SUM(CASE WHEN at >= ? THEN weight ELSE 0 END), 0) AS month, MAX(at) AS last FROM supplied_replies GROUP BY user_id', monthStart).map((r) => [r.user_id, r]));
     const accounts = rows.map((r) => {
       const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status) && (r.paid_plan === 'plus' || r.paid_plan === 'pro') ? r.paid_plan : null;
-      return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null,
+      return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null, country: r.web_country || null, country_at: r.web_country_at ? new Date(r.web_country_at).toISOString() : null,
         sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais), beta_themes: Boolean(r.beta_themes), vip: Boolean(r.vip),
         paid: paid ? `${paid} ${r.plan_period || ''}`.trim() + (r.sub_status === 'trialing' ? ' (free month)' : r.sub_status === 'past_due' ? ' (payment failed)' : '') : null,
         rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, ais: aisOf.get(r.id) || [],
@@ -3402,7 +3410,7 @@ export function createCore({ db, box, cfg }) {
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
     signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
-    agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
+    agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
     voiceJoin, voiceLeave, voiceMute, voicePing, voiceSignal, voiceRing, voiceDecline, voiceHandoff, useCallPass,
