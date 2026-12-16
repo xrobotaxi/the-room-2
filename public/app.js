@@ -1032,7 +1032,7 @@ async function briefingDialog() {
 function newRoomDialog() {
   const err = h('p', { class: 'error', role: 'alert' });
   const name = h('input', { id: 'roomname', placeholder: 'For example: Design studio', required: true, maxlength: 80 });
-  const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { dialog.close(); planDialog(); } }, 'See plans');
+  const up = h('button', { type: 'button', class: 'primary', hidden: true, onclick: () => { toPlan(); } }, 'See plans');
   dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     try { const { room } = await post('/api/rooms', { name: name.value }); dialog.close(); go('/room/' + room.id); neonBanner('ROOM CREATED', room.name); if (/^\s*xxx\s*$/i.test(room.name)) unlock('triple_x'); nameTrophies(room.name); }
@@ -1171,7 +1171,7 @@ function futureToggle() {
     if (!isPro()) {
       dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future mode comes with Pro'),
         h('p', { class: 'muted' }, 'A Pro look for 2Bot2: a blue logo, stars drifting behind your chat, and a few things you have to see for yourself.'),
-        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { toPlan(); } }, 'Upgrade'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
       if (!dialog.open) dialog.showModal();
       return;
     }
@@ -2195,7 +2195,7 @@ function unlock(id) {
 function trophiesDialog() {
   if (!isPro() && !Object.keys(state.user.trophies || {}).length) { dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Trophies'), h('p', {}, 'Trophies are earned in a Pro member\'s room. Ask a Pro member to invite you, show their theme, and look around.'),
     h('p', { class: 'muted small' }, `Every theme has its own: ${Object.keys(TROPHY_THEMES).filter(trophyVisible).map((k) => TROPHY_THEMES[k]).join(', ')}. Some are hidden.`),
-    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { toPlan(); } }, 'See plans'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Close')))); if (!dialog.open) dialog.showModal(); return; }
   const mine = state.user.trophies || {}, got = TV().filter((t) => mine[t.id]).length;
   if (state.user?.look) { // the trophy case: earned ones as medals on a shelf, then what is left to earn
     const all = TV(), won = all.filter((t) => mine[t.id]).sort((x, y) => new Date(mine[y.id]) - new Date(mine[x.id]));
@@ -2975,7 +2975,7 @@ function setPack(name) {
 const pref = (k) => (k === 'collab' ? state.user?.prefs?.collab === true : state.user?.prefs?.[k] !== false); // Super Collab is the one switch that starts off
 function upsell(what, kind = 'tool') {
   dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Part of Pro'), h('p', {}, `${what} is a Pro ${kind}.`), kind === 'theme' ? h('p', { class: 'muted small' }, 'You can still see any theme inside a Pro member\'s room.') : null,
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: () => { toPlan(); } }, 'See plans'), h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'Not now'))));
   if (!dialog.open) dialog.showModal();
 }
 // The task list is on every plan (its row is marked free); the rest are Pro tools.
@@ -3031,7 +3031,7 @@ function settingsDialog() {
   dialog.replaceChildren(h('div', { class: 'dlg stack setpage' },
     h('div', { class: 'row spread setpagehead' }, h('div', { class: 'stack' }, h('h2', {}, 'Settings'), h('p', { class: 'muted' }, pro ? 'Turn tools on or off. Your choices follow your account.' : 'Turn tools on or off. The ones marked Pro come with the Pro plan.')), tally),
     h('div', { class: 'setgrid' }, cards),
-    h('div', { class: 'row' }, pro ? null : h('button', { type: 'button', class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'See plans'),
+    h('div', { class: 'row' }, pro ? null : h('button', { type: 'button', class: 'primary', onclick: () => { toPlan(); } }, 'See plans'),
       h('button', { type: 'button', onclick: () => { dialog.close(); if (changed) route(); } }, 'Done'))));
   if (!dialog.open) dialog.showModal();
 }
@@ -3619,6 +3619,8 @@ dialog.addEventListener('close', () => { if (railSwitching > 0) { railSwitching-
 dialog.showModal = function () { if (!this.classList.contains('aspage')) return HTMLDialogElement.prototype.showModal.call(this); this.show(); this.scrollTop = 0; document.activeElement?.blur?.(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.open && dialog.classList.contains('aspage')) dialog.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
+// 'See plans' inside a page or box: close it and open Plan. As a page, that close must not undo the Plan page that is opening.
+function toPlan(note = '') { if (dialog.open && dialog.classList.contains('aspage')) railSwitching++; dialog.close(); return planDialog(note); }
 const PAID_NOTE = 'Connected apps, the Inbox and Smart Roles come with Plus and Pro.';
 function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); }
 function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? appsPageKey : location.pathname === '/admin' ? 'admin' : 'home'))); }
@@ -4751,7 +4753,7 @@ async function renderRoom(roomId, rooms, notice) {
         h('p', { class: 'muted' }, 'Included with Pro, no API key needed. With Pro you check the ones you want, then summon them into any room.'),
         h('div', { class: 'stack proais' }, [['ChatGPT', 'openai'], ['Claude', 'anthropic'], ['Gemini', 'google'], ['Grok', 'xai']].map(([n, v]) =>
           h('div', { class: 'proai' }, lockIcon(), avatar(n, 'ai', v), h('span', { class: 'grow' }, n)))),
-        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { dialog.close(); planDialog(); } }, 'Upgrade to Pro'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { toPlan(); } }, 'Upgrade to Pro'), h('button', { onclick: () => dialog.close() }, 'Not now'))));
       if (!dialog.open) dialog.showModal();
       return;
     }
