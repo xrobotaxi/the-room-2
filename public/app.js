@@ -3396,6 +3396,7 @@ async function renderAdmin() {
   const err = h('p', { class: 'error', role: 'alert' });
   const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading...'));
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never');
+  const countryName = (code) => { try { return new Intl.DisplayNames(undefined, { type: 'region' }).of(code) || code; } catch { return code; } };
   // The boxes along the top are also filters: click one to show only those accounts, click it again (or Accounts) for everyone.
   let filter = 'all';
   const WEEK = 7 * 86400_000;
@@ -3421,6 +3422,7 @@ async function renderAdmin() {
             h('strong', { class: 'grow' }, a.name, a.admin ? h('span', { class: 'plannow' }, 'Owner') : null), h('span', { class: 'planbadge' }, PLAN_NAMES[a.plan] || 'Free')),
           h('div', { class: 'muted small' }, a.email),
           h('div', { class: 'small' }, `Signed up ${day(a.created)} with ${a.sign_in} · last active ${day(a.last_active)}`),
+          h('div', { class: 'small' }, a.country ? `Website last used from: ${countryName(a.country)} (${day(a.country_at)})` : 'Website country: not seen yet'),
           h('div', { class: 'small' }, `${a.rooms_owned} room${a.rooms_owned === 1 ? '' : 's'} of their own, in ${a.rooms_in} · ${a.assistants} AI assistant${a.assistants === 1 ? '' : 's'} · ${a.invites} friend${a.invites === 1 ? '' : 's'} invited`),
           h('div', { class: 'small' }, a.paid ? `Pays for: ${a.paid}` : 'Pays for: nothing'),
           (() => { const live = (a.ais || []).filter((x) => x.state === 'set up'), n = (k) => live.filter((x) => x.runs_on === k).length, rest = (a.ais || []).length - live.length;

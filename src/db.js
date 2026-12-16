@@ -209,6 +209,8 @@ export function openDb(dataDir) {
   addCol('presence', 'notes_seen', 'INTEGER');
   addCol('users', 'trophies', 'TEXT'); // Neon Coast achievements: JSON {id: unlocked-at}
   addCol('users', 'prefs', 'TEXT'); // Pro tool switches (Settings), as JSON
+  addCol('users', 'web_country', 'TEXT'); // two-letter country the account last used the website from (never recorded from the iPhone app)
+  addCol('users', 'web_country_at', 'INTEGER');
   // Pro tools: a to-do list for each room, and hand-offs (assistants passing work along in order).
   db.exec(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, text TEXT NOT NULL, owner TEXT, done INTEGER NOT NULL DEFAULT 0, by_name TEXT, created INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS tasks_room ON tasks (room_id, created);
