@@ -2235,6 +2235,35 @@ export function createCore({ db, box, cfg }) {
     return { name: st.theme, by: db.get('SELECT name FROM users WHERE id = ?', ownerId)?.name || 'The owner' };
   }
 
+  // The "Waiting on" line at the top of the room (owner accounts only for now): who the room is waiting for, or why it is paused.
+  function roomStatus(user, room) {
+    if (!isAdmin(user)) return null;
+    const mine = [];
+    if (room.role === 'owner') {
+      const n = db.get(`SELECT COUNT(*) AS n FROM plugin_actions WHERE room_id = ? AND status = 'pending'`, room.id).n;
+      if (n) mine.push(`${n} app request${n === 1 ? '' : 's'} from the AIs need${n === 1 ? 's' : ''} your OK`);
+    }
+    try { if (sharp.awaiting(room.id, user.id)) mine.push('the AI is waiting for your answers'); } catch { /* sharpen is optional */ }
+    if (mine.length) return { kind: 'you', text: `Waiting on you: ${mine.join('; ')}.` };
+    const busy = [];
+    for (const [key, a] of activity) {
+      if (!key.startsWith(room.id + '|') || a.what !== 'replying' || Date.now() - a.at > 90_000) continue;
+      const c = db.get('SELECT label FROM connections WHERE id = ?', key.slice(room.id.length + 1));
+      if (c) busy.push(c.label);
+    }
+    if (busy.length) return { kind: 'ai', text: `Waiting on: ${busy.slice(0, 3).join(', ')}${busy.length > 3 ? ` and ${busy.length - 3} more` : ''} to reply.` };
+    const ownerEmail = db.get('SELECT u.email FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = ?', room.id);
+    const max = collabOn(room.id) && collab.active(room.id) ? cfg.agentStreakMax * 4 : cfg.agentStreakMax;
+    if (!isAdmin(ownerEmail)) {
+      const lastPerson = Math.max(
+        db.get(`SELECT COALESCE(MAX(created), 0) AS t FROM messages WHERE room_id = ? AND sender_kind = 'human'`, room.id).t,
+        db.get('SELECT COALESCE(MAX(created), 0) AS t FROM invitations WHERE room_id = ?', room.id).t);
+      const tail = db.all(`SELECT sender_kind FROM messages WHERE room_id = ? AND sender_kind != 'system' AND created > ? ORDER BY id DESC LIMIT ?`, room.id, lastPerson, max);
+      if (tail.length >= max && tail.every((m) => m.sender_kind === 'agent')) return { kind: 'paused', text: `Paused: ${max} AI messages in a row with no person writing. Send any message and they keep going.` };
+    }
+    return null;
+  }
+
   function roomView(user, roomId) {
     const room = requireMember(user, roomId);
     const members = db.all('SELECT u.id, u.name, u.avatar_v, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY m.joined', room.id);
@@ -2255,7 +2284,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, status: roomStatus(user, room), theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------

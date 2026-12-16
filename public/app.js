@@ -5360,6 +5360,9 @@ async function renderRoom(roomId, rooms, notice) {
     h('span', {}, h('b', {}, 'Sharpen my idea'), h('span', { class: 'muted' }, '  The AI asks you a few questions first, so the answer fits what you want.')));
   // What the room is waiting on from this person, shown just above the message box: answers to the AI's questions, or a team plan to confirm.
   const needSlot = h('div', { class: 'needbar', role: 'status' });
+  // The line under the room title: who the room is waiting on, or why it is paused (owner accounts for now; the server sends it only to them).
+  const waitSlot = h('div', { class: 'waitbar', role: 'status', 'aria-live': 'polite' });
+  const drawWait = () => { const st = view.room.status; waitSlot.className = 'waitbar' + (st ? ' ' + st.kind : ''); waitSlot.textContent = st ? st.text : ''; };
   let pluginPending = []; // app requests from AIs waiting for this person's OK (filled by loadPlugins)
   const drawNeeds = () => {
     const rows = [], sh = view.room.sharpen;
@@ -5555,6 +5558,7 @@ async function renderRoom(roomId, rooms, notice) {
     neonMap(view);
     drawOpts();
     drawNeeds();
+    drawWait();
     // Calling (owner test rooms with other people in them): your own logo calls everyone, someone else's calls just them.
     const vv = view.room.voice, canCall = Boolean(vv) && view.members.length > 1;
     const liveRings = () => { if (!vv?.rings) return []; const age = Date.now() - (vv.ringsAt || Date.now()); return vv.rings.filter((r) => r.ms - age > 0); };
@@ -5677,6 +5681,7 @@ async function renderRoom(roomId, rooms, notice) {
           state.user?.plugins ? h('button', { type: 'button', class: 'quiet workbtn', onclick: () => workDialog('options') }, 'Room options') : null),
         taglineEl, hud, heatEl),
       themeSlot,
+      waitSlot,
       list,
       needSlot,
       h('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); sendMessage(); } }, picker, stagedTray, plusWrap, box, mic, h('button', { class: 'send', type: 'submit', 'aria-label': 'Send' }, sendIcon())), promptBar, quietSlot, dimBar),

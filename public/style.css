@@ -2998,3 +2998,9 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .anpage h4 { margin: 6px 0 0; font-size: .9rem; color: var(--muted); font-weight: 600; }
 
 .acctais summary { cursor: pointer; padding: 4px 0; } .acctais > div { padding: 3px 0 3px 12px; color: var(--muted); } .acctais > div strong { color: var(--ink); font-weight: 600; }
+
+/* The "Waiting on" line under the room title. */
+.waitbar { position: relative; z-index: 1; padding: 6px 20px; font-size: .88rem; border-bottom: 1px solid var(--line); background: var(--card); }
+.waitbar:empty { display: none; }
+.waitbar.you { font-weight: 600; }
+.waitbar.paused { font-weight: 600; }

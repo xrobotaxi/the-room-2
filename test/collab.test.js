@@ -415,3 +415,17 @@ test('rooms made by an owner account: AIs keep working past the "AI messages in 
     }
   } finally { app.cfg.adminEmails = was; }
 });
+
+test('the "Waiting on" line is sent to owner accounts only, and is empty when nothing is pending', async () => {
+  const owner = await newPerson('StatusOwner', 'plus'), other = await newPerson('StatusNormal', 'plus');
+  const was = app.cfg.adminEmails; app.cfg.adminEmails = [owner.me.email];
+  try {
+    const room = (await owner.post('/api/rooms', { name: 'Status' })).body.room;
+    assert.equal((await owner.get(`/api/rooms/${room.id}`)).body.room.status, null, 'quiet room: no line');
+    const room2 = (await other.post('/api/rooms', { name: 'Status 2' })).body.room;
+    const a = await seat(other, room2, 'claude', 'Alpha'), b = await seat(other, room2, 'other', 'Beta');
+    await other.post(`/api/rooms/${room2.id}/messages`, { text: 'Work through the plan.' });
+    for (let i = 0; i < 6; i++) await (i % 2 ? b : a).tool('rooms_post', { room: room2.id, text: `Step ${i + 1}: a new point about part ${i + 1} of the plan.` });
+    assert.equal((await other.get(`/api/rooms/${room2.id}`)).body.room.status, null, 'a normal account is not sent the line yet');
+  } finally { app.cfg.adminEmails = was; }
+});
