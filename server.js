@@ -15,6 +15,8 @@ const app = createApp({
   // Render sets RENDER_EXTERNAL_URL for web services; PUBLIC_URL overrides it (custom domain).
   publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${port}`,
   masterKey: process.env.ROOMS_MASTER_KEY,
+  verifyEmail: process.env.VERIFY_EMAIL !== '0', // new password sign-ups confirm their email before they can post; VERIFY_EMAIL=0 switches it off
+  signupsPerHour: Number(process.env.SIGNUPS_PER_HOUR) || 10, // new accounts per address per hour
   siteName: process.env.SITE_NAME || '2Bot2', // the name shown on the OAuth sign-in screen; change it here when the name is final
 });
 

@@ -270,6 +270,15 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] || '').trim() || req.socket.remoteAddress || 'unknown';
   // Sign-in, sign-up and password-reset attempts per address: slows password guessing and account spam.
   const authHits = new Map(); // address -> { count, windowStart }
+  // New accounts per address per hour (set in server.js): slows mass sign-ups, and the verification emails they would send.
+  const signupHits = new Map();
+  const signupLimited = (req) => {
+    if (!cfg.signupsPerHour) return false;
+    const ip = clientIp(req), t = Date.now(); if (signupHits.size > 20000) signupHits.clear();
+    const hit = signupHits.get(ip);
+    if (!hit || t - hit.windowStart > 3600_000) { signupHits.set(ip, { count: 1, windowStart: t }); return false; }
+    return ++hit.count > cfg.signupsPerHour;
+  };
   const authLimited = (req) => {
     const ip = clientIp(req), t = Date.now();
     if (authHits.size > 20000) authHits.clear();
@@ -335,11 +344,13 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
+    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
     }
+    if (is('POST', 'signup') && signupLimited(req)) throw new AppError(429, 'slow_down', 'Too many new accounts from this connection. Try again in an hour.');
+    if (is('POST', 'verify')) { if (authLimited(req)) throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.'); return send(res, 200, core.verifyEmail(await readJson(req))); }
     if (is('POST', 'signup') || is('POST', 'login')) {
       const body = await readJson(req);
       const { token, user } = parts[0] === 'signup' ? await core.signup(body) : await core.login(body);
@@ -378,6 +389,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('GET', 'oauth', 'request')) return send(res, 200, oauth.authPage(Object.fromEntries(url.searchParams)));
     const user = core.userFromSession(cookie(req));
     if (is('POST', 'plan')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.choosePlan(user, (await readJson(req)).plan)); }
+    if (is('POST', 'verify', 'resend')) { if (!user) throw new AppError(401, 'signed_out', 'Sign in first.'); return send(res, 200, core.resendVerification(user)); }
     if (is('GET', 'me')) { if (user && !isApp(req)) core.noteWebCountry(user, req.headers['cf-ipcountry']); return send(res, 200, { user: meView(user) }); }
     if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
     if (is('POST', 'admin', 'accounts', '*', 'vip')) return send(res, 200, core.setVip(user, parts[2], Boolean((await readJson(req)).on)));
@@ -695,7 +707,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       }
       // The single-page app: the home page is public; rooms, invites and password reset are private and kept out of search.
       if (p === '/') return serveStatic(res, 'index.html');
-      if (p === '/reset' || /^\/(room|join)\/[\w-]+$/.test(p)) return serveStatic(res, 'index.html', { noindex: true });
+      if (p === '/reset' || p === '/verify' || /^\/(room|join)\/[\w-]+$/.test(p)) return serveStatic(res, 'index.html', { noindex: true });
       // Anything else is not a page: answer "not found" (the app still loads, so a mistyped address lands on your rooms).
       return serveStatic(res, 'index.html', { status: 404, noindex: true });
     } catch (e) {

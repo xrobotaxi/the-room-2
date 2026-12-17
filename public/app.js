@@ -207,6 +207,7 @@ async function route() {
   document.querySelector('.minimap')?.remove();
   if (dialog.open) dialog.close();
   const path = location.pathname;
+  if (path === '/verify') return renderVerify();
   if (path === '/reset') return renderReset();
   if (path === '/oauth/authorize') return renderAuthorize();
   const known = path === '/' || path === '/admin' || /^\/(room|join)\/[\w-]+$/.test(path);
@@ -346,6 +347,24 @@ function openForgot(prefill = '') {
   email.focus();
 }
 
+// The emailed link is /verify#t=TOKEN: confirm the address, then carry on to the site.
+async function renderVerify() {
+  const m = /[#&]t=([\w-]+)/.exec(location.hash); history.replaceState(null, '', '/verify');
+  const msg = h('p', { role: 'status' }, 'Confirming your email…'), go = h('a', { class: 'btn primary', href: '/' }, 'Continue to 2Bot2');
+  document.getElementById('app').replaceChildren(h('main', { class: 'stack verifypage' }, h('h1', {}, 'Confirm your email'), msg, go));
+  try { await post('/api/verify', { token: m ? m[1] : '' }); msg.textContent = 'Your email is confirmed. You can use everything now.'; if (state.user) state.user.verify_needed = false; }
+  catch (ex) { msg.textContent = ex.message || 'That link did not work.'; }
+}
+// A bar across the bottom while a new account has not confirmed its email.
+let verifyBar = null;
+function ensureVerifyBar() {
+  if (!state.user?.verify_needed) { verifyBar?.remove(); verifyBar = null; return; }
+  if (verifyBar?.isConnected) return;
+  const note = h('span', { role: 'status' }, `Confirm your email to start: we sent a link to ${state.user.email}.`);
+  const again = h('button', { type: 'button', class: 'small', onclick: async () => { again.disabled = true; try { await post('/api/verify/resend'); note.textContent = `Sent again to ${state.user.email}. Check your spam folder too.`; } catch (ex) { note.textContent = ex.message; } setTimeout(() => { again.disabled = false; }, 5000); } }, 'Send it again');
+  const done = h('button', { type: 'button', class: 'small quiet', onclick: async () => { try { state.user = (await api('GET', '/api/me')).user; } catch {} ensureVerifyBar(); if (state.user?.verify_needed) note.textContent = 'Not confirmed yet. Open the link in the email first.'; } }, 'I confirmed it');
+  verifyBar = h('div', { class: 'verifybar' }, note, again, done); document.body.append(verifyBar);
+}
 // The emailed link is /reset#t=TOKEN. The token is kept in the address fragment so it never reaches server logs,
 // and is removed from the address bar as soon as the page has read it.
 function renderReset() {
@@ -3646,6 +3665,7 @@ function closeAppsPage() { appsPageEl?.remove(); appsPageEl = null; railMark(); 
 function railMark() { railEl?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.key === (appsPageEl ? appsPageKey : location.pathname === '/admin' ? 'admin' : 'home'))); }
 function dropRail() { railEl?.remove(); railEl = null; closeAppsPage(); document.body.classList.remove('railui'); document.body.style.removeProperty('--railtop'); }
 function ensureRail() {
+  ensureVerifyBar();
   if (!state.user?.look) return dropRail();
   if (railEl?.isConnected) { railMark(); return setTimeout(railTop, 0); }
   const item = (key, label, onclick) => { const b = h('button', { type: 'button', class: 'railbtn', title: label, 'aria-label': label, 'data-key': key, onclick: () => { if (key !== 'apps' && key !== 'ais') closeAppsPage(); const page = !['home', 'apps', 'ais', 'admin'].includes(key); if (dialog.open) { if (page) railSwitching++; dialog.close(); } dialog.classList.toggle('aspage', !['home', 'apps', 'ais', 'admin'].includes(key)); onclick(); if (dialog.classList.contains('aspage')) { railEl?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); dialog.scrollTop = 0; } } });

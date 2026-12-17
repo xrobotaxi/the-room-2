@@ -49,6 +49,8 @@ export function createApp(options = {}) {
     taskMaxMs: options.taskMaxMs ?? 8 * 60 * 60_000, // safety ceiling for "until the task is completed"
     warnMs: options.warnMs ?? 2 * 60_000,            // "room closes soon" notice this long before the end
     resetTtlMs: options.resetTtlMs ?? 60 * 60_000,   // a reset link works for this long
+    // Email verification for password sign-ups, and a per-address cap on new accounts. Both are switched on in server.js (off by default here).
+    verifyEmail: Boolean(options.verifyEmail), signupsPerHour: options.signupsPerHour ?? null,
     resetPerHour: options.resetPerHour ?? 3,         // reset emails per account per hour
     mail: options.mail === undefined ? createMailer() : options.mail, // async ({ to, subject, text }) or null
     retryDelaysMs: options.retryDelaysMs ?? [500, 2000],
