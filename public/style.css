@@ -3009,3 +3009,9 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .guardbox { display: grid; gap: 10px; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
 .guardta { width: 100%; min-height: 120px; resize: vertical; font: inherit; }
 .guardtext { white-space: pre-wrap; }
+
+/* Confirm-your-email bar for new accounts */
+.verifybar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; padding: 10px 16px; background: #0b3d91; color: #fff; font-size: 14px; }
+.verifybar button { background: #fff; color: #0b3d91; border: 0; }
+.verifybar button.quiet { background: transparent; color: #fff; text-decoration: underline; }
+.verifypage { max-width: 480px; margin: 80px auto; padding: 0 20px; }

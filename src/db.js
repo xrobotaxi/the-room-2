@@ -209,6 +209,8 @@ export function openDb(dataDir) {
   addCol('presence', 'notes_seen', 'INTEGER');
   addCol('users', 'trophies', 'TEXT'); // Neon Coast achievements: JSON {id: unlocked-at}
   addCol('users', 'prefs', 'TEXT'); // Pro tool switches (Settings), as JSON
+  addCol('users', 'email_unverified', 'INTEGER'); // 1 = signed up with a password and has not opened the emailed link yet
+  db.exec('CREATE TABLE IF NOT EXISTS email_verifications (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL)');
   addCol('users', 'web_country', 'TEXT'); // two-letter country the account last used the website from (never recorded from the iPhone app)
   addCol('users', 'web_country_at', 'INTEGER');
   // Pro tools: a to-do list for each room, and hand-offs (assistants passing work along in order).

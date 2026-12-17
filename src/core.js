@@ -88,7 +88,48 @@ export function createCore({ db, box, cfg }) {
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
     const id = rid('u_');
     db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked, pw_set) VALUES (?, ?, ?, ?, ?, ?, 0, 1)', id, email, name, await hashPassword(String(password)), now(), 'free');
+    if (verifyOn()) { db.run('UPDATE users SET email_unverified = 1 WHERE id = ?', id); sendVerification(id); }
     return newSession(id);
+  }
+
+  // ---- email verification (password sign-ups) ----
+  // A new account can sign in and look around, but cannot make rooms, post, upload, join by link or connect an AI until the emailed link is opened.
+  // Google and Apple sign-ins are already verified. Without a mailer, or with VERIFY_EMAIL=0, nothing is asked.
+  const VERIFY_TTL = 24 * 3600_000;
+  const verifyOn = () => Boolean(cfg.verifyEmail && cfg.mail);
+  const verifyNeeded = (user) => Boolean(user?.id && verifyOn() && db.get('SELECT email_unverified FROM users WHERE id = ?', user.id)?.email_unverified);
+  const requireVerified = (user) => { if (verifyNeeded(user)) throw new AppError(403, 'verify_email', `Confirm your email first. Open the link we sent to ${user.email}, or ask for a new one on 2bot2.com.`); };
+  function sendVerification(userId) {
+    const row = db.get('SELECT id, email, name FROM users WHERE id = ?', userId);
+    if (!row || !verifyOn()) return false;
+    if (db.get('SELECT COUNT(*) AS n FROM email_verifications WHERE user_id = ? AND created > ?', row.id, now() - 3600_000).n >= 3) return false;
+    db.run('DELETE FROM email_verifications WHERE user_id = ? AND expires < ?', row.id, now());
+    const token = rid('', 32);
+    db.run('INSERT INTO email_verifications (token_hash, user_id, created, expires) VALUES (?, ?, ?, ?)', sha(token), row.id, now(), now() + VERIFY_TTL);
+    Promise.resolve().then(() => cfg.mail({ to: row.email, subject: 'Confirm your email for 2Bot2',
+      text: `Hi ${row.name},\n\nTo finish setting up your 2Bot2 account, open this link within 24 hours:\n\n${cfg.publicUrl}/verify#t=${token}\n\nIf you did not sign up for 2Bot2, ignore this email and nothing happens.\n` }))
+      .catch((e) => console.error('verification email failed:', e.message));
+    return true;
+  }
+  function resendVerification(user) {
+    if (!verifyNeeded(user)) return { ok: true, needed: false };
+    if (!sendVerification(user.id)) throw new AppError(429, 'slow_down', 'We already sent a few emails. Check your spam folder, or try again in an hour.');
+    return { ok: true, needed: true };
+  }
+  function verifyEmail({ token } = {}) {
+    const bad = new AppError(400, 'bad_link', 'That link is not valid or has expired. Sign in and ask for a new one.');
+    const r = db.get('SELECT user_id, expires FROM email_verifications WHERE token_hash = ?', sha(String(token || '')));
+    if (!r || r.expires < now()) throw bad;
+    db.run('UPDATE users SET email_unverified = NULL WHERE id = ?', r.user_id);
+    db.run('DELETE FROM email_verifications WHERE user_id = ?', r.user_id);
+    return { ok: true };
+  }
+  // Google or Apple vouches for the address of an account that never confirmed it: the account goes to that person.
+  // Whoever typed the password before them is locked out (new random password, signed out everywhere).
+  async function claimVerified(userId) {
+    if (!db.get('SELECT email_unverified FROM users WHERE id = ?', userId)?.email_unverified) return;
+    db.run('UPDATE users SET email_unverified = NULL, pass_hash = ?, pw_set = 0 WHERE id = ?', await hashPassword(rid('', 32)), userId);
+    db.run('DELETE FROM sessions WHERE user_id = ?', userId); db.run('DELETE FROM email_verifications WHERE user_id = ?', userId);
   }
 
   // Choosing a plan. Only Free can be chosen until paid plans open; nothing is ever charged here.
@@ -104,7 +145,7 @@ export function createCore({ db, box, cfg }) {
   async function googleSignIn({ email, name } = {}) {
     email = String(email || '').trim().toLowerCase();
     const row = db.get('SELECT id FROM users WHERE email = ?', email);
-    if (row) return newSession(row.id);
+    if (row) { await claimVerified(row.id); return newSession(row.id); }
     const id = rid('u_');
     const shown = (String(name || '').trim() || email.split('@')[0]).slice(0, 60);
     db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked, pw_set) VALUES (?, ?, ?, ?, ?, ?, 0, 0)', id, email, shown, await hashPassword(rid('', 32)), now(), 'free');
@@ -120,7 +161,7 @@ export function createCore({ db, box, cfg }) {
     if (bySub) return newSession(bySub.id);
     if (!email) throw new AppError(400, 'bad_apple', 'Apple did not share an email address.');
     const row = db.get('SELECT id, apple_sub FROM users WHERE email = ?', email);
-    if (row) { if (!row.apple_sub) db.run('UPDATE users SET apple_sub = ? WHERE id = ?', sub, row.id); return newSession(row.id); }
+    if (row) { await claimVerified(row.id); if (!row.apple_sub) db.run('UPDATE users SET apple_sub = ? WHERE id = ?', sub, row.id); return newSession(row.id); }
     const id = rid('u_');
     const shown = (String(name || '').trim() || 'Apple user').slice(0, 60);
     db.run('INSERT INTO users (id, email, name, pass_hash, created, plan, plan_picked, pw_set, apple_sub) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)', id, email, shown, await hashPassword(rid('', 32)), now(), 'free', sub);
@@ -177,7 +218,7 @@ export function createCore({ db, box, cfg }) {
     // Burn the token first so two requests cannot both use it.
     if (!db.run('DELETE FROM password_resets WHERE token_hash = ?', sha(token)).changes) throw bad;
     const hash = await hashPassword(String(password));
-    db.run('UPDATE users SET pass_hash = ?, pw_set = 1 WHERE id = ?', hash, r.user_id);
+    db.run('UPDATE users SET pass_hash = ?, pw_set = 1, email_unverified = NULL WHERE id = ?', hash, r.user_id); // the reset link came by email, so the address is confirmed
     db.run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
     db.run('DELETE FROM sessions WHERE user_id = ?', r.user_id); // sign out everywhere
     const u = db.get('SELECT email FROM users WHERE id = ?', r.user_id);
@@ -331,6 +372,7 @@ export function createCore({ db, box, cfg }) {
   const UPGRADE = 'Open Plan in your account menu to upgrade to Plus.';
 
   function createRoom(user, name) {
+    requireVerified(user);
     name = String(name || '').trim().slice(0, 80);
     if (!name) throw new AppError(400, 'bad_name', 'Give the room a name.');
     if (onFree(user.id) && db.get("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role = 'owner'", user.id).n >= FREE.rooms) {
@@ -376,6 +418,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   function joinByCode(user, code) {
+    requireVerified(user);
     const link = db.get('SELECT room_id, expires FROM room_invite_links WHERE code_hash = ?', sha(String(code || '')));
     if (!link || link.expires < now()) throw new AppError(404, 'bad_invite', 'That invite link is not valid any more.');
     const ownerId = db.get('SELECT owner_id FROM rooms WHERE id = ?', link.room_id)?.owner_id;
@@ -1537,6 +1580,7 @@ export function createCore({ db, box, cfg }) {
   // browser (web pages, scripts, SVG) is stored as a plain download, never shown inline.
   const BLOCKED_EXT = /\.(exe|bat|cmd|com|scr|msi|dll|ps1|vbs|js|mjs|sh|jar|apk|html?|svg|xhtml)$/i;
   function addFile(user, roomId, { name, mime, data, caption } = {}) {
+    requireVerified(user);
     const room = requireMember(user, roomId);
     if (!data || !data.length) throw new AppError(400, 'empty_file', 'That file is empty.');
     if (data.length > MAX_FILE) throw new AppError(413, 'file_too_large', 'Files can be 30 MB at most.');
@@ -1575,6 +1619,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   function postAsHuman(user, roomId, { text, client_msg_id, sharpen } = {}) {
+    requireVerified(user);
     const room = requireMember(user, roomId);
     const base = { roomId: room.id, kind: 'human', senderId: user.id, senderName: user.name, body: text, clientMsgId: client_msg_id };
     // Sharpen my idea. The room is waiting for this person's answers: this message is the answers (or "just answer it"), and then the AIs answer.
@@ -1608,6 +1653,7 @@ export function createCore({ db, box, cfg }) {
   // How many assistants an account can have: 20, or 25 on the owner's own accounts (ADMIN_EMAILS).
   const aiLimit = (user) => (isAdmin(user) ? 25 : 20);
   function createConnection(user, { provider, label } = {}) {
+    requireVerified(user);
     const p = PROVIDERS[provider];
     if (!p) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.');
     if (p.api && !apiEnabled(user)) throw new AppError(403, 'api_off', 'API-key assistants are not turned on for this account yet.');
@@ -3409,7 +3455,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
