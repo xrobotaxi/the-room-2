@@ -6,6 +6,16 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.48
+
+Everything here is on the owner's and testing accounts only. Other accounts see no change.
+
+- Team Research (Work board, AI team tasks): a team task can require a source for every claim. Each part reports its claims on SOURCE lines, only the assigned checker can approve, and the checker has to record a finding for each claim (supported, disputed or unconfirmed) first. Claims, sources and findings show on the task, with a Recheck button that sends one claim to a different AI. The evidence is stored apart from the task result.
+- Smart Roles scoring for research work follows the checked claims, not the approval. With Smart Roles on, every free AI is ranked before a part is offered.
+- Icon-only buttons show a label on hover and keyboard focus, and have names for screen readers. Contrast fixes for your own messages on the dark page and for green, amber and name colors on the light page.
+- Work board filters and sorting (owner, status, due date).
+- Future theme: no motion pop-up; a Motion switch under Future on the Themes page; Future turns on from every page.
+
 ## 2.0.0-beta.47
 
 Private summon pilot. The two-account server allowlist SUMMON_PILOT_EMAILS enables a device-local team per room, room-specific ChatGPT setup and opt-in Claude Chat standby for one invitation in compatible clients. Unset the list to disable. Existing invitation paths remain available.
