@@ -4847,6 +4847,106 @@ async function renderRoom(roomId, rooms, notice) {
   const dismissOne = (a) => post(`/api/rooms/${roomId}/dismiss`, { connection_id: a.id });
   const leaveChooser = (fn) => () => { chooserOpen = false; fn(); };
 
+  // Only the authenticated pilot account gets a picker or reads this room's selection.
+  const pilot = state.user?.summonPilot === true ? summonTeamUI() : null;
+  function summonTeamUI() {
+    const owner = state.user.id;
+    const active = () => state.user?.summonPilot === true && state.user.id === owner && state.room?.id === roomId;
+    const key = 'summon-team-v1/' + owner + '/' + roomId;
+    const team = new Set();
+    const notice = h('p', { class: 'small muted', role: 'status' });
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || '[]');
+      if (Array.isArray(saved)) for (const id of saved) if (typeof id === 'string') team.add(id);
+    } catch { /* local storage can be unavailable */ }
+    const eligible = (a) => a.connected && !a.api?.locked && !a.controls?.paused;
+    const armed = (a) => a.standby_enabled === true && Date.parse(a.standby_until) > Date.now();
+    function teamPicker(a) {
+      if (!eligible(a) && !team.has(a.id)) return null;
+      return h('label', { class: 'row small' },
+        h('input', { type: 'checkbox', checked: team.has(a.id), 'aria-label': 'Include ' + a.label + ' in my team',
+          onchange: (e) => {
+            if (!active()) return;
+            if (e.target.checked) team.add(a.id); else team.delete(a.id);
+            try {
+              localStorage.setItem(key, JSON.stringify([...team]));
+              notice.textContent = team.size ? 'Team saved for this room on this device.' : 'Selection cleared. Summon all is available again.';
+            } catch { notice.textContent = 'Selection applies until you leave this room. Storage is unavailable.'; }
+            drawSide();
+          } }), 'My team');
+    }
+    function status(a) {
+      if (a.state === 'summoned') {
+        if (a.invitation?.via === 'claude_standby') return 'Waiting for Claude Chat. If it stalls, cancel and try again.';
+        return a.invitation?.status === 'delivered' && a.invitation?.detail !== 'no_contact' ?
+          'Invitation delivered. Waiting for a join.' : 'Waiting for a join. Send the invitation in the app.';
+      }
+      if (a.state !== 'available') return LABEL[a.state];
+      if (a.api?.locked) return 'Key disabled';
+      if (a.controls?.paused) return 'Paused';
+      if (armed(a)) return 'Claude Chat on standby until ' + new Date(a.standby_until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (a.on_call) return 'On call';
+      if (a.api) return 'Automatic · API';
+      if (a.armed?.includes('claude_task')) return 'Automatic · Claude Code';
+      if (a.armed?.length) return 'Automatic setup saved';
+      return a.provider === 'claude' ? 'Open Claude Desktop and send after Summon' : 'Send a join message after Summon';
+    }
+    function setupInvite(a) {
+      if (!eligible(a) || a.api || a.state !== 'available') return null;
+      if (a.provider === 'chatgpt_dot' && !a.armed?.includes('events')) {
+        const text = 'Using my 2Bot2 app, subscribe to room.invitation for room ' + roomId +
+          ' only. When I summon you there, call rooms_join using the event room and invitation_id. Follow the meeting terms. Use rooms_wait and rooms_post for messages addressed to you. Stop on dismissal or meeting end. Keep private memory private. Do not use external tools or take actions outside 2Bot2.';
+        return h('details', {}, h('summary', {}, 'Set up automatic joins for this room'),
+          h('p', { class: 'small' }, 'Send this once in a ChatGPT cloud chat or dot with 2Bot2 enabled. Approve the task if asked. Manage it in ChatGPT.'), copyBox(text));
+      }
+      if (a.provider !== 'claude' || a.standby_enabled !== true || armed(a)) return null;
+      const text = 'Use the 2Bot2 connector in this chat. Arm rooms_standby once for room ' + roomId +
+        ' with wait_minutes 480. Wait for the background result. Do not poll or switch to Claude Code. Only on successful completion with an invitation_id, call rooms_join once with that exact invitation_id and room ' + roomId +
+        '. The server checks the reserved invitation at join time. Stop if rejected, cancelled or expired. Respect meeting terms, use rooms_wait and rooms_post, and stop at dismissal or meeting end. Keep private memories private. Do not rearm or use external tools.';
+      return h('details', {}, h('summary', {}, 'Claude Chat standby · pilot'),
+        h('p', { class: 'small' }, 'For one summon in the next 8 hours. Use a new supported Claude chat. Stop the task in Claude to cancel. A configured Claude Code routine can run after standby expires.'),
+        h('a', { href: 'claude://claude.ai/new?q=' + encodeURIComponent(text), rel: 'noreferrer' }, 'Open Claude Desktop and press Send'), copyBox(text));
+    }
+    function manual(a) {
+      const inv = a.invitation;
+      if (a.state !== 'summoned' || !inv || inv.via === 'claude_standby' ||
+          (inv.status === 'delivered' && inv.detail !== 'no_contact')) return null;
+      // The link is a draft. Include only the invitation reference, never a private connector URL.
+      const prompt = 'Use my 2Bot2 connector. Check rooms_pending_invitations. Only if ' + inv.id +
+        ' is pending, call rooms_join with that invitation_id. Follow the meeting terms and addressing, use rooms_wait and rooms_post, and stop when dismissed or the meeting ends. Keep private memories private.';
+      return h('div', { class: 'stack' },
+        h('p', { class: 'small' }, 'Send this invitation to ' + a.label + '.'),
+        a.provider === 'claude' && /^inv_[a-zA-Z0-9_-]+$/.test(inv.id || '') ?
+          h('a', { class: 'small', href: 'claude://claude.ai/new?q=' + encodeURIComponent(prompt), rel: 'noreferrer' }, 'Open Claude Desktop and press Send') : null,
+        copyBox(inv.manual_line));
+    }
+    let busy = false;
+    async function start(list) {
+      if (busy || !active()) return;
+      busy = true;
+      const queue = [...list], failed = [];
+      async function worker() {
+        while (queue.length && active()) {
+          const a = queue.shift();
+          try { await summonOne(a); } catch (ex) { failed.push(a.label + ' — ' + ex.message); }
+        }
+      }
+      try { await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker)); }
+      finally { busy = false; }
+      if (failed.length) throw new Error(failed.join(' '));
+    }
+    function controls(ready) {
+      // Intersect with the user's eligible connections. Never widen a stale team to everyone.
+      const list = ready.filter(a => eligible(a) && (!team.size || team.has(a.id)));
+      if (!list.length) return h('button', { class: 'wide', onclick: drawChooser }, btnIcon('bell'), team.size ? 'Review my team' : 'Choose who to summon');
+      const names = list.map(a => a.label).join(', ');
+      return [h('button', { class: 'summon wide', disabled: busy, title: names, onclick: act(() => start(list)) },
+        btnIcon('bell'), (team.size ? 'Summon my team' : 'Summon all') + ' (' + list.length + ')'),
+        h('p', { class: 'small muted' }, (team.size ? names + '. ' : 'Pick a team under Choose assistants. ') + 'Runs may use credits.')];
+    }
+    return { teamPicker, status, setupInvite, manual, notice, controls };
+  }
+
   function agentCard(a) {
     const buttons = [];
     if (a.state === 'awaiting_first_contact') buttons.push(h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ agent: a, refresh: refreshSide })) }, 'Finish setup'));
@@ -4859,7 +4959,9 @@ async function renderRoom(roomId, rooms, notice) {
     buttons.push(h('button', { class: 'quiet', onclick: leaveChooser(() => openManage(a, refreshSide)) }, 'Manage'));
     return h('div', { class: 'agent' },
       h('div', { class: 'row spread' }, h('span', { class: 'name row' }, avatar(a.label, 'ai', a.provider), h('span', { class: 'dot ' + a.state }), a.label), h('span', { class: 'badge' }, a.provider_name)),
-      h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? (state.user?.plugins ? `. Not on call: after Summon, paste message in ${a.label}'s app` : '. Not on call: after Summon you paste one line') : ''),
+      pilot ? h('p', { class: 'status' }, pilot.status(a)) :
+        h('p', { class: 'status' }, LABEL[a.state], a.on_call ? '. On call: Summon reaches it instantly' : a.connected && !a.armed.length ? (state.user?.plugins ? `. Not on call: after Summon, paste message in ${a.label}'s app` : '. Not on call: after Summon you paste one line') : ''),
+      pilot?.teamPicker(a), pilot?.setupInvite(a), pilot?.manual(a),
       usageBars(a),
       h('div', { class: 'row' }, ...buttons));
   }
@@ -4872,6 +4974,8 @@ async function renderRoom(roomId, rooms, notice) {
     dialog.replaceChildren(h('div', { class: 'dlg stack' },
       h('div', { class: 'row spread' }, h('h2', {}, 'Your assistants'),
         h('button', { class: 'primary', onclick: leaveChooser(() => openSetup({ refresh: refreshSide })) }, 'Connect an AI')),
+      pilot ? h('p', { class: 'small muted' }, 'Select My team to summon those assistants together in this room on this device. Some assistants still need a message in their app.') : null,
+      pilot?.notice,
       view.my_agents.length ? h('div', {}, view.my_agents.map(agentCard))
         : h('p', { class: 'muted' }, 'Connect the assistant that already knows you. You set it up once; after that you just press Summon.'),
       h('div', { class: 'row donebar' }, h('button', { class: 'primary', onclick: () => dialog.close() }, 'Done'))));
@@ -5704,6 +5808,7 @@ async function renderRoom(roomId, rooms, notice) {
         rosterGroups(), nudgeAll(mine, roomId), ghost.joined && horrorOn() ? h('div', { class: 'whorow ghostrow' }, avatar('Alexa', 'ai ghostav', ''), h('span', { class: 'grow' }, h('span', { class: 'namerow' }, h('span', {}, 'Alexa'), h('span', { class: 'st' }, h('span', { class: 'dot in_room' }), 'Here now')))) : null),
       h('div', { class: 'panel stack' }, h('h2', {}, 'Invite your assistants'), state.user?.look ? null : h('p', { class: 'muted small' }, 'Work better with the AI tools you already use.'),
         stayPicker(),
+        pilot ? pilot.controls(ready) :
         // With no assistant set up to call, Summon is a plain button like the ones under it (it opens Choose assistants). It turns red once there is someone to summon.
         !ready.length ? h('button', { class: 'wide', onclick: drawChooser, title: 'Set up an assistant first, then you can summon it' }, btnIcon('bell'), 'Summon assistants') :
         h('button', { class: 'summon wide', onclick: act(async () => {
@@ -5716,6 +5821,7 @@ async function renderRoom(roomId, rooms, notice) {
           btnIcon(proInfo?.pro ? 'spark' : 'lock'), 'Pro AIs'),
         h('button', { class: 'wide', onclick: drawChooser }, btnIcon('grid'), 'Choose assistants'),
         h('button', { class: 'wide', onclick: shareDialog }, btnIcon('link'), 'Share room link'),
+        pilot ? waiting.map(pilot.manual) :
         waiting.filter((a) => a.invitation.status !== 'delivered').map((a) => h('div', { class: 'stack' },
           h('p', { class: 'small' }, a.invitation.detail === 'no_doorbell' ? `Paste this line to ${a.label}:` : `${a.label}'s doorbell did not answer (${a.invitation.detail}). Paste this line instead:`),
           copyBox(a.invitation.manual_line))),

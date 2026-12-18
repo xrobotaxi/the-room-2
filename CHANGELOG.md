@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.47
+
+Private summon pilot. The two-account server allowlist SUMMON_PILOT_EMAILS enables a device-local team per room, room-specific ChatGPT setup and opt-in Claude Chat standby for one invitation in compatible clients. Unset the list to disable. Existing invitation paths remain available.
+
 ## 2.0.0-beta.46
 
 API Manus: a bring-your-own-key Manus card for the owner's test accounts only (`tester`, behind the Manus card as "API key, no memory"). Manus has no chat API, so each reply runs a Manus task (Manus API v2, agent profile lite by default, standard or max in the Model box), waits up to 4 minutes for its answer, and carries on the same task for follow-ups in that room. Each reply uses Manus credits. The card's page has the steps to make a key in Manus's settings. The existing Manus card (your own Manus through a custom connector) is unchanged. Not yet tried with a real key.

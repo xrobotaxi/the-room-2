@@ -235,6 +235,19 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     const gone = new AbortController();
     res.on('close', () => { if (!res.writableFinished) gone.abort(); });
     const ctx = { signal: gone.signal };
+    if (typeof payload?.method === 'string' && core.standby?.eligible(conn)) {
+      const version = payload?.params?._meta?.['io.modelcontextprotocol/protocolVersion'];
+      const header = req.headers['mcp-protocol-version'];
+      if (version === '2026-07-28' || header === '2026-07-28') {
+        const name = payload?.method === 'tools/call' ? payload.params?.name :
+          payload.method.startsWith('tasks/') ? payload.params?.taskId : undefined;
+        if (version !== header || req.headers['mcp-method'] !== payload?.method ||
+            (name !== undefined && req.headers['mcp-name'] !== name))
+          return send(res, 400, { jsonrpc: '2.0', id: payload?.id ?? null,
+            error: { code: -32020, message: 'MCP request headers do not match the request.' } });
+        ctx.modern = true;
+      }
+    }
     // After the reply, record whether it was fully written (finish) or the connection closed first.
     const track = (ids) => { ids = ids.filter(Boolean); if (ids.length) res.on('close', () => { for (const id of ids) core.markDelivered(id, res.writableFinished); }); };
     const strip = (m) => { const { logId, ...rest } = m; return rest; };
@@ -344,7 +357,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
+    const meView = (u) => (u ? { ...u, ...(cfg.canSummonPilot(u.id) ? { summonPilot: true } : {}), usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
+import { createSummonPilot } from './summon-pilot.js';
 import { makeBox } from './crypto.js';
 import { createCore } from './core.js';
 import { createMcp } from './mcp.js';
@@ -150,6 +151,7 @@ export function createApp(options = {}) {
     commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null,
   };
   const db = openDb(dataDir);
+  cfg.canSummonPilot = options.canSummonPilot ?? createSummonPilot(db);
   const box = makeBox(masterKey(dataDir, options.masterKey));
   const core = createCore({ db, box, cfg });
   const mcp = createMcp(core);
