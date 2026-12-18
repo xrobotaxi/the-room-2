@@ -1,6 +1,7 @@
 // 2Bot2 core: accounts, rooms, messages, assistant connections, summons.
 // No HTTP in here; http.js and mcp.js are thin layers over these functions.
 import { EventEmitter } from 'node:events';
+import { createStandby } from './standby.mjs';
 import { rid, sha, safeEq, hashPassword, checkPassword, validWhsec, signWebhook, canonical } from './crypto.js';
 import { safePost, safeGet } from './outbound.js';
 import { USAGE_PROVIDERS, parseCredentials, fetchUsage, UsageError } from './usage.js';
@@ -42,6 +43,8 @@ export function createCore({ db, box, cfg }) {
   const bus = new EventEmitter();
   bus.setMaxListeners(0);
   const now = () => Date.now();
+  const standby = createStandby({ db, RpcError, now, allowed: cfg.canSummonPilot,
+    paused: id => permsOf(id).paused, changed: id => notifyUser(id) });
   const summonWaiters = new Map(); // connection id -> Set<resolve>
   const loginFailures = new Map();
   const DUMMY_HASH = 's1$' + Buffer.alloc(16).toString('base64') + '$' + Buffer.alloc(32).toString('base64');
@@ -1843,9 +1846,9 @@ export function createCore({ db, box, cfg }) {
       .filter((s) => { const a = JSON.parse(s.args); return !roomId || !a.room || a.room === roomId; });
   }
 
-  function armedKinds(conn) {
+  function armedKinds(conn, roomId) {
     const kinds = [];
-    if (activeSubs(conn.id).length) kinds.push('events');
+    if (activeSubs(conn.id, roomId).length) kinds.push('events');
     if (conn.doorbell_kind) kinds.push(conn.doorbell_kind);
     return kinds;
   }
@@ -2261,7 +2264,8 @@ export function createCore({ db, box, cfg }) {
     const base = {
       id: conn.id, provider: conn.provider, provider_name: p.name, label: conn.label,
       connected: Boolean(conn.first_seen), last_seen: conn.last_seen ? new Date(conn.last_seen).toISOString() : null,
-      armed: armedKinds(conn), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
+      armed: armedKinds(conn, room && cfg.canSummonPilot(conn.user_id) ? room.id : undefined), one_click: p.oneClick.status, on_call: Boolean(summonWaiters.get(conn.id)?.size),
+      ...(standby.eligible(conn) ? { standby_enabled: true, standby_until: iso(standby.deadline(conn, room?.id)) } : {}),
       connector: (({ status, basis, client }) => ({ status, basis, client }))(connectorInfo(conn.id)),
       usage: usageFor(conn),
       ...(controlsOn(db.get('SELECT email FROM users WHERE id = ?', conn.user_id)) ? { controls: permsOf(conn.id) } : {}),
@@ -2560,7 +2564,7 @@ export function createCore({ db, box, cfg }) {
     // one is still being delivered, or within a few seconds of it, is the same summon. It gets the first invitation back
     // and rings nothing, so two sessions are never started (two arrived 61 ms apart on Nov 13).
     const live = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status IN ${LIVE} AND expires > ? ORDER BY created DESC LIMIT 1`, room.id, conn.id, now());
-    if (live && (ringing.has(live.id) || now() - live.created < cfg.mergeWindowMs)) {
+    if (live && (live.via === 'claude_standby' || ringing.has(live.id) || now() - live.created < cfg.mergeWindowMs)) {
       timingLog(live, 'merged_duplicate', { gap_ms: now() - live.created });
       return { invitation: viewInvitation(live, room), repeated: true, merged: true };
     }
@@ -2598,7 +2602,8 @@ export function createCore({ db, box, cfg }) {
     let info = null;
     ringing.add(id);
     try {
-      if (wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
+      if (grace && standby.deliver(conn, inv)) { via = 'claude_standby'; info = 'Standby result ready'; }
+      if (!via && wakeSummonWaiters(conn.id, { ...data })) via = 'on_call';
       // A live on-call session that is between two waits: give it a moment to come back and take the
       // invitation itself, so the fallback doorbell does not start a second (possibly duplicate) session.
       if (!via && grace) {
@@ -2654,6 +2659,7 @@ export function createCore({ db, box, cfg }) {
       if (!claim.changes) continue;
       const skip = (why) => { db.run('UPDATE invitations SET retry_info = ? WHERE id = ?', 'skipped: ' + why, inv.id); timingLog(inv, 'retry_skipped', { reason: why, after_ms: now() - inv.created }); };
       if (!conn || !room) { skip('assistant or room is gone'); continue; }
+      if (inv.via === 'claude_standby') { skip('Standby reserved this invitation'); continue; }
       const secs = Math.round(cfg.contactWarnMs / 1000);
       // Is a session already there? Then a second wake-up would only start a duplicate.
       if (db.get('SELECT 1 FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id)) { skip('already in the room'); continue; }
@@ -2777,6 +2783,7 @@ export function createCore({ db, box, cfg }) {
       const inv = db.get(`SELECT * FROM invitations WHERE room_id = ? AND connection_id = ? AND status = 'joined' ORDER BY created DESC LIMIT 1`, e.roomId, e.connId);
       const room = db.get('SELECT id, name FROM rooms WHERE id = ?', e.roomId);
       if (!inv || !room) { recalls.delete(key); continue; }
+      if (inv.via === 'claude_standby') { recalls.delete(key); continue; }
       const by = db.get('SELECT name FROM users WHERE id = ?', inv.created_by)?.name || ownerOf(conn).name;
       e.tries += 1; e.lastTry = now();
       const r = await wakeUp(conn, inv, { room: room.id, room_name: room.name, invitation_id: inv.id, invited_by: by, call_back: e.tries }, { grace: false });
@@ -2918,7 +2925,7 @@ export function createCore({ db, box, cfg }) {
 
   const pendingInvitations = (conn) => db.all(
     `SELECT i.id, i.room_id, r.name FROM invitations i JOIN rooms r ON r.id = i.room_id
-     WHERE i.connection_id = ? AND i.status IN ${LIVE} AND i.expires > ? ORDER BY i.created`, conn.id, now())
+     WHERE i.connection_id = ? AND i.status IN ${LIVE} AND i.expires > ? AND i.via IS NOT 'claude_standby' ORDER BY i.created`, conn.id, now())
     .map((i) => ({ invitation_id: i.id, room: i.room_id, room_name: i.name }));
 
   const seatNote = (conn) => conn.auth === 'oauth'
@@ -2987,6 +2994,12 @@ export function createCore({ db, box, cfg }) {
       if (pending.length === 1) inv = db.get('SELECT * FROM invitations WHERE id = ?', pending[0].invitation_id);
     }
     if (!inv || (room && inv.room_id !== String(room))) throw new ToolError('No invitation found. Your owner has to press Summon in the room first.');
+    if (inv.via === 'claude_standby') {
+      if (inv.status === 'joined') throw new ToolError('This Standby invitation was already claimed. Do not start another session.');
+      if (!standby.eligible(conn) || inv.id !== invitation_id || inv.expires <= now())
+        throw new ToolError('Use the current Standby invitation ID, or ask the owner to dismiss and summon again.');
+      mustNotBePaused(conn);
+    }
     if (inv.status !== 'joined' && inv.status !== 'pending' && inv.status !== 'delivered') throw new ToolError('That invitation is no longer valid. Ask your owner to summon you again.');
     if (inv.status !== 'joined' && inv.expires < now()) {
       db.run(`UPDATE invitations SET status = 'expired' WHERE id = ?`, inv.id);
@@ -2996,7 +3009,12 @@ export function createCore({ db, box, cfg }) {
     if (!roomRow) throw new ToolError('Your owner is no longer a member of that room.');
 
     const before = db.get('SELECT * FROM presence WHERE room_id = ? AND connection_id = ?', roomRow.id, conn.id);
-    db.run(`UPDATE invitations SET status = 'joined', t_joined = COALESCE(t_joined, ?) WHERE id = ?`, now(), inv.id);
+    if (inv.via === 'claude_standby') {
+      // A replay must never reset the first worker's message cursor or extend its stay.
+      const claim = db.run(`UPDATE invitations SET status='joined', t_joined=? WHERE id=?
+        AND status='delivered' AND t_joined IS NULL AND expires>? AND connection_id=?`, now(), inv.id, now(), conn.id);
+      if (!claim.changes) throw new ToolError('That Standby invitation is no longer available.');
+    } else db.run(`UPDATE invitations SET status = 'joined', t_joined = COALESCE(t_joined, ?) WHERE id = ?`, now(), inv.id);
     if (!inv.t_joined) timingLog(inv, 'join_done', { after_ms: now() - inv.created });
     db.run(`INSERT INTO presence (room_id, connection_id, joined, last_seen) VALUES (?, ?, ?, ?)
             ON CONFLICT(room_id, connection_id) DO UPDATE SET joined = excluded.joined, last_seen = excluded.last_seen, left_at = NULL, warned = NULL`, roomRow.id, conn.id, now(), now());
@@ -3102,6 +3120,7 @@ export function createCore({ db, box, cfg }) {
   // About warnMs before the end, one notice is posted so the assistants can write a short wrap-up. Wrap-up posts after the
   // notice do not extend the stay; only a person speaking does.
   function sweepQuiet() {
+    standby.sweep();
     const t = now();
     let released = 0;
     try { collab.sweep(); } catch (e) { console.error('team board sweep failed:', e.message); }
@@ -3451,6 +3470,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   return {
+    standby,
     resumeApiSeats,
     proAis, setProAis,
     keyAllowance,
