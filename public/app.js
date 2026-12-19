@@ -752,7 +752,7 @@ const avatar = (name, kind = '', provider = '', userId = '') => {
 
 const speakers = new Map();
 function speakerColor(m) {
-  if (m.kind === 'human' && m.sender_id === state.user?.id) return 'var(--accent)'; // your own words: the exact site red, same as the AI tag outline
+  if (m.kind === 'human' && m.sender_id === state.user?.id) return previewOn() ? 'var(--accent-text, var(--accent))' : 'var(--accent)'; // your own words: the site red (a lighter shade of it on the dark page, where the plain red was only 3.2:1)
   const key = m.kind + ':' + (m.sender_id ?? m.from);
   if (!speakers.has(key)) speakers.set(key, speakers.size % 6);
   return `var(--c${speakers.get(key)})`;
@@ -1152,7 +1152,10 @@ const futureOn = () => {
 };
 // Future is something a Pro member turns on themselves, and its motion is slow and gentle, so it plays even when the computer
 // asks for reduced motion (Windows often has that on by default, which left the stars and logo still).
-const calmMotion = () => false;
+// The one place motion is switched: the "Motion" box under Future on the Themes page (on unless the member unticks it, kept in this browser).
+const calmMotion = () => { try { return Boolean(state.user?.beta) && localStorage.getItem('fmotion') === 'off'; } catch { return false; } };
+// Being tried on the owner's and testing accounts first: icon labels, the contrast fixes, and Future without the pop-up. Everyone else keeps what they had.
+const previewOn = () => Boolean(state.user?.beta);
 let logoTimer = null;
 function logoMoment() {
   if (!futureOn() || calmMotion()) return;
@@ -1178,6 +1181,14 @@ function applyFuture() {
   if (on) logoTimer = setInterval(() => { if (!document.hidden) logoMoment(); }, 150_000);
   stars.refresh();
 }
+// Turn Future on or off. Used by the Themes page and by the rocket button; it needs no button on the page, so it works from every page.
+function setFuture(on) {
+  try { localStorage.setItem('future', on ? 'on' : 'off'); if (on) localStorage.setItem('pack', ''); } catch { /* storage unavailable */ }
+  if (on) applyPack();
+  applyFuture();
+  document.dispatchEvent(new Event('future-switch'));
+  if (on) { stars.jump(); bootSequence(); setTimeout(logoMoment, 900); }
+}
 function futureToggle() {
   const btn = iconButton('Future mode');
   btn.classList.add('futurebtn');
@@ -1195,27 +1206,22 @@ function futureToggle() {
       return;
     }
     endShared();
+    if (previewOn()) { setFuture(!futureOn()); draw(); return; }
     const turningOn = !futureOn();
-    const set = (on) => {
-      try { localStorage.setItem('future', on ? 'on' : 'off'); if (on) localStorage.setItem('pack', ''); } catch { /* storage unavailable */ }
-      if (on) applyPack();
-      applyFuture(); draw();
-      document.dispatchEvent(new Event('future-switch'));
-      if (on) { stars.jump(); bootSequence(); setTimeout(logoMoment, 900); }
-    };
     let askedBefore = false;
     try { askedBefore = localStorage.getItem('future_motion_ok') === '1'; } catch { /* storage unavailable */ }
     if (turningOn && !askedBefore) {
       dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, 'Future mode has motion'),
         h('p', { class: 'muted' }, 'Future mode adds motion and effects: stars drift behind your chat, messages animate, and the logo spins now and then.' + (deviceCalm() ? ' Your device is set to reduce motion.' : '') + ' Turn Future mode on?'),
         h('div', { class: 'row' },
-          h('button', { class: 'primary', onclick: () => { try { localStorage.setItem('future_motion_ok', '1'); } catch { /* storage unavailable */ } dialog.close(); set(true); } }, 'Turn it on'),
+          h('button', { class: 'primary', onclick: () => { try { localStorage.setItem('future_motion_ok', '1'); } catch { /* storage unavailable */ } dialog.close(); setFuture(true); draw(); } }, 'Turn it on'),
           h('button', { onclick: () => dialog.close() }, 'Keep it off'))));
       if (!dialog.open) dialog.showModal();
       return;
     }
-    set(turningOn);
+    setFuture(turningOn); draw();
   };
+  document.addEventListener('future-switch', () => { if (btn.isConnected) draw(); });
   draw();
   setTimeout(applyFuture, 0);
   return btn;
@@ -3227,8 +3233,8 @@ function themesDialog(show) {
   const current = packName() || (futureOn() ? 'future' : 'standard');
   const pro = isPro(), beta = Boolean(state.user?.beta);
   const all = [
-    { id: 'standard', title: 'Standard', sub: 'The normal look. Light or dark follows the moon button.', pick: () => { if (packName()) setPack(''); if (futureOn()) document.querySelector('.futurebtn')?.click(); } }, // Future is a switch of its own, so Standard turns it off too
-    { id: 'future', title: 'Future', sub: 'Starfield, hyperspace and glowing edges.', locked: !pro, pick: () => { if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); } },
+    { id: 'standard', title: 'Standard', sub: 'The normal look. Light or dark follows the moon button.', pick: () => { if (packName()) setPack(''); if (futureOn()) { if (previewOn()) setFuture(false); else document.querySelector('.futurebtn')?.click(); } } }, // Future is a switch of its own, so Standard turns it off too
+    { id: 'future', title: 'Future', sub: 'Starfield, hyperspace and glowing edges.', locked: !pro, pick: () => { if (previewOn()) { if (!futureOn()) setFuture(true); return; } if (packName()) { try { localStorage.setItem('pack', ''); } catch { /* storage unavailable */ } applyPack(); } if (!futureOn()) document.querySelector('.futurebtn')?.click(); } },
     { id: 'neon', title: 'Neon Coast', sub: 'Sunset sky, striped sun, palms and a neon grid. Always dark.', locked: !pro, pick: () => setPack('neon') },
     { id: 'tokyo', title: 'Cyber Tokyo Rain', sub: 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', locked: !pro, hide: !beta, pick: () => setPack('tokyo') },
     { id: 'rain', title: 'Neon Downpour', sub: 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', locked: !pro, hide: !beta, pick: () => setPack('rain') },
@@ -3255,6 +3261,7 @@ function themesDialog(show) {
         ...[['scares', true, 'Extra scares (lights out, whispers, hidden things, a ghost pointer)'], ['hsound', true, 'Scare sounds, and a different sound when an AI replies'], ['hambient', false, 'Quiet breathing, whispers and creaks now and then'], ['jscare', false, 'The jump scare (a face and a sudden loud scream about 13 minutes in)']].map(([k, d, label]) => pref(k, d, label, () => hauntSync(true))),
         horrorOn() ? h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => hauntMod?.then((m) => m.scareNow()), 400); } }, 'Scare me now'),
           jumpOn() ? h('button', { type: 'button', onclick: () => { dialog.close(); setTimeout(() => jumpMod?.then((m) => m.preview()), 400); } }, 'Preview the jump scare (loud)') : null) : null] : [])],
+    future: () => (!previewOn() ? [] : [tick(!calmMotion(), 'Motion: stars drift behind the chat, messages animate and the logo spins now and then', (e) => { store('fmotion', e.target.checked ? 'on' : 'off'); applyFuture(); })]),
     tokyo: () => [['tkfx', true, 'Extra animations (a giant eye, data rain, glitches, a patrol drone) and hidden surprises'], ['tkrain', false, 'Rain and distant thunder sound']].map(([k, d, label]) => pref(k, d, label, () => tokyoSync(true))),
     rain: () => [['rainsee', true, 'Falling rain over the whole screen'], ['rainhear', true, 'The sound of rain']].map(([k, d, label]) => pref(k, d, label, () => rainSync(true))),
     heroes: () => (heroesOn() ? [
@@ -3640,6 +3647,46 @@ dialog.addEventListener('close', () => { if (railSwitching > 0) { railSwitching-
 dialog.showModal = function () { if (!this.classList.contains('aspage')) return HTMLDialogElement.prototype.showModal.call(this); this.show(); this.scrollTop = 0; document.activeElement?.blur?.(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.open && dialog.classList.contains('aspage')) dialog.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && appsPageEl && !dialog.open) closeAppsPage(); });
+
+// Labels for icon-only buttons. Hover or keyboard focus shows the button's own name in a small bubble; the browser's title tooltip is slow and never
+// appears for keyboard users. The bubble stays while the pointer is on it, and Escape hides it. Touch screens do not get it (nothing to hover).
+// The name a screen reader hears does not change: it is still the button's aria-label (the title is copied there first if the button had none).
+(() => {
+  let tip = null, cur = null, timer = 0;
+  const labelOf = (el) => {
+    if (!previewOn() || !el?.matches?.('button, a[href], [role=button], summary')) return '';
+    if (el.title) { if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', el.title); el.dataset.tip = el.title; el.removeAttribute('title'); }
+    const label = el.dataset.tip || el.getAttribute('aria-label') || '';
+    const shown = (el.textContent || '').replace(/\s+/g, '');
+    return label && shown.length <= 3 ? label : ''; // a button with words on it already says what it does
+  };
+  const hide = () => { clearTimeout(timer); cur = null; if (!tip) return; try { tip.hidePopover?.(); } catch { /* not open */ } tip.hidden = true; };
+  const show = (el, label) => {
+    clearTimeout(timer);
+    if (!tip) {
+      tip = h('div', { class: 'tip', role: 'tooltip', hidden: true, popover: 'manual' }); document.body.append(tip);
+      tip.addEventListener('pointerenter', () => clearTimeout(timer)); tip.addEventListener('pointerleave', () => hide());
+    }
+    cur = el; tip.textContent = label; tip.hidden = false;
+    try { tip.showPopover?.(); } catch { /* already open */ } // the top layer, so it also sits above an open dialog
+    const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    let x, y;
+    if (el.closest('.rail')) { x = r.right + 8; y = r.top + (r.height - t.height) / 2; }
+    else { x = r.left + (r.width - t.width) / 2; y = r.bottom + 8; if (y + t.height > innerHeight - 4) y = r.top - t.height - 8; }
+    tip.style.left = Math.max(4, Math.min(x, vw - t.width - 4)) + 'px'; tip.style.top = Math.max(4, y) + 'px';
+  };
+  const lazyHide = () => { clearTimeout(timer); timer = setTimeout(hide, 120); };
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const el = e.target.closest?.('button, a[href], [role=button], summary'), label = labelOf(el);
+    if (el && label) { if (el !== cur) { clearTimeout(timer); timer = setTimeout(() => show(el, label), 250); } else clearTimeout(timer); }
+  });
+  document.addEventListener('pointerout', (e) => { const el = e.target.closest?.('button, a[href], [role=button], summary'); if (el && (el === cur || timer)) lazyHide(); });
+  document.addEventListener('focusin', (e) => { const label = e.target.matches?.(':focus-visible') ? labelOf(e.target) : ''; if (label) show(e.target, label); else hide(); });
+  document.addEventListener('focusout', () => hide());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) { e.preventDefault(); e.stopPropagation(); hide(); } }, true); // the first Escape only closes the label
+  addEventListener('scroll', () => { if (cur) hide(); }, true);
+})();
 // 'See plans' inside a page or box: close it and open Plan. As a page, that close must not undo the Plan page that is opening.
 function toPlan(note = '') { if (dialog.open && dialog.classList.contains('aspage')) railSwitching++; dialog.close(); return planDialog(note); }
 // Guardrails box in Room options. What is typed is kept here until it is saved, so a redraw does not lose it.
@@ -3684,7 +3731,7 @@ function ensureRail() {
     item('analytics', 'Room analytics', () => (state.user?.analytics ? analyticsDialog() : planDialog('Room analytics come with Pro.'))),
     state.user.usage_meter ? item('usage', 'Usage bars', usageDialog) : null,
     state.user.admin ? item('admin', 'Accounts (owner)', () => go('/admin')) : null);
-  document.body.append(railEl); document.body.classList.add('railui'); railMark(); setTimeout(railTop, 0); inboxCount();
+  document.body.append(railEl); document.body.classList.add('railui'); document.body.classList.toggle('a11yfix', previewOn()); railMark(); setTimeout(railTop, 0); inboxCount();
 }
 // Analytics (testing, owner accounts). Room analytics: how the AIs in one of your rooms worked together. Site tools: how 2Bot2's
 // own tools are doing everywhere, shown to the site's owners only. Counts and times; never what anyone wrote.
@@ -3863,7 +3910,7 @@ async function inboxCount() {
   if (!state.user?.inbox) return null;
   let box = null; try { box = await api('GET', '/api/inbox'); } catch { return null; }
   const btn = railEl?.querySelector('[data-key="inbox"]'), n = box.approvals.length + box.schedule_trouble.length;
-  if (btn) { if (n) btn.setAttribute('data-count', n > 9 ? '9+' : String(n)); else btn.removeAttribute('data-count'); btn.title = n ? `Inbox: ${n} waiting for you` : 'Inbox: nothing waiting'; }
+  if (btn) { if (n) btn.setAttribute('data-count', n > 9 ? '9+' : String(n)); else btn.removeAttribute('data-count'); btn.title = n ? `Inbox: ${n} waiting for you` : 'Inbox: nothing waiting'; btn.setAttribute('aria-label', btn.title); }
   clearTimeout(inboxTimer); inboxTimer = setTimeout(inboxCount, 60_000); // a quiet check once a minute while the page is open
   return box;
 }
@@ -5124,19 +5171,25 @@ async function renderRoom(roomId, rooms, notice) {
   const aisHere = () => [...(view.my_agents || []), ...(view.other_agents || [])].filter((a) => a.state === 'in_room').map((a) => a.label);
   const boardState = (t) => (t.paused ? ['Paused: out of turns', 'bneed'] : t.waits_for && t.status === 'open' ? ['Waits for ' + t.waits_for.join(', '), 'bopen'] : !t.parent && !t.confirmed && t.status === 'claimed' && (t.plan || t.done_when) ? ['Confirm the plan', 'bneed'] : t.stuck === 'person' ? ['Needs you', 'bneed'] : t.status === 'verified' ? ['Verified', 'bok']
     : t.status === 'review' ? ['Checking: ' + (t.verifier || 'nobody yet'), 'bcheck'] : t.status === 'claimed' ? [(t.owner || t.lead) + (t.parent ? ' working' : ' leading'), 'bwork'] : [t.parent ? 'Open' : 'No lead yet', 'bopen']);
+  // Team Research (testing accounts): the server says whether this room may use it.
+  const canResearch = () => Boolean(view.room.board?.limits?.research);
+  const CLAIM_CHIP = { supported: ['Supported', 'bok'], disputed: ['Disputed', 'bneed'], unconfirmed: ['Unconfirmed', 'bslow'], pending: ['Not checked yet', 'bopen'] };
+  const claimTally = (cs) => ['supported', 'disputed', 'unconfirmed', 'pending'].map((k) => [cs.filter((c) => c.status === k).length, CLAIM_CHIP[k][0].toLowerCase()]).filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(', ');
   function teamTaskDialog() {
     const msg = h('p', { class: 'error', role: 'alert' });
     const title = h('input', { type: 'text', maxlength: 200, required: true, placeholder: 'For example: Write the launch plan', 'aria-label': 'Team task' });
     const done = h('input', { type: 'text', maxlength: 600, placeholder: 'Optional: a one-page plan I can send', 'aria-label': 'Done when' });
     const lead = h('select', { 'aria-label': 'Lead' }, h('option', { value: '' }, 'The first AI to take it'), aisHere().map((n) => h('option', { value: n }, n)));
+    const research = canResearch() ? h('input', { type: 'checkbox' }) : null;
     dialog.replaceChildren(h('form', { class: 'dlg stack', onsubmit: async (e) => {
       e.preventDefault(); msg.textContent = '';
-      try { await boardDo({ action: 'start', title: title.value, done_when: done.value, ...(lead.value ? { lead: lead.value } : {}) }); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
+      try { await boardDo({ action: 'start', title: title.value, done_when: done.value, ...(lead.value ? { lead: lead.value } : {}), ...(research?.checked ? { research: true } : {}) }); dialog.close(); } catch (ex) { msg.textContent = ex.message; }
     } }, h('h2', {}, 'New team task'),
     h('p', { class: 'muted small' }, 'The lead plans it and splits it into parts. The other AIs in the room claim the parts, and a different AI checks each result.'),
     h('label', { class: 'stack' }, h('span', { class: 'small' }, 'The task'), title),
     h('label', { class: 'stack' }, h('span', { class: 'small' }, 'Done when'), done),
     h('label', { class: 'stack' }, h('span', { class: 'small' }, 'Lead'), lead),
+    research ? h('label', { class: 'row checkline' }, research, h('span', {}, h('strong', {}, 'Team Research'), h('span', { class: 'muted small' }, ' (testing). Every claim needs a source link, and the assigned AI has to open it before the part can be approved.'))) : null,
     aisHere().length < 2 ? h('p', { class: 'muted small' }, 'Tip: summon at least two AIs, so one can check the other\'s work.') : null, msg,
     h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Start'), h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel'))));
     dialog.showModal(); title.focus();
@@ -5155,10 +5208,25 @@ async function renderRoom(roomId, rooms, notice) {
     give.onchange = async () => { if (!give.value) return; msg.textContent = ''; try { await boardDo({ action: 'assign', task: t.id, owner: give.value }); dialog.close(); } catch (ex) { msg.textContent = ex.message; give.value = ''; } };
     const [label, cls] = boardState(t);
     const line = (k, v) => (v ? h('div', { class: 'bfield' }, h('span', { class: 'muted small' }, k), h('div', { class: 'btext' }, v)) : null);
+    // Team Research: the claims behind this task (for the team task itself, every part's claims), each with its source, who checked it and what they found.
+    const all = view.room.board.tasks, under = (x) => [x, ...all.filter((k) => k.parent === x.id).flatMap(under)];
+    const claims = t.research ? under(t).flatMap((x) => (x.claims || []).map((c) => ({ ...c, part: x.id }))) : [];
+    const recheck = (c) => async () => { msg.textContent = ''; try { await boardDo({ action: 'recheck', claim: c.id, ...(notes.value.trim() ? { notes: notes.value.trim() } : {}) }); boardTaskDialog(id); } catch (ex) { msg.textContent = ex.message; } };
+    const claimBox = claims.length ? h('div', { class: 'bfield' }, h('span', { class: 'muted small' }, `Claims and sources: ${claimTally(claims)}`),
+      h('ul', { class: 'claims' }, claims.map((c) => { const [lab, cls] = CLAIM_CHIP[c.status] || CLAIM_CHIP.pending; return h('li', { class: 'claim' },
+        h('div', { class: 'claimhead' }, h('span', { class: 'bchip ' + cls }, lab), h('span', { class: 'muted small' }, `${c.id}${t.parent ? '' : ' in ' + c.part}${c.by ? ' · from ' + c.by : ''}`)),
+        h('div', { class: 'claimtext' }, c.claim),
+        c.source ? h('a', { class: 'small claimsrc', href: c.source, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Open the source', h('span', { class: 'muted' }, ` (${(() => { try { return new URL(c.source).hostname; } catch { return 'link'; } })()})`)) : h('span', { class: 'muted small' }, 'No source was given.'),
+        c.passage ? h('div', { class: 'muted small claimq' }, `"${c.passage}"`) : null,
+        c.finding ? h('div', { class: 'small' }, h('span', { class: 'muted' }, c.checked_by ? `${c.checked_by} found: ` : 'Note: '), c.finding) : c.status === 'pending' && c.checked_by ? h('div', { class: 'muted small' }, `${c.checked_by} is taking a second look.`) : null,
+        c.status !== 'pending' ? h('button', { type: 'button', class: 'quiet small', onclick: recheck(c), 'aria-label': `Recheck claim ${c.id}` }, 'Recheck this claim') : null); }))) : null;
+    const parts = t.parent ? [] : under(t).slice(1);
+    const before = t.research && !t.parent && !t.confirmed && t.status !== 'verified' && (t.plan || t.done_when)
+      ? line('Before you confirm', `${t.lead || 'No lead yet'} leads${parts.length ? `, with ${parts.length} part${parts.length === 1 ? '' : 's'} planned` : ''}. Every claim needs a source and a check by a different AI. The team pauses after ${view.room.board.limits.turns_per_task} AI turns and waits for you. Each turn is one reply from one of your AIs.`) : null;
     dialog.replaceChildren(h('div', { class: 'dlg stack' }, h('h2', {}, `${t.id}  ${t.title}`),
-      h('div', { class: 'row' }, h('span', { class: 'bchip ' + cls }, label), t.stuck === 'slow' ? h('span', { class: 'bchip bslow' }, `No change for ${t.minutes_since_change} min`) : null,
+      h('div', { class: 'row' }, h('span', { class: 'bchip ' + cls }, label), t.research && !t.parent ? h('span', { class: 'bchip' }, 'Team Research') : null, t.stuck === 'slow' ? h('span', { class: 'bchip bslow' }, `No change for ${t.minutes_since_change} min`) : null,
         t.sent_back ? h('span', { class: 'muted small' }, `Sent back ${t.sent_back} time${t.sent_back === 1 ? '' : 's'}`) : null),
-      line(t.parent ? 'Owner' : 'Lead', t.owner || t.lead), t.parent ? null : line('AI turns used', `${t.turns_used} of ${view.room.board.limits.turns_per_task}${t.paused ? '. Paused until you press Keep going.' : ''}`), line('Done when', t.done_when), line('Plan', t.plan), line('Result', t.result), line(t.status === 'verified' ? 'Verifier\'s note' : 'Sent back because', t.notes),
+      line(t.parent ? 'Owner' : 'Lead', t.owner || t.lead), t.parent ? null : line('AI turns used', `${t.turns_used} of ${view.room.board.limits.turns_per_task}${t.paused ? '. Paused until you press Keep going.' : ''}`), line('Done when', t.done_when), line('Plan', t.plan), before, line('Result', t.result), claimBox, line(t.status === 'verified' ? 'Verifier\'s note' : 'Sent back because', t.notes),
       t.status === 'verified' && t.verifier ? line('Verified by', t.verifier) : null,
       notes, msg,
       h('div', { class: 'row wraprow' },
@@ -5168,7 +5236,8 @@ async function renderRoom(roomId, rooms, notice) {
         t.paused ? h('button', { type: 'button', class: 'primary', onclick: run({ action: 'resume' }) }, 'Keep going') : null,
         !t.paused && (t.status === 'verified' || t.stuck) ? h('button', { type: 'button', class: t.status === 'review' ? '' : 'primary', onclick: run({ action: 'reopen' }) }, 'Keep going') : null,
         !t.parent && (t.result || t.plan) ? h('button', { type: 'button', onclick: () => { const parts = view.room.board.tasks.filter((x) => x.id !== t.id && x.result); dialog.close();
-          printDoc(t.title, [['Done when', t.done_when], ['Plan', t.plan], ['Result', t.result], ...parts.map((x) => [`${x.id}  ${x.title} (${x.owner || ''}${x.verifier ? ', checked by ' + x.verifier : ''})`, x.result])]); } }, 'Download as PDF') : null,
+          printDoc(t.title, [['Done when', t.done_when], ['Plan', t.plan], ['Result', t.result], ...parts.map((x) => [`${x.id}  ${x.title} (${x.owner || ''}${x.verifier ? ', checked by ' + x.verifier : ''})`, x.result]),
+            ...(claims.length ? [['Claims and sources', claims.map((c) => `${c.id} [${(CLAIM_CHIP[c.status] || CLAIM_CHIP.pending)[0]}] ${c.claim}\n   Source: ${c.source || 'none given'}${c.finding ? `\n   ${c.checked_by ? c.checked_by + ' found: ' : ''}${c.finding}` : ''}`).join('\n\n')]] : [])]); } }, 'Download as PDF') : null,
         t.status !== 'verified' && t.status !== 'review' && aisHere().length ? give : null,
         h('button', { type: 'button', class: 'quiet', onclick: () => askConfirm(`Remove ${t.id} from the Work board?`, `"${t.title}"${t.parent ? '' : ' and all its parts'} will be removed.`, 'Remove', async () => { await boardDo({ action: 'remove', task: t.id }); }) }, 'Remove'),
         h('button', { type: 'button', onclick: () => dialog.close() }, 'Close'))));
@@ -5246,6 +5315,7 @@ async function renderRoom(roomId, rooms, notice) {
   // Voice (testing): only shows in rooms where the server says voice is on.
   // Work board: a pop-up that shows the whole room's work at a glance. Who has what, how far along it is, what is late.
   // It reads the room's to-do list and, when Super Collab is on, the team tasks the AIs run. Changing it is a Pro tool, like the to-do list.
+  let wbF = { owner: '', status: '', due: '', sort: '' }, wbFRoom = null; // Work board view filters (testing): only what is shown changes, never the tasks
   let workOpen = false, workHelp = null, workDictating = false; // workHelp: whether the explainer is open; null means "open while the board is empty"
   // The Work board shows when the room has anything for it: the task list (Pro, or tasks already there), Super Collab, or Pro recaps.
   const workShown = () => pref('tasks') || Boolean(view.room.board) || Boolean(view.room.memory) || Boolean(view.room.schedules) || (pref('recap') && isPro()); // the task list is on every plan
@@ -5313,7 +5383,20 @@ async function renderRoom(roomId, rooms, notice) {
     const tab = (id, label) => h('button', { type: 'button', class: 'wbtab' + (workTab === id ? ' on' : ''), role: 'tab', 'aria-selected': workTab === id ? 'true' : 'false', onclick: () => { workTab = id; drawWork(); } }, label);
     return h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'wbtabs', role: 'tablist' }, tab('board', 'Work board'), tab('options', 'Room options')), h('p', { class: 'muted small' }, view.room.name)), close);
   };
+  // The board is redrawn whenever something changes (a save, recaps arriving, the room refreshing). A redraw replaces every control, which used to drop
+  // keyboard focus onto the page behind the window. Remember which control had focus and put it back on its twin.
   function drawWork() {
+    if (!previewOn()) return drawWorkNow();
+    const e = document.activeElement, inside = e && e !== dialog && dialog.contains(e);
+    const k = inside ? { wbf: e.dataset?.wbf, tab: e.classList.contains('wbtab') ? e.textContent : null, label: e.getAttribute('aria-label'), text: e.tagName === 'BUTTON' ? e.textContent.trim() : null } : null;
+    drawWorkNow();
+    if (!k || dialog.contains(document.activeElement) && document.activeElement !== dialog) return;
+    const all = [...dialog.querySelectorAll('button, select, input, summary')];
+    const twin = k.wbf ? all.find((x) => x.dataset?.wbf === k.wbf) : k.tab ? all.find((x) => x.classList.contains('wbtab') && x.textContent === k.tab)
+      : k.label ? all.find((x) => x.getAttribute('aria-label') === k.label) : k.text ? all.find((x) => x.tagName === 'BUTTON' && x.textContent.trim() === k.text) : null;
+    twin?.focus({ preventScroll: true });
+  }
+  function drawWorkNow() {
     if (workTab === 'options' && state.user?.look) {
       // Two cards of switches: the room's own, and the apps its AIs may use. Flipping one flashes "On" or "Off" beside it for a moment.
       const owner = view.room.role === 'owner', sr = view.room.board?.smart_roles, pv = pluginView;
@@ -5405,6 +5488,48 @@ async function renderRoom(roomId, rooms, notice) {
       h('div', { class: 'wbname' }, h('span', {}, t.text), t.late ? h('span', { class: 'bchip bneed' }, 'Late') : null), ownerPick(t), statusPick(t),
       h('div', { class: 'wbprog' }, workBar(t.pct, t.done ? 'ok' : t.late ? 'bad' : ''), pctPick(t)), duePick(t),
       can ? h('button', { type: 'button', class: 'quiet taskx', 'aria-label': 'Remove ' + t.text, title: 'Remove', onclick: async () => { try { view.room.tasks = (await post(`/api/rooms/${roomId}/tasks/${t.id}/delete`)).tasks; } catch { /* already gone */ } drawSide(); drawWork(); } }, '×') : h('span', {}));
+    // Filters and sorting (testing accounts): owner, status and due date. They only change which rows are shown and in what order; no task, owner or date is touched.
+    const wbOn = Boolean(state.user?.beta);
+    if (wbFRoom !== roomId) { wbFRoom = roomId; wbF = { owner: '', status: '', due: '', sort: '' }; }
+    const tState = (k) => (k.status === 'verified' ? 'done' : k.status === 'open' ? 'todo' : 'doing'); // an AI team part, in the same three words as a person's task
+    const plusDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number), x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const weekEnd = plusDays(today, 6);
+    const ownerOf = (t) => t.owner || t.lead || '';
+    const fits = (o, st, due, late) => {
+      if (wbF.owner && (wbF.owner === '__none' ? o !== '' : o !== wbF.owner)) return false;
+      if (wbF.status === 'late' ? !late : wbF.status && st !== wbF.status) return false;
+      const d = wbF.due; if (!d) return true;
+      return d === 'none' ? !due : d === 'overdue' ? Boolean(due) && st !== 'done' && due < today : d === 'today' ? due === today : d === 'week' ? Boolean(due) && due >= today && due <= weekEnd : true;
+    };
+    const rank = { todo: 0, doing: 1, done: 2 };
+    const cmp = { due: (a, c) => (a.due || '9999') < (c.due || '9999') ? -1 : (a.due || '9999') > (c.due || '9999') ? 1 : 0,
+      owner: (a, c) => (ownerOf(a) ? 0 : 1) - (ownerOf(c) ? 0 : 1) || ownerOf(a).localeCompare(ownerOf(c), undefined, { sensitivity: 'base' }),
+      status: (a, c) => rank[a.st] - rank[c.st], name: (a, c) => String(a.label).localeCompare(String(c.label), undefined, { sensitivity: 'base' }) };
+    const arrange = (list) => (wbOn && cmp[wbF.sort] ? [...list].sort(cmp[wbF.sort]) : list); // Array sort is stable, so ties keep the board's own order
+    let shownTasks = tasks, shownTeam = team;
+    if (wbOn) {
+      shownTasks = arrange(tasks.filter((t) => fits(t.owner || '', t.status, t.due, t.late)).map((t) => Object.assign(t, { st: t.status, label: t.text })));
+      const teamFit = (k, st) => fits(ownerOf(k), st, '', false);
+      shownTeam = arrange(team.map((r) => Object.assign(r, { st: tState(r), label: r.title, due: '' })).filter((r) => teamFit(r, tState(r)) || r.kids.some((k) => teamFit(k, tState(k)))))
+        .map((r) => (teamFit(r, tState(r)) ? r : { ...r, kids: r.kids.filter((k) => teamFit(k, tState(k))) }));
+    }
+    const filtering = () => wbOn && Boolean(wbF.owner || wbF.status || wbF.due);
+    const shownCount = () => shownTasks.length + shownTeam.length;
+    const allCount = tasks.length + team.length;
+    const filterBar = () => {
+      if (!wbOn || !allCount) return null;
+      const ownersIn = [...new Set([...tasks.map((t) => t.owner), ...team.map(ownerOf)].filter(Boolean))].sort((a, c) => a.localeCompare(c, undefined, { sensitivity: 'base' }));
+      const sel = (key, label, opts) => h('label', { class: 'wbf' }, h('span', {}, label),
+        h('select', { 'data-wbf': key, onchange: (e) => { wbF[key] = e.target.value; drawWork(); document.querySelector(`.workboard [data-wbf="${key}"]`)?.focus(); } },
+          opts.map(([v, l]) => h('option', { value: v, ...(v === wbF[key] ? { selected: true } : {}) }, l))));
+      return h('div', { class: 'wbfilters', role: 'group', 'aria-label': 'Filter and sort tasks' },
+        sel('owner', 'Owner', [['', 'Anyone'], ['__none', 'Nobody yet'], ...ownersIn.map((x) => [x, x])]),
+        sel('status', 'Status', [['', 'Any status'], ['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['late', 'Late']]),
+        sel('due', 'Due', [['', 'Any date'], ['overdue', 'Overdue'], ['today', 'Due today'], ['week', 'Next 7 days'], ['none', 'No due date']]),
+        sel('sort', 'Sort by', [['', 'Board order'], ['due', 'Due date'], ['owner', 'Owner'], ['status', 'Status'], ['name', 'Task name']]),
+        filtering() || wbF.sort ? h('button', { type: 'button', class: 'quiet small', onclick: () => { wbF = { owner: '', status: '', due: '', sort: '' }; drawWork(); document.querySelector('.workboard [data-wbf="owner"]')?.focus(); } }, 'Clear') : null,
+        h('p', { class: 'muted small wbfcount', role: 'status' }, filtering() ? `Showing ${shownCount()} of ${allCount} tasks` : ''));
+    };
     const input = h('input', { type: 'text', maxlength: 200, placeholder: 'Add a task', 'aria-label': 'Add a task' });
     // Dictation for the task box, using the browser's own speech recognition where it has it.
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -5427,16 +5552,19 @@ async function renderRoom(roomId, rooms, notice) {
     const forPick = h('select', { class: 'wbfor', 'aria-label': 'Who it is for' },
       can ? h('option', { value: '' }, 'Nobody yet') : null, can ? names.map((x) => h('option', { value: x }, x)) : null,
       b ? h('option', { value: TEAM, ...(can ? {} : { selected: true }) }, 'The AI team (Super Collab)') : null);
+    const resBox = b && canResearch() ? h('input', { type: 'checkbox' }) : null;
+    const resLine = resBox ? h('label', { class: 'row checkline wbresearch', hidden: forPick.value !== TEAM }, resBox, h('span', { class: 'small' }, 'Team Research (testing): every claim needs a source, checked by a different AI')) : null;
+    if (resLine) forPick.addEventListener('change', () => { resLine.hidden = forPick.value !== TEAM; });
     const add = h('form', { class: 'taskadd wbadd', onsubmit: async (e) => {
       e.preventDefault(); const text = input.value.trim(); if (!text) return; msg.textContent = '';
       try {
-        if (forPick.value === TEAM) { const r = await post(`/api/rooms/${roomId}/board`, { action: 'start', title: text }); view.room.board = r.board; }
+        if (forPick.value === TEAM) { const r = await post(`/api/rooms/${roomId}/board`, { action: 'start', title: text, ...(resBox?.checked ? { research: true } : {}) }); view.room.board = r.board; }
         else view.room.tasks = (await post(`/api/rooms/${roomId}/tasks`, { text, ...(forPick.value ? { owner: forPick.value } : {}) })).tasks;
       } catch (ex) { msg.textContent = ex.message; return; }
       input.value = ''; drawSide(); drawWork(); document.querySelector('.workboard .taskadd input')?.focus();
-    } }, h('div', { class: 'wbfield' }, input, dictBtn), forPick, h('button', { class: 'primary' }, 'Add'));
+    } }, h('div', { class: 'wbfield' }, input, dictBtn), forPick, h('button', { class: 'primary' }, 'Add'), resLine);
     const teamRow = (t, kid) => { const [label, cls] = boardState(t); return h('div', { class: 'wbrow team' + (kid ? ' kid' : '') + (t.status === 'verified' ? ' done' : '') },
-      h('div', { class: 'wbname' }, h('button', { type: 'button', class: 'wbopen', onclick: fromWork(() => boardTaskDialog(t.id)), 'aria-label': `Open ${t.id} ${t.title}` }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), kid ? null : h('span', { class: 'bchip' }, 'AI team')), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
+      h('div', { class: 'wbname' }, h('button', { type: 'button', class: 'wbopen', onclick: fromWork(() => boardTaskDialog(t.id)), 'aria-label': `Open ${t.id} ${t.title}` }, h('span', { class: 'bid' }, t.id), h('span', {}, t.title)), kid ? null : h('span', { class: 'bchip' }, t.research ? 'Research' : 'AI team')), h('span', { class: 'wbowner' }, t.owner || t.lead || 'Nobody yet'), h('span', { class: 'bchip ' + cls }, label),
       h('div', { class: 'wbprog' }, workBar(kid ? partPct(t) : t.pct, t.status === 'verified' ? 'ok' : ''), h('span', { class: 'muted small' }, (kid ? partPct(t) : t.pct) + '%')), h('span', {}), h('span', {})); };
     dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard' },
       workHead(),
@@ -5445,8 +5573,10 @@ async function renderRoom(roomId, rooms, notice) {
       who.size ? h('div', { class: 'stack' }, h('h3', {}, 'Who is doing what'), h('div', { class: 'wbwho' }, [...who].sort((x, y) => y[1].open - x[1].open).map(([name, w]) => h('div', { class: 'wbwhorow' },
         h('span', { class: 'wbwhoname' }, name), h('span', { class: 'muted small' }, `${w.open} open · ${w.done} done`), workBar(Math.round(w.sum / w.n), w.open ? '' : 'ok'))))) : null,
       h('div', { class: 'stack' }, h('h3', {}, 'Tasks'),
-        tasks.length || team.length ? h('div', { class: 'wbtable' }, h('div', { class: 'wbrow head' }, h('span', {}, 'Task'), h('span', {}, 'Owner'), h('span', {}, 'Status'), h('span', {}, 'Progress'), h('span', {}, 'Due'), h('span', {})),
-          tasks.map(row), team.flatMap((r) => [teamRow(r, false), ...r.kids.map((k) => teamRow(k, true))]))
+        filterBar(),
+        tasks.length || team.length ? (shownCount() || !filtering() ? h('div', { class: 'wbtable' }, h('div', { class: 'wbrow head' }, h('span', {}, 'Task'), h('span', {}, 'Owner'), h('span', {}, 'Status'), h('span', {}, 'Progress'), h('span', {}, 'Due'), h('span', {})),
+          shownTasks.map(row), shownTeam.flatMap((r) => [teamRow(r, false), ...r.kids.map((k) => teamRow(k, true))]))
+          : h('p', { class: 'muted small' }, 'No tasks match these filters. Your tasks are all still here: clear the filters to see them.'))
           : h('p', { class: 'muted small' }, can || b ? 'No tasks yet. Add the first one below, or ask an AI assistant to add the things you agree on.' : 'No tasks yet.'),
         can || b ? add : h('p', { class: 'muted small' }, 'Adding and changing tasks is part of the Pro plan.'), msg,
         team.length ? h('p', { class: 'muted small' }, 'AI team tasks move along by themselves. Click one to confirm its plan, check a result or step in.') : null,
@@ -5482,6 +5612,7 @@ async function renderRoom(roomId, rooms, notice) {
   function workDialog(tab) {
     workOpen = true; workTab = tab === 'options' ? 'options' : 'board'; drawWork();
     if (!dialog.open) { dialog.addEventListener('close', () => { workOpen = false; }, { once: true }); dialog.showModal(); }
+    if (!dialog.contains(document.activeElement)) dialog.querySelector('button, select, input')?.focus(); // the board is drawn before the window opens, which left focus on the page behind it
   }
   // The Work box in the left panel: a small summary of the Work board (open tasks, team tasks, anything waiting on a person) and the button that opens it.
   // It replaces the old To-do list and Team board panels: the Work board is the one place for tasks, team tasks, room memory and recaps.

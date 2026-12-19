@@ -22,6 +22,8 @@ const one = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max
 // How good one logged piece of work was, 0-100: passed first time is 100, each send-back costs 25 (never below 40 once it passed),
 // and work that was sent back and never passed counts 20. Work still waiting to be checked has no score yet.
 export function quality(row) {
+  // Team Research work is scored on its audited claims: the share that held up when the source was checked. Approval alone earns nothing.
+  if (row.outcome === 'verified' && row.claims_ok != null) { const n = row.claims_ok + (row.claims_bad || 0); return n ? Math.max(20, Math.round((100 * row.claims_ok) / n) - 25 * (row.sent_back || 0)) : null; }
   if (row.outcome === 'verified') return Math.max(40, 100 - 25 * (row.sent_back || 0));
   if (row.outcome === 'sent_back') return 20;
   return null;
@@ -59,7 +61,7 @@ export function createSmart({ db, now, presentAis, modelOf, toolsOf, ownerOf, co
   // An AI whose model is not known is judged on that one connection's own record instead.
   function score(userId, connId, skill) {
     const m = modelOf(connId), key = m?.model ? modelKey(m.model) : '';
-    const rows = db.all(`SELECT conn_id, model, outcome, sent_back FROM work_log WHERE user_id = ? AND skill = ? AND outcome != 'review'`, userId, skill)
+    const rows = db.all(`SELECT conn_id, model, outcome, sent_back, claims_ok, claims_bad FROM work_log WHERE user_id = ? AND skill = ? AND outcome != 'review'`, userId, skill)
       .filter((r) => (key ? modelKey(r.model) === key : r.conn_id === connId));
     const qs = rows.map(quality).filter((x) => x !== null);
     return { score: Math.round((PRIOR * PRIOR_WEIGHT + qs.reduce((a, b) => a + b, 0)) / (PRIOR_WEIGHT + qs.length)), jobs: qs.length };

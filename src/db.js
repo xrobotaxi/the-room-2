@@ -243,6 +243,12 @@ export function openDb(dataDir) {
              outcome TEXT NOT NULL, verifier_name TEXT, verifier_kind TEXT, verifier_model TEXT);
            CREATE INDEX IF NOT EXISTS work_log_user ON work_log (user_id, skill);
            CREATE UNIQUE INDEX IF NOT EXISTS work_log_task ON work_log (task_id, conn_id);`);
+  // Team Research (testing accounts): a team task can require a source for every claim, checked by the assigned AI (see collab.js).
+  addCol('team_tasks', 'research', 'INTEGER');
+  addCol('work_log', 'claims_ok', 'INTEGER'); addCol('work_log', 'claims_bad', 'INTEGER');
+  db.exec(`CREATE TABLE IF NOT EXISTS research_claims (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL, task_id TEXT NOT NULL, num INTEGER NOT NULL, text TEXT NOT NULL, url TEXT, passage TEXT,
+             author_id TEXT, author_name TEXT, status TEXT NOT NULL, checker_id TEXT, checker_name TEXT, finding TEXT, rev INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, checked INTEGER, retired INTEGER);
+           CREATE INDEX IF NOT EXISTS research_claims_room ON research_claims (room_id, num);`);
   db.exec('UPDATE team_tasks SET confirmed = 1 WHERE confirmed IS NULL'); // team tasks made before plans needed confirming keep going
   db.exec(`CREATE TABLE IF NOT EXISTS room_memory (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, num INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_name TEXT,
              created INTEGER NOT NULL, retired INTEGER, replaced_by INTEGER);

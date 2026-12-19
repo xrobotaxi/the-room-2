@@ -189,6 +189,8 @@ body.appview { --paper: #0d0e13; --card: #14151b; --ink: #f3f3f5; --muted: #9b9d
   --accent: #c21d2d; --accent-text: #e5505d; --accent-ink: #ffffff; --good: #2fd08a; --warn: #f0a23b; --bad: #e5505d; }
 body.appview.light { --paper: #f4f4f6; --card: #ffffff; --ink: #121216; --muted: #666874; --line: #dedfe6;
   --accent: #c21d2d; --accent-text: #c21d2d; --good: #1f9d63; --warn: #b3700f; --bad: #c21d2d; }
+/* Contrast fixes, on the owner's and testing accounts first (body.a11yfix): each a shade darker so words reach 4.5:1 on the light page. */
+body.appview.light.a11yfix { --good: #197d4f; --warn: #9b610d; }
 body.appview .topbar { background: var(--paper); padding: 10px 24px; }
 body.appview .brand { font-size: 1.35rem; }
 .tab { margin-left: 22px; padding: 6px 2px; border-bottom: 2px solid var(--ink); font-weight: 600; }
@@ -259,6 +261,7 @@ button.mic[aria-pressed="true"] { background: rgba(194, 29, 45, 0.12); border-co
 /* a color for each person; you are the accent red */
 body.appview { --c0: #4da3ff; --c1: #3ddc84; --c2: #ffb347; --c3: #c792ea; --c4: #2dd4bf; --c5: #ff7eb6; }
 body.appview.light { --c0: #1f6fd1; --c1: #1f9d55; --c2: #b3700f; --c3: #7c4dbd; --c4: #0f8f84; --c5: #c2417c; }
+body.appview.light.a11yfix { --c0: #1e6dcd; --c1: #197d44; --c2: #9b610d; --c3: #7c4dbd; --c4: #0d7a71; --c5: #be3d78; }
 body.appview .msg .text, body.appview .msg .who { color: var(--pc, inherit); }
 body.appview.nocolors .msg .text, body.appview.nocolors .msg .who { color: inherit; }
 body.appview .msg .who .when { color: var(--muted); }
@@ -1923,6 +1926,7 @@ body.appview.hiphop .messages { scrollbar-color: rgba(201, 162, 39, .5) transpar
 .react.on { border-color: var(--pc, #ff2e93); background: rgba(255, 46, 147, .2); }
 .reactbtn { font-size: .8rem; opacity: .55; padding: 0 6px; }
 .reactbtn:hover, .reactbtn:focus-visible { opacity: 1; }
+body.a11yfix .reactbtn { opacity: 1; } body.a11yfix .reactbtn:hover, body.a11yfix .reactbtn:focus-visible { color: var(--ink); }
 .reactpick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; padding: 4px 6px; width: fit-content; border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px; background: rgba(10, 4, 24, .85); }
 .reactpick[hidden] { display: none; }
 .reactpick button { border: 0; background: transparent; font-size: 1.25rem; line-height: 1; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
@@ -2080,6 +2084,11 @@ body.future .roomlink.cargo.on { box-shadow: inset 0 0 0 1px rgba(120, 200, 255,
 .bchip.bok { color: var(--good); border-color: var(--good); } .bchip.bwork { color: var(--accent); border-color: var(--accent); }
 .bchip.bcheck, .bchip.bslow { color: var(--warn); border-color: var(--warn); } .bchip.bneed { color: var(--bad); border-color: var(--bad); font-weight: 600; }
 .bmeter { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 0 6px; } .bmeter span { display: block; height: 100%; background: var(--good); }
+.claims { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+.claim { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; }
+.claimhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .claimtext { overflow-wrap: anywhere; } .claimq { font-style: italic; overflow-wrap: anywhere; }
+.claimsrc { overflow-wrap: anywhere; color: inherit; text-decoration: underline; } .claim button { justify-self: start; }
+.checkline { align-items: flex-start; gap: 8px; } .checkline input { margin-top: 3px; flex: none; } .wbresearch { flex-basis: 100%; } .wbresearch[hidden] { display: none; }
 .bfield { display: grid; gap: 2px; } .btext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .leadbadge { margin-left: 6px; color: var(--accent); border-color: var(--accent); } .wraprow { flex-wrap: wrap; }
 .collabset { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
@@ -3015,3 +3024,13 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .verifybar button { background: #fff; color: #0b3d91; border: 0; }
 .verifybar button.quiet { background: transparent; color: #fff; text-decoration: underline; }
 .verifypage { max-width: 480px; margin: 80px auto; padding: 0 20px; }
+
+/* Labels for icon-only buttons (see the tooltip block in app.js): dark bubble, white words, readable on every theme. */
+.tip { position: fixed; inset: auto; margin: 0; border: 0; padding: 6px 10px; border-radius: 6px; max-width: min(280px, calc(100vw - 8px)); background: #1c1b19; color: #fff; font-size: 0.8125rem; line-height: 1.35; box-shadow: 0 0 0 1px rgba(255, 255, 255, .28), 0 4px 14px rgba(0, 0, 0, .35); overflow: visible; pointer-events: auto; z-index: 1000; }
+.tip[hidden] { display: none; }
+
+/* Work board filters and sorting (testing accounts) */
+.wbfilters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.wbf { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--muted); min-width: 0; flex: 1 1 130px; max-width: 200px; }
+.wbf select { width: 100%; min-width: 0; padding: 6px 28px 6px 8px; font-size: .86rem; color: var(--ink); text-overflow: ellipsis; }
+.wbfcount { flex-basis: 100%; min-height: 1.2em; }
