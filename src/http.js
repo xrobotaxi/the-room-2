@@ -9,6 +9,13 @@ import { OAuthError } from './oauth.js';
 import { createGoogle } from './google.js';
 import { createApple } from './apple.js';
 import { createMusicKit } from './musickit.js';
+import crypto from 'node:crypto';
+
+// Google Analytics (GA4). Tagged on public marketing pages only; signed-in room pages never get it.
+const GA_ID = 'G-KEXLRB99KS';
+const GA_INLINE = `window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());\ngtag('config', '${GA_ID}');`;
+const GA_HEAD = `<!-- Google tag (gtag.js) -->\n<script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>\n<script>\n${GA_INLINE}\n</script>\n`;
+const GA_HASH = 'sha256-' + crypto.createHash('sha256').update(GA_INLINE).digest('base64');
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
@@ -142,7 +149,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     return html;
   }
 
-  function serveStatic(res, file, { status = 200, noindex = false, req = null } = {}) {
+  function serveStatic(res, file, { status = 200, noindex = false, req = null, analytics = false } = {}) {
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
     const range = req && path.extname(full) === '.mp4' ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '')) : null; // video needs byte ranges (Safari)
@@ -157,14 +164,15 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': file.startsWith('wallpapers/') ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
-      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com; img-src 'self' blob:; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com https://www.googletagmanager.com '" + GA_HASH + "'; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
       // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
       const html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl)
         .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
         .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
-      res.end(file === 'pages/pricing.html' ? pricingHtml(html) : html);
+      const tagged = analytics ? html.replace(/<head([^>]*)>/i, (m) => m + '\n' + GA_HEAD) : html;
+      res.end(file === 'pages/pricing.html' ? pricingHtml(tagged) : tagged);
     } else {
       fs.createReadStream(full, range ? { start: a, end: b } : undefined).pipe(res);
     }
@@ -688,7 +696,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (p.startsWith('/rooms/') && ROOM_TEMPLATES.includes(p.slice(7))) return serveStatic(res, 'pages/rooms/' + p.slice(7) + '.html');
       // Unlisted until the owner approves it: no sitemap entry, no links to it, and kept out of search engines.
       if (p === '/2bot2-vs-perplexity-teammates') return serveStatic(res, 'pages/2bot2-vs-perplexity-teammates.html', { noindex: true });
-      if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html');
+      if (p === '/chatgpt-alternative') { res.writeHead(301, { location: '/chatgpt-group-chat-alternative', 'cache-control': 'public, max-age=3600' }); return res.end(); }
+      if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html', { analytics: true });
       if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/heroesfx.js' || /^\/theme\/heroes\/(idle|idle-nc-off|cyclops|cyclops-behind|rogue|iceman|nightcrawler|wolverine|grain|mist)\.(webp|png)$/.test(p) || /^\/theme\/heroes\/layers\/[a-z]+\.webp$/.test(p) || p === '/alexamaze.js' || p === '/tesseract.js' || p === '/tesseract-game.js' || p === '/tesseract-world.js' || p === '/tess-art.js' || p === '/tess-cut.js' || p === '/tess-space.js' || p === '/tess/stars.webp' || p === '/tess-audio.js' || p === '/sunsetdrive.js' || p === '/neonclub.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/glassfx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/tess\/(run|idle|air|ball|aimup|crouch|crouchup)\.png$/.test(p)) return serveStatic(res, p.slice(1));
       if (p === '/noise.png') return serveStatic(res, 'noise.png');
