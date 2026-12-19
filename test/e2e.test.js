@@ -2150,7 +2150,7 @@ test('The five topic pages are live, indexable, in the sitemap, linked to each o
     'best-ai-for-each-task': ['Use the Best AI for Each Task in One Room | 2Bot2', 'The right AI for each job, in one conversation.'],
     'ai-second-opinion': ['Get a Second Opinion from Another AI | 2Bot2', 'Do not trust one AI. Get a second opinion.'],
     'all-ai-assistants-one-place': ['All Your AI Assistants in One Place | 2Bot2', 'Stop copy-pasting between tabs.'],
-    'ai-group-chat': ['Group Chat with Multiple AIs | 2Bot2', 'One room for you, your people, and all your AIs.'],
+    'ai-group-chat': ['AI Group Chat: You, Your People and All Your AIs | 2Bot2', 'An AI group chat for you, your people, and all your AIs.'],
   };
   const sm = await (await fetch(`${base}/sitemap.xml`)).text();
   for (const [slug, [title, h1]] of Object.entries(pages)) {
