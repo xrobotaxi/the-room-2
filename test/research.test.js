@@ -199,3 +199,12 @@ test('Smart Roles on a testing account ranks every free AI before offering a par
   const offers = (await msgs(t.ed, t.room)).filter((x) => /Smart Roles: T2/.test(x.text));
   assert.equal(offers.length, 1); assert.match(offers[0].text, /offered to Grokbot/);
 });
+
+// Second looks come from a different AI company than the claim's author when one is in the room.
+import { vendorOf } from '../src/collab.js';
+test('vendorOf groups API and app versions of one company together', () => {
+  assert.equal(vendorOf('chatgpt_dot'), vendorOf('api_chatgpt'));
+  assert.equal(vendorOf('claude'), vendorOf('api_claude'));
+  assert.notEqual(vendorOf('claude'), vendorOf('chatgpt_dot'));
+  assert.notEqual(vendorOf('cursor'), vendorOf('cursor_two'));
+});

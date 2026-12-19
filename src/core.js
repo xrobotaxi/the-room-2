@@ -1291,7 +1291,7 @@ export function createCore({ db, box, cfg }) {
   const systemMessage = (roomId, body) => addMessage({ roomId, kind: 'system', senderName: '2Bot2', body });
 
   // ---------- Super Collab: the team board (rules in collab.js) ----------
-  const presentAis = (roomId) => db.all(`SELECT c.id, c.label FROM presence p JOIN connections c ON c.id = p.connection_id
+  const presentAis = (roomId) => db.all(`SELECT c.id, c.label, c.provider FROM presence p JOIN connections c ON c.id = p.connection_id
       WHERE p.room_id = ? AND p.left_at IS NULL AND c.revoked IS NULL ORDER BY p.joined, c.id`, roomId);
   // The room owner's Settings switch turns it on for the rooms they own.
   const collabOn = (roomId) => { const o = roomOwnerId(roomId); return Boolean(o && prefOn(o, 'collab')); };

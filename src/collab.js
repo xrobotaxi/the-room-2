@@ -32,6 +32,10 @@ const httpUrl = (v) => { try { const u = new URL(String(v ?? '').trim()); return
 const one = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const many = (s, max) => String(s ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 const T = (t) => 'T' + t.num;
+// Which AI company stands behind a provider, so a second look can come from a different one (cross-family review).
+// Providers that wrap other models (Cursor, Copilot, Devin, Manus, Lovable) are their own family: they never count as the same company.
+const VENDOR = { chatgpt_dot: 'openai', api_chatgpt: 'openai', codex: 'openai', claude: 'anthropic', api_claude: 'anthropic', claude_code: 'anthropic', gemini_spark: 'google', api_gemini: 'google', grok_bot: 'xai', api_grok: 'xai', deepseek: 'deepseek', api_deepseek: 'deepseek', kimi: 'moonshot', api_kimi: 'moonshot', qwen: 'alibaba', api_qwen: 'alibaba', meta_muse: 'meta', api_muse: 'meta', perplexity: 'perplexity', api_perplexity: 'perplexity', mistral: 'mistral', api_mistral: 'mistral', minimax: 'minimax', api_minimax: 'minimax' };
+export const vendorOf = (provider) => VENDOR[provider] || `own:${provider || 'unknown'}`;
 const q = (s) => `"${s}"`;
 
 export function createCollab({ db, bus, now, rid, say, presentAis, limited, enabled, smart = null, chargeLead = () => null, preview = () => false }) {
@@ -499,14 +503,20 @@ export function createCollab({ db, bus, now, rid, say, presentAis, limited, enab
         task = get(c.task_id); ctx = task;
         if (rootOf(task).paused) fail(`${T(rootOf(task))} is paused: it has used its AI turns. Press Keep going first.`);
         if (c.rev > MAX_RECHECKS) fail(`C${c.num} has had ${MAX_RECHECKS} second looks. It stays as it is; open the source yourself to settle it.`);
-        const here = presentAis(roomId).filter((x) => x.id !== c.author_id), v = here.find((x) => x.id !== c.checker_id) || here[0];
+        // Prefer an AI from a different company than the one that wrote the claim, and not the previous checker.
+        const authorVendor = vendorOf(db.get('SELECT provider FROM connections WHERE id = ?', c.author_id)?.provider);
+        const here = presentAis(roomId).filter((x) => x.id !== c.author_id);
+        const notLast = here.filter((x) => x.id !== c.checker_id);
+        const other = notLast.filter((x) => vendorOf(x.provider) !== authorVendor);
+        const v = other[0] || notLast[0] || here[0];
         if (!v) fail('No other AI is here to take a second look. Summon one first.');
+        const crossed = vendorOf(v.provider) !== authorVendor;
         const why = one(a.notes, 300);
         // The earlier finding is kept in the room log; the claim goes back to having none until the second look is recorded.
         db.run(`UPDATE research_claims SET status = 'pending', rev = rev + 1, checker_id = ?, checker_name = ?, finding = NULL, checked = NULL WHERE id = ?`, v.id, v.label, c.id);
         rescore(task.id);
         tell(roomId, `${who} asked for a second look at C${c.num} ${q(c.text)} (it was ${c.status}${c.checker_name ? ' by ' + c.checker_name : ''}${c.finding ? `: "${c.finding}"` : ''}).${why ? ' ' + why : ''} ${v.label}: open the source yourself${c.url ? ` (${c.url})` : ', or find one'} and judge only what it says. ` +
-          `Then post the line "CHECK: C${c.num} | supported | what the page says" (or disputed, or unconfirmed).`, [v.id]);
+          `Then post the line "CHECK: C${c.num} | supported | what the page says" (or disputed, or unconfirmed).` + (crossed ? '' : ' No AI from another company is here, so this check comes from the same company as the claim; say so in your finding.'), [v.id]);
         break;
       }
       case 'remember': {
