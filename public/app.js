@@ -5411,11 +5411,15 @@ async function renderRoom(roomId, rooms, notice) {
           if (workOpen && dialog.open && workTab === 'options') drawWork();
         } }));
       const gr = view.room.guardrails || { text: '', on: false, max: 2000 };
+      // Guardrails: its switch sits to the right of the "Guardrails for this room" heading, so the rules and the switch are in one place.
+      const guardRow = { key: 'guard', title: 'Guardrails', on: Boolean(gr.on), disabled: !owner,
+        set: async (v) => { if (!state.user?.paid) throw new Error('Guardrails come with Plus and Pro. Open Plan to upgrade.'); const typed = guardDraft[roomId]; view.room.guardrails = (await post(`/api/rooms/${roomId}/guardrails`, v && typed != null ? { on: v, text: typed } : { on: v })).guardrails; delete guardDraft[roomId]; } };
+      // Testing accounts see the switch in the Guardrails heading; everyone else keeps the switch in the "This room" list.
+      const guardInRoom = !previewOn() && (owner || gr.on) ? { ...guardRow, title: 'Guardrails', badge: state.user?.paid ? '' : 'Plus and Pro', desc: 'Rules you type below. While on, every AI in this room is told to follow them.' } : null;
       const roomRows = [
         { key: 'sharp', title: 'Sharpen my idea', desc: 'The AI asks you a few questions first, so the answer fits what you want.', on: sharpOn(), set: (v) => { try { localStorage.setItem(sharpKey, v ? '1' : '0'); } catch { /* storage unavailable */ } } },
+        guardInRoom,
         owner || view.room.quiet ? { key: 'quiet', title: 'Quiet room', desc: 'AIs answer only when @mentioned, or @all.', on: Boolean(view.room.quiet), disabled: !owner, set: async (v) => { view.room.quiet = (await post(`/api/rooms/${roomId}/quiet`, { on: v })).quiet; } } : null,
-        owner || gr.on ? { key: 'guard', title: 'Guardrails', badge: state.user?.paid ? '' : 'Plus and Pro', desc: 'Rules you type below. While on, every AI in this room is told to follow them.', on: Boolean(gr.on), disabled: !owner,
-          set: async (v) => { if (!state.user?.paid) throw new Error('Guardrails come with Plus and Pro. Open Plan to upgrade.'); const typed = guardDraft[roomId]; view.room.guardrails = (await post(`/api/rooms/${roomId}/guardrails`, v && typed != null ? { on: v, text: typed } : { on: v })).guardrails; delete guardDraft[roomId]; } } : null,
         owner && !sr && !state.user?.paid ? { key: 'smart', title: 'Smart Roles', badge: 'Plus and Pro', desc: 'Picks the lead and who gets each part by track record.', on: false, set: async () => { throw new Error('Smart Roles comes with Plus and Pro. Open Plan to upgrade.'); } } : null,
         owner && sr ? { key: 'smart', title: 'Smart Roles', badge: 'Testing', desc: 'Picks the lead and who gets each part by track record.', on: Boolean(sr.on), set: async (v) => { sr.on = (await post(`/api/rooms/${roomId}/smart`, { on: v })).smart; } } : null,
         owner ? { key: 'theme', title: 'Offer my theme to guests', desc: isPro() ? 'They choose whether to see it.' : 'A Pro feature.', on: Boolean(view.room.theme_share && isPro()), disabled: !isPro(), set: async (v) => { view.room.theme_share = (await post(`/api/rooms/${roomId}/theme-share`, { on: v })).theme_share; } } : null,
@@ -5429,7 +5433,17 @@ async function renderRoom(roomId, rooms, notice) {
       dialog.replaceChildren(h('div', { class: 'dlg stack wide-dlg workboard wbopts' }, workHead(),
         h('div', { class: 'optcards' },
           h('div', { class: 'optstack' }, h('section', { class: 'optcard' }, h('h3', {}, 'This room'), roomRows.map(row)),
-            owner || gr.on ? h('section', { class: 'optcard' }, h('h3', {}, 'Guardrails for this room'), guardBox(roomId, gr, owner)) : null,
+            previewOn() && (owner || gr.on) ? h('section', { class: 'optcard' },
+              h('div', { class: 'row spread guardhead' },
+                h('h3', {}, 'Guardrails for this room', !state.user?.paid ? h('span', { class: 'appbadge' }, 'Plus and Pro') : null),
+                h('label', { class: 'guardswitch' }, flashFor('guard'),
+                  h('input', { type: 'checkbox', class: 'optsw', role: 'switch', 'aria-label': 'Guardrails for this room', ...(gr.on ? { checked: true } : {}), ...(!owner ? { disabled: true } : {}), onchange: async (e) => {
+                    const want = e.target.checked; optMsg = '';
+                    try { await guardRow.set(want); optFlash = { key: 'guard', on: want, at: Date.now() }; } catch (ex) { optMsg = ex.message || 'That did not work.'; optFlash = null; }
+                    if (workOpen && dialog.open && workTab === 'options') drawWork();
+                  } }))),
+              h('p', { class: 'muted small' }, 'Rules you type below. While on, every AI in this room is told to follow them.'),
+              guardBox(roomId, gr, owner)) : (owner || gr.on ? h('section', { class: 'optcard' }, h('h3', {}, 'Guardrails for this room'), guardBox(roomId, gr, owner)) : null),
             pv?.owner && state.user?.admin ? h('section', { class: 'optcard' }, h('h3', {}, 'Who is in charge'), chargeBox(pv)) : null),
           h('section', { class: 'optcard' }, h('h3', {}, 'Apps your AIs can use'),
             !state.user?.paid ? h('div', { class: 'stack' }, h('p', { class: 'muted small optnote' }, 'Connect GitHub, Google, ElevenLabs and more with your own keys, so the AIs in this room can use them. Comes with Plus and Pro.'), h('div', { class: 'optlinks' }, h('button', { type: 'button', class: 'quiet small linkish', onclick: fromWork(() => planDialog(PAID_NOTE)) }, 'See plans')))
