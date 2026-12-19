@@ -5442,7 +5442,7 @@ async function renderRoom(roomId, rooms, notice) {
                     try { await guardRow.set(want); optFlash = { key: 'guard', on: want, at: Date.now() }; } catch (ex) { optMsg = ex.message || 'That did not work.'; optFlash = null; }
                     if (workOpen && dialog.open && workTab === 'options') drawWork();
                   } }))),
-              h('p', { class: 'muted small' }, 'Rules you type below. While on, every AI in this room is told to follow them.'),
+              h('p', { class: 'muted small guarddesc' }, 'Rules you type below. While on, every AI in this room is told to follow them.'),
               guardBox(roomId, gr, owner)) : (owner || gr.on ? h('section', { class: 'optcard' }, h('h3', {}, 'Guardrails for this room'), guardBox(roomId, gr, owner)) : null),
             pv?.owner && state.user?.admin ? h('section', { class: 'optcard' }, h('h3', {}, 'Who is in charge'), chargeBox(pv)) : null),
           h('section', { class: 'optcard' }, h('h3', {}, 'Apps your AIs can use'),

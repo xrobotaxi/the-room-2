@@ -3034,3 +3034,12 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .wbf { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--muted); min-width: 0; flex: 1 1 130px; max-width: 200px; }
 .wbf select { width: 100%; min-width: 0; padding: 6px 28px 6px 8px; font-size: .86rem; color: var(--ink); text-overflow: ellipsis; }
 .wbfcount { flex-basis: 100%; min-height: 1.2em; }
+
+/* Guardrails card: the heading, its switch, the description and the box share the card's left and right edges. */
+.guardhead { justify-content: space-between; flex-wrap: nowrap; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.guardhead > h3 { margin: 0; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.guardswitch { display: flex; align-items: center; flex: none; margin: 0; cursor: pointer; }
+.optcard > .guarddesc { margin: 0; padding: 12px 18px 0; }
+.guardbox { padding: 12px 18px 16px; }
+.guardbox > .row { flex-wrap: nowrap; justify-content: space-between; padding: 0; margin: 0; }
+.guardbox button.small { flex: none; margin: 0; }
