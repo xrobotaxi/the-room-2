@@ -29,11 +29,11 @@ test('every public page has its H1 in the raw HTML, outside <noscript>, and none
   assert.match(home, /Ask all AIs the same question/);
 });
 
-test('the sitemap lists all 19 public pages plus the 11 AI guides, and robots.txt allows them', async () => {
+test('the sitemap lists all 24 public pages plus the 11 AI guides, and robots.txt allows them', async () => {
   const sm = await (await fetch(base + '/sitemap.xml')).text();
   for (const u of PUBLIC_PAGES) assert.ok(sm.includes(`<loc>${base}${u}</loc>`), u);
   for (const g of ['claude', 'chatgpt', 'gemini', 'grok', 'muse', 'cursor', 'deepseek', 'copilot', 'kimi', 'perplexity', 'qwen']) assert.ok(sm.includes(`<loc>${base}/guides/${g}</loc>`), g);
-  assert.equal((sm.match(/<loc>/g) || []).length, 30);
+  assert.equal((sm.match(/<loc>/g) || []).length, 35);
   const robots = await (await fetch(base + '/robots.txt')).text();
   assert.match(robots, /Allow: \//);
   for (const u of PUBLIC_PAGES.slice(1)) assert.ok(!robots.includes('Disallow: ' + u), u);
@@ -90,6 +90,6 @@ test('the home page HTML links to every page in the sitemap with a plain link', 
   const home = await (await fetch(base + '/')).text();
   const sm = await (await fetch(base + '/sitemap.xml')).text();
   const urls = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(base, '')).filter((u) => u !== '/');
-  assert.equal(urls.length, 29);
+  assert.equal(urls.length, 34);
   for (const u of urls) assert.ok(home.includes(`<a href="${u}">`), 'home links to ' + u);
 });
