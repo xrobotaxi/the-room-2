@@ -443,7 +443,15 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('POST', 'rooms')) return send(res, 200, { room: core.createRoom(user, (await readJson(req)).name) });
     if (is('GET', 'account', 'delete-check')) return send(res, 200, { ...core.deleteCheck(user), google: google.enabled() });
     if (is('POST', 'account', 'delete')) {
-      await core.deleteAccount(user, await readJson(req));
+      const body = await readJson(req);
+      // The iPhone app confirms a Google account with a one-use code from a fresh Google sign-in (the same hand-off it signs in with).
+      if (body.google_code !== undefined) {
+        let who;
+        try { who = google.redeem(body.google_code); } catch { throw new AppError(401, 'google_failed', 'Google did not confirm. Please try again.'); }
+        if (!user.email || String(user.email).toLowerCase() !== String(who.email || '').toLowerCase()) throw new AppError(401, 'wrong_google', 'That is a different Google account. Use the one this 2Bot2 account was made with.');
+        core.confirmDeleteByGoogle(user.id);
+        await core.deleteAccount(user, { google: true });
+      } else await core.deleteAccount(user, body);
       safety?.forgetUser(user.id);
       return send(res, 200, { ok: true }, { 'set-cookie': setCookie('', 0) });
     }

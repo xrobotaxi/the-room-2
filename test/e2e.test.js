@@ -1951,6 +1951,30 @@ test('Google sign-in: off without keys; with keys it signs in by verified email,
   assert.equal(r.headers.get('location'), '/?delete=wrong_google');
   assert.ok(!r.headers.getSetCookie().some((c) => c.startsWith('rooms_session=')), 'confirming never signs anyone in');
   assert.equal((await post('/api/account/delete', { google: true }, sess)).status, 401);
+  // The iPhone app: a Google account confirms with a one-use Google code, not Apple. A bad code or another Google account is refused.
+  const beginApp = async () => {
+    const r2 = await fetch(`${base}/auth/google/start?for=app`, noRedirect);
+    const loc = new URL(r2.headers.get('location'));
+    app.__nonce = loc.searchParams.get('nonce');
+    return { state: loc.searchParams.get('state'), cookie: r2.headers.get('set-cookie').split(';')[0] };
+  };
+  const appCode = async () => new URL((await finish(await beginApp())).headers.get('location')).searchParams.get('code');
+  claims = { ...good(), email: 'phil@example.com', name: 'Phil P' };
+  const philIn = await post('/api/auth/google-app', { code: await appCode() }, '');
+  assert.equal(philIn.status, 200);
+  const phil = philIn.headers.getSetCookie().find((c) => c.startsWith('rooms_session=')).split(';')[0];
+  const philMe = (await (await fetch(`${base}/api/me`, { headers: { cookie: phil } })).json()).user;
+  assert.equal(philMe.has_apple, false); assert.equal(philMe.has_password, false);
+  assert.equal((await post('/api/account/delete', { google_code: 'nope' }, phil)).status, 401);
+  claims = good();
+  assert.equal((await post('/api/account/delete', { google_code: await appCode() }, phil)).status, 401, 'another Google account cannot confirm');
+  assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: phil } })).json()).user.email, 'phil@example.com');
+  claims = { ...good(), email: 'phil@example.com', name: 'Phil P' };
+  const philCode = await appCode();
+  assert.equal((await post('/api/account/delete', { google_code: philCode }, phil)).status, 200);
+  assert.equal((await (await fetch(`${base}/api/me`, { headers: { cookie: phil } })).json()).user, null);
+  assert.equal((await post('/api/account/delete', { google_code: philCode }, sess)).status, 401, 'a code works once');
+
   claims = good();
   r = await finish(await beginDelete());
   assert.equal(r.headers.get('location'), '/?delete=confirmed');
