@@ -7,6 +7,7 @@ import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
 import { summarize, when } from '../../lib/rooms';
 import { setBadge } from '../../lib/push';
+import { getMode, seenWelcome } from '../../lib/plus';
 import { Avatar, Button, Glow, Label, ErrorText } from '../../components/ui';
 
 // One matching message from the search: room, who said it, when, and the words around the match with the match in bold.
@@ -29,6 +30,9 @@ export default function Rooms() {
   const router = useRouter(); const { user } = useSession(); const pad = useSafeAreaInsets();
   const [rooms, setRooms] = useState([]); const [info, setInfo] = useState({}); const [busy, setBusy] = useState(false); const [pulling, setPulling] = useState(false); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [adding, setAdding] = useState(false); const [name, setName] = useState('');
+  // Plus and Pro (testing accounts first): a new person sees the welcome once; someone who chose Plus opens on the one-AI chat, not the rooms.
+  const [gate, setGate] = useState(user?.plus_preview ? null : 'rooms');
+  useEffect(() => { if (!user?.plus_preview) return; (async () => { if (!(await seenWelcome())) router.replace('/welcome'); else if ((await getMode()) === 'plus') router.replace('/plus'); else setGate('rooms'); })(); }, [user?.plus_preview]);
   const load = useCallback(async () => {
     setBusy(true);
     try {
@@ -63,6 +67,7 @@ export default function Rooms() {
   }, [q]);
   const shown = rooms.map((r, i) => ({ ...r, i })).filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()));
   const sections = [{ title: 'Your rooms', data: shown.filter((r) => r.role === 'owner') }, { title: 'Shared with you', data: shown.filter((r) => r.role !== 'owner') }].concat([{ title: 'In messages', data: hits.map((h) => ({ ...h, hit: true })) }]).filter((s) => s.data.length);
+  if (!gate) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />

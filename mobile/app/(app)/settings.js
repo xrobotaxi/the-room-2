@@ -8,6 +8,7 @@ import { get, post, signOut, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C, THEMES, PRO_THEMES } from '../../lib/theme';
 import { Avatar, IconButton, Button, Glow, Label } from '../../components/ui';
+import { setMode, setWelcome } from '../../lib/plus';
 
 const PLAN = { free: 'FREE', plus: 'PLUS', pro: 'PRO' };
 
@@ -137,6 +138,14 @@ export default function Settings() {
               <Text style={{ color: on ? t.accent === '#d31f33' ? '#ff8791' : t.accent : t.mute, fontSize: 12, fontWeight: '500' }}>{on ? 'Selected' : locked ? 'Pro' : 'Tap to use'}</Text>
             </Pressable>); })}
         </View>
+        {user?.plus_preview ? <>
+          <Label>Plus and Pro · test build</Label>
+          <View style={[card, { overflow: 'hidden' }]}>
+            <Row first title="Open the Plus view" hint="One AI" onPress={async () => { await setMode('plus'); router.replace('/plus'); }} />
+            <Row title="Open the Pro view" hint="Rooms" onPress={async () => { await setMode('pro'); router.replace('/'); }} />
+            <Row title="Show the welcome again" hint="›" onPress={async () => { await setWelcome(false); router.replace('/welcome'); }} />
+          </View>
+        </> : null}
         {user?.safety ? <Safety user={user} setUser={setUser} card={card} /> : null}
         <Label>On 2bot2.com</Label>
         <View style={[card, { overflow: 'hidden' }]}>
