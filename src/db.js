@@ -180,6 +180,11 @@ export function openDb(dataDir) {
   addCol('api_keys', 'supplied', 'INTEGER');
   // Plus: a private one-AI chat on 2Bot2's keys. The chat is a room the person never sees as a room; plus_bot names a ready-made bot.
   addCol('rooms', 'plus', 'INTEGER');
+  // Plus: bots a person built for themselves, and a count of the pictures, clips, searches and voice notes they used.
+  db.exec(`CREATE TABLE IF NOT EXISTS plus_bots (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, purpose TEXT NOT NULL, tone TEXT, rules TEXT, hello TEXT, starters TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS plus_bots_user ON plus_bots (user_id);
+           CREATE TABLE IF NOT EXISTS plus_media (user_id TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS plus_media_user ON plus_media (user_id, kind, at);`);
   addCol('rooms', 'plus_bot', 'TEXT');
   addCol('rooms', 'plus_model', 'TEXT');
   addCol('api_keys', 'plus', 'INTEGER');
