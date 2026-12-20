@@ -15,6 +15,7 @@ import { C } from '../../lib/theme';
 import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
 import { VoiceButton } from '../../components/VoiceButton';
+import { RoomDemo } from '../../components/RoomDemo';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -326,9 +327,10 @@ export default function Plus() {
       </Sheet>
 
       <Sheet open={proOpen} onClose={() => setProOpen(false)} pad={pad.bottom}>
-        <View style={{ gap: 12 }}>
+        <ScrollView contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="lock" size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>2Bot2 Pro</Text></View>
           <Text accessibilityRole="header" style={{ color: C.text, fontSize: 23, lineHeight: 27, fontWeight: '700' }}>Multiple AIs and collaborative tools are part of Pro</Text>
+          {proOpen ? <RoomDemo /> : null}
           <View style={{ gap: 8 }}>
             {PRO_FEATURES.map((x) => (
               <View key={x} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="check" size={17} color={C.good} /><Text style={{ flex: 1, color: C.text, fontSize: 14, lineHeight: 20 }}>{x}</Text></View>))}
@@ -339,7 +341,7 @@ export default function Plus() {
           </View>
           <Button title="Upgrade to Pro" onPress={toPro} style={{ borderRadius: 27, minHeight: 54 }} />
           <Button title="Not now" kind="plain" onPress={() => setProOpen(false)} style={{ borderColor: 'transparent', minHeight: 44 }} />
-        </View>
+        </ScrollView>
       </Sheet>
       {consent.sheet}
     </KeyboardAvoidingView>
