@@ -1872,7 +1872,7 @@ test('Plus extras: build a bot, files and pictures reach the AI, web search, mad
     if (/\/responses$/.test(url)) return ok({ output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'The game ended 3 to 1 on Dec 19.', annotations: [{ type: 'url_citation', title: 'Scores', url: 'https://news.example/scores' }] }] }] });
     if (/images\/generations$/.test(url)) return ok({ data: [{ b64_json: jpeg }] });
     if (/audio\/transcriptions$/.test(url)) return ok({ text: ' hello from my voice ' });
-    if (/videos\/generations$/.test(url)) return ok({ request_id: 'vid_123' });
+    if (/videos\/generations$/.test(url)) return /"grok-imagine-video"/.test(String(o?.body)) ? ok({ request_id: 'vid_123' }) : { status: 404, text: JSON.stringify({ error: 'The model does not exist or your team does not have access to it.' }) };
     if (/videos\/vid_123$/.test(url)) return ok(++videoPolls < 2 ? { status: 'pending' } : { status: 'done', video: { url: 'https://cdn.example/clip.mp4' } });
     if (url === 'https://cdn.example/clip.mp4') return { status: 200, text: '', buf: Buffer.from('fake mp4 bytes') };
     return ok({ choices: [{ message: { content: 'answer ' + seen.length } }], content: [{ type: 'text', text: 'answer ' + seen.length }] });
@@ -1945,7 +1945,9 @@ test('Plus extras: build a bot, files and pictures reach the AI, web search, mad
   assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'Here is your video.' && m.attachments[0]?.name === 'video.mp4')));
   assert.ok((await msgs()).some((m) => /^Making your 6-second video/.test(m.text)));
   const start = seen.find((x) => /videos\/generations$/.test(x.url));
-  assert.ok(start.body.includes(app.cfg.plusVideoModel) && start.headers.authorization === 'Bearer xai-k');
+  assert.ok(start.body.includes('grok-imagine-video-1.5-lite') && start.headers.authorization === 'Bearer xai-k');
+  assert.equal(seen.filter((x) => /videos\/generations$/.test(x.url)).length, 3, 'two models refused, the third accepted');
+  assert.equal(app.cfg.plusVideoModel, 'grok-imagine-video', 'the working model is remembered');
   const clip = (await msgs()).find((m) => m.text === 'Here is your video.').attachments[0];
   const got = await fetch(base + clip.url, { headers: { cookie: ed.cookie() } });
   assert.equal(Buffer.from(await got.arrayBuffer()).toString(), 'fake mp4 bytes');
