@@ -23,7 +23,7 @@ const TIPS = [
   { at: 'model', title: 'Pick a model', text: 'One is already picked for you. Tap the model button any time to switch to another.' },
   { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them.' },
   { at: 'sharp', title: 'Sharpen my idea', text: 'Turn on Sharpen my idea and the AI asks you a few questions first, so the answer fits what you want.' },
-  { at: 'add', title: 'Add, create, search, speak', text: 'Tap + to send a photo or a file, or to make an image or a short video. Web search looks things up for your next message.' },
+  { at: 'add', title: 'Add, create, search, speak', text: 'Just ask for an image or a short video and it gets made, or use the Create image and Create video buttons. Tap + to send a photo or a file.' },
 ];
 
 // The chips above the message box, the same as in a Pro room.
@@ -256,6 +256,8 @@ export default function Plus() {
               <Chip title={switching ? 'Switching…' : model ? `${model.name} ▾` : 'Model ▾'} on={false} onPress={() => setPicking(true)} role="button"
                 label={`Model: ${model ? `${model.name}, ${TIER[model.tier]?.[0] || ''}` : 'loading'}. Tap to change.`} />
             </View>
+            {tools.image?.on ? <Chip title="Create image" on={false} role="button" onPress={() => { setMake('image'); setStaged([]); }} /> : null}
+            {tools.video?.on ? <Chip title="Create video" on={false} role="button" onPress={() => { setMake('video'); setStaged([]); }} /> : null}
             {tools.search?.on ? <Chip title="Web search" on={search} onPress={() => setSearch(!search)} /> : null}
           </ScrollView>
         )}
