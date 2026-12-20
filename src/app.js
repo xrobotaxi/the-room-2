@@ -142,6 +142,18 @@ export function createApp(options = {}) {
       xai: process.env.PRO_MODEL_XAI || 'grok-4.7',
       ...(options.proModels || {}),
     },
+    // Plus: the models in the app's model list, as JSON in PLUS_MODELS: [{"id":"gpt-top","vendor":"openai","model":"...","name":"...","tier":"top"}].
+    // Unset means the four fast models that Pro already includes.
+    plusModels: options.plusModels ?? (() => { try { const j = JSON.parse(process.env.PLUS_MODELS || 'null'); return Array.isArray(j) ? j : null; } catch { return null; } })(),
+    // Plus extras. Each runs on one of the site's own keys; the model names can be changed here without a code change.
+    plusSearchModel: options.plusSearchModel ?? (process.env.PLUS_SEARCH_MODEL || null),
+    plusImageModel: options.plusImageModel ?? (process.env.PLUS_IMAGE_MODEL || 'gpt-image-2.6-flare'),
+    plusVoiceModel: options.plusVoiceModel ?? (process.env.PLUS_VOICE_MODEL || 'gpt-transcribe'),
+    plusVideoModel: options.plusVideoModel ?? (process.env.PLUS_VIDEO_MODEL || 'grok-imagine-video-1.5-lite'),
+    plusVideoBase: options.plusVideoBase ?? (process.env.PLUS_VIDEO_BASE || 'https://api.x.ai/v1'),
+    plusVideoSeconds: options.plusVideoSeconds ?? (Number(process.env.PLUS_VIDEO_SECONDS) || 6),
+    plusDaily: options.plusDaily ?? { image: Number(process.env.PLUS_IMAGES_DAILY) || 20, video: Number(process.env.PLUS_VIDEOS_DAILY) || 3, search: Number(process.env.PLUS_SEARCHES_DAILY) || 40, voice: Number(process.env.PLUS_VOICE_DAILY) || 100 },
+    plusVideoPollMs: options.plusVideoPollMs ?? 5000,
     proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 2000),
     proDaily: Number(options.proDaily ?? process.env.PRO_REPLIES_DAY ?? 100),
     log: options.log ?? console.log,

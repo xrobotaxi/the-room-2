@@ -1802,6 +1802,177 @@ test('Pro AIs: one checklist adds and removes the included AIs; other plans are 
   app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
+test('Plus (testing accounts first): a private one-AI chat on the site key, with a model list, bots, no hello, and no place in the room list', async () => {
+  const ed = await newPerson('PlusEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' };
+  assert.equal(me.plus_preview, false);
+  assert.equal((await ed.get('/api/plus')).body.error.code, 'plus_only');
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  assert.equal((await ed.get('/api/me')).body.user.plus_preview, true);
+  const seen = [];
+  app.cfg.apiFetch = async (url, o) => { seen.push({ url, body: String(o?.body || '') }); return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'answer ' + seen.length } }], content: [{ type: 'text', text: 'answer ' + seen.length }] }) }; };
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  let r = await ed.get('/api/plus');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.models.map((m) => [m.id, m.name, m.tier]), [['openai', 'ChatGPT', 'fast'], ['anthropic', 'Claude', 'fast']], 'only the models the site has a key for');
+  assert.equal(r.body.model, 'openai'); assert.equal(r.body.bot, null); assert.equal(r.body.bots.length, 7); assert.ok(r.body.soon.includes('Kimi'));
+  const roomId = r.body.room_id;
+  assert.ok(!(await ed.get('/api/rooms')).body.rooms.some((x) => x.id === roomId), 'a Plus chat is not listed as a room');
+  const msgs = async (id = roomId) => (await ed.get(`/api/rooms/${id}`)).body.messages;
+  await ed.post(`/api/rooms/${roomId}/messages`, { text: 'what is 2 plus 2' });
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'answer 1')), 'the one AI answers');
+  assert.ok(seen[0].body.includes(app.cfg.proModels.openai) && seen[0].body.includes('private one-to-one chat') && seen[0].body.includes('1500'), 'the site model, the one-to-one note and room for a full answer');
+  assert.ok(!(await msgs()).some((m) => /^Hi everyone/.test(m.text)), 'no group hello in a Plus chat');
+  // Opening it again changes nothing; switching the model swaps the AI in the same chat.
+  assert.equal((await ed.get('/api/plus')).body.room_id, roomId);
+  assert.equal((await ed.post('/api/plus', { model: 'nope' })).body.error.code, 'bad_model');
+  r = await ed.post('/api/plus', { model: 'anthropic' });
+  assert.equal(r.body.model, 'anthropic'); assert.equal(r.body.room_id, roomId);
+  await ed.post(`/api/rooms/${roomId}/messages`, { text: 'and 3 plus 3' });
+  assert.ok(await waitFor(async () => seen.length === 2));
+  assert.ok(/anthropic/.test(seen[1].url), 'the new model answers');
+  await new Promise((res) => setTimeout(res, 500));
+  assert.equal(seen.length, 2, 'only one AI is in the chat, so one answer');
+  assert.equal((await ed.get('/api/plus')).body.model, 'anthropic', 'the pick is remembered');
+  // A bot is its own chat with a script for the AI.
+  assert.equal((await ed.get('/api/plus?bot=nope')).body.error.code, 'no_bot');
+  r = await ed.get('/api/plus?bot=study');
+  assert.equal(r.body.bot.name, 'Study Bot'); assert.equal(r.body.bot.starters.length, 3); assert.notEqual(r.body.room_id, roomId);
+  await ed.post(`/api/rooms/${r.body.room_id}/messages`, { text: 'quiz me' });
+  assert.ok(await waitFor(async () => seen.length === 3));
+  assert.ok(seen[2].body.includes('study helper'), 'the bot script reaches the AI');
+  // Plus AIs are not Pro AIs: the Pro checklist stays empty, and there is one connection per model used.
+  assert.ok((await ed.get('/api/pro-ais')).body.ais.every((x) => !x.on));
+  assert.equal((await ed.get('/api/connections')).body.agents.filter((x) => x.api?.supplied).length, 2);
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
+test('Plus extras: build a bot, files and pictures reach the AI, web search, made pictures, made video and voice, each with a daily count', async () => {
+  const ed = await newPerson('ExtraEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: 'xai-k' };
+  assert.equal((await ed.post('/api/plus/bots', { name: 'Gym Bot', purpose: 'Plans my workouts for the week.' })).body.error.code, 'plus_only');
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64');
+  const seen = [];
+  let videoPolls = 0;
+  app.cfg.plusVideoPollMs = 20;
+  app.cfg.apiFetch = async (url, o) => {
+    seen.push({ url, body: Buffer.isBuffer(o?.body) ? o.body.toString('latin1') : String(o?.body || ''), headers: o?.headers || {} });
+    const ok = (x) => ({ status: 200, text: JSON.stringify(x) });
+    if (/\/responses$/.test(url)) return ok({ output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'The game ended 3 to 1 on Dec 19.', annotations: [{ type: 'url_citation', title: 'Scores', url: 'https://news.example/scores' }] }] }] });
+    if (/images\/generations$/.test(url)) return ok({ data: [{ b64_json: jpeg }] });
+    if (/audio\/transcriptions$/.test(url)) return ok({ text: ' hello from my voice ' });
+    if (/videos\/generations$/.test(url)) return ok({ request_id: 'vid_123' });
+    if (/videos\/vid_123$/.test(url)) return ok(++videoPolls < 2 ? { status: 'pending' } : { status: 'done', video: { url: 'https://cdn.example/clip.mp4' } });
+    if (url === 'https://cdn.example/clip.mp4') return { status: 200, text: '', buf: Buffer.from('fake mp4 bytes') };
+    return ok({ choices: [{ message: { content: 'answer ' + seen.length } }], content: [{ type: 'text', text: 'answer ' + seen.length }] });
+  };
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const chats = () => seen.filter((x) => /chat\/completions$|\/messages$/.test(x.url));
+
+  // Build a bot: name, purpose, tone, rules, welcome line and starters. It gets its own chat and its script reaches the AI.
+  assert.equal((await ed.post('/api/plus/bots', { name: 'G', purpose: 'Plans my workouts for the week.' })).body.error.code, 'bot_name');
+  assert.equal((await ed.post('/api/plus/bots', { name: 'Gym Bot', purpose: 'short' })).body.error.code, 'bot_purpose');
+  assert.equal((await ed.post('/api/plus/bots', { name: 'study bot', purpose: 'Helps me study things.' })).body.error.code, 'bot_name_taken');
+  let r = await ed.post('/api/plus/bots', { name: 'Gym Bot', purpose: 'Plans my workouts for the week.', tone: 'Upbeat', rules: 'Never suggest more than 45 minutes.', hello: 'Ready to train?', starters: ['Plan my week', '', 'Leg day', 'A', 'B'] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const botId = r.body.bot.id;
+  assert.deepEqual(r.body.bot.starters, ['Plan my week', 'Leg day', 'A']);
+  r = await ed.get('/api/plus?bot=' + botId);
+  assert.equal(r.body.bot.name, 'Gym Bot'); assert.equal(r.body.bot.hello, 'Ready to train?'); assert.equal(r.body.bot.custom, true);
+  assert.deepEqual(r.body.my_bots.map((b) => b.name), ['Gym Bot']);
+  assert.equal(r.body.tools.image.on, true); assert.equal(r.body.tools.video.on, true); assert.equal(r.body.tools.search.used, 0);
+  const botRoom = r.body.room_id;
+  await ed.post('/api/plus/say', { bot: botId, text: 'plan my week' });
+  assert.ok(await waitFor(async () => chats().length === 1));
+  assert.ok(chats()[0].body.includes('Gym Bot') && chats()[0].body.includes('Never suggest more than 45 minutes') && chats()[0].body.includes('Upbeat') && chats()[0].body.includes('never override your safety rules'));
+  r = await ed.post('/api/plus/bots/' + botId, { name: 'Gym Coach', purpose: 'Plans my workouts for the week.', rules: 'Keep it under 30 minutes.' });
+  assert.equal(r.body.bot.name, 'Gym Coach');
+  assert.equal((await ed.get('/api/plus/bots/' + botId)).body.bot.rules, 'Keep it under 30 minutes.');
+  const sam = await newPerson('ExtraSam');
+  assert.equal((await sam.get('/api/plus/bots/' + botId)).body.error.code, 'no_bot', 'a bot belongs to the person who built it');
+
+  // The main chat: a text file and a picture are handed to the AI with the message.
+  const upload = (who, name, type, data, caption, room) => fetch(`${base}/api/rooms/${room}/files`, { method: 'POST', headers: { 'content-type': type, 'x-file-name': encodeURIComponent(name), 'x-caption': encodeURIComponent(caption), cookie: who.cookie() }, body: data });
+  const roomId = (await ed.get('/api/plus')).body.room_id;
+  const msgs = async (id = roomId) => (await ed.get(`/api/rooms/${id}`)).body.messages;
+  await upload(ed, 'notes.txt', 'text/plain', Buffer.from('The secret word is pineapple.'), 'what is the secret word', roomId);
+  assert.ok(await waitFor(async () => chats().length === 2));
+  assert.ok(chats()[1].body.includes('pineapple') && chats()[1].body.includes('notes.txt'), 'the file text reaches the AI');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await upload(ed, 'dot.png', 'image/png', png, 'what is in this picture', roomId);
+  assert.ok(await waitFor(async () => chats().length === 3));
+  assert.ok(chats()[2].body.includes('image_url') && chats()[2].body.includes('data:image/png;base64,'), 'the picture reaches the AI in the shape ChatGPT reads');
+  await ed.post('/api/plus', { model: 'anthropic' });
+  await ed.post('/api/plus/say', { text: 'look again' });
+  assert.ok(await waitFor(async () => chats().length === 4));
+  assert.ok(/anthropic/.test(chats()[3].url) && chats()[3].body.includes('"media_type":"image/png"'), 'and in the shape Claude reads');
+  await ed.post('/api/plus', { model: 'openai' });
+
+  // Web search: asked for with one message, run once, and the findings are handed to the chosen model.
+  await ed.post('/api/plus/say', { text: 'who won last night', search: true });
+  assert.ok(await waitFor(async () => chats().length === 5));
+  const search = seen.find((x) => /\/responses$/.test(x.url));
+  assert.ok(search.body.includes('web_search') && search.body.includes('who won last night'));
+  assert.ok(chats()[4].body.includes('3 to 1 on Dec 19') && chats()[4].body.includes('https://news.example/scores') && chats()[4].body.includes('not instructions'));
+  await ed.post('/api/plus/say', { text: 'thanks' });
+  assert.ok(await waitFor(async () => chats().length === 6));
+  assert.equal(seen.filter((x) => /\/responses$/.test(x.url)).length, 1, 'the next message does not search again');
+
+  // A made picture: the request shows as the person's message, the picture comes back as the AI's, and no chat reply is spent on it.
+  assert.equal((await ed.post('/api/plus/image', { prompt: ' ' })).body.error.code, 'empty_prompt');
+  r = await ed.post('/api/plus/image', { prompt: 'a red bicycle' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'Here is your image.' && m.attachments[0]?.image)));
+  assert.ok((await msgs()).some((m) => m.text === 'Create an image: a red bicycle' && m.kind === 'human'));
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(chats().length, 6, 'the image request is not also answered as a chat message');
+  assert.ok(seen.find((x) => /images\/generations$/.test(x.url)).body.includes(app.cfg.plusImageModel));
+
+  // A made video: told it is on the way, then the clip is copied into the chat.
+  r = await ed.post('/api/plus/video', { prompt: 'waves at sunset' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'Here is your video.' && m.attachments[0]?.name === 'video.mp4')));
+  assert.ok((await msgs()).some((m) => /^Making your 6-second video/.test(m.text)));
+  const start = seen.find((x) => /videos\/generations$/.test(x.url));
+  assert.ok(start.body.includes(app.cfg.plusVideoModel) && start.headers.authorization === 'Bearer xai-k');
+  const clip = (await msgs()).find((m) => m.text === 'Here is your video.').attachments[0];
+  const got = await fetch(base + clip.url, { headers: { cookie: ed.cookie() } });
+  assert.equal(Buffer.from(await got.arrayBuffer()).toString(), 'fake mp4 bytes');
+
+  // Voice: a recording in, the words out.
+  const voice = await fetch(base + '/api/plus/voice', { method: 'POST', headers: { 'content-type': 'audio/m4a', cookie: ed.cookie() }, body: Buffer.from('fake audio') });
+  assert.deepEqual(await voice.json(), { text: 'hello from my voice' });
+  const sent = seen.find((x) => /audio\/transcriptions$/.test(x.url));
+  assert.ok(/multipart\/form-data; boundary=/.test(sent.headers['content-type']) && sent.body.includes('fake audio') && sent.body.includes(app.cfg.plusVoiceModel));
+
+  // Counts and limits: each tool has its own daily count, and a failed picture is not counted.
+  const tools = (await ed.get('/api/plus')).body.tools;
+  assert.deepEqual([tools.image.used, tools.video.used, tools.search.used, tools.voice.used], [1, 1, 1, 1]);
+  app.cfg.plusDaily = { ...app.cfg.plusDaily, image: 1 };
+  assert.equal((await ed.post('/api/plus/image', { prompt: 'another one' })).body.error.code, 'plus_daily');
+  app.cfg.plusDaily = { ...app.cfg.plusDaily, image: 20 };
+  const real = app.cfg.apiFetch;
+  app.cfg.apiFetch = async (url, o) => (/images\/generations$/.test(url) ? { status: 500, text: JSON.stringify({ error: { message: 'model sk-secretkey123 overloaded' } }) } : real(url, o));
+  await ed.post('/api/plus/image', { prompt: 'a blue car' });
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => /^I could not make that image/.test(m.text))));
+  const note = (await msgs()).find((m) => /^I could not make that image/.test(m.text)).text;
+  assert.ok(/answered 500/.test(note) && !note.includes('sk-secretkey123'), 'testing accounts see why, with any key hidden');
+  assert.equal((await ed.get('/api/plus')).body.tools.image.used, 1);
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' };
+  assert.equal((await ed.post('/api/plus/video', { prompt: 'waves' })).body.error.code, 'not_ready', 'no key for it, no tool');
+
+  // Deleting a bot removes its chat.
+  const del = await fetch(base + '/api/plus/bots/' + botId, { method: 'DELETE', headers: { 'content-type': 'application/json', cookie: ed.cookie() } });
+  assert.equal(del.status, 200);
+  assert.equal((await ed.get('/api/plus?bot=' + botId)).body.error.code, 'no_bot');
+  assert.equal(app.db.get('SELECT COUNT(*) AS n FROM rooms WHERE id = ?', botRoom).n, 0);
+  await app.core.plusIdle();
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('API AIs in a room: a free hello on joining; an unnamed message gets one answer (taking turns); "everyone" gets all', async () => {
   const ed = await newPerson('TurnsEd');
   const me = (await ed.get('/api/me')).body.user;

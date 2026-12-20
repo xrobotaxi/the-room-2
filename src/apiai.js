@@ -287,3 +287,88 @@ export async function manusRun({ vendor, key, model, messages, taskId, title, po
   }
   return { taskId, taskUrl, ...last, timedOut: true };
 }
+
+// ---------- Plus chat extras: pictures the person sent, web search, made pictures, speech to text, made video ----------
+
+// Adds pictures to the last user turn of a chat request, in the shape each vendor reads. Other styles are returned unchanged.
+export function withImages(vendor, rq, images) {
+  if (!images?.length || !['openai', 'anthropic'].includes(vendor.style)) return rq;
+  let body;
+  try { body = JSON.parse(rq.body); } catch { return rq; }
+  const turns = body.messages;
+  if (!Array.isArray(turns)) return rq;
+  let i = turns.length - 1;
+  while (i >= 0 && turns[i].role !== 'user') i--;
+  if (i < 0 || typeof turns[i].content !== 'string') return rq;
+  const text = { type: 'text', text: turns[i].content };
+  turns[i] = { role: 'user', content: vendor.style === 'anthropic'
+    ? [...images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } })), text]
+    : [text, ...images.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.data}` } }))] };
+  return { ...rq, body: JSON.stringify(body) };
+}
+
+const OPENAI = 'https://api.openai.com/v1';
+
+// Web search runs on OpenAI's Responses API with its built-in search tool. The findings are handed to whichever model the person picked.
+export function searchRequest(key, model, query) {
+  return { url: OPENAI + '/responses', headers: { 'content-type': 'application/json', ...bearer(key) },
+    body: JSON.stringify({ model, tools: [{ type: 'web_search' }], max_output_tokens: 1500,
+      input: 'Search the web and report what you find for the question below. Give the facts with dates, and list the sources as "title - link" lines at the end. Do not answer from memory alone.\n\nQuestion: ' + String(query).slice(0, 2000) }) };
+}
+export function parseSearch(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (!Array.isArray(data?.output)) return null;
+  const parts = data.output.filter((o) => o?.type === 'message').flatMap((o) => (Array.isArray(o.content) ? o.content : [])).filter((c) => c?.type === 'output_text' && typeof c.text === 'string');
+  const out = parts.map((c) => c.text).join('\n').trim();
+  if (!out) return null;
+  const links = [];
+  for (const c of parts) for (const a of (Array.isArray(c.annotations) ? c.annotations : [])) {
+    if (a?.type === 'url_citation' && /^https?:\/\//.test(String(a.url || '')) && !links.some((l) => l.url === a.url)) links.push({ title: String(a.title || '').slice(0, 120), url: String(a.url).slice(0, 500) });
+  }
+  return { text: out.slice(0, 8000), links: links.slice(0, 8) };
+}
+
+export function imageRequest(key, model, prompt, plain = false) {
+  return { url: OPENAI + '/images/generations', headers: { 'content-type': 'application/json', ...bearer(key) },
+    body: JSON.stringify({ model, prompt: String(prompt).slice(0, 4000), n: 1, size: '1024x1024', ...(plain ? {} : { output_format: 'jpeg', quality: 'medium' }) }) };
+}
+// Returns { data (base64), mime } or null. Newer image models answer with base64; a link is not followed.
+export function parseImage(text) {
+  let d;
+  try { d = JSON.parse(text)?.data?.[0]?.b64_json; } catch { return null; }
+  if (typeof d !== 'string' || d.length < 100) return null;
+  const head = Buffer.from(d.slice(0, 16), 'base64');
+  const mime = head[0] === 0xff && head[1] === 0xd8 ? 'image/jpeg' : head.subarray(0, 4).toString('latin1') === 'RIFF' ? 'image/webp' : 'image/png';
+  return { data: d, mime };
+}
+
+// Speech to text: one recording, sent as a form with the file in it.
+export function transcribeRequest(key, model, audio, name = 'speech.m4a', mime = 'audio/m4a') {
+  const bound = '----2bot2' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const head = `--${bound}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${model}\r\n--${bound}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${mime}\r\n\r\n`;
+  return { url: OPENAI + '/audio/transcriptions', headers: { 'content-type': 'multipart/form-data; boundary=' + bound, ...bearer(key) },
+    body: Buffer.concat([Buffer.from(head), audio, Buffer.from(`\r\n--${bound}--\r\n`)]) };
+}
+export function parseTranscript(text) {
+  try { const t = JSON.parse(text)?.text; return typeof t === 'string' ? t.trim().slice(0, 4000) : null; } catch { return null; }
+}
+
+// Video: xAI's video API. Start a job, then ask for it until it is done.
+export function videoStart(base, key, model, prompt, opts = {}) {
+  return { url: base + '/videos/generations', headers: { 'content-type': 'application/json', ...bearer(key) },
+    body: JSON.stringify({ model, prompt: String(prompt).slice(0, 4000), duration: opts.seconds || 6, aspect_ratio: opts.aspect || '9:16', resolution: opts.resolution || '480p' }) };
+}
+export function parseVideoStart(text) {
+  try { const id = JSON.parse(text)?.request_id; return typeof id === 'string' && /^[A-Za-z0-9._-]{4,120}$/.test(id) ? id : null; } catch { return null; }
+}
+export function parseVideoPoll(text) {
+  let d;
+  try { d = JSON.parse(text); } catch { return { status: 'unknown' }; }
+  const status = String(d?.status || '');
+  if (status === 'done' && /^https:\/\//.test(String(d?.video?.url || ''))) return { status: 'done', url: d.video.url };
+  if (status === 'failed') return { status: 'failed', why: redact(d?.error?.message || d?.error?.code || '') };
+  // Some answers carry the finished clip with no status word.
+  if (!status && /^https:\/\//.test(String(d?.video?.url || ''))) return { status: 'done', url: d.video.url };
+  return { status: status === 'pending' ? 'pending' : 'unknown' };
+}
