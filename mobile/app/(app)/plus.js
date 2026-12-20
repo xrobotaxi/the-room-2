@@ -14,7 +14,7 @@ import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../li
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 // The three first-run tips, in order. `at` says which control each one points to.
 const TIPS = [
-  { at: 'model', title: 'Pick a model', text: 'Fast is ready to go. Tap the model button any time to switch to another one.' },
+  { at: 'model', title: 'Pick a model', text: 'One is already picked for you. Tap the model button any time to switch to another.' },
   { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them.' },
   { at: 'sharp', title: 'Sharpen my idea', text: 'Turn this on and the AI asks you a few questions first, so the answer fits what you want.' },
 ];
