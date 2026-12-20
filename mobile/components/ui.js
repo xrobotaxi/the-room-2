@@ -30,6 +30,13 @@ const ICONS = {
   mail: (c) => <><Rect x={3} y={5.5} width={18} height={13} rx={2.5} stroke={c} strokeWidth={1.8} /><Path d="M4 7.500l8 6 8-6" stroke={c} strokeWidth={1.8} /></>,
   plane: (c) => <><Path d="M3 11.500l18-7-6.500 16-3-6.500z" stroke={c} strokeWidth={1.8} /><Path d="M11.500 14L21 4.500" stroke={c} strokeWidth={1.8} /></>,
   book: (c) => <><Path d="M4 5.500C6.500 4.300 9.500 4.300 12 6c2.500-1.700 5.500-1.700 8-.5V19c-2.500-1.200-5.500-1.200-8 .5-2.500-1.700-5.500-1.700-8-.5z" stroke={c} strokeWidth={1.8} /><Path d="M12 6v13.500" stroke={c} strokeWidth={1.8} /></>,
+  mic: (c) => <><Rect x={9} y={3} width={6} height={11} rx={3} stroke={c} strokeWidth={1.8} /><Path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3" stroke={c} strokeWidth={1.8} /></>,
+  stop: (c) => <Rect x={7} y={7} width={10} height={10} rx={2} stroke={c} strokeWidth={2} />,
+  image: (c) => <><Rect x={3.5} y={5} width={17} height={14} rx={2.5} stroke={c} strokeWidth={1.8} /><Circle cx={9} cy={10} r={1.6} stroke={c} strokeWidth={1.6} /><Path d="M4.5 17l5-4.5 3.5 3 2.5-2 4 3.5" stroke={c} strokeWidth={1.8} /></>,
+  film: (c) => <><Rect x={3.5} y={5.5} width={17} height={13} rx={2.5} stroke={c} strokeWidth={1.8} /><Path d="M10 9.5v5l4.5-2.500z" stroke={c} strokeWidth={1.8} /></>,
+  speaker: (c) => <><Path d="M4 9.5h3.500L12 6v12l-4.500-3.500H4z" stroke={c} strokeWidth={1.8} /><Path d="M15.500 9.500a3.500 3.500 0 010 5M18 7a7 7 0 010 10" stroke={c} strokeWidth={1.8} /></>,
+  clip: (c) => <Path d="M19 11.500l-7.500 7.500a4.200 4.200 0 01-6-6L13 5.500a2.800 2.800 0 014 4L9.700 16.800a1.400 1.400 0 01-2-2L14 8.500" stroke={c} strokeWidth={1.8} />,
+  trash: (c) => <Path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.500 11v5M13.500 11v5" stroke={c} strokeWidth={1.8} />,
   bot: (c) => <><Rect x={4} y={7} width={16} height={12} rx={3} stroke={c} strokeWidth={1.6} /><Path d="M12 7V4" stroke={c} strokeWidth={1.6} /><Circle cx={12} cy={3} r={1} stroke={c} strokeWidth={1.6} /><Circle cx={9} cy={13} r={1.2} stroke={c} strokeWidth={1.6} /><Circle cx={15} cy={13} r={1.2} stroke={c} strokeWidth={1.6} /></>,
 };
 export function Icon({ name, size = 22, color = C.text }) {

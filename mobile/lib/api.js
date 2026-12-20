@@ -29,6 +29,7 @@ export async function api(method, path, body) {
 }
 export const get = (p) => api('GET', p);
 export const post = (p, b = {}) => api('POST', p, b);
+export const del = (p) => api('DELETE', p, {});
 export const signOut = async () => { try { await post('/logout'); } catch { /* already out */ } await keep(null); };
 
 export const authHeaders = () => (cookie ? { cookie } : {});
@@ -46,4 +47,17 @@ export async function uploadFile(roomId, f, caption = '') {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || 'The upload did not work.');
   return data;
+}
+
+// Plus: sends one voice recording and gets the words back. Nothing is kept on the server.
+export async function sendVoice(uri) {
+  const blob = await (await fetch(uri)).blob();
+  const res = await fetch(`${BASE}/api/plus/voice`, {
+    method: 'POST', credentials: web ? 'include' : 'omit',
+    headers: { 'x-2bot2-client': 'app', 'content-type': /\.wav$/i.test(uri) ? 'audio/wav' : /\.webm$/i.test(uri) || /webm/.test(blob.type || '') ? 'audio/webm' : 'audio/m4a', ...(cookie ? { cookie } : {}) },
+    body: blob,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'That recording could not be turned into text.');
+  return data.text || '';
 }

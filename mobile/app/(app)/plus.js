@@ -2,13 +2,19 @@
 // 2Bot2's AIs in it, so messages go the same way as in a room; the person never sees it as one. A bot is the same screen with
 // its own chat, a welcome line and starter prompts. Testing accounts first.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, TextInput, ScrollView, Modal, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, TextInput, ScrollView, Modal, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, Image, Keyboard } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
+import * as Speech from 'expo-speech';
+import { File as FSFile, Paths } from 'expo-file-system';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { get, post } from '../../lib/api';
+import { get, post, uploadFile, BASE, authHeaders } from '../../lib/api';
 import { C } from '../../lib/theme';
 import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
+import { VoiceButton } from '../../components/VoiceButton';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -17,6 +23,7 @@ const TIPS = [
   { at: 'model', title: 'Pick a model', text: 'One is already picked for you. Tap the model button any time to switch to another.' },
   { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them.' },
   { at: 'sharp', title: 'Sharpen my idea', text: 'Turn this on and the AI asks you a few questions first, so the answer fits what you want.' },
+  { at: 'add', title: 'Add, create, search, speak', text: 'Tap + to send a photo or a file, or to make an image or a short video. The globe looks things up on the web, and the microphone types what you say.' },
 ];
 
 function Sheet({ open, onClose, children, pad }) {
@@ -34,6 +41,10 @@ export default function Plus() {
   const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
+  // Extras: files waiting to be sent, what the text box is for right now (a message, an image or a video), web search for the
+  // next message, and which reply is being read aloud.
+  const [staged, setStaged] = useState([]); const [make, setMake] = useState(null); const [search, setSearch] = useState(false); const [busy, setBusy] = useState(false); const [speaking, setSpeaking] = useState(0);
+  useEffect(() => () => { Speech.stop(); }, []);
   useEffect(() => { getSharp().then(setSharpOn); }, []);
   // Open the chat. The server makes it the first time and puts the chosen model in it; calling again changes nothing.
   const open = useCallback(async () => { try { setSt(await get('/plus' + (botId ? '?bot=' + encodeURIComponent(botId) : ''))); setErr(''); } catch (e) { setErr(e.message); } }, [botId]);
@@ -52,16 +63,83 @@ export default function Plus() {
   }, [room]);
   useEffect(() => { load(); const t = setInterval(load, 2500); return () => clearInterval(t); }, [load]);
   // Stop saying "Thinking" after a minute with no answer, so the screen never looks stuck.
-  useEffect(() => { if (!waiting) return; const t = setTimeout(() => setWaiting(0), 60000); return () => clearTimeout(t); }, [waiting]);
+  useEffect(() => { if (!waiting) return; const t = setTimeout(() => setWaiting(0), 120000); return () => clearTimeout(t); }, [waiting]);
+
+  const tools = st?.tools || {};
+  const addStaged = (items) => setStaged((x) => [...x, ...items].slice(0, 5));
+  const pickMedia = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { setErr('Allow photo access in Settings to send pictures.'); return; }
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.7, selectionLimit: 3 });
+      if (r.canceled) return;
+      addStaged(r.assets.map((a, i) => ({ uri: a.uri, size: a.fileSize, type: a.mimeType || 'image/jpeg', name: a.fileName || `photo-${Date.now()}-${i}.jpg`, image: true })));
+    } catch (e) { setErr(e.message); }
+  };
+  const pickCamera = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) { setErr('Allow camera access in Settings to take a picture.'); return; }
+      const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 });
+      if (r.canceled) return;
+      addStaged(r.assets.map((a) => ({ uri: a.uri, size: a.fileSize, type: a.mimeType || 'image/jpeg', name: a.fileName || `photo-${Date.now()}.jpg`, image: true })));
+    } catch (e) { setErr(e.message); }
+  };
+  const pickFile = async () => {
+    try {
+      const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+      if (r.canceled) return;
+      addStaged(r.assets.map((a) => ({ uri: a.uri, size: a.size, type: a.mimeType, name: a.name, image: /^image\//.test(a.mimeType || '') })));
+    } catch (e) { setErr(e.message); }
+  };
+  // The + button: send something of yours, or have something made.
+  const addMenu = () => { Keyboard.dismiss(); Alert.alert('Add to this chat', undefined, [
+    { text: 'Photo', onPress: pickMedia }, { text: 'Take a photo', onPress: pickCamera }, { text: 'File (PDF, Word, text)', onPress: pickFile },
+    ...(tools.image?.on ? [{ text: 'Create an image', onPress: () => { setMake('image'); setStaged([]); } }] : []),
+    ...(tools.video?.on ? [{ text: 'Create a video', onPress: () => { setMake('video'); setStaged([]); } }] : []),
+    { text: 'Cancel', style: 'cancel' }]); };
+  const openAttachment = async (a) => {
+    try {
+      const dest = new FSFile(Paths.cache, `${Date.now()}-${a.name}`);
+      const f = await FSFile.downloadFileAsync(BASE + a.url, dest, { headers: authHeaders() });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri); else setErr('This file cannot be opened on this phone.');
+    } catch (e) { setErr('That file did not open. ' + (e.message || '')); }
+  };
+  const speak = (m) => {
+    Speech.stop();
+    if (speaking === m.id) return setSpeaking(0);
+    setSpeaking(m.id);
+    Speech.speak(String(m.text).replace(/[*_#`>]/g, '').slice(0, 3900), { onDone: () => setSpeaking(0), onStopped: () => setSpeaking(0), onError: () => setSpeaking(0) });
+  };
 
   const send = async (words) => {
     const t = String(words ?? text).trim();
-    if (!t || !room) return;
+    if ((!t && !staged.length) || !room || busy) return;
     if (!(await consent.ensure())) return;
-    setText(''); setErr('');
     const last = msgs.reduce((mx, m) => Math.max(mx, m.id), 0);
-    try { const r = await post(`/rooms/${room}/messages`, { text: t, client_msg_id: rid(), ...(sharp && !asking ? { sharpen: true } : {}) }); setWaiting(r?.message?.id || last || 1); load(); }
-    catch (e) { setErr(e.message); setText(t); }
+    const b = botId ? { bot: botId } : {};
+    setErr(''); setBusy(true);
+    try {
+      if (make) {
+        // An image or a video: the words describe it. It arrives in the chat when it is ready.
+        if (!t) { setBusy(false); return setErr(make === 'image' ? 'Say what the image should show.' : 'Say what the video should show.'); }
+        setText('');
+        await post('/plus/' + make, { ...b, prompt: t });
+        setMake(null); setWaiting(last || 1);
+      } else if (staged.length) {
+        // Files go up one at a time; the words ride along with the first one, so the AI answers once with everything in hand.
+        const files = staged; setText(''); setStaged([]);
+        for (let i = 0; i < files.length; i++) await uploadFile(room, files[i], i === files.length - 1 ? t : '');
+        setWaiting(last || 1);
+      } else {
+        setText('');
+        const r = await post('/plus/say', { ...b, text: t, client_msg_id: rid(), ...(search && tools.search?.on ? { search: true } : {}), ...(sharp && !asking ? { sharpen: true } : {}) });
+        setWaiting(r?.message?.id || last || 1);
+        if (search) setSearch(false);
+      }
+      load(); open();
+    } catch (e) { setErr(e.message); if (t) setText(t); }
+    setBusy(false);
   };
   const choose = async (id) => {
     setPicking(false);
@@ -109,12 +187,24 @@ export default function Plus() {
               <Text style={{ color: C.text, fontSize: 14 }}>{s}</Text>
             </Pressable>))}
         </> : null}
-        {msgs.map((m) => { const mine = m.kind === 'human'; return (
+        {msgs.map((m) => { const mine = m.kind === 'human'; const files = m.attachments || []; const plain = !/^Shared a (picture|file)/.test(m.text || ''); return (
           <View key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '88%', backgroundColor: mine ? C.line : C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, gap: 3 }}>
             {mine ? null : <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st?.bot?.name || m.from}</Text>}
-            <Text selectable style={{ color: C.text, fontSize: 15, lineHeight: 22 }}>{m.text}</Text>
+            {plain || !files.length ? <Text selectable style={{ color: C.text, fontSize: 15, lineHeight: 22 }}>{m.text}</Text> : null}
+            {files.map((a) => (a.image
+              ? <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`} style={{ marginTop: 4 }}>
+                  <Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 240, height: 240, borderRadius: 14, backgroundColor: C.bg }} resizeMode="cover" /></Pressable>
+              : <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="button" accessibilityLabel={`${/\.mp4$/i.test(a.name) ? 'Video' : 'File'} ${a.name}. Tap to open.`}
+                  style={{ marginTop: 4, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }}>
+                  <Icon name={/\.mp4$/i.test(a.name) ? 'film' : 'clip'} size={20} /><Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{/\.mp4$/i.test(a.name) ? 'Play or save video' : a.name}</Text>
+                </Pressable>))}
+            {!mine && plain && !files.length && (m.text || '').length > 40 && !/^Making your /.test(m.text) ? (
+              <Pressable onPress={() => speak(m)} accessibilityRole="button" accessibilityLabel={speaking === m.id ? 'Stop reading aloud' : 'Read this reply aloud'} hitSlop={8}
+                style={{ alignSelf: 'flex-start', marginTop: 4, height: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Icon name={speaking === m.id ? 'stop' : 'speaker'} size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 12, fontWeight: '600' }}>{speaking === m.id ? 'Stop' : 'Listen'}</Text>
+              </Pressable>) : null}
           </View>); })}
-        {waiting ? <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4 }}><ActivityIndicator size="small" color={C.mute} /><Text style={{ color: C.mute, fontSize: 14 }}>Thinking</Text></View> : null}
+        {waiting ? <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4 }}><ActivityIndicator size="small" color={C.mute} /><Text style={{ color: C.mute, fontSize: 14 }}>Working on it</Text></View> : null}
       </ScrollView>
 
       {/* A first-run tip sits beside the control it is about; that control gets a white outline. */}
@@ -134,24 +224,49 @@ export default function Plus() {
       <View style={{ paddingHorizontal: 12, paddingBottom: pad.bottom + 8, gap: 6 }}>
         <ErrorText>{err}</ErrorText>
         <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 24, padding: 12, gap: 10 }}>
-          <TextInput value={text} onChangeText={setText} placeholder="Ask anything" placeholderTextColor={C.mute} multiline accessibilityLabel="Message"
+          {make ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: C.accent }}>
+                <Icon name={make === 'image' ? 'image' : 'film'} size={16} color={C.onAccent} /><Text style={{ color: C.onAccent, fontSize: 13, fontWeight: '700' }}>{make === 'image' ? 'Create an image' : 'Create a video'}</Text>
+              </View>
+              <Text style={{ flex: 1, color: C.mute, fontSize: 12 }}>{tools[make] ? `${Math.max(0, tools[make].daily - tools[make].used)} left today` : ''}{make === 'video' ? ' · takes a few minutes' : ''}</Text>
+              <Pressable onPress={() => setMake(null)} accessibilityRole="button" accessibilityLabel="Cancel and go back to chatting" hitSlop={10} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} color={C.mute} /></Pressable>
+            </View>) : null}
+          {staged.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {staged.map((f, i) => (
+                <Pressable key={f.uri + i} onPress={() => setStaged((x) => x.filter((_, j) => j !== i))} accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`}
+                  style={{ width: 64, height: 64, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+                  {f.image ? <Image source={{ uri: f.uri }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={3} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{f.name}</Text>}
+                  <View style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={12} color="#fff" /></View>
+                </Pressable>))}
+            </ScrollView>) : null}
+          <TextInput value={text} onChangeText={setText} placeholder={make === 'image' ? 'Describe the image' : make === 'video' ? 'Describe the video' : staged.length ? 'Ask about what you added' : search ? 'Search the web for' : 'Ask anything'} placeholderTextColor={C.mute} multiline accessibilityLabel="Message"
             style={{ color: C.text, fontSize: 16, lineHeight: 22, maxHeight: 130, minHeight: 28, paddingHorizontal: 6, paddingTop: 4 }} />
-          <Pressable onPress={toggleSharp} accessibilityRole="switch" accessibilityState={{ checked: sharp }} accessibilityLabel="Sharpen my idea. The AI asks a few questions first."
+          {make ? null : <Pressable onPress={toggleSharp} accessibilityRole="switch" accessibilityState={{ checked: sharp }} accessibilityLabel="Sharpen my idea. The AI asks a few questions first."
             style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4, paddingVertical: 2, borderRadius: 14, borderWidth: 2, borderColor: 'transparent' }, ring('sharp')]}>
             <View style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: sharp ? C.accent : C.line, justifyContent: 'center' }}>
               <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', marginLeft: sharp ? 19 : 3 }} />
             </View>
             <View style={{ flex: 1 }}><Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>Sharpen my idea</Text><Text style={{ color: C.mute, fontSize: 12 }}>The AI asks a few questions first</Text></View>
-          </Pressable>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          </Pressable>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Pressable onPress={addMenu} accessibilityRole="button" accessibilityLabel="Add a photo or file, or create an image or video" hitSlop={4}
+              style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, ring('add')]}><Icon name="plus" size={20} /></Pressable>
             <Pressable onPress={() => setPicking(true)} disabled={!st || switching} accessibilityRole="button" accessibilityLabel={`Model: ${model?.name || 'loading'}. Tap to change.`}
-              style={[{ height: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 6 }, ring('model')]}>
+              style={[{ height: 44, flexShrink: 1, paddingHorizontal: 12, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 5 }, ring('model')]}>
               <Icon name="bolt" size={16} color={TIER[model?.tier]?.[1] || TIER.fast[1]} />
-              <Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{switching ? 'Switching' : model?.name || 'Model'}</Text>
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{switching ? 'Switching' : model?.name || 'Model'}</Text>
               <Icon name="down" size={15} color={C.mute} />
             </Pressable>
+            {tools.search?.on && !make ? (
+              <Pressable onPress={() => setSearch(!search)} accessibilityRole="switch" accessibilityState={{ checked: search }} accessibilityLabel="Search the web for my next message" hitSlop={4}
+                style={{ height: 44, paddingHorizontal: 11, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: search ? C.accent : C.line, backgroundColor: search ? C.accent : C.bg }}>
+                <Icon name="globe" size={18} color={search ? C.onAccent : C.text} />
+              </Pressable>) : null}
             <View style={{ flex: 1 }} />
-            <IconButton icon="send" label="Send" round filled onPress={() => send()} />
+            {tools.voice?.on ? <VoiceButton before={consent.ensure} onError={setErr} onText={(w) => { setErr(''); setText((old) => (old ? old.trimEnd() + ' ' : '') + w); }} /> : null}
+            {busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <IconButton icon="send" label={make ? 'Create' : 'Send'} round filled onPress={() => send()} />}
           </View>
         </View>
       </View>
