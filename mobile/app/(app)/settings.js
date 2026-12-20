@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable, Linking, ScrollView, Alert, Platform, Modal } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, signOut, SITE } from '../../lib/api';
@@ -89,13 +90,26 @@ export default function Settings() {
         Alert.alert("Couldn't delete your account", e?.message || 'Try again, or finish on 2bot2.com.');
       }
     };
+    // Google accounts confirm with a fresh Google sign-in: the same secure sheet as signing in, which hands back a one-use code.
+    const googleDelete = async () => {
+      try {
+        const r = await WebBrowser.openAuthSessionAsync(SITE + '/auth/google/start?for=app', 'twobot2://auth');
+        if (r.type !== 'success') return;
+        const code = new URL(r.url).searchParams.get('code');
+        if (!code) return Alert.alert("Couldn't delete your account", 'Google did not confirm. Please try again.');
+        await post('/account/delete', { google_code: code });
+        await finish();
+      } catch (e) { Alert.alert("Couldn't delete your account", e?.message || 'Try again, or finish on 2bot2.com.'); }
+    };
     if (Platform.OS !== 'ios') {
       if (!user?.has_password) return Alert.alert('Finish on the website', 'Accounts without a password confirm deletion on 2bot2.com.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Open 2bot2.com', onPress: () => Linking.openURL(SITE) }]);
       return Alert.alert('Delete your account?', 'Your rooms, messages and connected AIs are removed. This cannot be undone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', style: 'destructive', onPress: passwordDelete }]);
     }
     const choices = [{ text: 'Cancel', style: 'cancel' }];
     if (user?.has_password) choices.push({ text: 'Use password', onPress: passwordDelete });
-    choices.push({ text: 'Confirm with Apple', style: 'destructive', onPress: appleDelete });
+    // An account made with Google (no password, no Apple sign-in) confirms with Google. Apple is offered only to accounts that use it.
+    if (user?.has_apple === false && !user?.has_password && check.google) choices.push({ text: 'Confirm with Google', style: 'destructive', onPress: googleDelete });
+    else if (user?.has_apple !== false) choices.push({ text: 'Confirm with Apple', style: 'destructive', onPress: appleDelete });
     Alert.alert('Delete your account?', 'Your rooms, messages and connected AIs are removed. This cannot be undone.', choices);
   };
   const pick = (k) => { if (PRO_THEMES.includes(k) && !pro) return Alert.alert('Themes come with Pro', 'You can change your plan on 2bot2.com.'); setTheme(k); };
