@@ -1956,6 +1956,36 @@ test('Plus extras: build a bot, files and pictures reach the AI, web search, mad
   const sent = seen.find((x) => /audio\/transcriptions$/.test(x.url));
   assert.ok(/multipart\/form-data; boundary=/.test(sent.headers['content-type']) && sent.body.includes('fake audio') && sent.body.includes(app.cfg.plusVoiceModel));
 
+  // The AI can start these itself: asked in plain words, it answers with one line and 2Bot2 does the work.
+  const said = chats().length;
+  const plainFetch = app.cfg.apiFetch;
+  let script = ['IMAGE: a red bicycle leaning on a blue wall', 'Sure, on it.\nVIDEO: slow waves at sunset', 'SEARCH: knicks score last night', 'The Knicks won 3 to 1.'];
+  app.cfg.apiFetch = async (url, o) => {
+    if (/chat\/completions$/.test(url) && script.length) { seen.push({ url, body: String(o?.body || ''), headers: o?.headers || {} }); return { status: 200, text: JSON.stringify({ choices: [{ message: { content: script.shift() } }] }) }; }
+    return plainFetch(url, o);
+  };
+  assert.ok(chats()[0].body.includes('IMAGE:') && chats()[0].body.includes('VIDEO:') && chats()[0].body.includes('SEARCH:'), 'the AI is told how to ask');
+  await ed.post('/api/plus/say', { text: 'draw me a red bicycle' });
+  assert.ok(await waitFor(async () => (await msgs()).filter((m) => m.text === 'Here is your image.').length === 2), 'the picture arrives');
+  assert.ok((await msgs()).some((m) => m.text === 'Making your image. One moment.') && !(await msgs()).some((m) => /IMAGE:/.test(m.text)), 'the line itself is never shown');
+  assert.ok(seen.filter((x) => /images\/generations$/.test(x.url)).pop().body.includes('leaning on a blue wall'));
+  videoPolls = 0;
+  await ed.post('/api/plus/say', { text: 'now make a video of waves' });
+  assert.ok(await waitFor(async () => (await msgs()).filter((m) => m.text === 'Here is your video.').length === 2), 'the clip arrives');
+  assert.ok((await msgs()).some((m) => m.text === 'Sure, on it.'));
+  await ed.post('/api/plus/say', { text: 'who won the knicks game' });
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'The Knicks won 3 to 1.')), 'searched, then answered');
+  assert.equal(seen.filter((x) => /\/responses$/.test(x.url)).length, 2);
+  assert.ok(chats()[chats().length - 1].body.includes('3 to 1 on Dec 19'), 'the findings were handed back');
+  assert.equal(chats().length, said + 4);
+  app.cfg.plusDaily = { ...app.cfg.plusDaily, image: 2 };
+  script = ['IMAGE: one more'];
+  await ed.post('/api/plus/say', { text: 'another picture' });
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => /^You have used today's 2 images/.test(m.text))), 'the daily limit holds for the AI too');
+  app.cfg.plusDaily = { ...app.cfg.plusDaily, image: 20 };
+  app.cfg.apiFetch = plainFetch;
+  app.db.run("DELETE FROM plus_media WHERE rowid NOT IN (SELECT MIN(rowid) FROM plus_media GROUP BY kind)");
+
   // Counts and limits: each tool has its own daily count, and a failed picture is not counted.
   const tools = (await ed.get('/api/plus')).body.tools;
   assert.deepEqual([tools.image.used, tools.video.used, tools.search.used, tools.voice.used], [1, 1, 1, 1]);
