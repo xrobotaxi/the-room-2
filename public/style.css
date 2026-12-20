@@ -3043,3 +3043,12 @@ dialog:has(.wbtabs) { margin-top: 24px; margin-bottom: auto; } /* Work board and
 .guardbox { padding: 12px 18px 16px; }
 .guardbox > .row { flex-wrap: nowrap; justify-content: space-between; padding: 0; margin: 0; }
 .guardbox button.small { flex: none; margin: 0; }
+
+/* Cookie choice on the public marketing pages */
+.cookiebar { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 50; max-width: 720px; margin: 0 auto; padding: 14px 16px; border-radius: 12px; background: #1b1c24; color: #f4f4f6; border: 1px solid rgba(255, 255, 255, .15); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.cookiebar p { margin: 0; flex: 1 1 320px; font-size: .92rem; }
+.cookiebar a { color: inherit; text-decoration: underline; }
+.cookiebtns { display: flex; gap: 8px; flex: none; }
+.cookiebtns button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .3); background: transparent; color: inherit; cursor: pointer; }
+.cookiebtns button.primary { background: #c8202f; border-color: #c8202f; color: #fff; }
+.cookiebtns button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }

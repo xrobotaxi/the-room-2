@@ -13,9 +13,8 @@ import crypto from 'node:crypto';
 
 // Google Analytics (GA4). Tagged on public marketing pages only; signed-in room pages never get it.
 const GA_ID = 'G-KEXLRB99KS';
-const GA_INLINE = `window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());\ngtag('config', '${GA_ID}');`;
-const GA_HEAD = `<!-- Google tag (gtag.js) -->\n<script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>\n<script>\n${GA_INLINE}\n</script>\n`;
-const GA_HASH = 'sha256-' + crypto.createHash('sha256').update(GA_INLINE).digest('base64');
+// The visitor's choice (public/consent.js) decides whether Analytics loads; the page only includes that script.
+const GA_HEAD = '<script src="/consent.js" defer></script>\n';
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
@@ -109,7 +108,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
   const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', ...ROOM_TEMPLATES.map((t) => `/rooms/${t}`), '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
-  const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
+  const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/consent.js', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
   const llmsTxt = () => `# 2Bot2
@@ -164,7 +163,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': file.startsWith('wallpapers/') ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
-      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com https://www.googletagmanager.com '" + GA_HASH + "'; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com https://www.googletagmanager.com; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
       // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
@@ -672,7 +671,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       // Every other address, private or unknown, still answers 405 to anything that is not GET.
       const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === `/${cfg.indexNowKey}.txt`);
       if (req.method !== 'GET' && !headOk) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
-      if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
+      if (p === '/consent.js' || p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // The call screen of the phone app (a web view). /app-call?c=<one-time pass> signs the view in as the app's own session
       // and moves on to the call page, whose address holds nothing secret.
       if (p === '/app-call') {
