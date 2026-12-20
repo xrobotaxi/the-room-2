@@ -8,7 +8,6 @@ import { isApp } from './safety.js';
 import { OAuthError } from './oauth.js';
 import { createGoogle } from './google.js';
 import { createApple } from './apple.js';
-import { createMusicKit } from './musickit.js';
 import crypto from 'node:crypto';
 
 // Google Analytics (GA4). Tagged on public marketing pages only; signed-in room pages never get it.
@@ -38,7 +37,6 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   const bill = async (fn) => { try { return await fn(); } catch (e) { if (e instanceof BillingError) throw new AppError(e.status, e.code, e.message); throw e; } };
   const google = createGoogle(cfg);
   const apple = createApple(cfg);
-  const musickit = createMusicKit(cfg);
   const ACOOKIE = 'a_state';
   // Apple answers with a form POST from appleid.apple.com, so this cookie has to travel on a cross-site POST: SameSite=None (which needs https).
   const aCookie = (v, maxAge) => `${ACOOKIE}=${v}; Path=/auth/apple; HttpOnly; ${cfg.publicUrl.startsWith('https://') ? 'SameSite=None; Secure' : 'SameSite=Lax'}; Max-Age=${maxAge}`;
@@ -164,7 +162,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': file.startsWith('wallpapers/') ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
-      'content-security-policy': "default-src 'self'; script-src 'self' https://js-cdn.music.apple.com https://www.googletagmanager.com '" + GA_HASH + "'; connect-src 'self' https://*.music.apple.com https://*.apple.com https://*.mzstatic.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com https://*.apple.com https://*.mzstatic.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'content-security-policy': "default-src 'self'; script-src 'self' https://www.googletagmanager.com '" + GA_HASH + "'; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (path.extname(full) === '.html') {
       // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
@@ -437,22 +435,6 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (!a) throw new AppError(404, 'no_avatar', 'No picture.');
       res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
       return res.end(a.data);
-    }
-    // Apple Music radio (being tried on the owner's accounts): a developer token for this site's own address, or an honest "not set up".
-    if (is('GET', 'musickit', 'token')) {
-      if (!core.pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
-      if (!musickit.enabled()) throw new AppError(503, 'musickit_off', 'Apple Music is not set up on this site yet.');
-      let token; try { token = musickit.developerToken(new URL(cfg.publicUrl).origin); } catch { throw new AppError(500, 'musickit_key', 'The Apple Music key on the server could not be read.'); }
-      return send(res, 200, { token });
-    }
-    // A one-click self-test for the owner: asks Apple whether the site's token is accepted, and shows the (non-secret) IDs the server is using.
-    if (is('GET', 'musickit', 'check')) {
-      if (!core.pluginsOn(user)) throw new AppError(404, 'not_found', 'Not found.');
-      const out = { teamId: cfg.appleTeamId || null, keyId: cfg.musicKitKeyId || null, keySet: !!cfg.musicKitPrivateKey };
-      if (!musickit.enabled()) return send(res, 200, { ...out, apple: 'not set up' });
-      try { const r = await fetch('https://api.music.apple.com/v1/catalog/us/songs/203709340', { headers: { authorization: 'Bearer ' + musickit.developerToken(new URL(cfg.publicUrl).origin) } }); out.apple = r.status === 200 ? 'ACCEPTED' : 'REJECTED ' + r.status; }
-      catch (e) { out.apple = 'error: ' + String(e?.message || e).slice(0, 80); }
-      return send(res, 200, out);
     }
     if (is('GET', 'briefing')) return send(res, 200, core.getBriefing(user));
     if (is('PUT', 'briefing')) return send(res, 200, core.setBriefing(user, (await readJson(req)).text));
