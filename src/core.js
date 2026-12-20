@@ -74,7 +74,7 @@ export function createCore({ db, box, cfg }) {
   }
 
   // ---------- accounts ----------
-  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs, trophies, pw_set FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, trophies: tj, pw_set: pw, ...rest } = u; return { ...rest, has_password: pw !== 0, prefs: prefsOf(pj), trophies: trophiesOf(tj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
+  const publicUser = (id) => { const u = db.get('SELECT id, email, name, avatar_v, plan, plan_picked, plan_comp, prefs, trophies, pw_set, apple_sub FROM users WHERE id = ?', id); if (!u) return u; const { plan, plan_picked: picked, plan_comp: comp, prefs: pj, trophies: tj, pw_set: pw, apple_sub: asub, ...rest } = u; return { ...rest, has_password: pw !== 0, has_apple: Boolean(asub), prefs: prefsOf(pj), trophies: trophiesOf(tj), plan: planOf(id) !== 'free' ? planOf(id) : (plan || 'free'), plan_comp: comp || null, choose_plan: picked === 0 }; };
 
   function newSession(userId) {
     const token = rid('', 32);
