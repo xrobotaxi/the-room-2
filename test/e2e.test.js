@@ -1805,7 +1805,7 @@ test('Pro AIs: one checklist adds and removes the included AIs; other plans are 
 test('Plus (testing accounts first): a private one-AI chat on the site key, with a model list, bots, no hello, and no place in the room list', async () => {
   const ed = await newPerson('PlusEd');
   const me = (await ed.get('/api/me')).body.user;
-  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' };
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' }; app.cfg.plusVerify = false;
   assert.equal(me.plus_preview, false);
   assert.equal((await ed.get('/api/plus')).body.error.code, 'plus_only');
   app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
@@ -1815,26 +1815,28 @@ test('Plus (testing accounts first): a private one-AI chat on the site key, with
   const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
   let r = await ed.get('/api/plus');
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body.models.map((m) => [m.id, m.name, m.tier]), [['openai', 'ChatGPT', 'fast'], ['anthropic', 'Claude', 'fast']], 'only the models the site has a key for');
-  assert.equal(r.body.model, 'openai'); assert.equal(r.body.bot, null); assert.equal(r.body.bots.length, 7); assert.ok(r.body.soon.includes('Kimi'));
+  assert.deepEqual([...new Set(r.body.models.map((m) => m.company))], ['ChatGPT', 'Claude'], 'only the companies the site has a key for');
+  assert.deepEqual(r.body.models.filter((m) => m.company === 'Claude').map((m) => [m.name, m.tier]), [['Claude Haiku 5.5', 'fast'], ['Claude Sonnet 5.5', 'mid'], ['Claude Opus 5.5', 'top'], ['Claude Fable 5.2', 'top']], 'each company offers its models by tier');
+  assert.equal(r.body.model, 'gpt-6.2-sol', 'starts on ChatGPT\'s mid model'); assert.equal(r.body.bot, null); assert.equal(r.body.bots.length, 7);
+  assert.ok(r.body.soon.includes('Kimi') && r.body.soon.includes('Grok') && !r.body.soon.includes('Claude'));
   const roomId = r.body.room_id;
   assert.ok(!(await ed.get('/api/rooms')).body.rooms.some((x) => x.id === roomId), 'a Plus chat is not listed as a room');
   const msgs = async (id = roomId) => (await ed.get(`/api/rooms/${id}`)).body.messages;
   await ed.post(`/api/rooms/${roomId}/messages`, { text: 'what is 2 plus 2' });
   assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'answer 1')), 'the one AI answers');
-  assert.ok(seen[0].body.includes(app.cfg.proModels.openai) && seen[0].body.includes('private one-to-one chat') && seen[0].body.includes('1500'), 'the site model, the one-to-one note and room for a full answer');
+  assert.ok(seen[0].body.includes('gpt-6.2-sol') && seen[0].body.includes('private one-to-one chat') && seen[0].body.includes('1500'), 'the site model, the one-to-one note and room for a full answer');
   assert.ok(!(await msgs()).some((m) => /^Hi everyone/.test(m.text)), 'no group hello in a Plus chat');
   // Opening it again changes nothing; switching the model swaps the AI in the same chat.
   assert.equal((await ed.get('/api/plus')).body.room_id, roomId);
   assert.equal((await ed.post('/api/plus', { model: 'nope' })).body.error.code, 'bad_model');
-  r = await ed.post('/api/plus', { model: 'anthropic' });
-  assert.equal(r.body.model, 'anthropic'); assert.equal(r.body.room_id, roomId);
+  r = await ed.post('/api/plus', { model: 'claude-opus-5-5' });
+  assert.equal(r.body.model, 'claude-opus-5-5'); assert.equal(r.body.room_id, roomId);
   await ed.post(`/api/rooms/${roomId}/messages`, { text: 'and 3 plus 3' });
   assert.ok(await waitFor(async () => seen.length === 2));
-  assert.ok(/anthropic/.test(seen[1].url), 'the new model answers');
+  assert.ok(/anthropic/.test(seen[1].url) && seen[1].body.includes('claude-opus-5-5'), 'the new model answers');
   await new Promise((res) => setTimeout(res, 500));
   assert.equal(seen.length, 2, 'only one AI is in the chat, so one answer');
-  assert.equal((await ed.get('/api/plus')).body.model, 'anthropic', 'the pick is remembered');
+  assert.equal((await ed.get('/api/plus')).body.model, 'claude-opus-5-5', 'the pick is remembered');
   // A bot is its own chat with a script for the AI.
   assert.equal((await ed.get('/api/plus?bot=nope')).body.error.code, 'no_bot');
   r = await ed.get('/api/plus?bot=study');
@@ -1842,16 +1844,22 @@ test('Plus (testing accounts first): a private one-AI chat on the site key, with
   await ed.post(`/api/rooms/${r.body.room_id}/messages`, { text: 'quiz me' });
   assert.ok(await waitFor(async () => seen.length === 3));
   assert.ok(seen[2].body.includes('study helper'), 'the bot script reaches the AI');
-  // Plus AIs are not Pro AIs: the Pro checklist stays empty, and there is one connection per model used.
+  // Another model of the same company in another chat: each chat keeps its own pick.
+  await ed.post('/api/plus', { bot: 'study', model: 'claude-haiku-5-5' });
+  await ed.post(`/api/rooms/${roomId}/messages`, { text: 'one more' });
+  assert.ok(await waitFor(async () => seen.length === 4));
+  assert.ok(seen[3].body.includes('claude-opus-5-5'), 'the main chat still answers with its own pick');
+  // Plus AIs are not Pro AIs, are not in the assistants list, and do not count toward its limit.
   assert.ok((await ed.get('/api/pro-ais')).body.ais.every((x) => !x.on));
-  assert.equal((await ed.get('/api/connections')).body.agents.filter((x) => x.api?.supplied).length, 2);
+  assert.equal((await ed.get('/api/connections')).body.agents.length, 0, 'hidden from the assistants list');
+  assert.equal(app.db.get("SELECT COUNT(*) AS n FROM api_keys k JOIN connections c ON c.id = k.connection_id WHERE c.user_id = ? AND k.plus = 1", me.id).n, 2, 'one per company, not one per model');
   app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
 test('Plus extras: build a bot, files and pictures reach the AI, web search, made pictures, made video and voice, each with a daily count', async () => {
   const ed = await newPerson('ExtraEd');
   const me = (await ed.get('/api/me')).body.user;
-  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: 'xai-k' };
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: 'xai-k' }; app.cfg.plusVerify = false;
   assert.equal((await ed.post('/api/plus/bots', { name: 'Gym Bot', purpose: 'Plans my workouts for the week.' })).body.error.code, 'plus_only');
   app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64');
@@ -1905,11 +1913,11 @@ test('Plus extras: build a bot, files and pictures reach the AI, web search, mad
   await upload(ed, 'dot.png', 'image/png', png, 'what is in this picture', roomId);
   assert.ok(await waitFor(async () => chats().length === 3));
   assert.ok(chats()[2].body.includes('image_url') && chats()[2].body.includes('data:image/png;base64,'), 'the picture reaches the AI in the shape ChatGPT reads');
-  await ed.post('/api/plus', { model: 'anthropic' });
+  await ed.post('/api/plus', { model: 'claude-sonnet-5-5' });
   await ed.post('/api/plus/say', { text: 'look again' });
   assert.ok(await waitFor(async () => chats().length === 4));
   assert.ok(/anthropic/.test(chats()[3].url) && chats()[3].body.includes('"media_type":"image/png"'), 'and in the shape Claude reads');
-  await ed.post('/api/plus', { model: 'openai' });
+  await ed.post('/api/plus', { model: 'gpt-6.2-sol' });
 
   // Web search: asked for with one message, run once, and the findings are handed to the chosen model.
   await ed.post('/api/plus/say', { text: 'who won last night', search: true });
@@ -1971,6 +1979,42 @@ test('Plus extras: build a bot, files and pictures reach the AI, web search, mad
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM rooms WHERE id = ?', botRoom).n, 0);
   await app.core.plusIdle();
   app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
+test('Plus models: every company with a site key, models a company does not offer are hidden, and a full assistant list does not block Plus', async () => {
+  const ed = await newPerson('ModelsEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: 'sk-g', xai: 'sk-x', deepseek: 'sk-d' }; app.cfg.plusVerify = true;
+  // Each company's model list, as it answers it. Anthropic does not offer Fable here; Google's list cannot be read.
+  app.cfg.apiFetch = async (url) => {
+    const ok = (x) => ({ status: 200, text: JSON.stringify(x) });
+    if (url === 'https://api.anthropic.com/v1/models?limit=1000') return ok({ data: [{ id: 'claude-haiku-5-5' }, { id: 'claude-sonnet-5-5-20261001' }, { id: 'claude-opus-5-5' }] });
+    if (url === 'https://api.openai.com/v1/models') return ok({ data: [{ id: 'gpt-6-luna' }, { id: 'gpt-6.2-sol' }, { id: 'gpt-6.3-astra' }] });
+    if (/googleapis/.test(url)) return { status: 500, text: 'down' };
+    if (url === 'https://api.x.ai/v1/models') return ok({ data: [{ id: 'grok-4.7' }, { id: 'grok-4.6' }, { id: 'grok-4.3' }] });
+    if (url === 'https://api.deepseek.com/models') return ok({ data: [{ id: 'deepseek-v4-flash' }] });
+    return ok({ choices: [{ message: { content: 'hi' } }], content: [{ type: 'text', text: 'hi' }] });
+  };
+  const r = await ed.get('/api/plus/models');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.companies, ['ChatGPT', 'Claude', 'Gemini', 'Grok', 'DeepSeek']);
+  const names = r.body.models.map((m) => m.name);
+  assert.ok(names.includes('Claude Sonnet 5.5'), 'a dated name in the list counts');
+  assert.ok(!names.includes('Claude Fable 5.2') && !names.includes('GPT-6.1 Terra'), 'models a company does not list are hidden');
+  assert.ok(names.includes('Gemini 3.1 Pro'), 'when a list cannot be read, the models stay');
+  assert.ok(r.body.soon.includes('Kimi') && !r.body.soon.includes('DeepSeek'));
+  // An account already at its assistant limit can still switch between every company in Plus.
+  for (let i = 0; i < 25; i++) app.db.run('INSERT INTO connections (id, user_id, provider, label, token_hash, created, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?)', 'c_full' + i, me.id, 'claude', 'AI ' + i, 'h' + i, Date.now(), Date.now());
+  for (const model of ['gpt-6.2-sol', 'claude-opus-5-5', 'gemini-3.8-flash', 'grok-4.7', 'deepseek-v4-flash']) {
+    const s = await ed.post('/api/plus', { model });
+    assert.equal(s.status, 200, model + ': ' + JSON.stringify(s.body));
+    assert.equal(s.body.model, model);
+  }
+  assert.equal((await ed.get('/api/plus/models')).status, 200);
+  const sam = await newPerson('ModelsSam');
+  assert.equal((await sam.get('/api/plus/models')).body.error.code, 'plus_only');
+  app.cfg.apiFetch = null; app.cfg.plusVerify = false; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
 test('API AIs in a room: a free hello on joining; an unnamed message gets one answer (taking turns); "everyone" gets all', async () => {

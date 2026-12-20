@@ -583,6 +583,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('PUT', 'connections', '*', 'api-key')) return send(res, 200, await core.setApiKey(user, parts[1], await readJson(req)));
     // Plus (testing accounts first): open the one-AI chat, or a bot's chat, and pick the model in it.
     if (is('GET', 'plus')) return send(res, 200, await core.plusOpen(user, { bot: url.searchParams.get('bot') || undefined }));
+    if (is('GET', 'plus', 'models')) { if (!core.plusOk(user.id)) throw new AppError(403, 'plus_only', 'Plus is being tried on testing accounts first.'); return send(res, 200, await core.plusModels()); }
     if (is('POST', 'plus', 'say')) return send(res, 200, await core.plusSay(user, await readJson(req)));
     if (is('POST', 'plus', 'image')) return send(res, 200, await core.plusImage(user, await readJson(req)));
     if (is('POST', 'plus', 'video')) return send(res, 200, await core.plusVideo(user, await readJson(req)));

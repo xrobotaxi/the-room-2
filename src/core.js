@@ -1666,7 +1666,8 @@ export function createCore({ db, box, cfg }) {
     if (p.tester && !pluginsOn(user)) throw new AppError(400, 'bad_provider', 'Choose one of the listed assistants.'); // cards still being tried on the owner's accounts
     // Setups that were started and never connected, and are over an hour old, are cleared so they do not pile up unseen. They do not count toward the limit.
     db.run('UPDATE connections SET revoked = ? WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL AND created < ?', now(), user.id, now() - 3600000);
-    const count = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND (first_seen IS NOT NULL OR last_seen IS NOT NULL)', user.id).n;
+    const count = db.get(`SELECT COUNT(*) AS n FROM connections c WHERE c.user_id = ? AND c.revoked IS NULL AND (c.first_seen IS NOT NULL OR c.last_seen IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.connection_id = c.id AND k.plus = 1)`, user.id).n;
     const waiting = db.get('SELECT COUNT(*) AS n FROM connections WHERE user_id = ? AND revoked IS NULL AND first_seen IS NULL AND last_seen IS NULL', user.id).n;
     const max = aiLimit(user);
     if (count >= max || waiting >= 40) throw new AppError(409, 'too_many', `You have reached the limit of ${max} assistants.`);
@@ -2039,18 +2040,68 @@ export function createCore({ db, box, cfg }) {
   const plusOk = (userId) => betaOn(publicUser(userId));
   const suppliedOk = (userId) => planOf(userId) === 'pro' || plusOk(userId);
   const isPlusRoom = (roomId) => Boolean(db.get('SELECT plus FROM rooms WHERE id = ?', roomId)?.plus);
-  const PLUS_NAMES = { openai: 'ChatGPT', anthropic: 'Claude', google: 'Gemini', xai: 'Grok' };
+  // Every company Plus can offer, in list order. A company appears once the site has its key (PRO_*_KEY in Render).
+  const PLUS_COMPANY = { openai: 'ChatGPT', anthropic: 'Claude', google: 'Gemini', xai: 'Grok', perplexity: 'Perplexity', meta: 'Meta Muse',
+    deepseek: 'DeepSeek', moonshot: 'Kimi', minimax: 'MiniMax', alibaba: 'Qwen', mistral: 'Mistral' };
+  const PLUS_PROVIDER = { openai: 'api_chatgpt', anthropic: 'api_claude', google: 'api_gemini', xai: 'api_grok', perplexity: 'api_perplexity', meta: 'api_muse',
+    deepseek: 'api_deepseek', moonshot: 'api_kimi', minimax: 'api_minimax', alibaba: 'api_qwen', mistral: 'api_mistral' };
   const PLUS_TIERS = ['fast', 'mid', 'top'];
+  // The models in the list, by company: fast, then mid, then top. A model a company no longer offers drops off by itself
+  // (see plusCheckModels), and PLUS_MODELS in Render can replace the whole list without a code change.
+  const PLUS_DEFAULT = [
+    ['openai', 'gpt-6-luna', 'GPT-6 Luna', 'fast'], ['openai', 'gpt-6.1-terra', 'GPT-6.1 Terra', 'fast'], ['openai', 'gpt-6.2-sol', 'GPT-6.2 Sol', 'mid'], ['openai', 'gpt-6.3-astra', 'GPT-6.3 Astra', 'top'],
+    ['anthropic', 'claude-haiku-5-5', 'Claude Haiku 5.5', 'fast'], ['anthropic', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', 'mid'], ['anthropic', 'claude-opus-5-5', 'Claude Opus 5.5', 'top'], ['anthropic', 'claude-fable-5-2', 'Claude Fable 5.2', 'top'],
+    ['google', 'gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 'fast'], ['google', 'gemini-3.8-flash', 'Gemini 3.8 Flash', 'mid'], ['google', 'gemini-3.1-pro-preview', 'Gemini 3.1 Pro', 'top'],
+    ['xai', 'grok-4.3', 'Grok 4.3', 'fast'], ['xai', 'grok-4.6', 'Grok 4.6', 'mid'], ['xai', 'grok-4.7', 'Grok 4.7', 'top'],
+    ['perplexity', null, 'Perplexity Sonar', 'mid'], ['meta', null, 'Muse Ember', 'mid'], ['deepseek', null, 'DeepSeek', 'fast'], ['moonshot', null, 'Kimi', 'mid'],
+    ['minimax', null, 'MiniMax', 'mid'], ['alibaba', null, 'Qwen', 'mid'], ['mistral', null, 'Mistral Small', 'fast'],
+  ];
+  const plusId = (model) => String(model).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40);
+  // What each company says it offers right now: vendor -> { at, ids } (ids null when its list could not be read).
+  const plusOffered = new Map();
+  const offered = (vendor, model) => {
+    const v = plusOffered.get(vendor);
+    if (!cfg.plusVerify || !v?.ids) return true; // not checked or not readable: keep it; a failure then shows in the chat
+    const m = String(model).toLowerCase();
+    return [...v.ids].some((id) => id === m || id === 'models/' + m || id.startsWith(m + '-') || id.endsWith('/' + m));
+  };
+  async function plusCheckModels() {
+    if (!cfg.plusVerify) return;
+    const get = cfg.apiFetch || safeGet;
+    await Promise.all(Object.keys(PLUS_COMPANY).filter((v) => cfg.proKeys?.[v] && API_VENDORS[v]?.checkUrl).map(async (v) => {
+      const had = plusOffered.get(v);
+      if (had && now() - had.at < (had.ids ? 6 : 0.25) * 3_600_000) return;
+      let ids = null;
+      try {
+        const vendor = API_VENDORS[v];
+        const res = await get(vendor.checkUrl + (v === 'anthropic' ? '?limit=1000' : ''), { headers: vendor.headers(cfg.proKeys[v]), timeoutMs: 8000, maxBytes: 1_500_000 }, { allowPrivate: false });
+        const d = res.status === 200 ? JSON.parse(res.text) : null;
+        const list = Array.isArray(d?.data) ? d.data : Array.isArray(d?.models) ? d.models : [];
+        const got = list.map((x) => String(x?.id || x?.name || x?.model || '').toLowerCase()).filter(Boolean);
+        if (got.length) ids = new Set(got);
+      } catch { /* not readable now: keep every model and look again in 15 minutes */ }
+      plusOffered.set(v, { at: now(), ids });
+    }));
+  }
   const plusCatalog = () => {
     const set = Array.isArray(cfg.plusModels) && cfg.plusModels.length ? cfg.plusModels
-      : PRO_VENDORS.map((v) => ({ id: v, vendor: v, model: cfg.proModels[v], name: PLUS_NAMES[v], tier: 'fast' }));
+      : PLUS_DEFAULT.map(([vendor, model, name, tier]) => ({ vendor, model: model || API_VENDORS[vendor]?.defaultModel, name, tier }));
     const seen = new Set();
-    return set.filter((m) => m && PRO_VENDORS.includes(m.vendor) && cfg.proKeys?.[m.vendor] && MODEL_RE.test(String(m.model || '')) && /^[a-z0-9._-]{1,40}$/.test(String(m.id || ''))
-      && String(m.name || '').trim() && !seen.has(m.id) && seen.add(m.id))
-      .map((m) => ({ id: m.id, vendor: m.vendor, model: String(m.model), name: String(m.name).trim().slice(0, 40), tier: PLUS_TIERS.includes(m.tier) ? m.tier : 'fast' }));
+    return set.filter((m) => m && PLUS_COMPANY[m.vendor] && cfg.proKeys?.[m.vendor] && MODEL_RE.test(String(m.model || '')) && String(m.name || '').trim())
+      .map((m) => ({ id: m.id && /^[a-z0-9._-]{1,40}$/.test(m.id) ? m.id : plusId(m.model), vendor: m.vendor, model: String(m.model), name: String(m.name).trim().slice(0, 40),
+        company: PLUS_COMPANY[m.vendor], tier: PLUS_TIERS.includes(m.tier) ? m.tier : 'fast' }))
+      .filter((m) => !seen.has(m.id) && seen.add(m.id) && offered(m.vendor, m.model));
   };
-  // Listed in the app as "coming soon": the site has no key of its own for these yet.
-  const PLUS_SOON = ['Perplexity', 'Meta Muse', 'DeepSeek', 'Kimi', 'MiniMax', 'Qwen', 'Mistral', 'Manus'];
+  // The model a chat opens on: its own pick; an older pick saved by company ("openai"); else ChatGPT's mid model; else the first.
+  const plusPick = (cat, want) => cat.find((m) => m.id === want)
+    || cat.find((m) => m.vendor === want && m.tier === 'mid') || cat.find((m) => m.vendor === want)
+    || cat.find((m) => m.vendor === 'openai' && m.tier === 'mid') || cat[0];
+  // Companies not offered yet: the site has no key for them.
+  const plusSoon = () => Object.entries(PLUS_COMPANY).filter(([v]) => !cfg.proKeys?.[v]).map(([, n]) => n);
+  function plusModels() {
+    const cat = plusCatalog();
+    return { models: cat.map(({ id, name, company, tier }) => ({ id, name, company, tier })), companies: [...new Set(cat.map((m) => m.company))], soon: plusSoon() };
+  }
   const PLUS_BOTS = [
     { id: 'language', name: 'Language Bot', blurb: 'Practice and get corrected.', icon: 'globe', hello: 'Which language are you learning, and how much do you know so far? We can chat in it, and I will correct you as we go.',
       starters: ['Start a beginner conversation', 'Correct this sentence for me', 'Teach me 10 useful phrases'],
@@ -2148,27 +2199,40 @@ export function createCore({ db, box, cfg }) {
     return { room: r, bot };
   }
   // One connection per model in the list, made the first time the person picks it. It runs on the site's key, like a Pro AI.
+  // One hidden assistant per company per person, on the site's key. It is not in their assistants list and does not count
+  // toward its limit. The model is chosen per chat (rooms.plus_model), so two chats can use two models of one company.
   function plusConn(user, m) {
     const row = db.get(`SELECT c.* FROM connections c JOIN api_keys k ON k.connection_id = c.id
-        WHERE c.user_id = ? AND c.revoked IS NULL AND k.plus = 1 AND k.vendor = ? AND k.model = ?`, user.id, m.vendor, m.model);
-    if (row) return row;
-    const taken = (l) => db.get('SELECT 1 FROM connections WHERE user_id = ? AND revoked IS NULL AND lower(label) = lower(?)', user.id, l);
-    let label = m.name;
-    for (let n = 2; taken(label) && n < 9; n++) label = `${m.name} ${n}`;
-    const { agent } = createConnection(user, { provider: PRO_PROVIDER[m.vendor], label });
-    useSupplied(user, agent.id);
-    db.run('UPDATE api_keys SET model = ?, plus = 1 WHERE connection_id = ?', m.model, agent.id);
-    return db.get('SELECT * FROM connections WHERE id = ?', agent.id);
+        WHERE c.user_id = ? AND c.revoked IS NULL AND k.plus = 1 AND k.vendor = ? ORDER BY c.created DESC`, user.id, m.vendor);
+    if (row) {
+      db.run('UPDATE api_keys SET model = ? WHERE connection_id = ?', m.model, row.id);
+      if (row.label !== m.company) db.run('UPDATE connections SET label = ? WHERE id = ?', m.company, row.id);
+      return db.get('SELECT * FROM connections WHERE id = ?', row.id);
+    }
+    const id = rid('c_', 8);
+    db.run('INSERT INTO connections (id, user_id, provider, label, token_hash, created, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id, user.id, PLUS_PROVIDER[m.vendor], m.company, sha(rid('', 24)), now(), now(), now());
+    db.run(`INSERT INTO api_keys (connection_id, vendor, key_enc, model, per_hour, per_month, created, supplied, plus) VALUES (?, ?, '', ?, ?, ?, ?, 1, 1)`,
+      id, m.vendor, m.model, cfg.proDaily, cfg.proMonthly, now());
+    return db.get('SELECT * FROM connections WHERE id = ?', id);
   }
+  // The model a Plus chat answers with, when the AI in it is that company's.
+  const plusRoomModel = (roomId, vendor) => {
+    const r = db.get('SELECT plus, plus_model FROM rooms WHERE id = ?', roomId);
+    if (!r?.plus || !r.plus_model) return null;
+    const m = plusCatalog().find((x) => x.id === r.plus_model);
+    return m && m.vendor === vendor ? m.model : null;
+  };
   // Opens the person's Plus chat (or a bot's chat) with one model in it, switching models when asked. Safe to call again and again.
   async function plusOpen(user, { bot, model } = {}) {
     if (!plusOk(user.id)) throw new AppError(403, 'plus_only', 'Plus is being tried on testing accounts first.');
     if (proAisOff(user.id)) throw PRO_AIS_OFF();
+    await plusCheckModels();
     const cat = plusCatalog();
     if (!cat.length) throw new AppError(409, 'not_ready', 'No AI models are set up for Plus on this site yet.');
     const { room, bot: b } = plusRoomFor(user, bot);
     if (model !== undefined && model !== null && !cat.some((m) => m.id === model)) throw new AppError(400, 'bad_model', 'That model is not in the list.');
-    const want = cat.find((m) => m.id === model) || cat.find((m) => m.id === room.plus_model) || cat[0];
+    const want = cat.find((m) => m.id === model) || plusPick(cat, room.plus_model);
     const conn = plusConn(user, want);
     for (const p of db.all('SELECT connection_id AS id FROM presence WHERE room_id = ? AND left_at IS NULL AND connection_id != ?', room.id, conn.id)) dismiss(user, room.id, p.id);
     const here = db.get('SELECT last_seen FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id);
@@ -2178,7 +2242,7 @@ export function createCore({ db, box, cfg }) {
     }
     db.run('UPDATE rooms SET plus_model = ? WHERE id = ?', want.id, room.id);
     const u = proUsage(user.id);
-    return { room_id: room.id, model: want.id, models: cat.map(({ id, name, tier }) => ({ id, name, tier })), soon: PLUS_SOON,
+    return { room_id: room.id, model: want.id, models: cat.map(({ id, name, company, tier }) => ({ id, name, company, tier })), soon: plusSoon(),
       bot: b ? { id: b.id, name: b.name, hello: b.hello, starters: b.starters, ...(b.custom ? { custom: true } : {}) } : null,
       bots: PLUS_BOTS.map(({ id, name, blurb, icon }) => ({ id, name, blurb, icon })),
       my_bots: myBots(user.id).map(({ id, name, blurb }) => ({ id, name, blurb, icon: 'bolt', custom: true })),
@@ -2423,8 +2487,9 @@ export function createCore({ db, box, cfg }) {
   const GREET_ALL = /(?<![\p{L}\p{N}_@])(?:(?:good\s+)?(?:morning|afternoon|evening|night)|hi|hello|hey|hiya|yo|sup|thanks|thank you|cheers|bye|goodbye)[,!]?\s+all(?![\p{L}\p{N}_'])|^\s*all\s*[,:!]/iu;
 
   async function apiAnswer(conn, roomId, history, m) {
-    const row = db.get('SELECT * FROM api_keys WHERE connection_id = ?', conn.id);
+    let row = db.get('SELECT * FROM api_keys WHERE connection_id = ?', conn.id);
     if (!row) return;
+    if (row.plus) { const pm = plusRoomModel(roomId, row.vendor); if (pm) row = { ...row, model: pm }; } // the model picked in this chat
     if (permsOf(conn.id).paused) return; // paused by its owner: it stays in the room and says nothing
     // Pro: runs on 2Bot2's key, counted against the owner's monthly replies, daily limit and top-ups.
     let useTopup = false;
@@ -2649,8 +2714,9 @@ export function createCore({ db, box, cfg }) {
       first_reply: Boolean(inv?.t_reply), first_reply_at: iso(inv?.t_reply) };
   }
 
+  // Plus chats' hidden assistants are not listed: the person never set them up and picks their model in the Plus chat.
   const listAgents = (user, room = null) => db.all(
-    'SELECT * FROM connections WHERE user_id = ? AND revoked IS NULL ORDER BY created', user.id).map((c) => agentState(c, room));
+    'SELECT * FROM connections c WHERE c.user_id = ? AND c.revoked IS NULL AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.connection_id = c.id AND k.plus = 1) ORDER BY c.created', user.id).map((c) => agentState(c, room));
 
   // What a guest is offered: the owner's look, only while the owner is on Pro and has not turned sharing off.
   function sharedThemeOf(roomId, ownerId, st) {
@@ -3824,7 +3890,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, plusOpen, plusOk, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, plusOpen, plusOk, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
