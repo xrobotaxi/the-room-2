@@ -14,7 +14,6 @@ import { get, post, uploadFile, BASE, authHeaders } from '../../lib/api';
 import { C } from '../../lib/theme';
 import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
-import { VoiceButton } from '../../components/VoiceButton';
 import { RoomDemo } from '../../components/RoomDemo';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
@@ -23,9 +22,19 @@ const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const TIPS = [
   { at: 'model', title: 'Pick a model', text: 'One is already picked for you. Tap the model button any time to switch to another.' },
   { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them.' },
-  { at: 'sharp', title: 'Sharpen my idea', text: 'Tap the wand and the AI asks you a few questions first, so the answer fits what you want.' },
-  { at: 'add', title: 'Add, create, search, speak', text: 'Tap + to send a photo or a file, or to make an image or a short video. The globe looks things up on the web, and the microphone types what you say.' },
+  { at: 'sharp', title: 'Sharpen my idea', text: 'Turn on Sharpen my idea and the AI asks you a few questions first, so the answer fits what you want.' },
+  { at: 'add', title: 'Add, create, search, speak', text: 'Tap + to send a photo or a file, or to make an image or a short video. Web search looks things up for your next message.' },
 ];
+
+// The chips above the message box, the same as in a Pro room.
+function Chip({ title, on, onPress, role = 'switch', label }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole={role} accessibilityState={role === 'switch' ? { checked: on } : undefined} accessibilityLabel={label} hitSlop={6}
+      style={{ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, justifyContent: 'center', borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '26' : C.card }}>
+      <Text style={{ color: on ? C.text : C.mute, fontSize: 13, fontWeight: '500' }}>{title}</Text>
+    </Pressable>
+  );
+}
 
 function Sheet({ open, onClose, children, pad }) {
   return (
@@ -44,7 +53,7 @@ export default function Plus() {
   const list = useRef(null);
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
   const [kb, setKb] = useState(false);
-  const input = useRef(null); const [focused, setFocused] = useState(false);
+  const [inH, setInH] = useState(44);
   useEffect(() => {
     const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
     const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
@@ -164,14 +173,6 @@ export default function Plus() {
   const model = st?.models?.find((m) => m.id === st.model);
   const hl = tip >= 0 ? TIPS[tip].at : null;
   const ring = (k) => (hl === k ? { borderColor: '#fff', borderWidth: 2 } : null);
-  // The box opens up while typing, while something is waiting to send, and during the first-run tips (which point at its buttons).
-  const wide = kb || focused || picking || Boolean(text.trim()) || staged.length > 0 || Boolean(make) || tip >= 0;
-  const addBtn = (
-    <Pressable onPress={addMenu} accessibilityRole="button" accessibilityLabel="Add a photo or file, or create an image or video" hitSlop={4}
-      style={[{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, ring('add')]}><Icon name="plus" size={19} /></Pressable>);
-  const micBtn = tools.voice?.on ? <VoiceButton before={consent.ensure} onError={setErr} onText={(w) => { setErr(''); setText((old) => (old ? old.trimEnd() + ' ' : '') + w); }} /> : null;
-  const sendBtn = busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View>
-    : <IconButton icon="send" label={make ? 'Create' : 'Send'} round filled onPress={() => send()} />;
   const empty = !msgs.length;
 
   return (
@@ -238,62 +239,47 @@ export default function Plus() {
           </View>
         </View>) : null}
 
-      {/* The message box, like the Claude app: a slim bar (+, the text, mic, send) until you tap it. Then the text gets the
-          full width and a row underneath holds +, the model, web search, Sharpen, mic and send. The text box stays the same
-          element in both layouts, so the keyboard never drops while it changes. With the keyboard up it sits right on it. */}
-      <View style={{ paddingHorizontal: 10, paddingBottom: kb ? 6 : pad.bottom + 6, gap: 4 }}>
+      {/* The message bar, the same as in a Pro room: a row of chips (Sharpen my idea, the model, web search), then the text
+          box with + inside it and the red Send button beside it. Dictation is the keyboard's own microphone. */}
+      <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: kb ? 6 : pad.bottom + 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg, gap: 8 }}>
         <ErrorText>{err}</ErrorText>
-        <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: wide ? 22 : 28, paddingHorizontal: 6, paddingVertical: 6, gap: 6 }}>
-          {make ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingTop: 2 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: C.accent }}>
-                <Icon name={make === 'image' ? 'image' : 'film'} size={15} color={C.onAccent} /><Text style={{ color: C.onAccent, fontSize: 13, fontWeight: '700' }}>{make === 'image' ? 'Create an image' : 'Create a video'}</Text>
-              </View>
-              <Text style={{ flex: 1, color: C.mute, fontSize: 12 }}>{tools[make] ? `${Math.max(0, tools[make].daily - tools[make].used)} left today` : ''}{make === 'video' ? ' · takes a few minutes' : ''}</Text>
-              <Pressable onPress={() => setMake(null)} accessibilityRole="button" accessibilityLabel="Cancel and go back to chatting" hitSlop={10} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} color={C.mute} /></Pressable>
-            </View>) : null}
-          {staged.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 4, paddingTop: 2 }}>
-              {staged.map((f, i) => (
-                <Pressable key={f.uri + i} onPress={() => setStaged((x) => x.filter((_, j) => j !== i))} accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`}
-                  style={{ width: 64, height: 64, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-                  {f.image ? <Image source={{ uri: f.uri }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={3} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{f.name}</Text>}
-                  <View style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={12} color="#fff" /></View>
-                </Pressable>))}
-            </ScrollView>) : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {wide ? null : addBtn}
-            <TextInput ref={input} value={text} onChangeText={setText} onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 350)} multiline accessibilityLabel="Message"
-              placeholder={make === 'image' ? 'Describe the image' : make === 'video' ? 'Describe the video' : staged.length ? 'Ask about what you added' : search ? 'Search the web for' : sharp && !wide ? 'Ask anything · Sharpen is on' : 'Ask anything'} placeholderTextColor={C.mute}
-              style={{ flex: 1, color: C.text, fontSize: 16, lineHeight: 21, maxHeight: wide ? 150 : 44, minHeight: wide ? 56 : 44, paddingHorizontal: wide ? 10 : 4, paddingTop: wide ? 8 : 11, paddingBottom: wide ? 6 : 11, textAlignVertical: 'top' }} />
-            {wide ? null : micBtn}
-            {wide ? null : sendBtn}
+        {make ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Chip title={make === 'image' ? 'Create an image' : 'Create a video'} on onPress={() => setMake(null)} />
+            <Text style={{ flex: 1, color: C.mute, fontSize: 12 }}>{tools[make] ? `${Math.max(0, tools[make].daily - tools[make].used)} left today` : ''}{make === 'video' ? ' · takes a few minutes' : ''}</Text>
+            <Pressable onPress={() => setMake(null)} accessibilityRole="button" accessibilityLabel="Cancel and go back to chatting" hitSlop={10} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} color={C.mute} /></Pressable>
           </View>
-          {wide ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              {addBtn}
-              <Pressable onPress={() => setPicking(true)} disabled={!st || switching} accessibilityRole="button" accessibilityLabel={`Model: ${model ? `${model.name}, ${TIER[model.tier]?.[0] || ''}` : 'loading'}. Tap to change.`} hitSlop={4}
-                style={[{ height: 36, flexShrink: 1, paddingHorizontal: 10, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 5 }, ring('model')]}>
-                <Icon name="bolt" size={14} color={TIER[model?.tier]?.[1] || TIER.fast[1]} />
-                <Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{switching ? 'Switching' : model ? model.name.replace(new RegExp('^' + model.company + ' '), '') : 'Model'}</Text>
-                <Icon name="down" size={13} color={C.mute} />
-              </Pressable>
-              {tools.search?.on && !make ? (
-                <Pressable onPress={() => setSearch(!search)} accessibilityRole="switch" accessibilityState={{ checked: search }} accessibilityLabel="Search the web for my next message" hitSlop={4}
-                  style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: search ? C.accent : C.line, backgroundColor: search ? C.accent : C.bg }}>
-                  <Icon name="globe" size={17} color={search ? C.onAccent : C.text} />
-                </Pressable>) : null}
-              {make ? null : (
-                <Pressable onPress={toggleSharp} accessibilityRole="switch" accessibilityState={{ checked: sharp }} accessibilityLabel="Sharpen my idea. The AI asks a few questions first." hitSlop={4}
-                  style={[{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: sharp ? C.accent : C.line, backgroundColor: sharp ? C.accent : C.bg }, ring('sharp')]}>
-                  <Icon name="wand" size={17} color={sharp ? C.onAccent : C.text} />
-                </Pressable>)}
-              <View style={{ flexGrow: 1 }} />
-              {micBtn}
-              {sendBtn}
-            </View>) : null}
-          {wide && (search || sharp) && !make ? (
-            <Text style={{ color: C.mute, fontSize: 12, paddingHorizontal: 10, paddingBottom: 2 }}>{[search ? 'Web search on for this message' : '', sharp ? 'Sharpen on: the AI asks a few questions first' : ''].filter(Boolean).join(' · ')}</Text>) : null}
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+            <View style={[{ borderRadius: 19 }, ring('sharp')]}><Chip title="Sharpen my idea" on={sharp} onPress={toggleSharp} /></View>
+            <View style={[{ borderRadius: 19 }, ring('model')]}>
+              <Chip title={switching ? 'Switching…' : model ? `${model.name} ▾` : 'Model ▾'} on={false} onPress={() => setPicking(true)} role="button"
+                label={`Model: ${model ? `${model.name}, ${TIER[model.tier]?.[0] || ''}` : 'loading'}. Tap to change.`} />
+            </View>
+            {tools.search?.on ? <Chip title="Web search" on={search} onPress={() => setSearch(!search)} /> : null}
+          </ScrollView>
+        )}
+        {staged.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+            {staged.map((f, i) => (
+              <View key={f.uri + i} style={{ width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                {f.image ? <Image source={{ uri: f.uri }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={2} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{f.name}</Text>}
+                <Pressable accessibilityLabel={`Remove ${f.name}`} onPress={() => setStaged((x) => x.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 12, lineHeight: 14 }}>✕</Text></Pressable>
+              </View>))}
+          </ScrollView>) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or file, or create an image or video" onPress={addMenu} hitSlop={6}
+              style={[{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 }, ring('add')]}><Icon name="plus" color={C.mute} size={22} /></Pressable>
+            <View style={{ flex: 1 }}>
+              {/* An unseen copy of the text sets the box height, so the box grows and shrinks as you type (as in a room). */}
+              <Text pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(e) => setInH(Math.min(118, Math.max(44, Math.ceil(e.nativeEvent.layout.height) + 1)))} style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}>{text ? text + (text.endsWith('\n') ? ' ' : '') : ' '}</Text>
+              <TextInput accessibilityLabel="Message" style={{ height: inH, color: C.text, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}
+                placeholder={make === 'image' ? 'Describe the image…' : make === 'video' ? 'Describe the video…' : staged.length ? 'Ask about what you added…' : search ? 'Search the web for…' : 'Ask anything…'}
+                placeholderTextColor="#7d818d" value={text} onChangeText={setText} scrollEnabled={inH >= 118} multiline />
+            </View>
+          </View>
+          {busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <IconButton icon="send" label={make ? 'Create' : 'Send'} filled round onPress={() => send()} />}
         </View>
       </View>
 
