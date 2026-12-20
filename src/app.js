@@ -133,7 +133,17 @@ export function createApp(options = {}) {
       anthropic: String(options.proKeys?.anthropic ?? process.env.PRO_ANTHROPIC_KEY ?? '').trim(),
       google: String(options.proKeys?.google ?? process.env.PRO_GOOGLE_KEY ?? '').trim(),
       xai: String(options.proKeys?.xai ?? process.env.PRO_XAI_KEY ?? '').trim(),
+      // Plus only (not Pro): more companies, each offered in the Plus model list once its key is set here.
+      deepseek: String(options.proKeys?.deepseek ?? process.env.PRO_DEEPSEEK_KEY ?? '').trim(),
+      moonshot: String(options.proKeys?.moonshot ?? process.env.PRO_KIMI_KEY ?? '').trim(),
+      minimax: String(options.proKeys?.minimax ?? process.env.PRO_MINIMAX_KEY ?? '').trim(),
+      alibaba: String(options.proKeys?.alibaba ?? process.env.PRO_QWEN_KEY ?? '').trim(),
+      mistral: String(options.proKeys?.mistral ?? process.env.PRO_MISTRAL_KEY ?? '').trim(),
+      meta: String(options.proKeys?.meta ?? process.env.PRO_META_KEY ?? '').trim(),
+      perplexity: String(options.proKeys?.perplexity ?? process.env.PRO_PERPLEXITY_KEY ?? '').trim(),
     },
+    // Plus checks each company's own model list (at most every 6 hours) and hides any listed model it does not offer.
+    plusVerify: options.plusVerify ?? true,
     // The fast models included in Pro (change with PRO_MODEL_* when vendors rename them).
     proModels: {
       openai: process.env.PRO_MODEL_OPENAI || 'gpt-5.4-mini',
