@@ -4,8 +4,11 @@ import { getItem, setItem, delItem } from './store';
 
 // Draft prices, shown on the plan screens. Nothing is charged in a test build.
 export const PRICE = { plusWeek: '$8.99', plusYear: '$59.99', proWeek: '$13.99' };
-export const PLUS_FEATURES = ['Unlimited messages on fast models', 'ChatGPT, Claude, Gemini and Grok in one list', 'Ready-made bots for study, writing, trips and more', 'Sharpen my idea: the AI asks before it answers'];
-export const PRO_FEATURES = ['Several AIs answering in one chat', 'Connect your own AIs', 'Super Collab, Team Research and Work board', 'Everything in Plus'];
+export const PLUS_FEATURES = ['Unlimited messages on fast models', 'Pick the exact model: fast, mid or top', 'Ready-made bots, or build your own', 'Sharpen my idea: the AI asks before it answers'];
+export const PRO_FEATURES = ['Add 20+ AIs to one room', 'Connect your own AIs', 'Super Collab, Team Research and Work board', 'Everything in Plus'];
+// The best-known AIs a Pro room can hold, named once. There are more (the site's own and the ones people connect themselves).
+export const PRO_AIS = ['ChatGPT', 'Claude', 'Gemini', 'Grok', 'Perplexity', 'Meta Muse', 'DeepSeek', 'Kimi'];
+export const PLUS_FALLBACK = ['ChatGPT', 'Claude', 'Gemini', 'Grok'];
 export const TIER = { fast: ['Fast', '#ffb347'], mid: ['Mid', '#4da3ff'], top: ['Top', '#c792ea'] };
 
 export const getMode = async () => ((await getItem('mode')) === 'plus' ? 'plus' : 'pro');

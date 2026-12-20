@@ -165,7 +165,7 @@ export default function Plus() {
           : <View style={[{ borderRadius: 24 }, ring('menu')]}><IconButton icon="menu" label="Bots and settings" round onPress={() => router.push('/bots')} /></View>}
         <View style={{ alignItems: 'center' }}>
           <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{st?.bot?.name || '2Bot2'}</Text>
-          {st?.bot ? <Text style={{ color: C.mute, fontSize: 12 }}>Bot</Text> : null}
+          {model ? <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{st?.bot ? 'Bot · ' : ''}{model.name}</Text> : null}
         </View>
         <Pressable onPress={() => setProOpen(true)} accessibilityRole="button" accessibilityLabel="Several AIs in one chat, part of Pro"
           style={{ height: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -253,10 +253,10 @@ export default function Plus() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Pressable onPress={addMenu} accessibilityRole="button" accessibilityLabel="Add a photo or file, or create an image or video" hitSlop={4}
               style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }, ring('add')]}><Icon name="plus" size={20} /></Pressable>
-            <Pressable onPress={() => setPicking(true)} disabled={!st || switching} accessibilityRole="button" accessibilityLabel={`Model: ${model?.name || 'loading'}. Tap to change.`}
+            <Pressable onPress={() => setPicking(true)} disabled={!st || switching} accessibilityRole="button" accessibilityLabel={`Model: ${model ? `${model.name}, ${TIER[model.tier]?.[0] || ''}` : 'loading'}. Tap to change.`}
               style={[{ height: 44, flexShrink: 1, paddingHorizontal: 12, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 5 }, ring('model')]}>
               <Icon name="bolt" size={16} color={TIER[model?.tier]?.[1] || TIER.fast[1]} />
-              <Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{switching ? 'Switching' : model?.name || 'Model'}</Text>
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{switching ? 'Switching' : model?.company || model?.name || 'Model'}</Text>
               <Icon name="down" size={15} color={C.mute} />
             </Pressable>
             {tools.search?.on && !make ? (
@@ -274,15 +274,20 @@ export default function Plus() {
       <Sheet open={picking} onClose={() => setPicking(false)} pad={pad.bottom}>
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700', textAlign: 'center', marginBottom: 12 }}>Choose model</Text>
         <ScrollView contentContainerStyle={{ gap: 10 }}>
-          <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 18, overflow: 'hidden', backgroundColor: C.bg }}>
-            {(st?.models || []).map((m, i) => (
-              <Pressable key={m.id} onPress={() => choose(m.id)} accessibilityRole="radio" accessibilityState={{ checked: m.id === st.model }}
-                style={{ minHeight: 54, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
-                <Text style={{ flex: 1, color: C.text, fontSize: 16 }}>{m.name}</Text>
-                <Text style={{ color: TIER[m.tier]?.[1] || C.mute, fontSize: 12, fontWeight: '600' }}>{TIER[m.tier]?.[0] || ''}</Text>
-                <View style={{ width: 20 }}>{m.id === st.model ? <Icon name="check" size={20} color={C.who[0]} /> : null}</View>
-              </Pressable>))}
-          </View>
+          <Text style={{ color: C.mute, fontSize: 13, lineHeight: 18, paddingHorizontal: 6 }}>Fast answers quickest. Top is the most capable and takes longer.</Text>
+          {[...new Set((st?.models || []).map((m) => m.company))].map((co) => (
+            <View key={co} style={{ gap: 6 }}>
+              <Text accessibilityRole="header" style={{ color: C.text, fontSize: 15, fontWeight: '700', paddingHorizontal: 6, marginTop: 4 }}>{co}</Text>
+              <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 18, overflow: 'hidden', backgroundColor: C.bg }}>
+                {st.models.filter((m) => m.company === co).map((m, i) => (
+                  <Pressable key={m.id} onPress={() => choose(m.id)} accessibilityRole="radio" accessibilityState={{ checked: m.id === st.model }} accessibilityLabel={`${m.name}, ${TIER[m.tier]?.[0] || ''}`}
+                    style={{ minHeight: 52, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+                    <Text style={{ flex: 1, color: C.text, fontSize: 16 }}>{m.name}</Text>
+                    <Text style={{ color: TIER[m.tier]?.[1] || C.mute, fontSize: 12, fontWeight: '600' }}>{TIER[m.tier]?.[0] || ''}</Text>
+                    <View style={{ width: 20 }}>{m.id === st.model ? <Icon name="check" size={20} color={C.who[0]} /> : null}</View>
+                  </Pressable>))}
+              </View>
+            </View>))}
           {st?.soon?.length ? <>
             <Text style={{ color: C.mute, fontSize: 13, paddingHorizontal: 6 }}>Coming soon</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -300,7 +305,7 @@ export default function Plus() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="lock" size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>2Bot2 Pro</Text></View>
           <Text accessibilityRole="header" style={{ color: C.text, fontSize: 23, lineHeight: 27, fontWeight: '700' }}>Multiple AIs and collaborative tools are part of Pro</Text>
           <View style={{ gap: 8 }}>
-            {['Add more than 15 AIs to one room', ...PRO_FEATURES.slice(1)].map((x) => (
+            {PRO_FEATURES.map((x) => (
               <View key={x} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="check" size={17} color={C.good} /><Text style={{ flex: 1, color: C.text, fontSize: 14, lineHeight: 20 }}>{x}</Text></View>))}
           </View>
           <View style={{ backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingVertical: 11, paddingHorizontal: 16 }}>

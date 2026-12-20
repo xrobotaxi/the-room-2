@@ -1,24 +1,38 @@
 // The welcome a new person sees once (testing accounts first): what 2Bot2 is, a choice between one AI (Plus) and a team of AIs (Pro),
 // and the plan screen. Nothing is charged in a test build: the plan screen says so, and its button goes straight on.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Linking, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../../lib/theme';
-import { SITE } from '../../lib/api';
+import { SITE, get } from '../../lib/api';
 import { Button, Icon } from '../../components/ui';
-import { PRICE, PLUS_FEATURES, PRO_FEATURES, setMode, setWelcome } from '../../lib/plus';
+import { PRICE, PLUS_FEATURES, PRO_FEATURES, PRO_AIS, PLUS_FALLBACK, setMode, setWelcome } from '../../lib/plus';
 
 const H = () => ({ color: C.text, fontWeight: '700', letterSpacing: -0.4 }); // read when drawn, so it follows the theme
-const Dots = ({ n, k }) => <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center' }}>{Array.from({ length: n }, (_, i) => <View key={i} style={{ width: i === k ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i === k ? C.text : C.line }} />)}</View>;
+// The step dots. Each one is a button: tap an earlier dot to go back, a later one to go forward.
+const Dots = ({ n, k, go }) => (
+  <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
+    {Array.from({ length: n }, (_, i) => (
+      <Pressable key={i} onPress={() => i !== k && go(i)} accessibilityRole="button" accessibilityLabel={`Step ${i + 1} of ${n}`} accessibilityState={{ selected: i === k }} hitSlop={8}
+        style={{ height: 32, paddingHorizontal: 4, justifyContent: 'center' }}>
+        <View style={{ width: i === k ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: i === k ? C.text : C.line }} />
+      </Pressable>))}
+  </View>);
+// The AI companies, as small labels.
+const Chips = ({ names, more }) => (
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+    {names.map((n) => <Text key={n} maxFontSizeMultiplier={1.3} style={{ color: C.text, fontSize: 12, fontWeight: '600', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }}>{n}</Text>)}
+    {more ? <Text maxFontSizeMultiplier={1.3} style={{ color: C.mute, fontSize: 12, paddingVertical: 5, paddingHorizontal: 4 }}>{more}</Text> : null}
+  </View>);
 const Bubble = ({ who, color, text, mine }) => (
   <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 11, paddingHorizontal: 14, gap: 4 }}>
-    <Text style={{ color, fontSize: 12, fontWeight: '600' }}>{who}</Text><Text style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>{text}</Text>
+    <Text maxFontSizeMultiplier={1.15} style={{ color, fontSize: 12, fontWeight: '600' }}>{who}</Text><Text maxFontSizeMultiplier={1.15} style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>{text}</Text>
   </View>);
 const Tick = ({ children, dim }) => (
   <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="check" size={17} color={dim ? C.mute : C.good} /><Text style={{ flex: 1, color: dim ? C.mute : C.text, fontSize: 15, lineHeight: 21 }}>{children}</Text></View>);
 
-function PathCard({ title, tag, line, items, on, onPress }) {
+function PathCard({ title, tag, line, items, chips, more, on, onPress }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${title}, ${tag}. ${line}`}
       style={{ backgroundColor: C.card, borderWidth: on ? 2 : 1, borderColor: on ? C.accent : C.line, borderRadius: 20, padding: on ? 17 : 18, gap: 10 }}>
@@ -27,6 +41,7 @@ function PathCard({ title, tag, line, items, on, onPress }) {
         <Text style={{ color: '#fff', fontSize: 12, fontWeight: '600', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 10, overflow: 'hidden', backgroundColor: on ? C.accent : C.bg, borderWidth: 1, borderColor: on ? C.accent : C.line }}>{tag}</Text>
       </View>
       <Text style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>{line}</Text>
+      {chips ? <Chips names={chips} more={more} /> : null}
       {items.map((x) => <Tick key={x} dim>{x}</Tick>)}
     </Pressable>);
 }
@@ -34,23 +49,28 @@ function PathCard({ title, tag, line, items, on, onPress }) {
 export default function Welcome() {
   const router = useRouter(); const pad = useSafeAreaInsets();
   const [step, setStep] = useState(0); const [pick, setPick] = useState('plus');
+  // The companies and models Plus has right now, so the screens list them all.
+  const [cat, setCat] = useState(null);
+  useEffect(() => { get('/plus/models').then(setCat).catch(() => setCat(null)); }, []);
+  const companies = cat?.companies?.length ? cat.companies : PLUS_FALLBACK;
+  const modelCount = cat?.models?.length || 0;
   const plus = pick === 'plus';
   const start = async () => { await setMode(pick); await setWelcome(true); router.replace(plus ? '/plus?tips=1' : '/'); };
   const frame = { flex: 1, backgroundColor: C.bg, paddingTop: pad.top + 18, paddingBottom: pad.bottom + 16, paddingHorizontal: 22 };
 
   if (step === 0) return (
-    <View style={[frame, { gap: 22 }]}>
-      <Text style={[H(), { fontSize: 22 }]}>2Bot2</Text>
-      <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>
+    <View style={[frame, { paddingTop: pad.top + 6, gap: 18 }]}>
+      <Text maxFontSizeMultiplier={1.2} style={[H(), { fontSize: 22 }]}>2Bot2</Text>
+      <View style={{ flex: 1, justifyContent: 'flex-start', paddingTop: 4, gap: 12, overflow: 'hidden' }}>
         <Bubble mine who="You" color={C.me} text="Plan a 3-day trip to Lisbon for two." />
         <Bubble who="Fast model" color={C.who[0]} text="Day 1: Alfama and the castle. Day 2: Belem and the riverfront. Day 3: a day trip to Sintra." />
         <Bubble who="A second AI" color={C.who[1]} text="Want it by budget? I can add prices, walking times and where to eat." />
       </View>
       <View style={{ gap: 10 }}>
-        <Text accessibilityRole="header" style={[H(), { fontSize: 36, lineHeight: 40 }]}>Every top AI.{'\n'}One app.</Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={1.25} style={[H(), { fontSize: 36, lineHeight: 40 }]}>Every top AI.{'\n'}One app.</Text>
         <Text style={{ color: C.mute, fontSize: 16, lineHeight: 23 }}>Pick a model and start talking. Bring in a whole team of AIs when you are ready.</Text>
       </View>
-      <Dots n={3} k={0} />
+      <Dots n={3} k={0} go={setStep} />
       <Button title="Get started" onPress={() => setStep(1)} style={{ borderRadius: 27, minHeight: 54 }} />
     </View>);
 
@@ -59,12 +79,12 @@ export default function Welcome() {
       <Text accessibilityRole="header" style={[H(), { fontSize: 30, lineHeight: 34 }]}>How do you want to use AI?</Text>
       <Text style={{ color: C.mute, fontSize: 15 }}>You can switch later.</Text>
       <ScrollView contentContainerStyle={{ gap: 14 }} accessibilityRole="radiogroup">
-        <PathCard title="Just one AI" tag="Plus" on={plus} onPress={() => setPick('plus')} line="Pick a model from the list and start talking. Nothing to set up."
-          items={['The top models in one list', 'Ready-made bots', 'Sharpen my idea']} />
-        <PathCard title="A team of AIs" tag="Pro" on={!plus} onPress={() => setPick('pro')} line="Mix models like ChatGPT, Claude and Gemini in one chat, working together."
-          items={['Add more than 15 AIs to one room', 'Connect your own AIs', 'Super Collab, Team Research, Work board', 'Everything in Plus']} />
+        <PathCard title="Just one AI" tag="Plus" on={plus} onPress={() => setPick('plus')} line="Pick a company, pick its model, and start talking. Nothing to set up."
+          chips={companies} more={modelCount ? `${modelCount} models` : ''} items={['Fast, mid or top model, your choice', 'Ready-made bots, or build your own', 'Sharpen my idea']} />
+        <PathCard title="A team of AIs" tag="Pro" on={!plus} onPress={() => setPick('pro')} line="Mix AIs from different companies in one chat, working together."
+          chips={PRO_AIS} more="and more" items={PRO_FEATURES} />
       </ScrollView>
-      <Dots n={3} k={1} />
+      <Dots n={3} k={1} go={setStep} />
       <Button title="Continue" onPress={() => setStep(2)} style={{ borderRadius: 27, minHeight: 54 }} />
     </View>);
 
@@ -78,7 +98,12 @@ export default function Welcome() {
         <Text style={{ color: C.mute, fontSize: 15 }}>{plus ? 'The top AI models in one place' : 'A team of AIs in one chat'}</Text>
       </View>
       <ScrollView contentContainerStyle={{ gap: 13 }}>
-        <View style={{ gap: 9, paddingHorizontal: 6, paddingVertical: 4 }}>{(plus ? PLUS_FEATURES : PRO_FEATURES).map((x) => <Tick key={x}>{x}</Tick>)}</View>
+        <View style={{ gap: 9, paddingHorizontal: 6, paddingVertical: 4 }}>
+          {plus ? <Tick>{`${companies.length} AI companies${modelCount ? `, ${modelCount} models` : ''} in one list`}</Tick> : null}
+          {(plus ? PLUS_FEATURES : PRO_FEATURES).map((x) => <Tick key={x}>{x}</Tick>)}
+        </View>
+        <View style={{ paddingHorizontal: 6 }}><Chips names={plus ? companies : PRO_AIS} more={plus ? '' : 'and more'} /></View>
+        {plus && cat?.soon?.length ? <Text style={{ color: C.mute, fontSize: 12, paddingHorizontal: 6 }}>Coming soon: {cat.soon.join(', ')}</Text> : null}
         <View style={{ backgroundColor: C.card, borderWidth: 2, borderColor: C.accent, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 16, gap: 2 }}>
           <Text style={[H(), { fontSize: 23 }]}>3-day free trial</Text>
           <Text style={[H(), { fontSize: 23 }]}>then {price} per week</Text>
@@ -88,6 +113,7 @@ export default function Welcome() {
         </View> : null}
         <Text style={{ color: C.who[2], fontSize: 13, lineHeight: 18, textAlign: 'center' }}>Test build: nothing is charged, and these prices are drafts.</Text>
       </ScrollView>
+      <Dots n={3} k={2} go={setStep} />
       <Button title="Start 3-day trial" onPress={start} style={{ borderRadius: 27, minHeight: 54 }} />
       <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center' }}>3 days free, then {price} every week until you cancel. Cancel anytime in Settings, at least a day before renewal.</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 22 }}>
