@@ -1802,6 +1802,52 @@ test('Pro AIs: one checklist adds and removes the included AIs; other plans are 
   app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
+test('Plus (testing accounts first): a private one-AI chat on the site key, with a model list, bots, no hello, and no place in the room list', async () => {
+  const ed = await newPerson('PlusEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' };
+  assert.equal(me.plus_preview, false);
+  assert.equal((await ed.get('/api/plus')).body.error.code, 'plus_only');
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  assert.equal((await ed.get('/api/me')).body.user.plus_preview, true);
+  const seen = [];
+  app.cfg.apiFetch = async (url, o) => { seen.push({ url, body: String(o?.body || '') }); return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'answer ' + seen.length } }], content: [{ type: 'text', text: 'answer ' + seen.length }] }) }; };
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  let r = await ed.get('/api/plus');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.models.map((m) => [m.id, m.name, m.tier]), [['openai', 'ChatGPT', 'fast'], ['anthropic', 'Claude', 'fast']], 'only the models the site has a key for');
+  assert.equal(r.body.model, 'openai'); assert.equal(r.body.bot, null); assert.equal(r.body.bots.length, 7); assert.ok(r.body.soon.includes('Kimi'));
+  const roomId = r.body.room_id;
+  assert.ok(!(await ed.get('/api/rooms')).body.rooms.some((x) => x.id === roomId), 'a Plus chat is not listed as a room');
+  const msgs = async (id = roomId) => (await ed.get(`/api/rooms/${id}`)).body.messages;
+  await ed.post(`/api/rooms/${roomId}/messages`, { text: 'what is 2 plus 2' });
+  assert.ok(await waitFor(async () => (await msgs()).some((m) => m.text === 'answer 1')), 'the one AI answers');
+  assert.ok(seen[0].body.includes(app.cfg.proModels.openai) && seen[0].body.includes('private one-to-one chat') && seen[0].body.includes('1500'), 'the site model, the one-to-one note and room for a full answer');
+  assert.ok(!(await msgs()).some((m) => /^Hi everyone/.test(m.text)), 'no group hello in a Plus chat');
+  // Opening it again changes nothing; switching the model swaps the AI in the same chat.
+  assert.equal((await ed.get('/api/plus')).body.room_id, roomId);
+  assert.equal((await ed.post('/api/plus', { model: 'nope' })).body.error.code, 'bad_model');
+  r = await ed.post('/api/plus', { model: 'anthropic' });
+  assert.equal(r.body.model, 'anthropic'); assert.equal(r.body.room_id, roomId);
+  await ed.post(`/api/rooms/${roomId}/messages`, { text: 'and 3 plus 3' });
+  assert.ok(await waitFor(async () => seen.length === 2));
+  assert.ok(/anthropic/.test(seen[1].url), 'the new model answers');
+  await new Promise((res) => setTimeout(res, 500));
+  assert.equal(seen.length, 2, 'only one AI is in the chat, so one answer');
+  assert.equal((await ed.get('/api/plus')).body.model, 'anthropic', 'the pick is remembered');
+  // A bot is its own chat with a script for the AI.
+  assert.equal((await ed.get('/api/plus?bot=nope')).body.error.code, 'no_bot');
+  r = await ed.get('/api/plus?bot=study');
+  assert.equal(r.body.bot.name, 'Study Bot'); assert.equal(r.body.bot.starters.length, 3); assert.notEqual(r.body.room_id, roomId);
+  await ed.post(`/api/rooms/${r.body.room_id}/messages`, { text: 'quiz me' });
+  assert.ok(await waitFor(async () => seen.length === 3));
+  assert.ok(seen[2].body.includes('study helper'), 'the bot script reaches the AI');
+  // Plus AIs are not Pro AIs: the Pro checklist stays empty, and there is one connection per model used.
+  assert.ok((await ed.get('/api/pro-ais')).body.ais.every((x) => !x.on));
+  assert.equal((await ed.get('/api/connections')).body.agents.filter((x) => x.api?.supplied).length, 2);
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('API AIs in a room: a free hello on joining; an unnamed message gets one answer (taking turns); "everyone" gets all', async () => {
   const ed = await newPerson('TurnsEd');
   const me = (await ed.get('/api/me')).body.user;

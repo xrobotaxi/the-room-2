@@ -142,6 +142,9 @@ export function createApp(options = {}) {
       xai: process.env.PRO_MODEL_XAI || 'grok-4.7',
       ...(options.proModels || {}),
     },
+    // Plus: the models in the app's model list, as JSON in PLUS_MODELS: [{"id":"gpt-top","vendor":"openai","model":"...","name":"...","tier":"top"}].
+    // Unset means the four fast models that Pro already includes.
+    plusModels: options.plusModels ?? (() => { try { const j = JSON.parse(process.env.PLUS_MODELS || 'null'); return Array.isArray(j) ? j : null; } catch { return null; } })(),
     proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 2000),
     proDaily: Number(options.proDaily ?? process.env.PRO_REPLIES_DAY ?? 100),
     log: options.log ?? console.log,

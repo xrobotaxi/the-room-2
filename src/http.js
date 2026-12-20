@@ -363,7 +363,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, ...(cfg.canSummonPilot(u.id) ? { summonPilot: true } : {}), usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
+    const meView = (u) => (u ? { ...u, ...(cfg.canSummonPilot(u.id) ? { summonPilot: true } : {}), usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plus_preview: core.plusOk(u.id), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -581,6 +581,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('GET', 'connections')) return send(res, 200, { agents: core.listAgents(user), keys: core.keyAllowance(user.id) });
     if (is('POST', 'connections')) return send(res, 200, core.createConnection(user, await readJson(req)));
     if (is('PUT', 'connections', '*', 'api-key')) return send(res, 200, await core.setApiKey(user, parts[1], await readJson(req)));
+    // Plus (testing accounts first): open the one-AI chat, or a bot's chat, and pick the model in it.
+    if (is('GET', 'plus')) return send(res, 200, await core.plusOpen(user, { bot: url.searchParams.get('bot') || undefined }));
+    if (is('POST', 'plus')) { const b = await readJson(req); return send(res, 200, await core.plusOpen(user, { bot: b.bot || undefined, model: b.model })); }
     if (is('GET', 'pro-ais')) return send(res, 200, core.proAis(user));
     if (is('POST', 'pro-ais')) return send(res, 200, core.setProAis(user, await readJson(req)));
     if (is('PUT', 'connections', '*', 'use-2bot2')) { await readJson(req); return send(res, 200, core.useSupplied(user, parts[1])); }

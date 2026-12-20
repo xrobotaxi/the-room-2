@@ -378,7 +378,7 @@ export function createCore({ db, box, cfg }) {
     requireVerified(user);
     name = String(name || '').trim().slice(0, 80);
     if (!name) throw new AppError(400, 'bad_name', 'Give the room a name.');
-    if (onFree(user.id) && db.get("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role = 'owner'", user.id).n >= FREE.rooms) {
+    if (onFree(user.id) && db.get("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ? AND role = 'owner'", user.id).n - db.get("SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ? AND plus = 1", user.id).n >= FREE.rooms) { // Plus chats are not rooms of the person's own
       track('limit_rooms', user.id);
       throw new AppError(403, 'plan_limit', `The Free plan includes ${FREE.rooms} room of your own. ${UPGRADE} You can still join other people's rooms.`);
     }
@@ -392,7 +392,7 @@ export function createCore({ db, box, cfg }) {
   // (the same count as the "AIs online" line in the room), so the list can show which rooms are busy.
   function listRooms(user) {
     const rooms = db.all(
-      "SELECT r.id, r.name, m.role, (SELECT u.name FROM room_members om JOIN users u ON u.id = om.user_id WHERE om.room_id = r.id AND om.role = 'owner' LIMIT 1) AS owner_name FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? ORDER BY r.created ASC, r.rowid ASC", user.id);
+      "SELECT r.id, r.name, m.role, (SELECT u.name FROM room_members om JOIN users u ON u.id = om.user_id WHERE om.room_id = r.id AND om.role = 'owner' LIMIT 1) AS owner_name FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? AND COALESCE(r.plus, 0) = 0 ORDER BY r.created ASC, r.rowid ASC", user.id);
     if (!roomAisOn(user) || !rooms.length) return rooms;
     const here = new Map(db.all(
       `SELECT p.room_id AS id, COUNT(*) AS n FROM presence p JOIN connections c ON c.id = p.connection_id JOIN room_members m ON m.room_id = p.room_id AND m.user_id = ?
@@ -1988,7 +1988,7 @@ export function createCore({ db, box, cfg }) {
     const vendor = p?.api?.vendor;
     if (proAisOff(user.id)) throw PRO_AIS_OFF();
     if (!vendor || !PRO_VENDORS.includes(vendor)) throw new AppError(400, 'not_included', 'Pro includes ChatGPT, Claude, Gemini and Grok.');
-    if (planOf(user.id) !== 'pro') throw new AppError(403, 'pro_only', 'AI assistants on 2Bot2 are part of the Pro plan. Open Plan in your account menu to upgrade.');
+    if (!suppliedOk(user.id)) throw new AppError(403, 'pro_only', 'AI assistants on 2Bot2 are part of the Pro plan. Open Plan in your account menu to upgrade.');
     if (!cfg.proKeys?.[vendor]) throw new AppError(409, 'not_ready', `${API_VENDORS[vendor].name} is not available on Pro yet.`);
     db.run(`INSERT INTO api_keys (connection_id, vendor, key_enc, model, per_hour, per_month, created, supplied) VALUES (?, ?, '', ?, ?, ?, ?, 1)
             ON CONFLICT(connection_id) DO UPDATE SET key_enc = '', model = excluded.model, per_hour = excluded.per_hour, per_month = excluded.per_month, supplied = 1`,
@@ -2004,7 +2004,7 @@ export function createCore({ db, box, cfg }) {
   const proOn = (userId) => {
     const on = {};
     for (const r of db.all(`SELECT c.id, k.vendor FROM connections c JOIN api_keys k ON k.connection_id = c.id
-        WHERE c.user_id = ? AND c.revoked IS NULL AND COALESCE(k.supplied, 0) = 1`, userId)) (on[r.vendor] ||= []).push(r.id);
+        WHERE c.user_id = ? AND c.revoked IS NULL AND COALESCE(k.supplied, 0) = 1 AND COALESCE(k.plus, 0) = 0`, userId)) (on[r.vendor] ||= []).push(r.id);
     return on;
   };
   function proAis(user) {
@@ -2030,6 +2030,105 @@ export function createCore({ db, box, cfg }) {
       if (!want.has(v) && on[v]) for (const id of on[v]) revokeConnection(user, id);
     }
     return proAis(user);
+  }
+
+  // ---------- Plus: one AI at a time on 2Bot2's keys, picked from a list (testing accounts first) ----------
+  // A Plus chat is a private room with exactly one of the site's AIs in it. The person never sees it as a room: the app shows
+  // a text box and a model list. A ready-made bot is the same thing with its own chat and a short script for the AI.
+  const plusOk = (userId) => betaOn(publicUser(userId));
+  const suppliedOk = (userId) => planOf(userId) === 'pro' || plusOk(userId);
+  const isPlusRoom = (roomId) => Boolean(db.get('SELECT plus FROM rooms WHERE id = ?', roomId)?.plus);
+  const PLUS_NAMES = { openai: 'ChatGPT', anthropic: 'Claude', google: 'Gemini', xai: 'Grok' };
+  const PLUS_TIERS = ['fast', 'mid', 'top'];
+  const plusCatalog = () => {
+    const set = Array.isArray(cfg.plusModels) && cfg.plusModels.length ? cfg.plusModels
+      : PRO_VENDORS.map((v) => ({ id: v, vendor: v, model: cfg.proModels[v], name: PLUS_NAMES[v], tier: 'fast' }));
+    const seen = new Set();
+    return set.filter((m) => m && PRO_VENDORS.includes(m.vendor) && cfg.proKeys?.[m.vendor] && MODEL_RE.test(String(m.model || '')) && /^[a-z0-9._-]{1,40}$/.test(String(m.id || ''))
+      && String(m.name || '').trim() && !seen.has(m.id) && seen.add(m.id))
+      .map((m) => ({ id: m.id, vendor: m.vendor, model: String(m.model), name: String(m.name).trim().slice(0, 40), tier: PLUS_TIERS.includes(m.tier) ? m.tier : 'fast' }));
+  };
+  // Listed in the app as "coming soon": the site has no key of its own for these yet.
+  const PLUS_SOON = ['Perplexity', 'Meta Muse', 'DeepSeek', 'Kimi', 'MiniMax', 'Qwen', 'Mistral', 'Manus'];
+  const PLUS_BOTS = [
+    { id: 'language', name: 'Language Bot', blurb: 'Practice and get corrected.', icon: 'globe', hello: 'Which language are you learning, and how much do you know so far? We can chat in it, and I will correct you as we go.',
+      starters: ['Start a beginner conversation', 'Correct this sentence for me', 'Teach me 10 useful phrases'],
+      script: 'You are a language practice partner. Find out which language and level, then hold short conversations in that language, correct mistakes gently with a one-line explanation, and keep to the learner\'s level.' },
+    { id: 'study', name: 'Study Bot', blurb: 'Notes, quizzes and recaps.', icon: 'cap', hello: 'What are you studying? Send me the topic or your notes and I will make a quiz, a summary or a plain explanation.',
+      starters: ['Quiz me on a chapter', 'Turn my notes into a summary', 'Explain it like I am new to it'],
+      script: 'You are a study helper. Ask what they are studying if it is not clear. Explain in plain steps, make short quizzes one question at a time, check each answer before moving on, and summarize notes into the key points.' },
+    { id: 'math', name: 'Math Bot', blurb: 'Shows every step.', icon: 'calc', hello: 'Send me a math problem, typed or as a photo, and I will work through it one step at a time.',
+      starters: ['Solve an equation step by step', 'Check my answer', 'Explain a formula'],
+      script: 'You are a math helper. Solve problems step by step, showing each step on its own line and saying why. Check the final answer. If the problem is unclear, ask for the missing detail first.' },
+    { id: 'draft', name: 'Draft Bot', blurb: 'Tightens what you write.', icon: 'pen', hello: 'Paste what you have written and tell me who it is for. I will tighten it and show you what I changed.',
+      starters: ['Make this shorter and clearer', 'Fix grammar only', 'Give me three stronger openings'],
+      script: 'You are a writing editor. Keep the writer\'s meaning and voice. Return the improved text first, then a short list of what changed and why. Do not add facts.' },
+    { id: 'inbox', name: 'Inbox Bot', blurb: 'Replies written for you.', icon: 'mail', hello: 'Paste the email you need to answer and tell me what you want to say. I will draft the reply.',
+      starters: ['Reply politely and say no', 'Write a follow-up', 'Make this email shorter'],
+      script: 'You are an email writer. Draft clear, polite emails with a subject line, in the tone asked for. Keep them short. Ask one question if a key detail is missing, such as who it is for.' },
+    { id: 'trip', name: 'Trip Bot', blurb: 'Routes, stays and budgets.', icon: 'plane', hello: 'Where are you going, for how long, and what is your budget? I will sketch a plan day by day.',
+      starters: ['Plan a 3-day city trip', 'What should I pack?', 'Build a budget for my trip'],
+      script: 'You are a trip planner. Ask for destination, dates, budget and interests if missing. Give a day-by-day plan with rough times and costs, and say plainly that prices and opening hours should be checked before booking.' },
+    { id: 'story', name: 'Story Bot', blurb: 'A new story on request.', icon: 'book', hello: 'Tell me who the story is about and what kind of story you want. I will write it.',
+      starters: ['A bedtime story about a brave fox', 'A funny story about my dog', 'Continue the last story'],
+      script: 'You are a storyteller. Write original stories to order, with a clear beginning, middle and end, suited to the audience asked for. Offer to continue or change the story afterward.' },
+  ];
+  const plusBot = (id) => PLUS_BOTS.find((b) => b.id === id) || null;
+  // Added to the AI's instructions in a Plus chat: it is a one-to-one chat, plus the bot's script when there is one.
+  const plusNote = (roomId) => {
+    const r = db.get('SELECT plus, plus_bot FROM rooms WHERE id = ?', roomId);
+    if (!r?.plus) return '';
+    const b = plusBot(r.plus_bot);
+    return ' This is a private one-to-one chat, not a group. Answer as this person\'s own assistant, as fully as the question needs, with clear structure when it helps.' + (b ? ' ' + b.script : '');
+  };
+  function plusRoomFor(user, botId) {
+    const bot = botId ? plusBot(String(botId)) : null;
+    if (botId && !bot) throw new AppError(404, 'no_bot', 'That bot does not exist.');
+    let r = db.get("SELECT id, plus_model FROM rooms WHERE owner_id = ? AND plus = 1 AND COALESCE(plus_bot, '') = ?", user.id, bot ? bot.id : '');
+    if (!r) {
+      requireVerified(user);
+      const id = rid('r_', 8);
+      db.run('INSERT INTO rooms (id, owner_id, name, created, plus, plus_bot) VALUES (?, ?, ?, ?, 1, ?)', id, user.id, bot ? bot.name : 'Chat', now(), bot ? bot.id : null);
+      db.run('INSERT INTO room_members VALUES (?, ?, ?, ?)', id, user.id, 'owner', now());
+      r = { id, plus_model: null };
+    }
+    return { room: r, bot };
+  }
+  // One connection per model in the list, made the first time the person picks it. It runs on the site's key, like a Pro AI.
+  function plusConn(user, m) {
+    const row = db.get(`SELECT c.* FROM connections c JOIN api_keys k ON k.connection_id = c.id
+        WHERE c.user_id = ? AND c.revoked IS NULL AND k.plus = 1 AND k.vendor = ? AND k.model = ?`, user.id, m.vendor, m.model);
+    if (row) return row;
+    const taken = (l) => db.get('SELECT 1 FROM connections WHERE user_id = ? AND revoked IS NULL AND lower(label) = lower(?)', user.id, l);
+    let label = m.name;
+    for (let n = 2; taken(label) && n < 9; n++) label = `${m.name} ${n}`;
+    const { agent } = createConnection(user, { provider: PRO_PROVIDER[m.vendor], label });
+    useSupplied(user, agent.id);
+    db.run('UPDATE api_keys SET model = ?, plus = 1 WHERE connection_id = ?', m.model, agent.id);
+    return db.get('SELECT * FROM connections WHERE id = ?', agent.id);
+  }
+  // Opens the person's Plus chat (or a bot's chat) with one model in it, switching models when asked. Safe to call again and again.
+  async function plusOpen(user, { bot, model } = {}) {
+    if (!plusOk(user.id)) throw new AppError(403, 'plus_only', 'Plus is being tried on testing accounts first.');
+    if (proAisOff(user.id)) throw PRO_AIS_OFF();
+    const cat = plusCatalog();
+    if (!cat.length) throw new AppError(409, 'not_ready', 'No AI models are set up for Plus on this site yet.');
+    const { room, bot: b } = plusRoomFor(user, bot);
+    if (model !== undefined && model !== null && !cat.some((m) => m.id === model)) throw new AppError(400, 'bad_model', 'That model is not in the list.');
+    const want = cat.find((m) => m.id === model) || cat.find((m) => m.id === room.plus_model) || cat[0];
+    const conn = plusConn(user, want);
+    for (const p of db.all('SELECT connection_id AS id FROM presence WHERE room_id = ? AND left_at IS NULL AND connection_id != ?', room.id, conn.id)) dismiss(user, room.id, p.id);
+    const here = db.get('SELECT last_seen FROM presence WHERE room_id = ? AND connection_id = ? AND left_at IS NULL', room.id, conn.id);
+    if (!here || now() - here.last_seen >= PRESENCE_FRESH_MS) {
+      try { await summon(user, room.id, conn.id, rid('req_'), 'task'); }
+      catch (e) { if (!(e instanceof AppError && e.code === 'already_here')) throw e; }
+    }
+    db.run('UPDATE rooms SET plus_model = ? WHERE id = ?', want.id, room.id);
+    const u = proUsage(user.id);
+    return { room_id: room.id, model: want.id, models: cat.map(({ id, name, tier }) => ({ id, name, tier })), soon: PLUS_SOON,
+      bot: b ? { id: b.id, name: b.name, hello: b.hello, starters: b.starters } : null,
+      bots: PLUS_BOTS.map(({ id, name, blurb, icon }) => ({ id, name, blurb, icon })),
+      usage: { used_today: u.used_today, daily: u.daily, used_month: u.used_month, allowance: u.allowance } };
   }
 
   async function setApiKey(user, id, { key, model, per_hour, per_month } = {}) {
@@ -2108,7 +2207,7 @@ export function createCore({ db, box, cfg }) {
     let useTopup = false;
     if (row.supplied) {
       if (proAisOff(conn.user_id)) return;
-      if (planOf(conn.user_id) !== 'pro') return apiNote(conn, roomId, 'nopro', 'My owner\'s Pro plan has ended, so I am staying quiet. Pro includes AI assistants like me.', 86_400_000);
+      if (!suppliedOk(conn.user_id)) return apiNote(conn, roomId, 'nopro', 'My owner\'s Pro plan has ended, so I am staying quiet. Pro includes AI assistants like me.', 86_400_000);
       if (!cfg.proKeys?.[row.vendor]) return apiNote(conn, roomId, 'nokey', 'I am not available right now. Try again later.', 3_600_000);
       const u = proUsage(conn.user_id);
       if (u.used_today >= u.daily) return apiNote(conn, roomId, 'pday', `My owner has used today's ${u.daily} AI replies, so I am staying quiet until tomorrow.`, 3_600_000);
@@ -2124,6 +2223,7 @@ export function createCore({ db, box, cfg }) {
     const ais = db.all('SELECT c.label FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL AND c.id != ?', roomId, conn.id).map((x) => x.label);
     const roomName = db.get('SELECT name FROM rooms WHERE id = ?', roomId)?.name || 'room';
     const messages = buildMessages(history, conn.label, systemPrompt({ label: conn.label, room: roomName, people, ais, tools: proRoom(roomId) && ['tasks', 'notes', 'diagrams'].some((k) => prefOn(roomOwnerId(roomId), k)) })
+      + plusNote(roomId)
       + (webOn(roomId) ? WEB_NOTE : '')
       + (pluginsRoom(roomId) ? PLUGIN_NOTE(roomId) : '')
       + (collabOn(roomId) ? COLLAB_NOTE + (collab.boardText(roomId) ? '\nThe team board right now:\n' + collab.boardText(roomId) : '\nThe team board is empty.') : '')
@@ -2159,7 +2259,9 @@ export function createCore({ db, box, cfg }) {
     }
     let res;
     try {
-      const rq = row.supplied ? chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages, NO_THINKING[row.vendor] || {})
+      // A one-to-one Plus chat gets room for a full answer; a group room keeps replies short.
+      const longer = isPlusRoom(roomId) ? { [vendor.maxParam]: 1500 } : {};
+      const rq = row.supplied ? chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages, { ...(NO_THINKING[row.vendor] || {}), ...longer })
         : chatRequest(vendor, box.open(row.key_enc).key, row.model, messages);
       res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
       // If a vendor rejects the thinking setting (models change), answer once without it rather than going quiet.
@@ -2208,7 +2310,7 @@ export function createCore({ db, box, cfg }) {
     // A short hello on joining. Written by 2Bot2, not the AI company, so it costs nothing to make. Not again after a server restart.
     // On Pro, the first hello per AI per account each UTC day is free; every later one that day counts as one reply, so
     // summoning and dismissing again and again cannot be done for free.
-    if (!data.resume) try {
+    if (!data.resume && !isPlusRoom(roomId)) try { // a Plus chat has no hello: the app shows its own welcome
       const k = db.get('SELECT supplied, vendor FROM api_keys WHERE connection_id = ?', conn.id);
       let counted = false, useTopup = false;
       if (k?.supplied) {
@@ -3477,7 +3579,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, plusOpen, plusOk, proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,

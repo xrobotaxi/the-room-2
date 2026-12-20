@@ -178,6 +178,11 @@ export function openDb(dataDir) {
   addCol('users', 'sub_period_start', 'INTEGER');
   addCol('users', 'topup_used', 'INTEGER');
   addCol('api_keys', 'supplied', 'INTEGER');
+  // Plus: a private one-AI chat on 2Bot2's keys. The chat is a room the person never sees as a room; plus_bot names a ready-made bot.
+  addCol('rooms', 'plus', 'INTEGER');
+  addCol('rooms', 'plus_bot', 'TEXT');
+  addCol('rooms', 'plus_model', 'TEXT');
+  addCol('api_keys', 'plus', 'INTEGER');
   // A plan given by 2Bot2 itself (owner and team accounts, family, partners): 'plus' or 'pro', no payment. And when the
   // account was last used, for the owner's Accounts page.
   addCol('users', 'plan_comp', 'TEXT');
