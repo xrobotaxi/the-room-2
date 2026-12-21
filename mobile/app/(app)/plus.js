@@ -16,6 +16,7 @@ import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
 import { SideMenu, SwitchButton, menuStaysOpen } from '../../components/SideMenu';
+import { VideoScreen } from '../../components/VideoScreen';
 import { useSession } from '../../lib/session';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
@@ -50,7 +51,7 @@ export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
-  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const { user } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
+  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
@@ -212,10 +213,16 @@ export default function Plus() {
             {files.map((a) => (a.image
               ? <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`} style={{ marginTop: 4 }}>
                   <Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 240, height: 240, borderRadius: 14, backgroundColor: C.bg }} resizeMode="cover" /></Pressable>
-              : <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="button" accessibilityLabel={`${/\.mp4$/i.test(a.name) ? 'Video' : 'File'} ${a.name}. Tap to open.`}
-                  style={{ marginTop: 4, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }}>
-                  <Icon name={/\.mp4$/i.test(a.name) ? 'film' : 'clip'} size={20} /><Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{/\.mp4$/i.test(a.name) ? 'Play or save video' : a.name}</Text>
-                </Pressable>))}
+              : /\.(mp4|mov|m4v)$/i.test(a.name)
+                ? <Pressable key={a.id} onPress={() => setPlaying(a)} accessibilityRole="button" accessibilityLabel="Play the video"
+                    style={{ marginTop: 4, width: 240, height: 150, borderRadius: 14, backgroundColor: '#000', borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                    <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Icon name="play" size={26} color={C.onAccent} /></View>
+                    <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>Play video</Text>
+                  </Pressable>
+                : <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="button" accessibilityLabel={`File ${a.name}. Tap to open.`}
+                    style={{ marginTop: 4, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }}>
+                    <Icon name="clip" size={20} /><Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{a.name}</Text>
+                  </Pressable>))}
             {!mine && plain && !files.length && (m.text || '').length > 40 && !/^Making your /.test(m.text) ? (
               <Pressable onPress={() => speak(m)} accessibilityRole="button" accessibilityLabel={speaking === m.id ? 'Stop reading aloud' : 'Read this reply aloud'} hitSlop={8}
                 style={{ alignSelf: 'flex-start', marginTop: 4, height: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -331,6 +338,7 @@ export default function Plus() {
           <Button title="Not now" kind="plain" onPress={() => setProOpen(false)} style={{ borderColor: 'transparent', minHeight: 44 }} />
         </ScrollView>
       </Sheet>
+      <VideoScreen file={playing} onClose={() => setPlaying(null)} onSave={openAttachment} />
       <SideMenu open={menu} onClose={() => setMenu(false)} onPro={() => setProOpen(true)} />
       {consent.sheet}
     </KeyboardAvoidingView>

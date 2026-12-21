@@ -31,6 +31,7 @@ const ICONS = {
   plane: (c) => <><Path d="M3 11.500l18-7-6.500 16-3-6.500z" stroke={c} strokeWidth={1.8} /><Path d="M11.500 14L21 4.500" stroke={c} strokeWidth={1.8} /></>,
   book: (c) => <><Path d="M4 5.500C6.500 4.300 9.500 4.300 12 6c2.500-1.700 5.500-1.700 8-.5V19c-2.500-1.200-5.500-1.200-8 .5-2.500-1.700-5.500-1.700-8-.5z" stroke={c} strokeWidth={1.8} /><Path d="M12 6v13.500" stroke={c} strokeWidth={1.8} /></>,
   wand: (c) => <><Path d="M4 20L15 9M13 7l2 2" stroke={c} strokeWidth={1.8} /><Path d="M17.5 3v3M16 4.5h3M20 9.5v2M19 10.5h2M9.5 3.5v2M8.5 4.5h2" stroke={c} strokeWidth={1.6} /></>,
+  play: (c) => <Path d="M8 5.5v13l11-6.5z" stroke={c} fill={c} strokeWidth={1.6} />,
   mic: (c) => <><Rect x={9} y={3} width={6} height={11} rx={3} stroke={c} strokeWidth={1.8} /><Path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3" stroke={c} strokeWidth={1.8} /></>,
   stop: (c) => <Rect x={7} y={7} width={10} height={10} rx={2} stroke={c} strokeWidth={2} />,
   image: (c) => <><Rect x={3.5} y={5} width={17} height={14} rx={2.5} stroke={c} strokeWidth={1.8} /><Circle cx={9} cy={10} r={1.6} stroke={c} strokeWidth={1.6} /><Path d="M4.5 17l5-4.5 3.5 3 2.5-2 4 3.5" stroke={c} strokeWidth={1.8} /></>,
