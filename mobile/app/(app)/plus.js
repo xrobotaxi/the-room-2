@@ -15,7 +15,8 @@ import { C } from '../../lib/theme';
 import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
-import { SideMenu, menuStaysOpen } from '../../components/SideMenu';
+import { SideMenu, SwitchButton, menuStaysOpen } from '../../components/SideMenu';
+import { useSession } from '../../lib/session';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -49,7 +50,7 @@ export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
-  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [menu, setMenu] = useState(menuStaysOpen);
+  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const { user } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
@@ -186,10 +187,8 @@ export default function Plus() {
           <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{st?.bot?.name || '2Bot2'}</Text>
           {model ? <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{st?.bot ? 'Bot · ' : ''}{model.name}</Text> : null}
         </View>
-        <Pressable onPress={() => setProOpen(true)} accessibilityRole="button" accessibilityLabel="Several AIs in one chat, part of Pro"
-          style={{ height: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <Icon name="people" size={19} /><Icon name="lock" size={13} color={C.mute} />
-        </Pressable>
+        {/* Right: the Plus/Pro switch. With Pro it opens your rooms; without it, the upgrade screen. */}
+        <SwitchButton to="pro" locked={!hasPro} onPress={async () => { if (!hasPro) return setProOpen(true); await setMode('pro'); router.replace('/'); }} />
       </View>
 
       <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}

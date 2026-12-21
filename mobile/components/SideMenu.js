@@ -30,7 +30,7 @@ const Group = ({ title, children }) => (
     <View style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, overflow: 'hidden' }}>{children}</View>
   </View>);
 
-export function SideMenu({ open, onClose, onPro }) {
+export function SideMenu({ open, onClose, onPro, mode = 'plus' }) {
   const router = useRouter(); const pad = useSafeAreaInsets();
   const { user, setUser, theme, setTheme } = useSession();
   const width = Dimensions.get('window').width; // the whole screen
@@ -52,7 +52,7 @@ export function SideMenu({ open, onClose, onPro }) {
         <ScrollView contentContainerStyle={{ paddingTop: pad.top + 4, paddingBottom: pad.bottom + 20, paddingHorizontal: 14, gap: 16 }}>
           {/* Back, in the same spot as the menu button, so it closes where it opened. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -8 }}>
-            <IconButton icon="back" label="Back to the chat" round onPress={onClose} />
+            <IconButton icon="back" label={mode === 'pro' ? 'Back to rooms' : 'Back to the chat'} round onPress={onClose} />
             <Text accessibilityRole="header" style={{ color: C.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>Menu</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 }}>
@@ -64,17 +64,23 @@ export function SideMenu({ open, onClose, onPro }) {
             <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.7, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 8, overflow: 'hidden', backgroundColor: pro ? C.blue : C.line, color: '#fff' }}>{PLAN[user?.plan] || 'FREE'}</Text>
           </View>
 
-          <Group>
-            <Item first icon="send" title="Chat" onPress={go(() => router.replace('/plus'))} />
-            <Item icon="bot" title="Bots" hint="Ready-made" onPress={go(() => router.push('/bots'))} />
-            <Item icon="plus" title="Build a bot" onPress={go(() => router.push('/bot-edit'))} />
-          </Group>
-
-          <Group title="2Bot2 Pro">
-            {pro
-              ? <Item first icon="people" title="Open Pro rooms" hint="Several AIs" onPress={go(async () => { await setMode('pro'); router.replace('/'); })} />
-              : <Item first icon="lock" title="Upgrade to Pro" hint="Several AIs at once" onPress={go(onPro)} />}
-          </Group>
+          {mode === 'pro' ? (
+            <Group>
+              <Item first icon="people" title="Rooms" onPress={onClose} />
+              <Item icon="plus" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
+            </Group>
+          ) : <>
+            <Group>
+              <Item first icon="send" title="Chat" onPress={onClose} />
+              <Item icon="bot" title="Bots" hint="Ready-made" onPress={go(() => router.push('/bots'))} />
+              <Item icon="plus" title="Build a bot" onPress={go(() => router.push('/bot-edit'))} />
+            </Group>
+            <Group title="2Bot2 Pro">
+              {pro
+                ? <Item first icon="people" title="Open Pro rooms" hint="Several AIs" onPress={go(async () => { await setMode('pro'); router.replace('/'); })} />
+                : <Item first icon="lock" title="Upgrade to Pro" hint="Several AIs at once" onPress={go(onPro)} />}
+            </Group>
+          </>}
 
           <View style={{ gap: 6 }}>
             <Text style={{ color: C.mute, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, paddingHorizontal: 4 }}>THEMES</Text>
@@ -91,7 +97,7 @@ export function SideMenu({ open, onClose, onPro }) {
           <Group title="Account">
             <Item first icon="gear" title="Settings" hint="Privacy, blocked people" onPress={go(() => router.push('/settings'))} />
             <Item icon="globe" title="Manage your plan" hint="2bot2.com" onPress={go(() => Linking.openURL(SITE + '/pricing'))} />
-            <Item icon="bolt" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
+            {mode === 'pro' ? null : <Item icon="bolt" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />}
             <Item icon="mail" title="Contact support" onPress={go(() => Linking.openURL('mailto:support@2bot2.com'))} />
             <Item icon="book" title="Privacy policy" onPress={go(() => Linking.openURL(SITE + '/privacy'))} />
             <Item icon="pen" title="Terms" onPress={go(() => Linking.openURL(SITE + '/terms'))} />
@@ -100,7 +106,9 @@ export function SideMenu({ open, onClose, onPro }) {
 
           {user?.plus_preview ? (
             <Group title="Test build">
-              <Item first title="Open the Pro view" onPress={go(async () => { await setMode('pro'); router.replace('/'); })} />
+              {mode === 'pro'
+                ? <Item first title="Open the Plus view" onPress={go(async () => { await setMode('plus'); router.replace('/plus'); })} />
+                : <Item first title="Open the Pro view" onPress={go(async () => { await setMode('pro'); router.replace('/'); })} />}
               <Item title="Show the welcome again" onPress={go(async () => { await setWelcome(false); router.replace('/welcome'); })} />
             </Group>) : null}
 
@@ -110,4 +118,18 @@ export function SideMenu({ open, onClose, onPro }) {
         </ScrollView>
       </Animated.View>
     </Modal>);
+}
+
+// The button at the top right of the Plus chat and of the Pro rooms: your picture, with a small mark for where it goes.
+export function SwitchButton({ to, locked, onPress }) {
+  const { user } = useSession();
+  const label = to === 'pro' ? (locked ? 'Several AIs in one chat, part of Pro' : 'Switch to Pro rooms') : 'Switch to the one-AI chat (Plus)';
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4}
+      style={{ width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+      <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={42} />
+      <View style={{ position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: locked ? C.card : C.accent, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={locked ? 'lock' : to === 'pro' ? 'people' : 'bolt'} size={11} color={locked ? C.text : C.onAccent} />
+      </View>
+    </Pressable>);
 }

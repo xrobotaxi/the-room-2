@@ -7,8 +7,9 @@ import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
 import { summarize, when } from '../../lib/rooms';
 import { setBadge } from '../../lib/push';
-import { getMode, seenWelcome } from '../../lib/plus';
-import { Avatar, Button, Glow, Label, ErrorText } from '../../components/ui';
+import { getMode, seenWelcome, setMode } from '../../lib/plus';
+import { SideMenu, SwitchButton, menuStaysOpen } from '../../components/SideMenu';
+import { Avatar, Button, Glow, Label, ErrorText, IconButton } from '../../components/ui';
 
 // One matching message from the search: room, who said it, when, and the words around the match with the match in bold.
 const Hit = ({ h, q, onPress }) => {
@@ -28,6 +29,7 @@ const Tile = ({ name, i }) => {
 
 export default function Rooms() {
   const router = useRouter(); const { user } = useSession(); const pad = useSafeAreaInsets();
+  const [menu, setMenu] = useState(menuStaysOpen);
   const [rooms, setRooms] = useState([]); const [info, setInfo] = useState({}); const [busy, setBusy] = useState(false); const [pulling, setPulling] = useState(false); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [adding, setAdding] = useState(false); const [name, setName] = useState('');
   // Plus and Pro (testing accounts first): a new person sees the welcome once; someone who chose Plus opens on the one-AI chat, not the rooms.
@@ -71,12 +73,16 @@ export default function Rooms() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View style={{ paddingTop: Math.max(pad.top - 6, 10), paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 34, fontWeight: '700', letterSpacing: -0.6 }}>Rooms</Text>
-        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Your account and settings"
-          style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
-          <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={42} />
-        </Pressable>
+      {/* Left: the menu. Middle: Rooms. Right: the Plus/Pro switch (to the one-AI chat), or your settings before Plus is open to you. */}
+      <View style={{ paddingTop: Math.max(pad.top - 6, 10), paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <IconButton icon="menu" label="Menu" round onPress={() => setMenu(true)} />
+        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 }}>Rooms</Text>
+        {user?.plus_preview
+          ? <SwitchButton to="plus" onPress={async () => { await setMode('plus'); router.replace('/plus'); }} />
+          : <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Your account and settings"
+              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#33353f', backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+              <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={42} />
+            </Pressable>}
       </View>
       <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 8 }}>
         <TextInput accessibilityLabel="Search rooms and messages" style={{ height: 44, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 14 }} placeholder="Search rooms and messages" placeholderTextColor="#7d818d" value={q} onChangeText={setQ} autoCorrect={false} />
@@ -123,6 +129,7 @@ export default function Rooms() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <SideMenu mode="pro" open={menu} onClose={() => setMenu(false)} />
     </View>
   );
 }
