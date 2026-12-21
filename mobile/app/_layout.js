@@ -7,6 +7,7 @@ import { Session } from '../lib/session';
 import { registerForPush } from '../lib/push';
 import { get, loadCookie } from '../lib/api';
 import { C, loadTheme, saveTheme } from '../lib/theme';
+import { restore } from '../lib/purchases';
 import { CallProvider } from '../components/CallHost';
 import UpdateNotice from '../components/UpdateNotice';
 
@@ -19,6 +20,8 @@ export default function Root() {
   // Themes come with Pro. Someone who is no longer on Pro goes back to the standard look.
   // Signed in: register this phone for notifications. Tapping an alert opens that room.
   useEffect(() => { if (user) registerForPush(); }, [user?.id]);
+  // Each time the app opens signed in, quietly tell the server about any App Store subscription this Apple ID holds (renewals included).
+  useEffect(() => { if (user) restore({ quiet: true }).then((u) => { if (u) setUser(u); }); }, [user?.id]);
   useEffect(() => {
     // A Plus chat's notification opens the Plus chat (or that bot's chat); any other opens its room.
     const open = (r) => {

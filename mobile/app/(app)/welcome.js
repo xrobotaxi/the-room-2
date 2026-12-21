@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../../lib/theme';
 import { SITE, get } from '../../lib/api';
 import { Button, Icon } from '../../components/ui';
+import { useSession } from '../../lib/session';
+import { SKU, loadPlans, buy, restore } from '../../lib/purchases';
 import { PRICE, PLUS_FEATURES, PRO_FEATURES, PRO_AIS, PLUS_FALLBACK, setMode, setWelcome } from '../../lib/plus';
 
 const H = () => ({ color: C.text, fontWeight: '700', letterSpacing: -0.4 }); // read when drawn, so it follows the theme
@@ -55,7 +57,27 @@ export default function Welcome() {
   const companies = cat?.companies?.length ? cat.companies : PLUS_FALLBACK;
   const modelCount = cat?.models?.length || 0;
   const plus = pick === 'plus';
-  const start = async () => { await setMode(pick); await setWelcome(true); router.replace(plus ? '/plus?tips=1' : '/'); };
+  const { user, setUser } = useSession();
+  // The real prices from the App Store, when the subscriptions exist there; the draft prices until then.
+  const [store, setStore] = useState({}); const [yearly, setYearly] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  useEffect(() => { loadPlans().then(setStore); }, []);
+  const go = async () => { await setMode(pick); await setWelcome(true); router.replace(plus ? '/plus?tips=1' : '/'); };
+  const sku = plus ? (yearly ? SKU.plusYear : SKU.plusWeek) : SKU.proWeek;
+  const start = async () => {
+    setErr('');
+    // Subscriptions not in the App Store yet: testing accounts carry on without paying; nobody else gets in.
+    if (!store[sku]) { if (user?.beta) return go(); return setErr('Subscriptions are not available yet. Please try again soon.'); }
+    setBusy(true);
+    try { const u = await buy(sku); if (u) { setUser(u); await go(); } }
+    catch (e) { setErr(e.message || 'The purchase did not go through.'); }
+    setBusy(false);
+  };
+  const doRestore = async () => {
+    setErr(''); setBusy(true);
+    try { const u = await restore(); if (u?.app_plan && u.app_plan !== 'free') { setUser(u); await setMode(u.app_plan === 'pro' ? pick : 'plus'); await setWelcome(true); router.replace(u.app_plan === 'pro' && !plus ? '/' : '/plus'); } else Alert.alert('Nothing to restore', 'No active 2Bot2 subscription was found for this Apple ID.'); }
+    catch (e) { setErr(e.message || 'Restore did not work.'); }
+    setBusy(false);
+  };
   const frame = { flex: 1, backgroundColor: C.bg, paddingTop: pad.top + 18, paddingBottom: pad.bottom + 16, paddingHorizontal: 22 };
 
   if (step === 0) return (
@@ -89,7 +111,9 @@ export default function Welcome() {
     </View>);
 
   // The plan screen. The price that is billed is the largest text on it; the trial is the same size, never larger.
-  const price = plus ? PRICE.plusWeek : PRICE.proWeek;
+  const price = store[plus ? SKU.plusWeek : SKU.proWeek]?.price || (plus ? PRICE.plusWeek : PRICE.proWeek);
+  const yearPrice = store[SKU.plusYear]?.price || PRICE.plusYear;
+  const live = Boolean(store[sku]);
   return (
     <View style={[frame, { gap: 13 }]}>
       <Pressable onPress={() => setStep(1)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} style={{ width: 44, height: 44, marginLeft: -10, marginTop: -8, marginBottom: -10, alignItems: 'center', justifyContent: 'center' }}><Icon name="back" color={C.mute} /></Pressable>
@@ -104,20 +128,23 @@ export default function Welcome() {
         </View>
         <View style={{ paddingHorizontal: 6 }}><Chips names={plus ? companies : PRO_AIS} more={plus ? '' : 'and more'} /></View>
         {plus && cat?.soon?.length ? <Text style={{ color: C.mute, fontSize: 12, paddingHorizontal: 6 }}>Coming soon: {cat.soon.join(', ')}</Text> : null}
-        <View style={{ backgroundColor: C.card, borderWidth: 2, borderColor: C.accent, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 16, gap: 2 }}>
+        <Pressable onPress={() => setYearly(false)} accessibilityRole="radio" accessibilityState={{ checked: !yearly }} accessibilityLabel={`3-day free trial, then ${price} per week`}
+          style={{ backgroundColor: C.card, borderWidth: 2, borderColor: !yearly ? C.accent : C.line, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 16, gap: 2 }}>
           <Text style={[H(), { fontSize: 23 }]}>3-day free trial</Text>
           <Text style={[H(), { fontSize: 23 }]}>then {price} per week</Text>
-        </View>
-        {plus ? <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 16 }}>
-          <Text style={[H(), { fontSize: 23 }]}>{PRICE.plusYear} per year</Text><Text style={{ color: C.mute, fontSize: 13 }}>billed once a year, no trial</Text>
-        </View> : null}
-        <Text style={{ color: C.who[2], fontSize: 13, lineHeight: 18, textAlign: 'center' }}>Test build: nothing is charged, and these prices are drafts.</Text>
+        </Pressable>
+        {plus ? <Pressable onPress={() => setYearly(true)} accessibilityRole="radio" accessibilityState={{ checked: yearly }} accessibilityLabel={`${yearPrice} per year, billed once a year, no trial`}
+          style={{ backgroundColor: C.card, borderWidth: 2, borderColor: yearly ? C.accent : C.line, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 16 }}>
+          <Text style={[H(), { fontSize: 23 }]}>{yearPrice} per year</Text><Text style={{ color: C.mute, fontSize: 13 }}>billed once a year, no trial</Text>
+        </Pressable> : null}
+        {live ? null : <Text style={{ color: C.who[2], fontSize: 13, lineHeight: 18, textAlign: 'center' }}>Test build: nothing is charged, and these prices are drafts.</Text>}
+        {err ? <Text accessibilityLiveRegion="polite" style={{ color: C.danger, fontSize: 14, textAlign: 'center' }}>{err}</Text> : null}
       </ScrollView>
       <Dots n={3} k={2} go={setStep} />
-      <Button title="Start 3-day trial" onPress={start} style={{ borderRadius: 27, minHeight: 54 }} />
-      <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center' }}>3 days free, then {price} every week until you cancel. Cancel anytime in Settings, at least a day before renewal.</Text>
+      <Button title={busy ? 'One moment…' : yearly && plus ? `Subscribe for ${yearPrice} a year` : 'Start 3-day trial'} onPress={start} disabled={busy} style={{ borderRadius: 27, minHeight: 54 }} />
+      <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center' }}>{yearly && plus ? `${yearPrice} every year until you cancel.` : `3 days free, then ${price} every week until you cancel.`} Cancel anytime in Settings, at least a day before renewal.</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 22 }}>
-        {[['Restore', () => Alert.alert('Not switched on yet', 'Purchases come with the App Store release.')], ['Terms of Use', () => Linking.openURL(SITE + '/terms')], ['Privacy Policy', () => Linking.openURL(SITE + '/privacy')]].map(([t, go]) => (
+        {[['Restore', doRestore], ['Terms of Use', () => Linking.openURL(SITE + '/terms')], ['Privacy Policy', () => Linking.openURL(SITE + '/privacy')]].map(([t, go]) => (
           <Pressable key={t} onPress={go} accessibilityRole="link" hitSlop={10}><Text style={{ color: C.mute, fontSize: 12, textDecorationLine: 'underline' }}>{t}</Text></Pressable>))}
       </View>
     </View>);

@@ -17,6 +17,7 @@ import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
 import { SideMenu, SwitchButton, menuStaysOpen } from '../../components/SideMenu';
 import { VideoScreen } from '../../components/VideoScreen';
+import { SKU, loadPlans, buy } from '../../lib/purchases';
 import { useSession } from '../../lib/session';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
@@ -51,7 +52,7 @@ export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips, chat } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
-  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
+  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user, setUser } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
@@ -182,8 +183,15 @@ export default function Plus() {
     setSwitching(false);
   };
   const toggleSharp = () => { const on = !sharp; setSharpOn(on); setSharp(on); };
-  const toPro = () => Alert.alert('Not switched on yet', 'Upgrading comes with the App Store release. In this test build you can open the Pro view to look around.',
-    [{ text: 'Cancel', style: 'cancel' }, { text: 'Open Pro view', onPress: async () => { setProOpen(false); await setMode('pro'); router.replace('/'); } }]);
+  // Upgrade to Pro: the App Store sale when the subscription exists there. Until then, testing accounts can open the Pro view to look around.
+  const [proPrice, setProPrice] = useState(null);
+  useEffect(() => { loadPlans().then((p) => setProPrice(p[SKU.proWeek]?.price || null)); }, []);
+  const toPro = async () => {
+    if (!proPrice) return Alert.alert('Not switched on yet', 'Upgrading comes with the App Store release. In this test build you can open the Pro view to look around.',
+      [{ text: 'Cancel', style: 'cancel' }, { text: 'Open Pro view', onPress: async () => { setProOpen(false); await setMode('pro'); router.replace('/'); } }]);
+    try { const u = await buy(SKU.proWeek); if (u) { setUser(u); setProOpen(false); await setMode('pro'); router.replace('/'); } }
+    catch (e) { Alert.alert('The purchase did not go through', e.message || 'Please try again.'); }
+  };
 
   const model = st?.models?.find((m) => m.id === st.model);
   const hl = tip >= 0 ? TIPS[tip].at : null;
@@ -348,7 +356,7 @@ export default function Plus() {
               <View key={x} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="check" size={17} color={C.good} /><Text style={{ flex: 1, color: C.text, fontSize: 14, lineHeight: 20 }}>{x}</Text></View>))}
           </View>
           <View style={{ backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingVertical: 11, paddingHorizontal: 16 }}>
-            <Text style={{ color: C.text, fontSize: 23, fontWeight: '700' }}>{PRICE.proWeek} per week</Text>
+            <Text style={{ color: C.text, fontSize: 23, fontWeight: '700' }}>{proPrice || PRICE.proWeek} per week</Text>
             <Text style={{ color: C.mute, fontSize: 13 }}>replaces your Plus plan, renews weekly until you cancel</Text>
           </View>
           <Button title="Upgrade to Pro" onPress={toPro} style={{ borderRadius: 27, minHeight: 54 }} />
