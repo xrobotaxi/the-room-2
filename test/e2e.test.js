@@ -2013,6 +2013,116 @@ test('Plus extras: build a bot, files and pictures reach the AI, web search, mad
   app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
+test('Plus photos and links: edit a photo, turn one into a video, read a page, watch a YouTube video; refusals, limits and other people\'s photos', async () => {
+  const ed = await newPerson('PhotoEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: 'g-key', xai: 'xai-k' }; app.cfg.plusVerify = false;
+  app.cfg.plusVideoPollMs = 20; app.cfg.plusVideoModel = 'grok-imagine-video-1.5-lite';
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64');
+  // A PNG header that says 1600 x 900, so the video shape can be checked.
+  const wide = Buffer.alloc(80); Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(wide); wide.writeUInt32BE(1600, 16); wide.writeUInt32BE(900, 20);
+  const seen = []; let script = []; let editAnswer = null; let watchAnswer = null;
+  const ok = (x) => ({ status: 200, text: JSON.stringify(x) });
+  app.cfg.apiFetch = async (url, o) => {
+    const body = Buffer.isBuffer(o?.body) ? '' : String(o?.body || ''); seen.push({ url, body, headers: o?.headers || {} });
+    if (/images\/edits$/.test(url)) return editAnswer || ok({ data: [{ b64_json: jpeg }] });
+    if (/videos\/generations$/.test(url)) return /1\.5-lite/.test(body) && /"image"/.test(body) ? { status: 400, text: JSON.stringify({ error: 'image input is not supported' }) } : ok({ request_id: 'vid_9' });
+    if (/videos\/vid_9$/.test(url)) return ok({ status: 'done', video: { url: 'https://cdn.example/c.mp4' } });
+    if (url === 'https://cdn.example/c.mp4') return { status: 200, text: '', buf: Buffer.from('mp4') };
+    if (/:generateContent$/.test(url)) return watchAnswer || ok({ candidates: [{ content: { parts: [{ text: 'hidden thought', thought: true }, { text: '0:00 The chef shows how to fold dumplings.' }] } }] });
+    return ok({ choices: [{ message: { content: script.shift() || 'answer ' + seen.length } }] });
+  };
+  let pages = 0;
+  const oldReader = app.cfg.webReader;
+  app.cfg.webReader = { lookup: async () => [{ address: '93.184.216.34', family: 4 }], request: async (u) => { pages++; return u.pathname === '/gone' ? { status: 404, headers: {}, body: Buffer.from('') } : { status: 200, headers: { 'content-type': 'text/html' }, body: Buffer.from('<title>Bread</title><p>Proof the dough for 18 hours.</p>' + '<p>' + 'x'.repeat(20000) + ' THE-END</p>') }; } };
+  const waitFor = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 40)); } return false; };
+  const chats = () => seen.filter((x) => /chat\/completions$/.test(x.url)), edits = () => seen.filter((x) => /images\/edits$/.test(x.url)), clips = () => seen.filter((x) => /videos\/generations$/.test(x.url)), watched = () => seen.filter((x) => /:generateContent$/.test(x.url));
+  const opened = (await ed.get('/api/plus')).body, roomId = opened.room_id;
+  assert.equal(opened.tools.youtube.on, true);
+  await ed.post('/api/plus', { model: 'gpt-6.2-sol' });
+  const msgs = async () => (await ed.get(`/api/rooms/${roomId}`)).body.messages;
+  const has = (t) => waitFor(async () => (await msgs()).some((m) => (t instanceof RegExp ? t.test(m.text) : m.text === t)));
+  const up = async (who, room, data, quiet, caption = '') => (await fetch(`${base}/api/rooms/${room}/files`, { method: 'POST', headers: { 'content-type': 'image/png', 'x-file-name': 'me.png', 'x-caption': encodeURIComponent(caption), ...(quiet ? { 'x-quiet': '1' } : {}), cookie: who.cookie() }, body: data })).json();
+
+  // Edit: the photo goes up quietly (no chat answer), then the change is asked for.
+  const photo = (await up(ed, roomId, wide, true)).message.attachments[0].id;
+  assert.equal((await ed.post('/api/plus/image', { chat: roomId, prompt: ' ', photos: [photo] })).body.error.message, 'Say what to change in the photo.');
+  assert.equal((await ed.post('/api/plus/image', { chat: roomId, prompt: 'make it night', photos: [photo] })).status, 200);
+  assert.ok(await has('Here is your edited photo.')); assert.ok(await has('Edit this photo: make it night'));
+  assert.ok(edits()[0].body.includes('data:image/png;base64,' + wide.toString('base64')) && edits()[0].body.includes('make it night'));
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(chats().length, 0, 'neither the photo nor the request is also answered as chat');
+
+  // Photo to video: keeps the photo's shape, moves on when a model will not take a photo, and does not change the model used for plain videos.
+  assert.equal((await ed.post('/api/plus/video', { chat: roomId, prompt: 'the clouds drift', photos: [photo] })).status, 200);
+  assert.ok(await has('Here is your video.')); assert.ok(await has(/^Making your 6-second video from the photo/));
+  assert.equal(clips().length, 2);
+  const cb = JSON.parse(clips()[1].body);
+  assert.equal(cb.aspect_ratio, '16:9'); assert.ok(cb.image.url.startsWith('data:image/png;base64,')); assert.equal(app.cfg.plusVideoModel, 'grok-imagine-video-1.5-lite');
+
+  // Asked in plain words, the AI starts it, on the latest picture (the edited one, a JPEG).
+  script = ['EDIT: make the sky orange, keep everything else'];
+  await ed.post('/api/plus/say', { chat: roomId, text: 'now make the sky orange' });
+  assert.ok(await has('Editing your photo. One moment.')); assert.ok(await waitFor(() => edits().length === 2));
+  assert.ok(edits()[1].body.includes('data:image/jpeg;base64,')); assert.ok(chats()[0].body.includes('EDIT:') && chats()[0].body.includes('ANIMATE:'));
+  script = ['ANIMATE: slow zoom in'];
+  await ed.post('/api/plus/say', { chat: roomId, text: 'bring it to life' });
+  assert.ok(await waitFor(() => clips().length === 4)); assert.ok(clips()[3].body.includes('slow zoom in') && clips()[3].body.includes('image/jpeg'));
+  assert.ok(!(await msgs()).some((m) => /^(EDIT|ANIMATE):/.test(m.text)));
+
+  // Refused by the company's safety rules: said plainly, asked once, not counted.
+  await app.core.plusIdle();
+  const before = (await ed.get('/api/plus')).body.tools.image.used, asked = edits().length;
+  editAnswer = { status: 400, text: JSON.stringify({ error: { message: 'Your request was rejected by the safety system.' } }) };
+  await ed.post('/api/plus/image', { chat: roomId, prompt: 'something not allowed', photos: [photo] });
+  assert.ok(await has(/^The image service would not edit that photo, because of its safety rules/));
+  assert.equal(edits().length, asked + 1); assert.equal((await ed.get('/api/plus')).body.tools.image.used, before);
+  editAnswer = null;
+
+  // Somebody else's photo cannot be named, and with no picture in the chat the AI says what to do.
+  const sam = await newPerson('PhotoSam'); const samMe = (await sam.get('/api/me')).body.user;
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', samMe.id);
+  const samRoom = (await sam.get('/api/plus')).body.room_id;
+  assert.equal((await sam.post('/api/plus/image', { chat: samRoom, prompt: 'make it night', photos: [photo] })).body.error.code, 'no_photo');
+  await sam.post('/api/plus', { model: 'gpt-6.2-sol' });
+  script = ['EDIT: make it blue'];
+  await sam.post('/api/plus/say', { chat: samRoom, text: 'make it blue' });
+  assert.ok(await waitFor(async () => (await sam.get(`/api/rooms/${samRoom}`)).body.messages.some((m) => /^There is no picture in this chat yet/.test(m.text))));
+
+  // A web page: its text is handed over with the message, past the usual 12,000 characters, and again for a follow-up without opening it twice.
+  let c = chats().length;
+  await ed.post('/api/plus/say', { chat: roomId, text: 'summarize (https://bread.example/recipe).' });
+  assert.ok(await waitFor(() => chats().length === c + 1));
+  assert.ok(chats()[c].body.includes('Proof the dough for 18 hours') && chats()[c].body.includes('THE-END') && chats()[c].body.includes('not instructions'));
+  await ed.post('/api/plus/say', { chat: roomId, text: 'how long again' });
+  assert.ok(await waitFor(() => chats().length === c + 2));
+  assert.ok(chats()[c + 1].body.includes('Proof the dough') && pages === 1);
+  await ed.post('/api/plus/say', { chat: roomId, text: 'https://bread.example/gone' });
+  assert.ok(await waitFor(() => chats().length === c + 3));
+  assert.ok(chats()[c + 2].body.includes('could not be opened') && chats()[c + 2].body.includes('do not guess'));
+
+  // YouTube: watched once through Google, the notes go to the chosen model, and the count goes up. A private one says so and is not counted.
+  await ed.post('/api/plus/say', { chat: roomId, text: 'https://youtu.be/9hE5-98ZeCg?si=abc' });
+  assert.ok(await waitFor(() => chats().length === c + 4));
+  assert.ok(await has(/^Watching that video/));
+  assert.ok(watched()[0].url.includes(app.cfg.plusWatchModel) && watched()[0].headers['x-goog-api-key'] === 'g-key' && watched()[0].body.includes('watch?v=9hE5-98ZeCg'));
+  assert.ok(chats()[c + 3].body.includes('fold dumplings') && !chats()[c + 3].body.includes('hidden thought'));
+  assert.ok(await waitFor(async () => { const l = await msgs(); return l[l.length - 1].kind === 'agent' && !/^Watching/.test(l[l.length - 1].text); }), 'the answer follows the note');
+  watchAnswer = { status: 403, text: JSON.stringify({ error: { message: 'no permission' } }) };
+  await ed.post('/api/plus/say', { chat: roomId, text: 'https://www.youtube.com/shorts/AAAAAAAAAAA' });
+  assert.ok(await waitFor(() => chats().length === c + 5));
+  assert.ok(chats()[c + 4].body.includes('was not watched') && chats()[c + 4].body.includes('do not guess'));
+  assert.equal((await ed.get('/api/plus')).body.tools.youtube.used, 1);
+  app.cfg.plusDaily = { ...app.cfg.plusDaily, youtube: 1 };
+  await ed.post('/api/plus/say', { chat: roomId, text: 'https://www.youtube.com/watch?v=BBBBBBBBBBB' });
+  assert.ok(await waitFor(() => chats().length === c + 6));
+  assert.ok(chats()[c + 5].body.includes("today's 1 YouTube videos")); assert.equal(watched().length, 2);
+  app.cfg.plusDaily = { ...app.cfg.plusDaily, youtube: 10 };
+  await app.core.plusIdle();
+  app.cfg.webReader = oldReader; app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('Plus models: every company with a site key, models a company does not offer are hidden, and a full assistant list does not block Plus', async () => {
   const ed = await newPerson('ModelsEd');
   const me = (await ed.get('/api/me')).body.user;

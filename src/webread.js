@@ -8,7 +8,7 @@ import https from 'node:https';
 import net from 'node:net';
 
 export class ReadError extends Error {}
-const MAX_BYTES = 1_500_000, MAX_CHARS = 12_000, TIMEOUT_MS = 8000, MAX_HOPS = 4;
+const MAX_BYTES = 1_500_000, MAX_CHARS = 12_000, KEEP_CHARS = 40_000, TIMEOUT_MS = 8000, MAX_HOPS = 4;
 
 // True for any address a public web page cannot live at.
 export function isPrivateAddress(ip) {
@@ -71,10 +71,13 @@ export function createReader({ lookup, request, now = Date.now } = {}) {
   }));
   const cache = new Map(); // url -> { at, out }
 
-  async function read(raw) {
+  // max: how much text to hand back (12,000 characters unless the caller asks for more, 40,000 at most).
+  const cutTo = (out, max) => ({ ...out, text: out.text.slice(0, max), truncated: out.text.length > max || out.truncated });
+  async function read(raw, { max = MAX_CHARS } = {}) {
+    max = Math.min(max, KEEP_CHARS);
     let u = checkUrl(raw);
     const key = u.href, hit = cache.get(key);
-    if (hit && now() - hit.at < 5 * 60_000) return hit.out;
+    if (hit && now() - hit.at < 5 * 60_000) return cutTo(hit.out, max);
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
       const host = u.hostname.replace(/^\[|\]$/g, '');
       let addrs;
@@ -91,10 +94,10 @@ export function createReader({ lookup, request, now = Date.now } = {}) {
       const raw2 = r.body.toString('utf8');
       const { title, text } = /html|xml/.test(type) ? htmlToText(raw2) : { title: '', text: raw2.trim() };
       if (!text) throw new ReadError('The page has no readable text. It may need a browser to load.');
-      const out = { url: u.href, title: title || null, text: text.slice(0, MAX_CHARS), truncated: text.length > MAX_CHARS || Boolean(r.cut), content_from: 'a public web page, not a participant of this room' };
+      const out = { url: u.href, title: title || null, text: text.slice(0, KEEP_CHARS), truncated: text.length > KEEP_CHARS || Boolean(r.cut), content_from: 'a public web page, not a participant of this room' };
       cache.set(key, { at: now(), out });
       if (cache.size > 200) cache.delete(cache.keys().next().value);
-      return out;
+      return cutTo(out, max);
     }
     throw new ReadError('That link redirects too many times.');
   }
