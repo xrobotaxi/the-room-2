@@ -48,6 +48,13 @@ function Sheet({ open, onClose, children, pad }) {
     </Modal>);
 }
 
+// The two small buttons under a picture in the chat.
+const PhotoAct = ({ icon, title, label, onPress }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={5}
+    style={{ height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <Icon name={icon} size={16} /><Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>{title}</Text>
+  </Pressable>);
+
 export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips, chat } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
@@ -103,6 +110,14 @@ export default function Plus() {
 
   const tools = st?.tools || {};
   const addStaged = (items) => setStaged((x) => [...x, ...items].slice(0, 5));
+  // Photos waiting in the box, or one picked from the chat with Edit or Animate under it ({ id, url }): Create image then edits
+  // them, and Create video starts from the first one.
+  const photos = staged.filter((f) => f.image);
+  const making = make === 'image' || make === 'video';
+  const fromPhoto = making && photos.length > 0;
+  const startMake = (kind) => { setErr(''); setMake(kind); setStaged((x) => x.filter((f) => f.image).slice(0, kind === 'video' ? 1 : 3)); };
+  const cancelMake = () => { setMake(null); setStaged((x) => x.filter((f) => !f.id)); }; // a photo already in the chat leaves the box
+  const useChatPhoto = (kind, a) => { setErr(''); setMake(kind); setStaged([{ id: a.id, uri: BASE + a.url, headers: authHeaders(), name: a.name, image: true }]); };
   const pickMedia = async () => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -131,8 +146,9 @@ export default function Plus() {
   // The + button: send something of yours, or have something made.
   const addMenu = () => { Keyboard.dismiss(); Alert.alert('Add to this chat', undefined, [
     { text: 'Photo', onPress: pickMedia }, { text: 'Take a photo', onPress: pickCamera }, { text: 'File (PDF, Word, text)', onPress: pickFile },
-    ...(tools.image?.on ? [{ text: 'Create an image', onPress: () => { setMake('image'); setStaged([]); } }] : []),
-    ...(tools.video?.on ? [{ text: 'Create a video', onPress: () => { setMake('video'); setStaged([]); } }] : []),
+    ...(tools.image?.on ? [{ text: 'Create an image', onPress: () => startMake('image') }] : []),
+    ...(tools.video?.on ? [{ text: 'Create a video', onPress: () => startMake('video') }] : []),
+    { text: 'Summarize a link', onPress: () => { setStaged([]); setMake('link'); } },
     { text: 'Cancel', style: 'cancel' }]); };
   const openAttachment = async (a) => {
     try {
@@ -156,19 +172,29 @@ export default function Plus() {
     const b = { chat: room };
     setErr(''); setBusy(true);
     try {
-      if (make) {
+      if (making) {
         // An image or a video: the words describe it. It arrives in the chat when it is ready.
-        if (!t) { setBusy(false); return setErr(make === 'image' ? 'Say what the image should show.' : 'Say what the video should show.'); }
+        if (!t) { setBusy(false); return setErr(fromPhoto ? (make === 'image' ? 'Say what to change in the photo.' : 'Say what should happen in the video.') : make === 'image' ? 'Say what the image should show.' : 'Say what the video should show.'); }
+        const t0 = tools[make];
+        if (t0 && t0.used >= t0.daily) { setBusy(false); return setErr(`You have used today's ${t0.daily} ${make}s. They come back tomorrow.`); }
         setText('');
-        await post('/plus/' + make, { ...b, prompt: t });
-        setMake(null); setWaiting(last || 1);
-      } else if (staged.length) {
+        // A photo from the phone goes up first; one already in the chat is named by its id. If the request then fails, a retry uses the uploaded copy.
+        const ids = [];
+        for (const f of photos.slice(0, make === 'video' ? 1 : 3)) {
+          if (!f.id) { const r = await uploadFile(room, f, '', true); f.id = r.message?.attachments?.[0]?.id; }
+          if (f.id) ids.push(f.id);
+        }
+        await post('/plus/' + make, { ...b, prompt: t, ...(ids.length ? { photos: ids } : {}) });
+        setStaged([]); setMake(null); setWaiting(last || 1);
+      } else if (staged.length && make !== 'link') {
         // Files go up one at a time; the words ride along with the first one, so the AI answers once with everything in hand.
         const files = staged; setText(''); setStaged([]);
         for (let i = 0; i < files.length; i++) await uploadFile(room, files[i], i === files.length - 1 ? t : '');
         setWaiting(last || 1);
       } else {
-        setText('');
+        // A link: the server opens it (or watches the YouTube video) and hands the AI what it says.
+        if (make === 'link' && !/https?:\/\//i.test(t)) { setBusy(false); return setErr('Paste the full link, starting with https://'); }
+        setText(''); if (make === 'link') setMake(null);
         const r = await post('/plus/say', { ...b, text: t, client_msg_id: rid(), ...(search && tools.search?.on ? { search: true } : {}), ...(sharp && !asking ? { sharpen: true } : {}) });
         setWaiting(r?.message?.id || last || 1);
         if (search) setSearch(false);
@@ -238,8 +264,14 @@ export default function Plus() {
             {mine ? null : <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st?.bot?.name || m.from}</Text>}
             {plain || !files.length ? <Text selectable style={{ color: C.text, fontSize: 15, lineHeight: 22 }}>{m.text}</Text> : null}
             {files.map((a) => (a.image
-              ? <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`} style={{ marginTop: 4 }}>
-                  <Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 240, height: 240, borderRadius: 14, backgroundColor: C.bg }} resizeMode="cover" /></Pressable>
+              ? <View key={a.id} style={{ marginTop: 4, gap: 6 }}>
+                  <Pressable onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`}>
+                    <Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 240, height: 240, borderRadius: 14, backgroundColor: C.bg }} resizeMode="cover" /></Pressable>
+                  {/\.gif$/i.test(a.name) ? null : <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {tools.image?.on ? <PhotoAct icon="wand" title="Edit" label="Edit this photo" onPress={() => useChatPhoto('image', a)} /> : null}
+                    {tools.video?.on ? <PhotoAct icon="film" title="Animate" label="Turn this photo into a video" onPress={() => useChatPhoto('video', a)} /> : null}
+                  </View>}
+                </View>
               : /\.(mp4|mov|m4v)$/i.test(a.name)
                 ? <Pressable key={a.id} onPress={() => setPlaying(a)} accessibilityRole="button" accessibilityLabel="Play the video"
                     style={{ marginTop: 4, width: 240, height: 150, borderRadius: 14, backgroundColor: '#000', borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -250,7 +282,7 @@ export default function Plus() {
                     style={{ marginTop: 4, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg }}>
                     <Icon name="clip" size={20} /><Text numberOfLines={1} style={{ flexShrink: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{a.name}</Text>
                   </Pressable>))}
-            {!mine && plain && !files.length && (m.text || '').length > 40 && !/^Making your /.test(m.text) ? (
+            {!mine && plain && !files.length && (m.text || '').length > 40 && !/^(Making your |Watching that video)/.test(m.text) ? (
               <Pressable onPress={() => speak(m)} accessibilityRole="button" accessibilityLabel={speaking === m.id ? 'Stop reading aloud' : 'Read this reply aloud'} hitSlop={8}
                 style={{ alignSelf: 'flex-start', marginTop: 4, height: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Icon name={speaking === m.id ? 'stop' : 'speaker'} size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 12, fontWeight: '600' }}>{speaking === m.id ? 'Stop' : 'Listen'}</Text>
@@ -279,19 +311,22 @@ export default function Plus() {
         <ErrorText>{err}</ErrorText>
         {make ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Chip title={make === 'image' ? 'Create an image' : 'Create a video'} on onPress={() => setMake(null)} />
-            <Text style={{ flex: 1, color: C.mute, fontSize: 12 }}>{tools[make] ? `${Math.max(0, tools[make].daily - tools[make].used)} left today` : ''}{make === 'video' ? ' · takes a few minutes' : ''}</Text>
-            <Pressable onPress={() => setMake(null)} accessibilityRole="button" accessibilityLabel="Cancel and go back to chatting" hitSlop={10} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} color={C.mute} /></Pressable>
+            <Chip title={make === 'link' ? 'Summarize a link' : fromPhoto ? (make === 'image' ? 'Edit this photo' : 'Photo to video') : make === 'image' ? 'Create an image' : 'Create a video'} on onPress={cancelMake} />
+            <Text style={{ flex: 1, color: C.mute, fontSize: 12 }}>{make === 'link' ? 'A web page or a YouTube video' : tools[make] ? `${Math.max(0, tools[make].daily - tools[make].used)} left today` : ''}{make === 'video' ? ' · takes a few minutes' : ''}</Text>
+            <Pressable onPress={cancelMake} accessibilityRole="button" accessibilityLabel="Cancel and go back to chatting" hitSlop={10} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} color={C.mute} /></Pressable>
           </View>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+            {photos.length && tools.image?.on ? <Chip title="Edit photo" on={false} role="button" onPress={() => startMake('image')} /> : null}
+            {photos.length && tools.video?.on ? <Chip title="Photo to video" on={false} role="button" onPress={() => startMake('video')} /> : null}
             <View style={[{ borderRadius: 19 }, ring('sharp')]}><Chip title="Sharpen my idea" on={sharp} onPress={toggleSharp} /></View>
             <View style={[{ borderRadius: 19 }, ring('model')]}>
               <Chip title={switching ? 'Switching…' : model ? `${model.name} ▾` : 'Model ▾'} on={false} onPress={() => setPicking(true)} role="button"
                 label={`Model: ${model ? `${model.name}, ${TIER[model.tier]?.[0] || ''}` : 'loading'}. Tap to change.`} />
             </View>
-            {tools.image?.on ? <Chip title="Create image" on={false} role="button" onPress={() => { setMake('image'); setStaged([]); }} /> : null}
-            {tools.video?.on ? <Chip title="Create video" on={false} role="button" onPress={() => { setMake('video'); setStaged([]); }} /> : null}
+            {tools.image?.on && !photos.length ? <Chip title="Create image" on={false} role="button" onPress={() => startMake('image')} /> : null}
+            {tools.video?.on && !photos.length ? <Chip title="Create video" on={false} role="button" onPress={() => startMake('video')} /> : null}
+            <Chip title="Summarize a link" on={false} role="button" onPress={() => { setStaged([]); setMake('link'); }} />
             {tools.search?.on ? <Chip title="Web search" on={search} onPress={() => setSearch(!search)} /> : null}
           </ScrollView>
         )}
@@ -299,7 +334,7 @@ export default function Plus() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
             {staged.map((f, i) => (
               <View key={f.uri + i} style={{ width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                {f.image ? <Image source={{ uri: f.uri }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={2} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{f.name}</Text>}
+                {f.image ? <Image source={{ uri: f.uri, ...(f.headers ? { headers: f.headers } : {}) }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={2} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{f.name}</Text>}
                 <Pressable accessibilityLabel={`Remove ${f.name}`} onPress={() => setStaged((x) => x.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 12, lineHeight: 14 }}>✕</Text></Pressable>
               </View>))}
           </ScrollView>) : null}
@@ -311,11 +346,11 @@ export default function Plus() {
               {/* An unseen copy of the text sets the box height, so the box grows and shrinks as you type (as in a room). */}
               <Text pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(e) => setInH(Math.min(118, Math.max(44, Math.ceil(e.nativeEvent.layout.height) + 1)))} style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}>{text ? text + (text.endsWith('\n') ? ' ' : '') : ' '}</Text>
               <TextInput accessibilityLabel="Message" style={{ height: inH, color: C.text, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}
-                placeholder={make === 'image' ? 'Describe the image…' : make === 'video' ? 'Describe the video…' : staged.length ? 'Ask about what you added…' : search ? 'Search the web for…' : 'Ask anything…'}
+                placeholder={make === 'link' ? 'Paste a link…' : fromPhoto ? (make === 'image' ? 'What should change?' : 'How should it move?') : make === 'image' ? 'Describe the image…' : make === 'video' ? 'Describe the video…' : staged.length ? 'Ask about what you added…' : search ? 'Search the web for…' : 'Ask anything…'}
                 placeholderTextColor="#7d818d" value={text} onChangeText={setText} scrollEnabled={inH >= 118} multiline />
             </View>
           </View>
-          {busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <IconButton icon="send" label={make ? 'Create' : 'Send'} filled round onPress={() => send()} />}
+          {busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <IconButton icon="send" label={making ? 'Create' : 'Send'} filled round onPress={() => send()} />}
         </View>
       </View>
 

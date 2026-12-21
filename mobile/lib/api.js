@@ -35,13 +35,14 @@ export const signOut = async () => { try { await post('/logout'); } catch { /* a
 export const authHeaders = () => (cookie ? { cookie } : {});
 export const MAX_FILE = 10 * 1024 * 1024;
 // Sends one picture, video or file to a room, the same way the website does (the raw file as the body, its name and note in headers).
-export async function uploadFile(roomId, f, caption = '') {
+// quiet: a photo about to be edited or animated in a Plus chat, so the AI does not also answer the photo by itself.
+export async function uploadFile(roomId, f, caption = '', quiet = false) {
   if (f.size && f.size > MAX_FILE) throw new Error(`${f.name} is over 10 MB, so it was skipped.`);
   const blob = await (await fetch(f.uri)).blob();
   if (blob.size > MAX_FILE) throw new Error(`${f.name} is over 10 MB, so it was skipped.`);
   const res = await fetch(`${BASE}/api/rooms/${roomId}/files`, {
     method: 'POST', credentials: web ? 'include' : 'omit',
-    headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-caption': encodeURIComponent(caption), ...(cookie ? { cookie } : {}) },
+    headers: { 'content-type': f.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(f.name), 'x-caption': encodeURIComponent(caption), ...(quiet ? { 'x-quiet': '1' } : {}), ...(cookie ? { cookie } : {}) },
     body: blob,
   });
   const data = await res.json().catch(() => ({}));
