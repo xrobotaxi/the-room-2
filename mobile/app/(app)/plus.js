@@ -78,6 +78,8 @@ export default function Plus() {
       chatRef.current = r.room_id; setSt(r); setErr('');
     } catch (e) { setErr(e.message); }
   }, [botId]);
+  // Being here is being in Plus, however you came (the menu in the Pro rooms opens chats and bots too), so the app reopens here.
+  useEffect(() => { setMode('plus'); }, []);
   const newChat = async () => {
     try { const r = await post('/plus/new', botId ? { bot: botId } : {}); chatRef.current = r.room_id; setMsgs([]); setWaiting(0); setText(''); setStaged([]); setMake(null); setSt(r); setErr(''); }
     catch (e) { setErr(e.message); }

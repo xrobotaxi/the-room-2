@@ -1,11 +1,11 @@
-// The Plus chat's menu. It slides in from the left, under the menu button: your account, the chat and bots, Pro,
+// The one menu, the same from the Plus chat and from the Pro rooms. It slides in from the left, under the menu button: your account, the chat and bots, Pro,
 // the themes (open to everyone) and one row into Settings. Account items (plan, privacy, help, sign out) live in Settings only.
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, Modal, Animated, Easing, Dimensions, Linking } from 'react-native';
+import { View, Text, Pressable, ScrollView, Modal, Animated, Easing, Dimensions, Linking, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, THEMES } from '../lib/theme';
-import { SITE } from '../lib/api';
+import { SITE, post } from '../lib/api';
 import { useSession } from '../lib/session';
 import { setMode } from '../lib/plus';
 import { Avatar, Icon, IconButton } from './ui';
@@ -43,6 +43,12 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
   const dim = x.interpolate({ inputRange: [-width, 0], outputRange: [0, 0.55] });
   const go = (fn) => () => { onClose(); setTimeout(fn, 220); };
   const pro = user?.plan === 'pro';
+  // The Plus chat starts its own new chat. From the Pro rooms, make one and go to it.
+  const newChat = async () => {
+    if (onNewChat) return onNewChat();
+    try { const r = await post('/plus/new', {}); await setMode('plus'); router.replace({ pathname: '/plus', params: { chat: r.room_id } }); }
+    catch (e) { Alert.alert("Couldn't start a chat", e.message); }
+  };
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', opacity: dim }} />
@@ -63,23 +69,18 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
             <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.7, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 8, overflow: 'hidden', backgroundColor: pro ? C.blue : C.line, color: '#fff' }}>{PLAN[user?.plan] || 'FREE'}</Text>
           </View>
 
-          {mode === 'pro' ? (
-            <Group>
-              <Item first icon="plus" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
-            </Group>
-          ) : <>
-            <Group>
-              <Item first icon="pen" title="New chat" onPress={go(() => onNewChat && onNewChat())} />
-              <Item icon="book" title="Chat history" hint="Search past chats" onPress={go(() => router.push('/chats'))} />
-              <Item icon="bot" title="Bots" hint="Ready-made" onPress={go(() => router.push('/bots'))} />
-              <Item icon="plus" title="Build a bot" onPress={go(() => router.push('/bot-edit'))} />
-            </Group>
-            <Group title="2Bot2 Pro">
-              {pro
-                ? <Item first icon="people" title="Open Pro rooms" hint="Several AIs" onPress={go(async () => { await setMode('pro'); router.replace('/'); })} />
-                : <Item first icon="lock" title="Upgrade to Pro" hint="Several AIs at once" onPress={go(onPro)} />}
-            </Group>
-          </>}
+          <Group>
+            <Item first icon="pen" title="New chat" onPress={go(newChat)} />
+            <Item icon="book" title="Chat history" hint="Search past chats" onPress={go(() => router.push('/chats'))} />
+            <Item icon="bot" title="Bots" hint="Ready-made" onPress={go(() => router.push('/bots'))} />
+            <Item icon="plus" title="Build a bot" onPress={go(() => router.push('/bot-edit'))} />
+          </Group>
+          <Group title="2Bot2 Pro">
+            {pro
+              ? <Item first icon="people" title="Open Pro rooms" hint="Several AIs" onPress={mode === 'pro' ? onClose : go(async () => { await setMode('pro'); router.replace('/'); })} />
+              : <Item first icon="lock" title="Upgrade to Pro" hint="Several AIs at once" onPress={go(onPro || (() => router.push('/welcome?plans=1')))} />}
+            <Item icon="bolt" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
+          </Group>
 
           <View style={{ gap: 6 }}>
             <Text style={{ color: C.mute, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, paddingHorizontal: 4 }}>THEMES</Text>
