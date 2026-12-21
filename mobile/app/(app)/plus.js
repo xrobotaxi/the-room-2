@@ -48,7 +48,7 @@ function Sheet({ open, onClose, children, pad }) {
 }
 
 export default function Plus() {
-  const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips } = useLocalSearchParams(); const consent = useAiConsent();
+  const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips, chat } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
   const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
@@ -68,7 +68,19 @@ export default function Plus() {
   useEffect(() => () => { Speech.stop(); }, []);
   useEffect(() => { getSharp().then(setSharpOn); }, []);
   // Open the chat. The server makes it the first time and puts the chosen model in it; calling again changes nothing.
-  const open = useCallback(async () => { try { setSt(await get('/plus' + (botId ? '?bot=' + encodeURIComponent(botId) : ''))); setErr(''); } catch (e) { setErr(e.message); } }, [botId]);
+  // Which chat this is. It starts as the one asked for (from Chat history or a notification), else the one used last;
+  // once open, the screen stays on that chat until New chat is tapped.
+  const chatRef = useRef(typeof chat === 'string' && chat ? chat : null);
+  const open = useCallback(async () => {
+    try {
+      const r = await get('/plus?' + (chatRef.current ? 'chat=' + encodeURIComponent(chatRef.current) : botId ? 'bot=' + encodeURIComponent(botId) : ''));
+      chatRef.current = r.room_id; setSt(r); setErr('');
+    } catch (e) { setErr(e.message); }
+  }, [botId]);
+  const newChat = async () => {
+    try { const r = await post('/plus/new', botId ? { bot: botId } : {}); chatRef.current = r.room_id; setMsgs([]); setWaiting(0); setText(''); setStaged([]); setMake(null); setSt(r); setErr(''); }
+    catch (e) { setErr(e.message); }
+  };
   useEffect(() => { open(); }, [open]);
   const room = st?.room_id;
   // New messages arrive by asking the server every few seconds while the chat is open. System lines (joins and the like) are not shown.
@@ -138,7 +150,7 @@ export default function Plus() {
     if ((!t && !staged.length) || !room || busy) return;
     if (!(await consent.ensure())) return;
     const last = msgs.reduce((mx, m) => Math.max(mx, m.id), 0);
-    const b = botId ? { bot: botId } : {};
+    const b = { chat: room };
     setErr(''); setBusy(true);
     try {
       if (make) {
@@ -166,7 +178,7 @@ export default function Plus() {
     setPicking(false);
     if (id === st?.model) return;
     setSwitching(true);
-    try { setSt(await post('/plus', { ...(botId ? { bot: botId } : {}), model: id })); setErr(''); } catch (e) { setErr(e.message); }
+    try { setSt(await post('/plus', { chat: room, model: id })); setErr(''); } catch (e) { setErr(e.message); }
     setSwitching(false);
   };
   const toggleSharp = () => { const on = !sharp; setSharpOn(on); setSharp(on); };
@@ -181,15 +193,20 @@ export default function Plus() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ paddingTop: pad.top + 4, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {botId
-          ? <IconButton icon="back" label="Back to bots" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/bots'))} />
-          : <View style={[{ borderRadius: 24 }, ring('menu')]}><IconButton icon="menu" label="Menu" round onPress={() => setMenu(true)} /></View>}
-        <View style={{ alignItems: 'center' }}>
-          <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{st?.bot?.name || '2Bot2'}</Text>
+        <View style={{ width: 96, flexDirection: 'row', gap: 8 }}>
+          {botId
+            ? <IconButton icon="back" label="Back to bots" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/bots'))} />
+            : <View style={[{ borderRadius: 24 }, ring('menu')]}><IconButton icon="menu" label="Menu" round onPress={() => setMenu(true)} /></View>}
+          {msgs.length ? <IconButton icon="pen" label="New chat" round onPress={newChat} /> : null}
+        </View>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text accessibilityRole="header" numberOfLines={1} style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{st?.bot?.name || '2Bot2'}</Text>
           {model ? <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{st?.bot ? 'Bot · ' : ''}{model.name}</Text> : null}
         </View>
         {/* Right: the Plus/Pro switch. With Pro it opens your rooms; without it, the upgrade screen. */}
-        <SwitchButton to="pro" locked={!hasPro} onPress={async () => { if (!hasPro) return setProOpen(true); await setMode('pro'); router.replace('/'); }} />
+        <View style={{ width: 96, alignItems: 'flex-end' }}>
+          <SwitchButton to="pro" locked={!hasPro} onPress={async () => { if (!hasPro) return setProOpen(true); await setMode('pro'); router.replace('/'); }} />
+        </View>
       </View>
 
       <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
@@ -339,7 +356,7 @@ export default function Plus() {
         </ScrollView>
       </Sheet>
       <VideoScreen file={playing} onClose={() => setPlaying(null)} onSave={openAttachment} />
-      <SideMenu open={menu} onClose={() => setMenu(false)} onPro={() => setProOpen(true)} />
+      <SideMenu open={menu} onClose={() => setMenu(false)} onPro={() => setProOpen(true)} onNewChat={newChat} />
       {consent.sheet}
     </KeyboardAvoidingView>
   );

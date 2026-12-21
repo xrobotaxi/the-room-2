@@ -30,7 +30,7 @@ const Group = ({ title, children }) => (
     <View style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16, overflow: 'hidden' }}>{children}</View>
   </View>);
 
-export function SideMenu({ open, onClose, onPro, mode = 'plus' }) {
+export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
   const router = useRouter(); const pad = useSafeAreaInsets();
   const { user, setUser, theme, setTheme } = useSession();
   const width = Dimensions.get('window').width; // the whole screen
@@ -71,7 +71,8 @@ export function SideMenu({ open, onClose, onPro, mode = 'plus' }) {
             </Group>
           ) : <>
             <Group>
-              <Item first icon="send" title="Chat" onPress={onClose} />
+              <Item first icon="pen" title="New chat" onPress={go(() => onNewChat && onNewChat())} />
+              <Item icon="book" title="Chat history" hint="Search past chats" onPress={go(() => router.push('/chats'))} />
               <Item icon="bot" title="Bots" hint="Ready-made" onPress={go(() => router.push('/bots'))} />
               <Item icon="plus" title="Build a bot" onPress={go(() => router.push('/bot-edit'))} />
             </Group>

@@ -23,7 +23,7 @@ export default function Root() {
     // A Plus chat's notification opens the Plus chat (or that bot's chat); any other opens its room.
     const open = (r) => {
       const d = r?.notification?.request?.content?.data || {};
-      if (d.plus) return router.push(d.bot ? { pathname: '/plus', params: { bot: String(d.bot) } } : '/plus');
+      if (d.plus) return router.push({ pathname: '/plus', params: { ...(d.bot ? { bot: String(d.bot) } : {}), ...(d.room ? { chat: String(d.room) } : {}) } });
       if (d.room) router.push(`/room/${d.room}`);
     };
     Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
