@@ -2072,6 +2072,109 @@ test('Plus notifications open the Plus chat: the tap carries plus and the bot, a
   app.cfg.noPush = was; app.cfg.pushFetch = null; app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
+test('Plus chats: new chat, chat history named by the first message, search, open an old chat, delete', async () => {
+  const ed = await newPerson('ChatsEd');
+  const me = (await ed.get('/api/me')).body.user;
+  assert.equal((await ed.get('/api/plus/chats')).body.error.code, 'plus_only');
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: 'sk-a', google: '', xai: '' }; app.cfg.plusVerify = false;
+  let n = 0;
+  app.cfg.apiFetch = async () => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content: 'answer ' + (++n) } }], content: [{ type: 'text', text: 'answer ' + n }] }) });
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const first = (await ed.get('/api/plus')).body.room_id;
+  assert.deepEqual((await ed.get('/api/plus/chats')).body.chats, [], 'an empty chat is not in the history');
+  assert.equal((await ed.post('/api/plus/new', {})).body.room_id, first, 'an empty chat is reused, not piled up');
+  await ed.post('/api/plus', { chat: first, model: 'claude-sonnet-5-5' });
+  await ed.post('/api/plus/say', { chat: first, text: 'Plan a trip to Lisbon for two' });
+  assert.ok(await waitFor(() => n === 1));
+  const second = (await ed.post('/api/plus/new', {})).body;
+  assert.notEqual(second.room_id, first); assert.equal(second.model, 'claude-sonnet-5-5', 'a new chat keeps the model they were using');
+  await ed.post('/api/plus/say', { chat: second.room_id, text: 'Recipe for banana bread' });
+  assert.ok(await waitFor(() => n === 2));
+  assert.equal((await ed.get('/api/plus')).body.room_id, second.room_id, 'with no chat named, the last one used opens');
+  let list = (await ed.get('/api/plus/chats')).body.chats;
+  assert.deepEqual(list.map((c) => c.title), ['Recipe for banana bread', 'Plan a trip to Lisbon for two']);
+  // Going back to the older chat and saying something moves it to the top.
+  assert.equal((await ed.get('/api/plus?chat=' + first)).body.room_id, first);
+  await new Promise((r) => setTimeout(r, 5));
+  await ed.post('/api/plus/say', { chat: first, text: 'Add a day in Sintra' });
+  assert.ok(await waitFor(() => n === 3));
+  list = (await ed.get('/api/plus/chats')).body.chats;
+  assert.equal(list[0].id, first); assert.equal(list[0].title, 'Plan a trip to Lisbon for two');
+  // A bot's chats are in the same history, marked with the bot.
+  const study = (await ed.get('/api/plus?bot=study')).body.room_id;
+  await ed.post('/api/plus/say', { chat: study, text: 'Quiz me on the planets' });
+  assert.ok(await waitFor(() => n === 4));
+  assert.equal((await ed.get('/api/plus/chats')).body.chats[0].bot.name, 'Study Bot');
+  assert.notEqual((await ed.post('/api/plus/new', { bot: 'study' })).body.room_id, study);
+  // Search looks inside the messages.
+  const found = (await ed.get('/api/plus/chats?q=sintra')).body.chats;
+  assert.equal(found.length, 1); assert.equal(found[0].id, first); assert.ok(/Sintra/.test(found[0].snippet));
+  assert.equal((await ed.get('/api/plus/chats?q=zebra')).body.chats.length, 0);
+  // Someone else cannot open or delete it; the owner can delete it.
+  const sam = await newPerson('ChatsSam'); app.db.run('UPDATE users SET beta_themes = 1 WHERE name = ?', 'ChatsSam');
+  assert.equal((await sam.get('/api/plus?chat=' + first)).body.error.code, 'no_chat');
+  const del = (who, id) => fetch(base + '/api/plus/chats/' + id, { method: 'DELETE', headers: { 'content-type': 'application/json', cookie: who.cookie() } }).then((r) => r.status);
+  assert.equal(await del(sam, first), 404);
+  assert.equal(await del(ed, first), 200);
+  assert.ok(!(await ed.get('/api/plus/chats')).body.chats.some((c) => c.id === first));
+  assert.equal((await ed.get('/api/plus?chat=' + first)).body.error.code, 'no_chat');
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
+test('App Store purchases: a signed record turns into Plus or Pro; forged, foreign and expired ones do not; one subscription, one account', async () => {
+  const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/iap-chain.json', import.meta.url), 'utf8'));
+  const crypto = await import('node:crypto');
+  const b64 = (x) => Buffer.from(x).toString('base64url');
+  const sign = (body, { x5c = fx.x5c, key = fx.leafKey } = {}) => {
+    const head = b64(JSON.stringify({ alg: 'ES256', x5c })), pay = b64(JSON.stringify(body));
+    return head + '.' + pay + '.' + crypto.sign('sha256', Buffer.from(head + '.' + pay), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  };
+  app.cfg.iapRoot = new crypto.X509Certificate(Buffer.from(fx.x5c[2], 'base64')).fingerprint256;
+  const week = Date.now() + 7 * 86_400_000;
+  const tx = (o = {}) => ({ bundleId: 'com.twobot2.app', productId: 'com.twobot2.app.plus.weekly', originalTransactionId: '1000', transactionId: '1000', expiresDate: week, environment: 'Sandbox', ...o });
+  const ed = await newPerson('IapEd');
+  const me = async (p = ed) => (await p.get('/api/me')).body.user;
+  assert.equal((await me()).plus_preview, false); assert.equal((await me()).app_plan, 'free');
+  // Not Apple's: a made-up record, one signed by another key, another app's, an unknown product, an Xcode test record.
+  const other = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  for (const bad of ['abc.def.ghi', sign(tx(), { key: other }), sign(tx({ bundleId: 'com.someone.else' })), sign(tx({ productId: 'com.twobot2.app.gold' })),
+    b64('{"alg":"ES256","x5c":[]}') + '.' + b64(JSON.stringify(tx({ environment: 'Xcode' }))) + '.sig']) {
+    const r = await ed.post('/api/iap/apple', { transactions: [bad] });
+    assert.equal(r.body.app_plan, 'free', 'refused: ' + bad.slice(0, 20)); assert.equal(r.body.checked, 0);
+  }
+  app.cfg.iapRoot = 'AA'.repeat(32);
+  assert.equal((await ed.post('/api/iap/apple', { transactions: [sign(tx())] })).body.app_plan, 'free', 'a chain that does not end at the known root is refused');
+  app.cfg.iapRoot = new crypto.X509Certificate(Buffer.from(fx.x5c[2], 'base64')).fingerprint256;
+  // A real one: Plus, and the Plus chat opens for an account that is not a testing account.
+  let r = await ed.post('/api/iap/apple', { transactions: [sign(tx())] });
+  assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.app_plan, 'plus'); assert.equal(r.body.plus, true);
+  assert.equal((await me()).plus_preview, true); assert.equal((await me()).plan, 'plus');
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: '', google: '', xai: '' }; app.cfg.plusVerify = false;
+  assert.equal((await ed.get('/api/plus')).status, 200);
+  // A renewal extends it; Pro replaces Plus; a refund takes it away.
+  r = await ed.post('/api/iap/apple', { transactions: [sign(tx({ transactionId: '1001', expiresDate: week + 7 * 86_400_000 }))] });
+  assert.equal(app.db.get("SELECT expires FROM iap_subs WHERE original_tx = '1000'").expires, week + 7 * 86_400_000);
+  r = await ed.post('/api/iap/apple', { transactions: [sign(tx({ productId: 'com.twobot2.app.pro.weekly', originalTransactionId: '2000', transactionId: '2000' }))] });
+  assert.equal(r.body.plan, 'pro');
+  r = await ed.post('/api/iap/apple', { transactions: [sign(tx({ productId: 'com.twobot2.app.pro.weekly', originalTransactionId: '2000', transactionId: '2000', revocationDate: Date.now() }))] });
+  assert.equal(r.body.plan, 'plus', 'a refunded Pro falls back to the Plus that is still running');
+  // The same subscription cannot unlock a second account.
+  const sam = await newPerson('IapSam');
+  r = await sam.post('/api/iap/apple', { transactions: [sign(tx())] });
+  assert.equal(r.body.error.code, 'iap_taken'); assert.equal((await me(sam)).plus_preview, false);
+  // An expired one counts for nothing; testing accounts may use Xcode's own test store.
+  r = await sam.post('/api/iap/apple', { transactions: [sign(tx({ originalTransactionId: '3000', transactionId: '3000', expiresDate: Date.now() - 86_400_000 }))] });
+  assert.equal(r.body.app_plan, 'free');
+  const xcode = b64('{"alg":"ES256","x5c":[]}') + '.' + b64(JSON.stringify(tx({ originalTransactionId: '4000', transactionId: '4000', environment: 'Xcode' }))) + '.sig';
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', (await me(sam)).id);
+  assert.equal((await sam.post('/api/iap/apple', { transactions: [xcode] })).body.app_plan, 'plus');
+  app.db.run('UPDATE iap_subs SET expires = ? WHERE user_id = ?', Date.now() - 86_400_000, (await me()).id);
+  assert.equal((await me()).plus_preview, false, 'when it runs out, Plus closes');
+  assert.equal((await ed.get('/api/plus')).body.error.code, 'plus_only');
+  app.cfg.iapRoot = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('API AIs in a room: a free hello on joining; an unnamed message gets one answer (taking turns); "everyone" gets all', async () => {
   const ed = await newPerson('TurnsEd');
   const me = (await ed.get('/api/me')).body.user;

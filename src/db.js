@@ -180,6 +180,9 @@ export function openDb(dataDir) {
   addCol('api_keys', 'supplied', 'INTEGER');
   // Plus: a private one-AI chat on 2Bot2's keys. The chat is a room the person never sees as a room; plus_bot names a ready-made bot.
   addCol('rooms', 'plus', 'INTEGER');
+  // App Store subscriptions bought in the iPhone app: one row per subscription, tied to the account that bought it.
+  db.exec(`CREATE TABLE IF NOT EXISTS iap_subs (original_tx TEXT PRIMARY KEY, user_id TEXT NOT NULL, product TEXT NOT NULL, plan TEXT NOT NULL, expires INTEGER NOT NULL, revoked INTEGER, env TEXT, updated INTEGER NOT NULL);
+           CREATE INDEX IF NOT EXISTS iap_subs_user ON iap_subs (user_id);`);
   // Plus: bots a person built for themselves, and a count of the pictures, clips, searches and voice notes they used.
   db.exec(`CREATE TABLE IF NOT EXISTS plus_bots (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, purpose TEXT NOT NULL, tone TEXT, rules TEXT, hello TEXT, starters TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS plus_bots_user ON plus_bots (user_id);

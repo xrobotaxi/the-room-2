@@ -142,6 +142,10 @@ export function createApp(options = {}) {
       meta: String(options.proKeys?.meta ?? process.env.PRO_META_KEY ?? '').trim(),
       perplexity: String(options.proKeys?.perplexity ?? process.env.PRO_PERPLEXITY_KEY ?? '').trim(),
     },
+    // App Store subscriptions: the app's bundle id, which product is which plan, and Apple's root certificate fingerprint.
+    iapBundle: options.iapBundle ?? (process.env.IAP_BUNDLE_ID || 'com.twobot2.app'),
+    iapProducts: options.iapProducts ?? { 'com.twobot2.app.plus.weekly': 'plus', 'com.twobot2.app.plus.yearly': 'plus', 'com.twobot2.app.pro.weekly': 'pro', 'com.twobot2.app.pro.yearly': 'pro' },
+    iapRoot: options.iapRoot ?? (process.env.APPLE_ROOT_SHA256 || null),
     // Plus checks each company's own model list (at most every 6 hours) and hides any listed model it does not offer.
     plusVerify: options.plusVerify ?? true,
     // The fast models included in Pro (change with PRO_MODEL_* when vendors rename them).

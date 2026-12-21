@@ -19,6 +19,7 @@ import { createAnalytics } from './analytics.js';
 import { createMemory, MemoryError, MEMORY_NOTE } from './memory.js';
 import { createSchedules, ScheduleError } from './schedules.js';
 import { createReader, ReadError } from './webread.js';
+import { readTransaction, IapError, APPLE_ROOT_G3 } from './iap.js';
 import { API_VENDORS, MODEL_RE, KEY_RE, TOOLS_NOTE, redact, systemPrompt, buildMessages, chatRequest, parseChat, errorNote, bodyError, keyRejected, manusRun,
   withImages, searchRequest, parseSearch, imageRequest, parseImage, transcribeRequest, parseTranscript, videoStart, parseVideoStart, parseVideoPoll } from './apiai.js';
 
@@ -282,7 +283,38 @@ export function createCore({ db, box, cfg }) {
     if (!u) return 'free';
     const paid = ['active', 'trialing', 'past_due'].includes(u.sub_status) && (u.plan === 'plus' || u.plan === 'pro') ? u.plan : 'free';
     const comp = u.plan_comp === 'plus' || u.plan_comp === 'pro' ? u.plan_comp : 'free';
-    return RANK[comp] > RANK[paid] ? comp : paid;
+    const web = RANK[comp] > RANK[paid] ? comp : paid;
+    const app = iapPlan(userId); // bought in the iPhone app
+    return RANK[app] > RANK[web] ? app : web;
+  }
+  // ---------- App Store subscriptions (bought in the iPhone app) ----------
+  const IAP_SLACK = 6 * 3_600_000; // a renewal can land a little after the old period ends
+  function iapPlan(userId) {
+    let best = 'free';
+    for (const r of db.all('SELECT plan FROM iap_subs WHERE user_id = ? AND revoked IS NULL AND expires > ?', userId, now() - IAP_SLACK)) if (RANK[r.plan] > RANK[best]) best = r.plan;
+    return best;
+  }
+  // The app sends the signed records it holds (after a purchase, on Restore, and each time it opens). Each is checked and
+  // saved; the account's plan follows from whatever is still running. A subscription belongs to the first account that claims it.
+  function iapSync(user, { transactions } = {}) {
+    const list = (Array.isArray(transactions) ? transactions : []).slice(0, 20);
+    let taken = false, seen = 0;
+    for (const jws of list) {
+      let t;
+      try { t = readTransaction(jws, { rootSha256: cfg.iapRoot || APPLE_ROOT_G3, now: now(), trustXcode: betaOn(user) }); }
+      catch (e) { if (e instanceof IapError) continue; throw e; }
+      const plan = cfg.iapProducts[t.productId];
+      if (!plan || t.bundleId !== cfg.iapBundle || !t.originalTransactionId || !t.expires) continue;
+      seen++;
+      const had = db.get('SELECT user_id FROM iap_subs WHERE original_tx = ?', t.originalTransactionId);
+      if (had && had.user_id !== user.id) { taken = true; continue; }
+      db.run(`INSERT INTO iap_subs (original_tx, user_id, product, plan, expires, revoked, env, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(original_tx) DO UPDATE SET product = excluded.product, plan = excluded.plan, expires = MAX(iap_subs.expires, excluded.expires), revoked = excluded.revoked, env = excluded.env, updated = excluded.updated`,
+        t.originalTransactionId, user.id, t.productId, plan, t.expires, t.revoked ? now() : null, t.environment, now());
+    }
+    if (taken && iapPlan(user.id) === 'free') throw new AppError(409, 'iap_taken', 'That subscription is already linked to another 2Bot2 account. Sign in to that account, or contact support.');
+    notifyUser(user.id);
+    return { plan: planOf(user.id), app_plan: iapPlan(user.id), checked: seen, plus: plusOk(user.id) };
   }
 
   // ---------- owner-only Accounts page ----------
@@ -2040,7 +2072,8 @@ export function createCore({ db, box, cfg }) {
   // ---------- Plus: one AI at a time on 2Bot2's keys, picked from a list (testing accounts first) ----------
   // A Plus chat is a private room with exactly one of the site's AIs in it. The person never sees it as a room: the app shows
   // a text box and a model list. A ready-made bot is the same thing with its own chat and a short script for the AI.
-  const plusOk = (userId) => betaOn(publicUser(userId));
+  // Who gets the Plus chat: testing accounts, and anyone with a running App Store subscription (Plus or Pro).
+  const plusOk = (userId) => betaOn(publicUser(userId)) || iapPlan(userId) !== 'free';
   const suppliedOk = (userId) => planOf(userId) === 'pro' || plusOk(userId);
   const isPlusRoom = (roomId) => Boolean(db.get('SELECT plus FROM rooms WHERE id = ?', roomId)?.plus);
   // Every company Plus can offer, in list order. A company appears once the site has its key (PRO_*_KEY in Render).
@@ -2197,18 +2230,72 @@ export function createCore({ db, box, cfg }) {
     if (cfg.proKeys?.openai) can.push('When the answer depends on current facts you cannot know (news, prices, scores, weather, anything recent), reply with only this line: SEARCH: then the search words. You will get the results and then write the answer.');
     return can.length ? ' You can also do these things here. ' + can.join(' ') + ' Use one of these lines only when it is needed, never more than one in a reply, and never say you cannot make pictures or videos or look things up.' : '';
   };
-  function plusRoomFor(user, botId) {
+  // A person can have many chats (with the plain assistant or with a bot). Each is its own private room. A chat is picked
+  // by its id; with none given, it is the one they used last. An empty chat is reused instead of piling up.
+  const lastSaid = '(SELECT MAX(m.created) FROM messages m WHERE m.room_id = r.id)';
+  function plusNewRoom(user, bot) {
+    requireVerified(user);
+    const id = rid('r_', 8);
+    db.run('INSERT INTO rooms (id, owner_id, name, created, plus, plus_bot) VALUES (?, ?, ?, ?, 1, ?)', id, user.id, bot ? bot.name : 'Chat', now(), bot ? bot.id : null);
+    db.run('INSERT INTO room_members VALUES (?, ?, ?, ?)', id, user.id, 'owner', now());
+    return { id, plus_model: null, plus_bot: bot ? bot.id : null };
+  }
+  function plusRoomFor(user, botId, chatId) {
+    if (chatId) {
+      const r = db.get('SELECT id, plus_model, plus_bot FROM rooms WHERE id = ? AND owner_id = ? AND plus = 1', String(chatId), user.id);
+      if (!r) throw new AppError(404, 'no_chat', 'That chat does not exist any more.');
+      return { room: r, bot: r.plus_bot ? plusBot(r.plus_bot, user.id) : null };
+    }
     const bot = botId ? plusBot(String(botId), user.id) : null;
     if (botId && !bot) throw new AppError(404, 'no_bot', 'That bot does not exist.');
-    let r = db.get("SELECT id, plus_model FROM rooms WHERE owner_id = ? AND plus = 1 AND COALESCE(plus_bot, '') = ?", user.id, bot ? bot.id : '');
-    if (!r) {
-      requireVerified(user);
-      const id = rid('r_', 8);
-      db.run('INSERT INTO rooms (id, owner_id, name, created, plus, plus_bot) VALUES (?, ?, ?, ?, 1, ?)', id, user.id, bot ? bot.name : 'Chat', now(), bot ? bot.id : null);
-      db.run('INSERT INTO room_members VALUES (?, ?, ?, ?)', id, user.id, 'owner', now());
-      r = { id, plus_model: null };
+    const r = db.get(`SELECT r.id, r.plus_model, r.plus_bot FROM rooms r WHERE r.owner_id = ? AND r.plus = 1 AND COALESCE(r.plus_bot, '') = ?
+      ORDER BY COALESCE(${lastSaid}, r.created) DESC LIMIT 1`, user.id, bot ? bot.id : '');
+    return { room: r || plusNewRoom(user, bot), bot };
+  }
+  const chatEmpty = (roomId) => !db.get("SELECT 1 FROM messages WHERE room_id = ? AND sender_kind = 'human' LIMIT 1", roomId);
+  // Start a fresh chat. If the newest one is still empty, that one is handed back.
+  async function plusNewChat(user, { bot } = {}) {
+    if (!plusOk(user.id)) throw new AppError(403, 'plus_only', 'Plus is being tried on testing accounts first.');
+    const b = bot ? plusBot(String(bot), user.id) : null;
+    if (bot && !b) throw new AppError(404, 'no_bot', 'That bot does not exist.');
+    const last = db.get(`SELECT r.id, r.plus_model FROM rooms r WHERE r.owner_id = ? AND r.plus = 1 AND COALESCE(r.plus_bot, '') = ? ORDER BY r.created DESC LIMIT 1`, user.id, b ? b.id : '');
+    let id = last && chatEmpty(last.id) ? last.id : null;
+    if (!id) {
+      if (db.get('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ? AND plus = 1', user.id).n >= 500) throw new AppError(400, 'chat_limit', 'You have 500 chats. Delete some in Chat history to start new ones.');
+      const r = plusNewRoom(user, b);
+      if (last?.plus_model) db.run('UPDATE rooms SET plus_model = ? WHERE id = ?', last.plus_model, r.id); // keep the model they were using
+      id = r.id;
     }
-    return { room: r, bot };
+    return plusOpen(user, { chat: id });
+  }
+  // Chat history: every chat with something in it, newest first, named by its first message. With q, only chats that mention it.
+  function plusChats(user, { q } = {}) {
+    if (!plusOk(user.id)) throw new AppError(403, 'plus_only', 'Plus is being tried on testing accounts first.');
+    const term = clean(q, 80).toLowerCase();
+    const rows = db.all(`SELECT r.id, r.plus_bot, ${lastSaid} AS at,
+        (SELECT m.body FROM messages m WHERE m.room_id = r.id AND m.sender_kind = 'human' ORDER BY m.id LIMIT 1) AS first
+      FROM rooms r WHERE r.owner_id = ? AND r.plus = 1 ORDER BY at DESC LIMIT 500`, user.id).filter((r) => r.first);
+    const out = [];
+    for (const r of rows) {
+      let snippet = '';
+      if (term) {
+        const hit = db.get("SELECT body FROM messages WHERE room_id = ? AND sender_kind != 'system' AND lower(body) LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 1", r.id, '%' + term.replace(/[\\%_]/g, (c) => '\\' + c) + '%');
+        if (!hit) continue;
+        const i = hit.body.toLowerCase().indexOf(term), from = Math.max(0, i - 40);
+        snippet = (from ? '…' : '') + hit.body.slice(from, from + 140).replace(/\s+/g, ' ');
+      }
+      const b = r.plus_bot ? plusBot(r.plus_bot, user.id) : null;
+      out.push({ id: r.id, title: String(r.first).replace(/^Create an? (image|video): /, '').replace(/\s+/g, ' ').slice(0, 80), bot: b ? { id: b.id, name: b.name } : null,
+        at: new Date(r.at).toISOString(), ...(snippet ? { snippet } : {}) });
+      if (out.length >= 200) break;
+    }
+    return { chats: out };
+  }
+  function plusChatDelete(user, id) {
+    const r = db.get('SELECT id FROM rooms WHERE id = ? AND owner_id = ? AND plus = 1', String(id), user.id);
+    if (!r) throw new AppError(404, 'no_chat', 'That chat does not exist any more.');
+    eraseRoom(r.id);
+    return { ok: true };
   }
   // One connection per model in the list, made the first time the person picks it. It runs on the site's key, like a Pro AI.
   // One hidden assistant per company per person, on the site's key. It is not in their assistants list and does not count
@@ -2236,13 +2323,13 @@ export function createCore({ db, box, cfg }) {
     return m && m.vendor === vendor ? m.model : null;
   };
   // Opens the person's Plus chat (or a bot's chat) with one model in it, switching models when asked. Safe to call again and again.
-  async function plusOpen(user, { bot, model } = {}) {
+  async function plusOpen(user, { bot, model, chat } = {}) {
     if (!plusOk(user.id)) throw new AppError(403, 'plus_only', 'Plus is being tried on testing accounts first.');
     if (proAisOff(user.id)) throw PRO_AIS_OFF();
     await plusCheckModels();
     const cat = plusCatalog();
     if (!cat.length) throw new AppError(409, 'not_ready', 'No AI models are set up for Plus on this site yet.');
-    const { room, bot: b } = plusRoomFor(user, bot);
+    const { room, bot: b } = plusRoomFor(user, bot, chat);
     if (model !== undefined && model !== null && !cat.some((m) => m.id === model)) throw new AppError(400, 'bad_model', 'That model is not in the list.');
     const want = cat.find((m) => m.id === model) || plusPick(cat, room.plus_model);
     const conn = plusConn(user, want);
@@ -2275,16 +2362,16 @@ export function createCore({ db, box, cfg }) {
     if (mediaUsed(user.id, kind) >= cfg.plusDaily[kind]) throw new AppError(429, 'plus_daily', `You have used today's ${cfg.plusDaily[kind]} ${{ image: 'images', video: 'videos', search: 'web searches', voice: 'voice notes' }[kind]}. They come back tomorrow.`);
   }
   // The chat's room and the AI sitting in it.
-  async function plusSeat(user, bot) {
-    const o = await plusOpen(user, { bot });
+  async function plusSeat(user, bot, chat) {
+    const o = await plusOpen(user, { bot, chat });
     const conn = db.get(`SELECT c.* FROM presence p JOIN connections c ON c.id = p.connection_id WHERE p.room_id = ? AND p.left_at IS NULL ORDER BY p.rowid DESC`, o.room_id);
     if (!conn) throw new AppError(409, 'not_ready', 'The chat is still opening. Try again in a moment.');
     return { roomId: o.room_id, conn };
   }
   const plusFlags = new Map(); // room id -> { search, at }: set by the app for the next message only
   // A message from the Plus chat. With search on, the AI is handed fresh web results for this one message.
-  async function plusSay(user, { bot, text, search, sharpen, client_msg_id } = {}) {
-    const { roomId } = await plusSeat(user, bot);
+  async function plusSay(user, { bot, chat, text, search, sharpen, client_msg_id } = {}) {
+    const { roomId } = await plusSeat(user, bot, chat);
     if (search) { plusAllow(user, 'search'); plusFlags.set(roomId, { search: true, at: now() }); }
     return postAsHuman(user, roomId, { text, client_msg_id, sharpen });
   }
@@ -2343,11 +2430,11 @@ export function createCore({ db, box, cfg }) {
   }
 
   // Make a picture from words. The request goes into the chat as the person's message, and the picture comes back as the AI's.
-  async function plusImage(user, { bot, prompt } = {}) {
+  async function plusImage(user, { bot, chat, prompt } = {}) {
     plusAllow(user, 'image');
     prompt = clean(prompt, 2000);
     if (prompt.length < 3) throw new AppError(400, 'empty_prompt', 'Say what the image should show.');
-    const { roomId, conn } = await plusSeat(user, bot);
+    const { roomId, conn } = await plusSeat(user, bot, chat);
     addMessage({ roomId, kind: 'human', senderId: user.id, senderName: user.name, body: 'Create an image: ' + prompt, toIds: ['-'] });
     runImage(user.id, conn, roomId, prompt);
     return { ok: true, room_id: roomId };
@@ -2376,11 +2463,11 @@ export function createCore({ db, box, cfg }) {
   }
 
   // Make a short clip from words. It takes a few minutes, so the chat is told first and the clip is posted when it is ready.
-  async function plusVideo(user, { bot, prompt } = {}) {
+  async function plusVideo(user, { bot, chat, prompt } = {}) {
     plusAllow(user, 'video');
     prompt = clean(prompt, 2000);
     if (prompt.length < 3) throw new AppError(400, 'empty_prompt', 'Say what the video should show.');
-    const { roomId, conn } = await plusSeat(user, bot);
+    const { roomId, conn } = await plusSeat(user, bot, chat);
     addMessage({ roomId, kind: 'human', senderId: user.id, senderName: user.name, body: 'Create a video: ' + prompt, toIds: ['-'] });
     runVideo(user.id, conn, roomId, prompt);
     return { ok: true, room_id: roomId };
@@ -3942,7 +4029,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, plusOpen, plusOk, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, iapSync, iapPlan, plusOpen, plusOk, plusNewChat, plusChats, plusChatDelete, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,
