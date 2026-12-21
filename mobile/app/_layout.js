@@ -6,7 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { Session } from '../lib/session';
 import { registerForPush } from '../lib/push';
 import { get, loadCookie } from '../lib/api';
-import { C, loadTheme, saveTheme, PRO_THEMES } from '../lib/theme';
+import { C, loadTheme, saveTheme } from '../lib/theme';
 import { CallProvider } from '../components/CallHost';
 import UpdateNotice from '../components/UpdateNotice';
 
@@ -25,7 +25,7 @@ export default function Root() {
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
   }, []);
-  useEffect(() => { if (user && user.plan !== 'pro' && PRO_THEMES.includes(theme)) setTheme('standard'); }, [user, theme]);
+  // Every theme is open to everyone in the app, so nobody is switched back to Standard.
   useEffect(() => {
     if (user === undefined || !theme) return;
     const inAuth = seg[0] === '(auth)';

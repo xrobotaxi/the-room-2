@@ -15,13 +15,14 @@ import { C } from '../../lib/theme';
 import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
+import { SideMenu } from '../../components/SideMenu';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 // The three first-run tips, in order. `at` says which control each one points to.
 const TIPS = [
   { at: 'model', title: 'Pick a model', text: 'One is already picked for you. Tap the model button any time to switch to another.' },
-  { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them.' },
+  { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them, along with themes and your account.' },
   { at: 'sharp', title: 'Sharpen my idea', text: 'Turn on Sharpen my idea and the AI asks you a few questions first, so the answer fits what you want.' },
   { at: 'add', title: 'Add, create, search, speak', text: 'Just ask for an image or a short video and it gets made, or use the Create image and Create video buttons. Tap + to send a photo or a file.' },
 ];
@@ -48,7 +49,7 @@ export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
-  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false);
+  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [menu, setMenu] = useState(false);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
@@ -180,7 +181,7 @@ export default function Plus() {
       <View style={{ paddingTop: pad.top + 4, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         {botId
           ? <IconButton icon="back" label="Back to bots" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/bots'))} />
-          : <View style={[{ borderRadius: 24 }, ring('menu')]}><IconButton icon="menu" label="Bots and settings" round onPress={() => router.push('/bots')} /></View>}
+          : <View style={[{ borderRadius: 24 }, ring('menu')]}><IconButton icon="menu" label="Menu" round onPress={() => setMenu(true)} /></View>}
         <View style={{ alignItems: 'center' }}>
           <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{st?.bot?.name || '2Bot2'}</Text>
           {model ? <Text numberOfLines={1} style={{ color: C.mute, fontSize: 12 }}>{st?.bot ? 'Bot · ' : ''}{model.name}</Text> : null}
@@ -331,6 +332,7 @@ export default function Plus() {
           <Button title="Not now" kind="plain" onPress={() => setProOpen(false)} style={{ borderColor: 'transparent', minHeight: 44 }} />
         </ScrollView>
       </Sheet>
+      <SideMenu open={menu} onClose={() => setMenu(false)} onPro={() => setProOpen(true)} />
       {consent.sheet}
     </KeyboardAvoidingView>
   );

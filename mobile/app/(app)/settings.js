@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, signOut, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { C, THEMES, PRO_THEMES } from '../../lib/theme';
+import { C, THEMES } from '../../lib/theme';
 import { Avatar, IconButton, Button, Glow, Label } from '../../components/ui';
 import { setMode, setWelcome } from '../../lib/plus';
 
@@ -113,7 +113,7 @@ export default function Settings() {
     else if (user?.has_apple !== false) choices.push({ text: 'Confirm with Apple', style: 'destructive', onPress: appleDelete });
     Alert.alert('Delete your account?', 'Your rooms, messages and connected AIs are removed. This cannot be undone.', choices);
   };
-  const pick = (k) => { if (PRO_THEMES.includes(k) && !pro) return Alert.alert('Themes come with Pro', 'You can change your plan on 2bot2.com.'); setTheme(k); };
+  const pick = (k) => setTheme(k); // every theme is open to everyone in the app
   const card = { borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 16 };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -128,9 +128,9 @@ export default function Settings() {
           <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={{ color: C.text, fontSize: 16, fontWeight: '600' }}>{user?.name}</Text><Text numberOfLines={1} style={{ color: C.mute, fontSize: 13 }}>{user?.email}</Text></View>
           <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.7, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 9, overflow: 'hidden', backgroundColor: pro ? C.blue : C.line, color: '#fff' }}>{PLAN[user?.plan] || 'FREE'}</Text>
         </View>
-        <Label>{pro ? 'Look' : 'Look · themes come with Pro'}</Label>
+        <Label>Look</Label>
         <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 10 }}>
-          {Object.entries(THEMES).map(([k, t]) => { const on = theme === k; const locked = PRO_THEMES.includes(k) && !pro; return (
+          {Object.entries(THEMES).map(([k, t]) => { const on = theme === k; const locked = false; return (
             <Pressable key={k} onPress={() => pick(k)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${t.label}${locked ? ', needs Pro' : ''}`}
               style={{ flex: 1, minHeight: 108, borderRadius: 14, padding: 10, gap: 6, backgroundColor: t.bg, borderWidth: 2, borderColor: on ? t.accent : t.line, opacity: locked ? 0.6 : 1 }}>
               <View style={{ height: 8, borderRadius: 4, width: '70%', backgroundColor: t.card }} /><View style={{ height: 8, borderRadius: 4, width: '90%', backgroundColor: t.line }} /><View style={{ height: 8, borderRadius: 4, width: '50%', backgroundColor: t.accent }} />
