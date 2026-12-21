@@ -8,7 +8,7 @@ import { C, THEMES } from '../lib/theme';
 import { SITE, signOut } from '../lib/api';
 import { useSession } from '../lib/session';
 import { setMode, setWelcome } from '../lib/plus';
-import { Avatar, Icon } from './ui';
+import { Avatar, Icon, IconButton } from './ui';
 
 const PLAN = { free: 'FREE', plus: 'PLUS', pro: 'PRO' };
 
@@ -30,7 +30,7 @@ const Group = ({ title, children }) => (
 export function SideMenu({ open, onClose, onPro }) {
   const router = useRouter(); const pad = useSafeAreaInsets();
   const { user, setUser, theme, setTheme } = useSession();
-  const width = Math.min(360, Dimensions.get('window').width * 0.86);
+  const width = Dimensions.get('window').width; // the whole screen
   const x = useRef(new Animated.Value(-width)).current;
   const [shown, setShown] = useState(open);
   useEffect(() => {
@@ -45,8 +45,13 @@ export function SideMenu({ open, onClose, onPro }) {
     <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', opacity: dim }} />
       <Pressable onPress={onClose} accessibilityLabel="Close the menu" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-      <Animated.View accessibilityViewIsModal style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width, transform: [{ translateX: x }], backgroundColor: C.bg, borderRightWidth: 1, borderRightColor: C.line }}>
-        <ScrollView contentContainerStyle={{ paddingTop: pad.top + 12, paddingBottom: pad.bottom + 20, paddingHorizontal: 14, gap: 16 }}>
+      <Animated.View accessibilityViewIsModal style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width, transform: [{ translateX: x }], backgroundColor: C.bg, }}>
+        <ScrollView contentContainerStyle={{ paddingTop: pad.top + 4, paddingBottom: pad.bottom + 20, paddingHorizontal: 14, gap: 16 }}>
+          {/* Back, in the same spot as the menu button, so it closes where it opened. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -8 }}>
+            <IconButton icon="back" label="Back to the chat" round onPress={onClose} />
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>Menu</Text>
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 }}>
             <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={44} />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -54,7 +59,6 @@ export function SideMenu({ open, onClose, onPro }) {
               <Text numberOfLines={1} style={{ color: C.mute, fontSize: 13 }}>{user?.email}</Text>
             </View>
             <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.7, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 8, overflow: 'hidden', backgroundColor: pro ? C.blue : C.line, color: '#fff' }}>{PLAN[user?.plan] || 'FREE'}</Text>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the menu" hitSlop={10} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={20} color={C.mute} /></Pressable>
           </View>
 
           <Group>
