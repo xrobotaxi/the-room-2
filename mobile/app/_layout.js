@@ -20,7 +20,12 @@ export default function Root() {
   // Signed in: register this phone for notifications. Tapping an alert opens that room.
   useEffect(() => { if (user) registerForPush(); }, [user?.id]);
   useEffect(() => {
-    const open = (r) => { const id = r?.notification?.request?.content?.data?.room; if (id) router.push(`/room/${id}`); };
+    // A Plus chat's notification opens the Plus chat (or that bot's chat); any other opens its room.
+    const open = (r) => {
+      const d = r?.notification?.request?.content?.data || {};
+      if (d.plus) return router.push(d.bot ? { pathname: '/plus', params: { bot: String(d.bot) } } : '/plus');
+      if (d.room) router.push(`/room/${d.room}`);
+    };
     Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
