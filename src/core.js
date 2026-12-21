@@ -2383,6 +2383,7 @@ export function createCore({ db, box, cfg }) {
     return { ok: true, room_id: roomId };
   }
   // The clip job itself. Used by the button and by the AI.
+  const VIDEO_MODELS = ['grok-imagine-video-1.5-lite', 'grok-imagine-video-1.5', 'grok-imagine-video'];
   function runVideo(userId, conn, roomId, prompt) {
     const at = now();
     db.run('INSERT INTO plus_media (user_id, kind, at) VALUES (?, ?, ?)', userId, 'video', at);
@@ -2394,9 +2395,15 @@ export function createCore({ db, box, cfg }) {
     background((async () => {
       let res = null;
       try {
-        const rq = videoStart(cfg.plusVideoBase, key, cfg.plusVideoModel, prompt, { seconds: cfg.plusVideoSeconds });
-        res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
-        const id = res.status >= 200 && res.status < 300 ? parseVideoStart(res.text) : null;
+        // An account may not have every video model. Try the chosen one, then the others, and remember the one that works.
+        let id = null;
+        for (const model of [...new Set([cfg.plusVideoModel, ...VIDEO_MODELS])]) {
+          const rq = videoStart(cfg.plusVideoBase, key, model, prompt, { seconds: cfg.plusVideoSeconds });
+          res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
+          id = res.status >= 200 && res.status < 300 ? parseVideoStart(res.text) : null;
+          if (id) { cfg.plusVideoModel = model; break; }
+          if (!(res.status === 404 || (res.status === 400 && /model/i.test(res.text)))) break; // any other refusal is not about the model
+        }
         if (!id) return fail(res);
         sayAs(conn, roomId, `Making your ${cfg.plusVideoSeconds}-second video. This usually takes a few minutes. You can keep chatting, and it will show up here when it is ready.`);
         const until = now() + 8 * 60_000;
