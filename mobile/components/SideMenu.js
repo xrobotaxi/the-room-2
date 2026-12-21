@@ -1,13 +1,13 @@
 // The Plus chat's menu. It slides in from the left, under the menu button: your account, the chat and bots, Pro,
-// the themes (open to everyone), the links from Settings, and Sign out.
+// the themes (open to everyone) and one row into Settings. Account items (plan, privacy, help, sign out) live in Settings only.
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Modal, Animated, Easing, Dimensions, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, THEMES } from '../lib/theme';
-import { SITE, signOut } from '../lib/api';
+import { SITE } from '../lib/api';
 import { useSession } from '../lib/session';
-import { setMode, setWelcome } from '../lib/plus';
+import { setMode } from '../lib/plus';
 import { Avatar, Icon, IconButton } from './ui';
 
 const PLAN = { free: 'FREE', plus: 'PLUS', pro: 'PRO' };
@@ -32,7 +32,7 @@ const Group = ({ title, children }) => (
 
 export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
   const router = useRouter(); const pad = useSafeAreaInsets();
-  const { user, setUser, theme, setTheme } = useSession();
+  const { user, theme, setTheme } = useSession();
   const width = Dimensions.get('window').width; // the whole screen
   const x = useRef(new Animated.Value(open ? 0 : -width)).current; // already open after a theme change: no slide
   const [shown, setShown] = useState(open);
@@ -43,7 +43,6 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
   const dim = x.interpolate({ inputRange: [-width, 0], outputRange: [0, 0.55] });
   const go = (fn) => () => { onClose(); setTimeout(fn, 220); };
   const pro = user?.plan === 'pro';
-  const out = async () => { await signOut(); setUser(null); router.replace('/sign-in'); };
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', opacity: dim }} />
@@ -66,8 +65,7 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
 
           {mode === 'pro' ? (
             <Group>
-              <Item first icon="people" title="Rooms" onPress={onClose} />
-              <Item icon="plus" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
+              <Item first icon="plus" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
             </Group>
           ) : <>
             <Group>
@@ -95,27 +93,9 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
             </View>
           </View>
 
-          <Group title="Account">
-            <Item first icon="gear" title="Settings" hint="Privacy, blocked people" onPress={go(() => router.push('/settings'))} />
-            <Item icon="globe" title="Manage your plan" hint="2bot2.com" onPress={go(() => Linking.openURL(SITE + '/pricing'))} />
-            {mode === 'pro' ? null : <Item icon="bolt" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />}
-            <Item icon="mail" title="Contact support" onPress={go(() => Linking.openURL('mailto:support@2bot2.com'))} />
-            <Item icon="book" title="Privacy policy" onPress={go(() => Linking.openURL(SITE + '/privacy'))} />
-            <Item icon="pen" title="Terms" onPress={go(() => Linking.openURL(SITE + '/terms'))} />
-            <Item icon="trash" title="Delete my account" hint="In Settings" onPress={go(() => router.push('/settings'))} />
+          <Group>
+            <Item first icon="gear" title="Settings" hint="Plan, privacy, help" onPress={go(() => router.push('/settings'))} />
           </Group>
-
-          {user?.plus_preview ? (
-            <Group title="Test build">
-              {mode === 'pro'
-                ? <Item first title="Open the Plus view" onPress={go(async () => { await setMode('plus'); router.replace('/plus'); })} />
-                : <Item first title="Open the Pro view" onPress={go(async () => { await setMode('pro'); router.replace('/'); })} />}
-              <Item title="Show the welcome again" onPress={go(async () => { await setWelcome(false); router.replace('/welcome'); })} />
-            </Group>) : null}
-
-          <Pressable onPress={go(out)} accessibilityRole="button" style={{ minHeight: 50, borderRadius: 16, borderWidth: 1, borderColor: C.danger, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: C.danger, fontSize: 16, fontWeight: '600' }}>Sign out</Text>
-          </Pressable>
         </ScrollView>
       </Animated.View>
     </Modal>);

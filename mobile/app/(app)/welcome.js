@@ -2,7 +2,7 @@
 // and the plan screen. Nothing is charged in a test build: the plan screen says so, and its button goes straight on.
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Linking, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../../lib/theme';
 import { SITE, get } from '../../lib/api';
@@ -50,7 +50,8 @@ function PathCard({ title, tag, line, items, chips, more, on, onPress }) {
 
 export default function Welcome() {
   const router = useRouter(); const pad = useSafeAreaInsets();
-  const [step, setStep] = useState(0); const [pick, setPick] = useState('plus');
+  const { plans } = useLocalSearchParams(); // opened from Settings: straight to the plans, and Back returns there
+  const [step, setStep] = useState(plans ? 2 : 0); const [pick, setPick] = useState('plus');
   // The companies and models Plus has right now, so the screens list them all.
   const [cat, setCat] = useState(null);
   useEffect(() => { get('/plus/models').then(setCat).catch(() => setCat(null)); }, []);
@@ -116,7 +117,7 @@ export default function Welcome() {
   const live = Boolean(store[sku]);
   return (
     <View style={[frame, { gap: 13 }]}>
-      <Pressable onPress={() => setStep(1)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} style={{ width: 44, height: 44, marginLeft: -10, marginTop: -8, marginBottom: -10, alignItems: 'center', justifyContent: 'center' }}><Icon name="back" color={C.mute} /></Pressable>
+      <Pressable onPress={() => (plans && router.canGoBack() ? router.back() : setStep(1))} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} style={{ width: 44, height: 44, marginLeft: -10, marginTop: -8, marginBottom: -10, alignItems: 'center', justifyContent: 'center' }}><Icon name="back" color={C.mute} /></Pressable>
       <View style={{ alignItems: 'center', gap: 2 }}>
         <Text accessibilityRole="header" style={[H(), { fontSize: 31 }]}>{plus ? '2Bot2 Plus' : '2Bot2 Pro'}</Text>
         <Text style={{ color: C.mute, fontSize: 15 }}>{plus ? 'The top AI models in one place' : 'A team of AIs in one chat'}</Text>
