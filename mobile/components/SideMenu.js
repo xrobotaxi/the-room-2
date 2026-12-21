@@ -11,6 +11,9 @@ import { setMode, setWelcome } from '../lib/plus';
 import { Avatar, Icon, IconButton } from './ui';
 
 const PLAN = { free: 'FREE', plus: 'PLUS', pro: 'PRO' };
+// Changing the theme redraws the whole app, which would close the menu. This remembers to show it again, already open.
+let stayOpen = false;
+export const menuStaysOpen = () => { const v = stayOpen; stayOpen = false; return v; };
 
 function Item({ icon, title, hint, onPress, danger, first }) {
   return (
@@ -31,7 +34,7 @@ export function SideMenu({ open, onClose, onPro }) {
   const router = useRouter(); const pad = useSafeAreaInsets();
   const { user, setUser, theme, setTheme } = useSession();
   const width = Dimensions.get('window').width; // the whole screen
-  const x = useRef(new Animated.Value(-width)).current;
+  const x = useRef(new Animated.Value(open ? 0 : -width)).current; // already open after a theme change: no slide
   const [shown, setShown] = useState(open);
   useEffect(() => {
     if (open) { setShown(true); Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }
@@ -77,7 +80,7 @@ export function SideMenu({ open, onClose, onPro }) {
             <Text style={{ color: C.mute, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, paddingHorizontal: 4 }}>THEMES</Text>
             <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {Object.entries(THEMES).map(([k, t]) => { const on = theme === k; return (
-                <Pressable key={k} onPress={() => setTheme(k)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${t.label} theme`}
+                <Pressable key={k} onPress={() => { if (k === theme) return; stayOpen = true; setTheme(k); }} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${t.label} theme`}
                   style={{ width: '31%', minHeight: 84, borderRadius: 12, padding: 8, gap: 5, backgroundColor: t.bg, borderWidth: 2, borderColor: on ? t.accent : t.line }}>
                   <View style={{ height: 6, borderRadius: 3, width: '70%', backgroundColor: t.card }} /><View style={{ height: 6, borderRadius: 3, width: '90%', backgroundColor: t.line }} /><View style={{ height: 6, borderRadius: 3, width: '50%', backgroundColor: t.accent }} />
                   <Text numberOfLines={1} style={{ color: t.text, fontSize: 12, fontWeight: '600', marginTop: 'auto' }}>{t.label}</Text>

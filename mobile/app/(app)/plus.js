@@ -15,7 +15,7 @@ import { C } from '../../lib/theme';
 import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
 import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
-import { SideMenu } from '../../components/SideMenu';
+import { SideMenu, menuStaysOpen } from '../../components/SideMenu';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -49,7 +49,7 @@ export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
-  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [menu, setMenu] = useState(false);
+  const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [menu, setMenu] = useState(menuStaysOpen);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
