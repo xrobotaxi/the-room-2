@@ -1245,7 +1245,10 @@ export function createCore({ db, box, cfg }) {
   function unregisterPush(user, token) { db.run('DELETE FROM push_tokens WHERE user_id = ? AND token = ?', user.id, String(token || '')); return { ok: true }; }
   function notifyPhones(roomId, senderId, senderName, body) {
     try {
-      const room = db.get('SELECT name FROM rooms WHERE id = ?', roomId); if (!room) return;
+      const room = db.get('SELECT name, plus, plus_bot FROM rooms WHERE id = ?', roomId); if (!room) return;
+      // A Plus chat opens in the Plus chat, not as a room: the tap carries which chat (and which bot) it is.
+      const where = room.plus ? { room: roomId, plus: true, ...(room.plus_bot ? { bot: room.plus_bot } : {}) } : { room: roomId };
+      const title = room.plus && !room.plus_bot ? '2Bot2' : room.name;
       const rows = db.all('SELECT t.token, t.user_id, t.badge FROM push_tokens t JOIN room_members m ON m.user_id = t.user_id WHERE m.room_id = ? AND t.user_id != ?', roomId, senderId || '');
       const t0 = now(); const msgs = [];
       for (const r of rows) {
@@ -1253,10 +1256,10 @@ export function createCore({ db, box, cfg }) {
         const k = r.user_id + '|' + roomId;
         if (t0 - (lastPing.get(k) || 0) < 20_000) { msgs.push({ to: r.token, badge }); continue; } // no new alert, but the icon count still goes up
         lastPing.set(k, t0);
-        msgs.push({ to: r.token, title: room.name, subtitle: senderName, body: String(body).replace(/\s+/g, ' ').slice(0, 140), sound: 'default', badge, data: { room: roomId } });
+        msgs.push({ to: r.token, title, subtitle: senderName, body: String(body).replace(/\s+/g, ' ').slice(0, 140), sound: 'default', badge, data: where });
       }
       if (!msgs.length || cfg.noPush) return;
-      fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) })
+      (cfg.pushFetch || fetch)('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) })
         .then((res) => res.json()).then((j) => { // a phone that has removed the app is forgotten
           (j.data || []).forEach((x, i) => { if (x?.details?.error === 'DeviceNotRegistered') db.run('DELETE FROM push_tokens WHERE token = ?', msgs[i].to); }); })
         .catch(() => {});

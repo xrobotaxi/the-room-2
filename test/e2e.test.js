@@ -2049,6 +2049,29 @@ test('Plus models: every company with a site key, models a company does not offe
   app.cfg.apiFetch = null; app.cfg.plusVerify = false; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
 });
 
+test('Plus notifications open the Plus chat: the tap carries plus and the bot, and the main chat is titled 2Bot2', async () => {
+  const ed = await newPerson('PushEd');
+  const me = (await ed.get('/api/me')).body.user;
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: '', google: '', xai: '' }; app.cfg.plusVerify = false;
+  app.cfg.apiFetch = async () => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content: 'hello there' } }] }) });
+  app.db.run('INSERT INTO push_tokens (user_id, token, created) VALUES (?, ?, ?)', me.id, 'ExponentPushToken[t1]', Date.now());
+  const sent = []; const was = app.cfg.noPush;
+  app.cfg.noPush = false; app.cfg.pushFetch = async (url, o) => { sent.push(...JSON.parse(o.body)); return { json: async () => ({}) }; };
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const main = (await ed.get('/api/plus')).body.room_id;
+  await ed.post('/api/plus/say', { text: 'hi' });
+  assert.ok(await waitFor(() => sent.some((m) => m.data?.room === main)), 'a notification went out');
+  const m1 = sent.find((m) => m.data?.room === main);
+  assert.deepEqual(m1.data, { room: main, plus: true }); assert.equal(m1.title, '2Bot2');
+  const study = (await ed.get('/api/plus?bot=study')).body.room_id;
+  await ed.post('/api/plus/say', { bot: 'study', text: 'quiz me' });
+  assert.ok(await waitFor(() => sent.some((m) => m.data?.room === study)));
+  const m2 = sent.find((m) => m.data?.room === study);
+  assert.deepEqual(m2.data, { room: study, plus: true, bot: 'study' }); assert.equal(m2.title, 'Study Bot');
+  app.cfg.noPush = was; app.cfg.pushFetch = null; app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});
+
 test('API AIs in a room: a free hello on joining; an unnamed message gets one answer (taking turns); "everyone" gets all', async () => {
   const ed = await newPerson('TurnsEd');
   const me = (await ed.get('/api/me')).body.user;
