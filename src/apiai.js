@@ -333,6 +333,63 @@ export function imageRequest(key, model, prompt, plain = false) {
   return { url: OPENAI + '/images/generations', headers: { 'content-type': 'application/json', ...bearer(key) },
     body: JSON.stringify({ model, prompt: String(prompt).slice(0, 4000), n: 1, size: '1024x1024', ...(plain ? {} : { output_format: 'jpeg', quality: 'medium' }) }) };
 }
+// Change one or more photos: the same company and model as a made picture, with the photos sent along. The shape of the photo is kept.
+export function editRequest(key, model, prompt, images, plain = false) {
+  return { url: OPENAI + '/images/edits', headers: { 'content-type': 'application/json', ...bearer(key) },
+    body: JSON.stringify({ model, prompt: String(prompt).slice(0, 4000), n: 1, images: images.map((im) => ({ image_url: `data:${im.mime};base64,${im.data}` })), ...(plain ? {} : { size: 'auto', output_format: 'jpeg', quality: 'medium' }) }) };
+}
+// Width and height read from the first bytes of a PNG, JPEG or WebP, or null.
+export function imageSize(b) {
+  try {
+    if (b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    if (b[0] === 0xff && b[1] === 0xd8) {
+      for (let i = 2; i + 9 < b.length;) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const k = b[i + 1];
+        if (k === 0xff) { i++; continue; }
+        if (k >= 0xc0 && k <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(k)) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+        i += 2 + (k === 0x01 || (k >= 0xd0 && k <= 0xd9) ? 0 : b.readUInt16BE(i + 2));
+      }
+    }
+    if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+      const k = b.toString('latin1', 12, 16);
+      if (k === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) };
+      if (k === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+      if (k === 'VP8L') { const n = b.readUInt32LE(21); return { w: 1 + (n & 0x3fff), h: 1 + ((n >>> 14) & 0x3fff) }; }
+    }
+  } catch { /* too short, or not a picture */ }
+  return null;
+}
+// The video shape closest to a photo's own.
+export function nearestAspect(size) {
+  if (!size?.w || !size?.h) return '9:16';
+  const r = Math.log(size.w / size.h);
+  return ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'].map((a) => { const [x, y] = a.split(':').map(Number); return [a, Math.abs(Math.log(x / y) - r)]; }).sort((x, y) => x[1] - y[1])[0][0];
+}
+
+// YouTube links: Google's Gemini watches a public video by its link. Low detail and one frame every five seconds keep a long video cheap.
+export function youtubeId(raw) {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  const id = host === 'youtu.be' ? u.pathname.split('/')[1]
+    : host === 'youtube.com' || host === 'youtube-nocookie.com' ? (u.pathname === '/watch' ? u.searchParams.get('v') : /^\/(shorts|live|embed|v)\/([^/]+)/.exec(u.pathname)?.[2]) : null;
+  return /^[A-Za-z0-9_-]{11}$/.test(id || '') ? id : null;
+}
+export function watchRequest(key, model, id, plain = false) {
+  return { url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [
+      { fileData: { fileUri: 'https://www.youtube.com/watch?v=' + id }, ...(plain ? {} : { videoMetadata: { fps: 0.2 } }) },
+      { text: 'Write notes on this video for someone who has not seen it. Start with what it is and who is speaking, if that is clear. Then go through it in order, with a time (m:ss) for each part, and cover every main point, with the facts, numbers, names and steps given. Say where the speaker gives an opinion. Report only what is in the video. Use your own words, up to 1200 words.' }] }],
+    generationConfig: { maxOutputTokens: 6000, mediaResolution: 'MEDIA_RESOLUTION_LOW' } }) };
+}
+export function parseWatch(text) {
+  try {
+    const t = (JSON.parse(text)?.candidates?.[0]?.content?.parts || []).filter((p) => typeof p?.text === 'string' && !p.thought).map((p) => p.text).join('').trim();
+    return t ? t.slice(0, 16_000) : null;
+  } catch { return null; }
+}
+
 // Returns { data (base64), mime } or null. Newer image models answer with base64; a link is not followed.
 export function parseImage(text) {
   let d;
@@ -357,7 +414,8 @@ export function parseTranscript(text) {
 // Video: xAI's video API. Start a job, then ask for it until it is done.
 export function videoStart(base, key, model, prompt, opts = {}) {
   return { url: base + '/videos/generations', headers: { 'content-type': 'application/json', ...bearer(key) },
-    body: JSON.stringify({ model, prompt: String(prompt).slice(0, 4000), duration: opts.seconds || 6, aspect_ratio: opts.aspect || '9:16', resolution: opts.resolution || '480p' }) };
+    body: JSON.stringify({ model, prompt: String(prompt).slice(0, 4000), duration: opts.seconds || 6, aspect_ratio: opts.aspect || '9:16', resolution: opts.resolution || '480p',
+      ...(opts.image ? { image: { url: `data:${opts.image.mime};base64,${opts.image.data}` } } : {}) }) }; // with a photo, the clip starts from it
 }
 export function parseVideoStart(text) {
   try { const id = JSON.parse(text)?.request_id; return typeof id === 'string' && /^[A-Za-z0-9._-]{4,120}$/.test(id) ? id : null; } catch { return null; }

@@ -559,7 +559,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       const data = await readRaw(req, MAX_UPLOAD);
       let name = 'file', caption = '';
       try { name = decodeURIComponent(req.headers['x-file-name'] || 'file'); caption = decodeURIComponent(req.headers['x-caption'] || ''); } catch { /* keep defaults */ }
-      return send(res, 200, core.addFile(user, parts[1], { name, mime: String(req.headers['content-type'] || '').split(';')[0], data, caption }));
+      return send(res, 200, core.addFile(user, parts[1], { name, mime: String(req.headers['content-type'] || '').split(';')[0], data, caption, quiet: req.headers['x-quiet'] === '1' }));
     }
     if (is('GET', 'files', '*')) {
       const f = core.getFile(user, parts[1]);

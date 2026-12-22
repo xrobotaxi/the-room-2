@@ -164,9 +164,10 @@ export function createApp(options = {}) {
     plusImageModel: options.plusImageModel ?? (process.env.PLUS_IMAGE_MODEL || 'gpt-image-2.6-flare'),
     plusVoiceModel: options.plusVoiceModel ?? (process.env.PLUS_VOICE_MODEL || 'gpt-transcribe'),
     plusVideoModel: options.plusVideoModel ?? (process.env.PLUS_VIDEO_MODEL || 'grok-imagine-video-1.5-lite'),
+    plusWatchModel: options.plusWatchModel ?? (process.env.PLUS_WATCH_MODEL || 'gemini-3.5-flash-lite'), // watches YouTube links
     plusVideoBase: options.plusVideoBase ?? (process.env.PLUS_VIDEO_BASE || 'https://api.x.ai/v1'),
     plusVideoSeconds: options.plusVideoSeconds ?? (Number(process.env.PLUS_VIDEO_SECONDS) || 6),
-    plusDaily: options.plusDaily ?? { image: Number(process.env.PLUS_IMAGES_DAILY) || 20, video: Number(process.env.PLUS_VIDEOS_DAILY) || 3, search: Number(process.env.PLUS_SEARCHES_DAILY) || 40, voice: Number(process.env.PLUS_VOICE_DAILY) || 100 },
+    plusDaily: options.plusDaily ?? { image: Number(process.env.PLUS_IMAGES_DAILY) || 20, video: Number(process.env.PLUS_VIDEOS_DAILY) || 3, search: Number(process.env.PLUS_SEARCHES_DAILY) || 40, voice: Number(process.env.PLUS_VOICE_DAILY) || 100, youtube: Number(process.env.PLUS_YOUTUBE_DAILY) || 10 },
     plusVideoPollMs: options.plusVideoPollMs ?? 5000,
     proMonthly: Number(options.proMonthly ?? process.env.PRO_REPLIES_MONTH ?? 2000),
     proDaily: Number(options.proDaily ?? process.env.PRO_REPLIES_DAY ?? 100),
