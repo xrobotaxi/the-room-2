@@ -4586,7 +4586,7 @@ async function renderRoom(roomId, rooms, notice) {
       onmousedown: (e) => { e.preventDefault(); choose(it); } },
       it.provider ? ownerBadge(avatar(it.label, 'ai', it.provider), it.ownerName, it.ownerId) : it.person ? avatar(it.label, '', '', it.userId) : h('span', { class: 'av ai mention-all', 'aria-hidden': 'true' }, '@'),
       h('span', { class: 'grow' }, h('span', { class: 'mname' }, '@' + it.label), h('span', { class: 'muted small' }, it.sub)))),
-      !mp.items.some((x) => x.provider) && mp.items.length <= 1 ? h('p', { class: 'muted small mention-note' }, 'No assistants are in the room yet. Summon one to @mention it by name.') : null);
+      mp.items.length <= 1 && !mentionables().some((x) => !x.person && x.label !== 'all') ? h('p', { class: 'muted small mention-note' }, 'No assistants are in the room yet. Summon one to @mention it by name.') : null);
     box.setAttribute('aria-activedescendant', 'mention-' + mp.i);
   };
   const updatePick = () => {
