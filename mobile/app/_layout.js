@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { View, Text, ActivityIndicator } from 'react-native';
 import { Stack, useRouter, useSegments, ThemeProvider, DarkTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
@@ -10,13 +10,17 @@ import { C, loadTheme, saveTheme } from '../lib/theme';
 import { restore } from '../lib/purchases';
 import { CallProvider } from '../components/CallHost';
 import UpdateNotice from '../components/UpdateNotice';
+import { Button } from '../components/ui';
 
 export default function Root() {
   const [user, setUser] = useState(undefined); // undefined = still checking, null = signed out
   const [theme, setThemeName] = useState(null);
   const setTheme = async (n) => setThemeName(await saveTheme(n));
   const router = useRouter(); const seg = useSegments();
-  useEffect(() => { (async () => { setThemeName(await loadTheme()); try { await loadCookie(); setUser((await get('/me')).user || null); } catch { setUser(null); } })(); }, []);
+  // Not reaching the server is not the same as being signed out: say so and offer another try, instead of showing the sign-in screen.
+  const [down, setDown] = useState('');
+  const check = async () => { setDown(''); try { setUser((await get('/me')).user || null); } catch (e) { if (e.status === 401) setUser(null); else setDown(e.message); } };
+  useEffect(() => { (async () => { setThemeName(await loadTheme()); await loadCookie().catch(() => {}); check(); })(); }, []);
   // Themes come with Pro. Someone who is no longer on Pro goes back to the standard look.
   // Signed in: register this phone for notifications. Tapping an alert opens that room.
   useEffect(() => { if (user) registerForPush(); }, [user?.id]);
@@ -39,6 +43,11 @@ export default function Root() {
     const inAuth = seg[0] === '(auth)';
     if (!user && !inAuth) router.replace('/sign-in'); else if (user && inAuth) router.replace('/');
   }, [user, seg, theme]);
+  if (down && theme) return (
+    <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 32, gap: 20 }}>
+      <Text accessibilityRole="alert" style={{ color: C.text, fontSize: 17, lineHeight: 24, textAlign: 'center' }}>{down}</Text>
+      <Button title="Try again" onPress={check} />
+    </View>);
   if (user === undefined || !theme) return <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View>;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>

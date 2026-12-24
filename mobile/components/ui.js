@@ -53,27 +53,30 @@ export function Avatar({ name, provider, size = 34, userId, v }) {
   if (key && LOGO_PATHS[key]) return <View style={box}><Svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24"><Path d={LOGO_PATHS[key]} fill="#fff" fillRule="evenodd" /></Svg></View>;
   if (key && LOGO_IMAGES[key]) return <View style={box}><Image source={LOGO_IMAGES[key]} style={{ width: size * 0.58, height: size * 0.58, tintColor: '#fff' }} resizeMode="contain" /></View>;
   if (userId && v && !bad && !provider) return <Image source={{ uri: `${BASE}/api/avatars/${userId}?v=${v}`, headers: authHeaders() }} onError={() => setBad(true)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#3a3d48' }} />;
-  return <View style={box}><Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.4 }}>{(name || '?').trim().charAt(0).toUpperCase()}</Text></View>;
+  return <View style={box}><Text allowFontScaling={false} style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.4 }}>{(name || '?').trim().charAt(0).toUpperCase()}</Text></View>;
 }
 
-// A square button that holds one icon (44 points, the size a thumb needs).
-export function IconButton({ icon, label, onPress, filled, round, color }) {
+// Where a screen's top bar starts: just under the clock and the camera, the same on every screen, so the top buttons never move.
+export const barTop = (pad) => Math.max(pad.top + 4, 10);
+
+// A square button that holds one icon (44 points, the size a thumb needs). It dims while pressed.
+export function IconButton({ icon, label, onPress, filled, round, color, disabled }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4}
-      style={{ width: 44, height: 44, borderRadius: round ? 22 : 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: filled ? C.accent : color === 'none' ? 'transparent' : C.line, backgroundColor: filled ? C.accent : color === 'none' ? 'transparent' : C.card }}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: Boolean(disabled) }} hitSlop={4}
+      style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.6 : 1, width: 44, height: 44, borderRadius: round ? 22 : 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: filled ? C.accent : color === 'none' ? 'transparent' : C.line, backgroundColor: filled ? C.accent : color === 'none' ? 'transparent' : C.card })}>
       <Icon name={icon} color={filled ? C.onAccent : C.text} />
     </Pressable>
   );
 }
 
 export function Button({ title, onPress, kind = 'primary', disabled, icon, style }) {
-  const look = kind === 'primary' ? { backgroundColor: C.accent, borderColor: C.accent } : kind === 'blue' ? { backgroundColor: C.blue, borderColor: C.blue } : { backgroundColor: 'transparent', borderColor: C.line };
-  const ink = kind === 'primary' ? C.onAccent : kind === 'blue' ? '#fff' : kind === 'danger' ? C.danger : C.text;
+  const look = kind === 'primary' ? { backgroundColor: C.accent, borderColor: C.accent } : kind === 'blue' ? { backgroundColor: C.blue, borderColor: C.blue } : kind === 'good' ? { backgroundColor: C.good, borderColor: C.good } : { backgroundColor: 'transparent', borderColor: C.line };
+  const ink = kind === 'primary' ? C.onAccent : kind === 'blue' ? '#fff' : kind === 'good' ? C.onGood : kind === 'danger' ? C.danger : C.text;
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled) }}
-      style={[{ minHeight: 52, borderRadius: 14, borderWidth: 1, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: disabled ? 0.45 : 1 }, look, style]}>
+      style={({ pressed }) => [{ minHeight: 52, borderRadius: 14, borderWidth: 1, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, opacity: disabled ? 0.45 : 1 }, look, style, pressed ? { opacity: 0.7 } : null]}>
       {icon ? <Icon name={icon} color={ink} /> : null}
-      <Text style={{ color: ink, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+      <Text style={{ color: ink, fontSize: 16, fontWeight: '600', textAlign: 'center', flexShrink: 1 }}>{title}</Text>
     </Pressable>
   );
 }

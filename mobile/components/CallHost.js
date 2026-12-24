@@ -67,18 +67,21 @@ export function CallProvider({ user, children }) {
     <CallCtx.Provider value={value}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         {bar ? (
-          <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="You are in a call. Open the call screen" style={{ backgroundColor: C.good, paddingTop: insets.top }}>
-            <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 }}>
-              <Icon name="phone" color={INK} size={18} />
-              <Text numberOfLines={1} style={{ flex: 1, color: INK, fontSize: 15, fontWeight: '700' }}>{live.others ? 'In a call' : 'Calling'}{live.room ? ` · ${live.room}` : ''}</Text>
+          <View style={{ backgroundColor: C.good, paddingTop: insets.top }}>
+            {/* Three buttons side by side, not one inside another: VoiceOver cannot reach a button that sits inside a button. */}
+            <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 }}>
+              <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="You are in a call. Open the call screen" style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Icon name="phone" color={INK} size={18} />
+                <Text numberOfLines={1} style={{ flex: 1, color: INK, fontSize: 15, fontWeight: '700' }}>{live.others ? 'In a call' : 'Calling'}{live.room ? ` · ${live.room}` : ''}</Text>
+              </Pressable>
               <Pressable onPress={() => run('window.toggleMute && window.toggleMute()')} hitSlop={8} accessibilityRole="button" accessibilityLabel={live.muted ? 'Unmute your microphone' : 'Mute your microphone'} style={[pill, live.muted && { backgroundColor: INK }]}>
                 <Text style={{ color: live.muted ? C.good : INK, fontSize: 14, fontWeight: '700' }}>{live.muted ? 'Unmute' : 'Mute'}</Text>
               </Pressable>
               <Pressable onPress={hangUp} hitSlop={8} accessibilityRole="button" accessibilityLabel="Leave the call" style={[pill, { backgroundColor: C.accent }]}>
-                <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Leave</Text>
+                <Text style={{ color: C.onAccent, fontSize: 14, fontWeight: '700' }}>Leave</Text>
               </Pressable>
             </View>
-          </Pressable>
+          </View>
         ) : null}
         {/* With the bar showing, the screens below start under it, so they no longer need room for the notch. */}
         <View style={{ flex: 1 }}>

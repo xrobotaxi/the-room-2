@@ -2,7 +2,7 @@
 // 2Bot2's AIs in it, so messages go the same way as in a room; the person never sees it as one. A bot is the same screen with
 // its own chat, a welcome line and starter prompts. Testing accounts first.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, TextInput, ScrollView, Modal, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, Image, Keyboard } from 'react-native';
+import { View, Text, Pressable, TextInput, ScrollView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, Image, Keyboard } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -12,7 +12,11 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, uploadFile, BASE, authHeaders } from '../../lib/api';
 import { C } from '../../lib/theme';
-import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
+import { Icon, IconButton, Button, ErrorText, barTop } from '../../components/ui';
+import { Sheet } from '../../components/Sheet';
+import ClearList from '../../components/ClearList';
+import { Staged } from '../../components/Staged';
+import { choose as pickFrom } from '../../lib/safety';
 import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
 import { SideMenu, SwitchButton, menuStaysOpen } from '../../components/SideMenu';
@@ -34,24 +38,16 @@ const TIPS = [
 function Chip({ title, on, onPress, role = 'switch', label }) {
   return (
     <Pressable onPress={onPress} accessibilityRole={role} accessibilityState={role === 'switch' ? { checked: on } : undefined} accessibilityLabel={label} hitSlop={6}
-      style={{ height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, justifyContent: 'center', borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '26' : C.card }}>
+      style={({ pressed }) => ({ minHeight: 34, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, justifyContent: 'center', opacity: pressed ? 0.6 : 1, borderColor: on ? C.accent : C.line, backgroundColor: on ? C.accent + '26' : C.card })}>
       <Text style={{ color: on ? C.text : C.mute, fontSize: 13, fontWeight: '500' }}>{title}</Text>
     </Pressable>
   );
 }
 
-function Sheet({ open, onClose, children, pad }) {
-  return (
-    <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} />
-      <View style={{ maxHeight: '86%', backgroundColor: C.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 18, paddingTop: 18, paddingBottom: pad + 16, marginTop: -28 }}>{children}</View>
-    </Modal>);
-}
-
 // The two small buttons under a picture in the chat.
 const PhotoAct = ({ icon, title, label, onPress }) => (
   <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={5}
-    style={{ height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
     <Icon name={icon} size={16} /><Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>{title}</Text>
   </Pressable>);
 
@@ -59,6 +55,8 @@ export default function Plus() {
   const router = useRouter(); const pad = useSafeAreaInsets(); const { bot, tips, chat } = useLocalSearchParams(); const consent = useAiConsent();
   const botId = typeof bot === 'string' && bot ? bot : null;
   const [st, setSt] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(''); const [err, setErr] = useState('');
+  // lost: the check for new messages failed. Kept apart from err, so it clears itself when the connection is back and never wipes a message about something you did.
+  const [lost, setLost] = useState(''); const [slow, setSlow] = useState(false);
   const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user, setUser } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null);
@@ -88,7 +86,7 @@ export default function Plus() {
   // Being here is being in Plus, however you came (the menu in the Pro rooms opens chats and bots too), so the app reopens here.
   useEffect(() => { setMode('plus'); }, []);
   const newChat = async () => {
-    try { const r = await post('/plus/new', botId ? { bot: botId } : {}); chatRef.current = r.room_id; setMsgs([]); setWaiting(0); setText(''); setStaged([]); setMake(null); setSt(r); setErr(''); }
+    try { const r = await post('/plus/new', botId ? { bot: botId } : {}); chatRef.current = r.room_id; setMsgs([]); setWaiting(0); setSlow(false); setText(''); setStaged([]); setMake(null); setSt(r); setErr(''); }
     catch (e) { setErr(e.message); }
   };
   useEffect(() => { open(); }, [open]);
@@ -101,15 +99,16 @@ export default function Plus() {
       const said = (v.messages || []).filter((m) => m.kind !== 'system');
       setAsking(Boolean(v.room?.sharpen)); // a Sharpen round is already going: the next message is an answer to it, not a new round
       setMsgs((old) => (JSON.stringify(old) === JSON.stringify(said) ? old : said));
-      setWaiting((since) => (since && said.some((m) => m.kind === 'agent' && m.id > since) ? 0 : since));
-    } catch (e) { setErr(e.message); }
+      setWaiting((since) => (since && said.some((m) => m.kind === 'agent' && m.id > since) ? 0 : since)); setLost('');
+      if (said[said.length - 1]?.kind === 'agent') setSlow(false);
+    } catch (e) { setLost(e.message); }
   }, [room]);
   useEffect(() => { load(); const t = setInterval(load, 2500); return () => clearInterval(t); }, [load]);
-  // Stop saying "Thinking" after a minute with no answer, so the screen never looks stuck.
-  useEffect(() => { if (!waiting) return; const t = setTimeout(() => setWaiting(0), 120000); return () => clearTimeout(t); }, [waiting]);
+  // After two minutes with no answer, stop saying "Working on it" and say what is going on instead.
+  useEffect(() => { if (!waiting) return; setSlow(false); const t = setTimeout(() => { setWaiting(0); setSlow(true); }, 120000); return () => clearTimeout(t); }, [waiting]);
 
   const tools = st?.tools || {};
-  const addStaged = (items) => setStaged((x) => [...x, ...items].slice(0, 5));
+  const addStaged = (items) => { const over = staged.length + items.length - 5; setErr(over > 0 ? `You can send 5 at a time, so ${over} ${over === 1 ? 'was' : 'were'} left out.` : ''); setStaged([...staged, ...items].slice(0, 5)); };
   // Photos waiting in the box, or one picked from the chat with Edit or Animate under it ({ id, url }): Create image then edits
   // them, and Create video starts from the first one.
   const photos = staged.filter((f) => f.image);
@@ -144,12 +143,14 @@ export default function Plus() {
     } catch (e) { setErr(e.message); }
   };
   // The + button: send something of yours, or have something made.
-  const addMenu = () => { Keyboard.dismiss(); Alert.alert('Add to this chat', undefined, [
-    { text: 'Photo', onPress: pickMedia }, { text: 'Take a photo', onPress: pickCamera }, { text: 'File (PDF, Word, text)', onPress: pickFile },
-    ...(tools.image?.on ? [{ text: 'Create an image', onPress: () => startMake('image') }] : []),
-    ...(tools.video?.on ? [{ text: 'Create a video', onPress: () => startMake('video') }] : []),
-    { text: 'Summarize a link', onPress: () => { setStaged([]); setMake('link'); } },
-    { text: 'Cancel', style: 'cancel' }]); };
+  const addMenu = () => {
+    Keyboard.dismiss();
+    const acts = [['Photo', pickMedia], ['Take a photo', pickCamera], ['File (PDF, Word, text)', pickFile],
+      ...(tools.image?.on ? [['Create an image', () => startMake('image')]] : []),
+      ...(tools.video?.on ? [['Create a video', () => startMake('video')]] : []),
+      ['Summarize a link', () => { setStaged([]); setMake('link'); }]];
+    pickFrom('Add to this chat', undefined, acts.map((a) => a[0]), (i) => acts[i][1]());
+  };
   const openAttachment = async (a) => {
     try {
       const dest = new FSFile(Paths.cache, `${Date.now()}-${a.name}`);
@@ -189,7 +190,7 @@ export default function Plus() {
       } else if (staged.length && make !== 'link') {
         // Files go up one at a time; the words ride along with the first one, so the AI answers once with everything in hand.
         const files = staged; setText(''); setStaged([]);
-        for (let i = 0; i < files.length; i++) await uploadFile(room, files[i], i === files.length - 1 ? t : '');
+        for (let i = 0; i < files.length; i++) { try { await uploadFile(room, files[i], i === files.length - 1 ? t : ''); } catch (e) { setStaged(files.slice(i)); throw e; } } // what did not go up stays in the box
         setWaiting(last || 1);
       } else {
         // A link: the server opens it (or watches the YouTube video) and hands the AI what it says.
@@ -215,12 +216,14 @@ export default function Plus() {
   const [proPrice, setProPrice] = useState(null);
   useEffect(() => { loadPlans().then((p) => setProPrice(p[SKU.proWeek]?.price || null)); }, []);
   const toPro = async () => {
+    if (!proPrice && !user?.beta) return Alert.alert('Pro did not load', 'The App Store did not show this plan just now, so nothing was charged. Check your internet and try again.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Try again', onPress: () => loadPlans().then((p) => setProPrice(p[SKU.proWeek]?.price || null)) }]);
     if (!proPrice) return Alert.alert('Not switched on yet', 'Upgrading comes with the App Store release. In this test build you can open the Pro view to look around.',
       [{ text: 'Cancel', style: 'cancel' }, { text: 'Open Pro view', onPress: async () => { setProOpen(false); await setMode('pro'); router.replace('/'); } }]);
     try { const u = await buy(SKU.proWeek); if (u) { setUser(u); setProOpen(false); await setMode('pro'); router.replace('/'); } }
     catch (e) { Alert.alert('The purchase did not go through', e.message || 'Please try again.'); }
   };
 
+  const openRooms = async () => { await setMode('pro'); router.replace('/'); };
   const model = st?.models?.find((m) => m.id === st.model);
   const hl = tip >= 0 ? TIPS[tip].at : null;
   const ring = (k) => (hl === k ? { borderColor: '#fff', borderWidth: 2 } : null);
@@ -228,7 +231,7 @@ export default function Plus() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ paddingTop: pad.top + 4, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ width: 96, flexDirection: 'row', gap: 8 }}>
           {botId
             ? <IconButton icon="back" label="Back to bots" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/bots'))} />
@@ -241,17 +244,18 @@ export default function Plus() {
         </View>
         {/* Right: the Plus/Pro switch. With Pro it opens your rooms; without it, the upgrade screen. */}
         <View style={{ width: 96, alignItems: 'flex-end' }}>
-          <SwitchButton to="pro" locked={!hasPro} onPress={async () => { if (!hasPro) return setProOpen(true); await setMode('pro'); router.replace('/'); }} />
+          <SwitchButton to="pro" locked={!hasPro} onPress={() => (hasPro ? openRooms() : setProOpen(true))} />
         </View>
       </View>
 
+      <ClearList>
       <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
         contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12, gap: 12, justifyContent: empty && !st?.bot ? 'center' : 'flex-start' }}>
-        {!st && !err ? <ActivityIndicator color={C.accent} /> : null}
+        {st ? null : err ? <Button title="Try again" kind="plain" onPress={() => { setErr(''); open(); }} /> : <ActivityIndicator color={C.accent} />}
         {st && empty && !st.bot ? <Text accessibilityRole="header" style={{ color: C.text, fontSize: 26, fontWeight: '700', textAlign: 'center' }}>What can I help with?</Text> : null}
         {st?.bot && empty ? <>
           <View style={{ alignSelf: 'flex-start', maxWidth: '86%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14, gap: 4 }}>
-            <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st.bot.name}</Text><Text style={{ color: C.text, fontSize: 15, lineHeight: 21 }}>{st.bot.hello}</Text>
+            <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st.bot.name}</Text><Text style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{st.bot.hello}</Text>
           </View>
           <Text style={{ color: C.mute, fontSize: 13, marginTop: 4 }}>Try one of these</Text>
           {st.bot.starters.map((s) => (
@@ -262,7 +266,7 @@ export default function Plus() {
         {msgs.map((m) => { const mine = m.kind === 'human'; const files = m.attachments || []; const plain = !/^Shared a (picture|file)/.test(m.text || ''); return (
           <View key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '88%', backgroundColor: mine ? C.line : C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, gap: 3 }}>
             {mine ? null : <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st?.bot?.name || m.from}</Text>}
-            {plain || !files.length ? <Text selectable style={{ color: C.text, fontSize: 15, lineHeight: 22 }}>{m.text}</Text> : null}
+            {plain || !files.length ? <Text selectable style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{m.text}</Text> : null}
             {files.map((a) => (a.image
               ? <View key={a.id} style={{ marginTop: 4, gap: 6 }}>
                   <Pressable onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`}>
@@ -284,12 +288,14 @@ export default function Plus() {
                   </Pressable>))}
             {!mine && plain && !files.length && (m.text || '').length > 40 && !/^(Making your |Watching that video)/.test(m.text) ? (
               <Pressable onPress={() => speak(m)} accessibilityRole="button" accessibilityLabel={speaking === m.id ? 'Stop reading aloud' : 'Read this reply aloud'} hitSlop={8}
-                style={{ alignSelf: 'flex-start', marginTop: 4, height: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                style={{ alignSelf: 'flex-start', marginTop: 4, minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Icon name={speaking === m.id ? 'stop' : 'speaker'} size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 12, fontWeight: '600' }}>{speaking === m.id ? 'Stop' : 'Listen'}</Text>
               </Pressable>) : null}
           </View>); })}
-        {waiting ? <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4 }}><ActivityIndicator size="small" color={C.mute} /><Text style={{ color: C.mute, fontSize: 14 }}>Working on it</Text></View> : null}
+        {waiting ? <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4 }}><ActivityIndicator size="small" color={C.mute} /><Text style={{ color: C.mute, fontSize: 14 }}>Working on it</Text></View>
+          : slow ? <Text accessibilityLiveRegion="polite" style={{ color: C.mute, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 }}>No answer yet. If one arrives it will show up here, or you can ask again.</Text> : null}
       </ScrollView>
+      </ClearList>
 
       {/* A first-run tip sits beside the control it is about; that control gets a white outline. */}
       {tip >= 0 ? (
@@ -306,9 +312,9 @@ export default function Plus() {
         </View>) : null}
 
       {/* The message bar, the same as in a Pro room: a row of chips (Sharpen my idea, the model, web search), then the text
-          box with + inside it and the red Send button beside it. Dictation is the keyboard's own microphone. */}
+          box with + inside it and the Send button beside it. Dictation is the keyboard's own microphone. */}
       <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: kb ? 6 : pad.bottom + 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg, gap: 8 }}>
-        <ErrorText>{err}</ErrorText>
+        <ErrorText>{err || lost}</ErrorText>
         {make ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Chip title={make === 'link' ? 'Summarize a link' : fromPhoto ? (make === 'image' ? 'Edit this photo' : 'Photo to video') : make === 'image' ? 'Create an image' : 'Create a video'} on onPress={cancelMake} />
@@ -330,14 +336,7 @@ export default function Plus() {
             {tools.search?.on ? <Chip title="Web search" on={search} onPress={() => setSearch(!search)} /> : null}
           </ScrollView>
         )}
-        {staged.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-            {staged.map((f, i) => (
-              <View key={f.uri + i} style={{ width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                {f.image ? <Image source={{ uri: f.uri, ...(f.headers ? { headers: f.headers } : {}) }} style={{ width: 64, height: 64 }} /> : <Text numberOfLines={2} style={{ color: C.mute, fontSize: 10, padding: 4, textAlign: 'center' }}>{f.name}</Text>}
-                <Pressable accessibilityLabel={`Remove ${f.name}`} onPress={() => setStaged((x) => x.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 12, lineHeight: 14 }}>✕</Text></Pressable>
-              </View>))}
-          </ScrollView>) : null}
+        <Staged files={staged} onRemove={(i) => setStaged((x) => x.filter((_, j) => j !== i))} />
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or file, or create an image or video" onPress={addMenu} hitSlop={6}
@@ -347,15 +346,14 @@ export default function Plus() {
               <Text pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(e) => setInH(Math.min(118, Math.max(44, Math.ceil(e.nativeEvent.layout.height) + 1)))} style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}>{text ? text + (text.endsWith('\n') ? ' ' : '') : ' '}</Text>
               <TextInput accessibilityLabel="Message" style={{ height: inH, color: C.text, fontSize: 16, lineHeight: 21, paddingRight: 16, paddingTop: 12, paddingBottom: 12 }}
                 placeholder={make === 'link' ? 'Paste a link…' : fromPhoto ? (make === 'image' ? 'What should change?' : 'How should it move?') : make === 'image' ? 'Describe the image…' : make === 'video' ? 'Describe the video…' : staged.length ? 'Ask about what you added…' : search ? 'Search the web for…' : 'Ask anything…'}
-                placeholderTextColor="#7d818d" value={text} onChangeText={setText} scrollEnabled={inH >= 118} multiline />
+                placeholderTextColor={C.hint} value={text} onChangeText={setText} scrollEnabled={inH >= 118} multiline />
             </View>
           </View>
-          {busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <IconButton icon="send" label={making ? 'Create' : 'Send'} filled round onPress={() => send()} />}
+          {busy ? <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <IconButton icon="send" label={making ? 'Create' : 'Send'} filled round disabled={!room || (!making && !text.trim() && !staged.length)} onPress={() => send()} />}
         </View>
       </View>
 
-      <Sheet open={picking} onClose={() => setPicking(false)} pad={pad.bottom}>
-        <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700', textAlign: 'center', marginBottom: 12 }}>Choose model</Text>
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Choose model">
         <ScrollView contentContainerStyle={{ gap: 10 }}>
           <Text style={{ color: C.mute, fontSize: 13, lineHeight: 18, paddingHorizontal: 6 }}>Fast answers quickest. Top is the most capable and takes longer.</Text>
           {[...new Set((st?.models || []).map((m) => m.company))].map((co) => (
@@ -377,27 +375,30 @@ export default function Plus() {
               {st.soon.map((n) => <Text key={n} style={{ color: C.mute, fontSize: 13, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line }}>{n}</Text>)}
             </View>
           </> : null}
-          <Pressable onPress={() => { setPicking(false); setProOpen(true); }} accessibilityRole="button" style={{ minHeight: 52, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Icon name="lock" size={16} color={C.mute} /><Text style={{ flex: 1, color: C.mute, fontSize: 14 }}>Use several models together</Text><Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>Pro</Text>
+          {/* With Pro this opens your rooms; without it, the upgrade screen. */}
+          <Pressable onPress={() => { setPicking(false); if (hasPro) openRooms(); else setProOpen(true); }} accessibilityRole="button" accessibilityLabel={hasPro ? 'Use several models together. Open Pro rooms' : 'Use several models together, part of Pro'}
+            style={({ pressed }) => ({ minHeight: 52, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.6 : 1 })}>
+            <Icon name={hasPro ? 'people' : 'lock'} size={16} color={C.mute} /><Text style={{ flex: 1, color: C.mute, fontSize: 14 }}>Use several models together</Text><Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{hasPro ? 'Open rooms' : 'Pro'}</Text>
           </Pressable>
         </ScrollView>
       </Sheet>
 
-      <Sheet open={proOpen} onClose={() => setProOpen(false)} pad={pad.bottom}>
-        <ScrollView contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="lock" size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>2Bot2 Pro</Text></View>
-          <Text accessibilityRole="header" style={{ color: C.text, fontSize: 23, lineHeight: 27, fontWeight: '700' }}>Multiple AIs and collaborative tools are part of Pro</Text>
+      {/* The price and both buttons stay in view; only the part above them scrolls. */}
+      <Sheet open={proOpen} onClose={() => setProOpen(false)} title="Multiple AIs and collaborative tools are part of Pro"
+        footer={<>
+          <View style={{ backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingVertical: 11, paddingHorizontal: 16, marginBottom: 12 }}>
+            <Text style={{ color: C.text, fontSize: 23, fontWeight: '700' }}>{proPrice || PRICE.proWeek} per week</Text>
+            <Text style={{ color: C.mute, fontSize: 13 }}>{user?.plan === 'plus' ? 'Replaces your Plus plan. ' : ''}Renews weekly until you cancel.</Text>
+          </View>
+          <Button title="Upgrade to Pro" onPress={toPro} style={{ borderRadius: 27, minHeight: 54 }} />
+          <Button title="Not now" kind="plain" onPress={() => setProOpen(false)} style={{ borderColor: 'transparent', minHeight: 44, marginTop: 4 }} />
+        </>}>
+        <ScrollView contentContainerStyle={{ gap: 12 }}>
           {proOpen ? <RoomDemo /> : null}
           <View style={{ gap: 8 }}>
             {PRO_FEATURES.map((x) => (
               <View key={x} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="check" size={17} color={C.good} /><Text style={{ flex: 1, color: C.text, fontSize: 14, lineHeight: 20 }}>{x}</Text></View>))}
           </View>
-          <View style={{ backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingVertical: 11, paddingHorizontal: 16 }}>
-            <Text style={{ color: C.text, fontSize: 23, fontWeight: '700' }}>{proPrice || PRICE.proWeek} per week</Text>
-            <Text style={{ color: C.mute, fontSize: 13 }}>replaces your Plus plan, renews weekly until you cancel</Text>
-          </View>
-          <Button title="Upgrade to Pro" onPress={toPro} style={{ borderRadius: 27, minHeight: 54 }} />
-          <Button title="Not now" kind="plain" onPress={() => setProOpen(false)} style={{ borderColor: 'transparent', minHeight: 44 }} />
         </ScrollView>
       </Sheet>
       <VideoScreen file={playing} onClose={() => setPlaying(null)} onSave={openAttachment} />

@@ -8,7 +8,7 @@ export const SKU = { plusWeek: 'com.twobot2.app.plus.weekly', plusYear: 'com.two
 let iap = null;
 try { if (Platform.OS === 'ios') iap = require('expo-iap'); } catch { iap = null; }
 let ready = null;
-const connect = () => (ready ||= (async () => { if (!iap) return false; try { await iap.initConnection(); return true; } catch { return false; } })());
+const connect = () => (ready ||= (async () => { if (!iap) return false; try { await iap.initConnection(); return true; } catch { ready = null; return false; } })()); // a failed try is forgotten, so the next one really tries again
 
 // The subscriptions as the App Store has them, by product id: { price } in the person's own currency. Empty when none are set up yet.
 export async function loadPlans() {

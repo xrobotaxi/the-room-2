@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
-import { IconButton, Button, Glow, ErrorText } from '../../components/ui';
+import { IconButton, Button, Glow, ErrorText, barTop } from '../../components/ui';
 
 const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -34,7 +34,7 @@ export default function Reports() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Glow />
-      <View style={{ paddingTop: Math.max(pad.top - 14, 10), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <IconButton icon="back" label="Back to settings" color="none" onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} />
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.4 }}>Reports</Text>
       </View>

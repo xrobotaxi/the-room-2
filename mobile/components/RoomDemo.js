@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, Animated, Easing } from 'react-native';
 import { C } from '../lib/theme';
+import { useReduceMotion } from '../lib/motion';
 import { Avatar } from './ui';
 
 const SCRIPT = [
@@ -13,9 +14,9 @@ const SCRIPT = [
   { from: 'Grok', provider: 'grok_bot', text: 'That totals about $1,390, so you are $110 under budget.' },
 ];
 
-function Line({ m, color, first }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.timing(a, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [a]);
+function Line({ m, color, first, still }) {
+  const a = useRef(new Animated.Value(still ? 1 : 0)).current;
+  useEffect(() => { if (!still) Animated.timing(a, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [a, still]);
   const ai = Boolean(m.provider);
   return (
     <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
@@ -24,7 +25,7 @@ function Line({ m, color, first }) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text maxFontSizeMultiplier={1.2} style={{ color, fontSize: 13, fontWeight: '600' }}>{m.from}</Text>
-          {ai ? <Text maxFontSizeMultiplier={1.2} style={{ color, fontSize: 9, fontWeight: '600', borderWidth: 1, borderColor: color, borderRadius: 7, paddingHorizontal: 4, overflow: 'hidden' }}>AI</Text> : null}
+          {ai ? <Text maxFontSizeMultiplier={1.2} style={{ color, fontSize: 11, fontWeight: '600', borderWidth: 1, borderColor: color, borderRadius: 7, paddingHorizontal: 4, overflow: 'hidden' }}>AI</Text> : null}
           <Text maxFontSizeMultiplier={1.2} style={{ color: C.mute, fontSize: 11 }}>now</Text>
         </View>
         <Text maxFontSizeMultiplier={1.2} style={{ color, fontSize: 13, lineHeight: 18, marginTop: 2 }}>{m.text}</Text>
@@ -33,9 +34,11 @@ function Line({ m, color, first }) {
 }
 
 export function RoomDemo({ height = 290 }) {
+  const still = useReduceMotion(); // Reduce Motion: the finished conversation, not moving
   const [shown, setShown] = useState(0); const [typing, setTyping] = useState(null); const [round, setRound] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
+    if (still) { setTyping(null); setShown(SCRIPT.length); return; }
     // The person asks, then each AI "works on a reply" for a moment and answers. After a pause the scene starts again.
     const t = [];
     let at = 500;
@@ -49,7 +52,7 @@ export function RoomDemo({ height = 290 }) {
       setShown(0); setRound((r) => r + 1); fade.setValue(1);
     }), at));
     return () => t.forEach(clearTimeout);
-  }, [round, fade]);
+  }, [round, fade, still]);
   const colorOf = (m) => (m.provider ? C.who[SCRIPT.filter((x) => x.provider).indexOf(m) % C.who.length] : C.me);
   return (
     <View accessible accessibilityRole="image" accessibilityLabel="A Pro room: you ask once, and ChatGPT, Claude, Gemini and Grok each answer and build on each other."
@@ -61,7 +64,7 @@ export function RoomDemo({ height = 290 }) {
         </View>
       </View>
       <Animated.View style={{ flex: 1, opacity: fade, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 6, overflow: 'hidden' }}>
-        {SCRIPT.slice(0, shown).map((m, i) => <Line key={round + ':' + i} m={m} color={colorOf(m)} first={i === 0} />)}
+        {SCRIPT.slice(0, shown).map((m, i) => <Line key={round + ':' + i} m={m} color={colorOf(m)} first={i === 0} still={still} />)}
         <Text maxFontSizeMultiplier={1.2} style={{ color: C.mute, fontSize: 12, height: 20, paddingTop: 3 }}>{typing ? `${typing} is working on a reply…` : ''}</Text>
       </Animated.View>
     </View>);

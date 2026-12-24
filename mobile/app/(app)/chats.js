@@ -7,14 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, del } from '../../lib/api';
 import { C } from '../../lib/theme';
 import { when } from '../../lib/rooms';
-import { Icon, IconButton, Button, ErrorText } from '../../components/ui';
+import { Icon, IconButton, Button, ErrorText, barTop } from '../../components/ui';
 
 export default function Chats() {
   const router = useRouter(); const pad = useSafeAreaInsets();
   const [chats, setChats] = useState(null); const [q, setQ] = useState(''); const [err, setErr] = useState('');
   const load = useCallback(async (term) => {
     try { setChats((await get('/plus/chats' + (term ? '?q=' + encodeURIComponent(term) : ''))).chats || []); setErr(''); }
-    catch (e) { setErr(e.message); setChats([]); }
+    catch (e) { setErr(e.message); } // the list stays as it was: a failed load must not read as "No chats yet"
   }, []);
   useFocusEffect(useCallback(() => { load(q.trim()); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => load(q.trim()), 300); return () => clearTimeout(t); }, [q, load]);
@@ -25,16 +25,16 @@ export default function Chats() {
     { text: 'Delete', style: 'destructive', onPress: async () => { try { await del('/plus/chats/' + c.id); setChats((x) => (x || []).filter((y) => y.id !== c.id)); } catch (e) { setErr(e.message); } } }]);
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ paddingTop: pad.top + 4, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <IconButton icon="back" label="Back to the chat" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/plus'))} />
         <Text accessibilityRole="header" style={{ flex: 1, color: C.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>Chat history</Text>
       </View>
       <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 8 }}>
-        <TextInput value={q} onChangeText={setQ} placeholder="Search your chats" placeholderTextColor="#7d818d" autoCorrect={false} accessibilityLabel="Search your chats" clearButtonMode="while-editing"
+        <TextInput value={q} onChangeText={setQ} placeholder="Search your chats" placeholderTextColor={C.hint} autoCorrect={false} accessibilityLabel="Search your chats" clearButtonMode="while-editing"
           style={{ height: 46, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.text, fontSize: 16, paddingHorizontal: 14 }} />
         <ErrorText>{err}</ErrorText>
       </View>
-      {chats === null ? <ActivityIndicator color={C.accent} style={{ marginTop: 30 }} /> : (
+      {chats === null ? <View style={{ flex: 1, padding: 24 }}>{err ? <Button title="Try again" kind="plain" onPress={() => load(q.trim())} /> : <ActivityIndicator color={C.accent} />}</View> : (
         <FlatList data={chats} keyExtractor={(c) => c.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 16, gap: 8 }}
           ListEmptyComponent={<Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 21 }}>{q.trim() ? 'No chat mentions that.' : 'No chats yet. Start one and it will show up here.'}</Text>}
           renderItem={({ item: c }) => (

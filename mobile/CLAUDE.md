@@ -46,7 +46,7 @@ Navigation rule: the menu button is always top left; the button top right (your 
 | `app/(app)/plus.js` | Plus chat: model picker, image, video, photo edit, photo to video, web search, link summary, files, listen |
 | `app/(app)/chats.js` | Chat history: search, delete |
 | `app/(app)/bots.js`, `bot-edit.js` | Ready-made bots, and building your own |
-| `app/(app)/welcome.js` | Welcome steps and the plans screen (`/welcome?plans=1` opens the plans directly) |
+| `app/(app)/welcome.js` | Welcome steps and the plans screen (`/welcome?plans=1` opens the plans directly, `?plans=pro` opens them on Pro) |
 | `app/(app)/settings.js` | One Settings screen for both plans: plan, privacy, help, sign out, delete account |
 | `components/SideMenu.js` | The one full-screen menu, shared by both views. Navigation, Pro, themes, Settings. No account items here |
 | `components/VideoScreen.js` | Plays a clip after saving it to the phone; iPhone cannot stream it from the file link |
