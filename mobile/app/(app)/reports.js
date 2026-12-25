@@ -13,6 +13,7 @@ const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'n
 export default function Reports() {
   const { user, setUser } = useSession(); const router = useRouter(); const pad = useSafeAreaInsets();
   const [list, setList] = useState(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const load = useCallback(async () => {
     try { setList((await get('/admin/reports')).reports || []); setErr(''); } catch (e) { setErr(e.message); }
   }, []);
@@ -39,7 +40,7 @@ export default function Reports() {
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.4 }}>Reports</Text>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: pad.bottom + 24, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.mute} />}>
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); await load(); setPulling(false); }} tintColor={C.mute} />}>
         {err ? <ErrorText>{err}</ErrorText> : null}
         {list && !list.length ? <Text style={{ color: C.mute, fontSize: 15 }}>No open reports. Pull down to check again.</Text> : null}
         {(list || []).map((r) => (

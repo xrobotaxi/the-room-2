@@ -15,7 +15,7 @@ export async function loadPlans() {
   if (!(await connect())) return {};
   try {
     const list = await iap.fetchProducts({ skus: Object.values(SKU), type: 'subs' });
-    return Object.fromEntries((list || []).map((p) => [p.id, { price: p.displayPrice }]));
+    return Object.fromEntries((list || []).map((p) => [p.id, { price: p.displayPrice, amount: p.price, currency: p.currency }]));
   } catch { return {}; }
 }
 // Hands the server the records and returns the refreshed account, or null when there was nothing to send.

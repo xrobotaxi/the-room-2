@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, del } from '../../lib/api';
 import { C } from '../../lib/theme';
 import { when } from '../../lib/rooms';
-import { Icon, IconButton, Button, ErrorText, barTop } from '../../components/ui';
+import { Icon, IconButton, Button, Glow, ErrorText, barTop } from '../../components/ui';
 
 export default function Chats() {
   const router = useRouter(); const pad = useSafeAreaInsets();
@@ -25,6 +25,7 @@ export default function Chats() {
     { text: 'Delete', style: 'destructive', onPress: async () => { try { await del('/plus/chats/' + c.id); setChats((x) => (x || []).filter((y) => y.id !== c.id)); } catch (e) { setErr(e.message); } } }]);
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Glow />
       <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <IconButton icon="back" label="Back to the chat" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/plus'))} />
         <Text accessibilityRole="header" style={{ flex: 1, color: C.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>Chat history</Text>

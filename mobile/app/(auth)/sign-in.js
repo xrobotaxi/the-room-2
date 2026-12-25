@@ -155,7 +155,7 @@ export default function SignIn() {
           )}
         </View>
         <Pressable onPress={() => show(forgot || signup ? 'signin' : 'signup')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', marginTop: 10 }}>
-          <Text style={{ color: C.mute, fontSize: 14 }}>{forgot ? '' : signup ? 'Already have an account? ' : 'New here? '}<Text style={{ color: C.text, fontWeight: '600' }}>{forgot ? 'Back to sign in' : signup ? 'Sign in' : 'Create a free account'}</Text></Text>
+          <Text style={{ color: C.mute, fontSize: 14 }}>{forgot ? '' : signup ? 'Already have an account? ' : 'New here? '}<Text style={{ color: C.text, fontWeight: '600' }}>{forgot ? 'Back to sign in' : signup ? 'Sign in' : 'Create an account'}</Text></Text>
         </Pressable>
         <Text style={{ color: C.mute, fontSize: 12, lineHeight: 18, textAlign: 'center' }}>By continuing you agree to the <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE + '/terms')}>Terms</Text> and <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE + '/privacy')}>Privacy Policy</Text>.</Text>
       </ScrollView>

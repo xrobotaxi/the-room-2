@@ -23,7 +23,7 @@ export default function Root() {
   useEffect(() => { (async () => { setThemeName(await loadTheme()); await loadCookie().catch(() => {}); check(); })(); }, []);
   // Themes come with Pro. Someone who is no longer on Pro goes back to the standard look.
   // Signed in: register this phone for notifications. Tapping an alert opens that room.
-  useEffect(() => { if (user) registerForPush(); }, [user?.id]);
+  useEffect(() => { if (user) registerForPush(false); }, [user?.id]); // no question at sign-in: it is asked after the first message (askForPush)
   // Each time the app opens signed in, quietly tell the server about any App Store subscription this Apple ID holds (renewals included).
   useEffect(() => { if (user) restore({ quiet: true }).then((u) => { if (u) setUser(u); }); }, [user?.id]);
   useEffect(() => {

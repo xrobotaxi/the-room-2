@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, SectionList, Pressable, TextInput, RefreshControl, KeyboardAvoidingView, Platform, Alert, Modal, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,7 +58,8 @@ export default function Rooms() {
        { text: 'Delete room', style: 'destructive', onPress: async (typed) => { try { await post(`/rooms/${r.id}/delete`, { name: typed || '' }); await reload(); } catch (e) { setErr(e.message); } } }], 'plain-text', '', 'default');
   };
   const closeAdd = () => { setAdding(false); setName(''); setAddErr(''); };
-  const create = async () => { const n = name.trim(); if (!n) return; try { const r = await post('/rooms', { name: n }); closeAdd(); router.push(`/room/${r.room.id}`); } catch (e) { setAddErr(e.message); } };
+  const creating = useRef(false); // a double tap on Create makes one room, not two
+  const create = async () => { const n = name.trim(); if (!n || creating.current) return; creating.current = true; try { const r = await post('/rooms', { name: n }); closeAdd(); router.push(`/room/${r.room.id}`); } catch (e) { setAddErr(e.message); } creating.current = false; };
 
   // Typing 2 or more letters also looks inside the messages of every room you are in, like the website does.
   const [hits, setHits] = useState([]); const [hitNote, setHitNote] = useState('');

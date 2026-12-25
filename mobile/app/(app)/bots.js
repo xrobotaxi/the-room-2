@@ -5,7 +5,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get } from '../../lib/api';
 import { C } from '../../lib/theme';
-import { Icon, IconButton, Button, ErrorText, barTop } from '../../components/ui';
+import { Icon, IconButton, Button, Glow, ErrorText, barTop } from '../../components/ui';
 
 export default function Bots() {
   const router = useRouter(); const pad = useSafeAreaInsets();
@@ -16,6 +16,7 @@ export default function Bots() {
   const dot = { width: 34, height: 34, borderRadius: 17, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Glow />
       <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <IconButton icon="back" label="Back to chat" round onPress={() => (router.canGoBack() ? router.back() : router.replace('/plus'))} />
         <IconButton icon="gear" label="Settings" round onPress={() => router.push('/settings')} />

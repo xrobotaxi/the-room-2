@@ -28,7 +28,7 @@ function Line({ m, color, first, still }) {
           {ai ? <Text maxFontSizeMultiplier={1.2} style={{ color, fontSize: 11, fontWeight: '600', borderWidth: 1, borderColor: color, borderRadius: 7, paddingHorizontal: 4, overflow: 'hidden' }}>AI</Text> : null}
           <Text maxFontSizeMultiplier={1.2} style={{ color: C.mute, fontSize: 11 }}>now</Text>
         </View>
-        <Text maxFontSizeMultiplier={1.2} style={{ color, fontSize: 13, lineHeight: 18, marginTop: 2 }}>{m.text}</Text>
+        <Text maxFontSizeMultiplier={1.2} style={{ color: C.text, fontSize: 13, lineHeight: 18, marginTop: 2 }}>{m.text}</Text>
       </View>
     </Animated.View>);
 }

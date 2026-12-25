@@ -1,7 +1,8 @@
 // The one menu, the same from the Plus chat and from the Pro rooms. It slides in from the left, under the menu button: your account, the chat and bots, Pro,
 // the themes (open to everyone) and one row into Settings. Account items (plan, privacy, help, sign out) live in Settings only.
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, Animated, Easing, useWindowDimensions, Linking, Alert, Modal } from 'react-native';
+import { View, Text, Pressable, ScrollView, Animated, Easing, useWindowDimensions, Alert, Modal } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, THEMES } from '../lib/theme';
@@ -56,9 +57,9 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
       <Pressable onPress={onClose} accessible={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
       <Animated.View accessibilityViewIsModal style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width, transform: [{ translateX: x }], backgroundColor: C.bg }}>
         <ScrollView contentContainerStyle={{ paddingTop: barTop(pad), paddingBottom: pad.bottom + 20, paddingHorizontal: 14, gap: 16 }}>
-          {/* Back, in the same spot as the menu button, so it closes where it opened. */}
+          {/* Close, in the same spot as the menu button, so it closes where it opened. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <IconButton icon="back" label={mode === 'pro' ? 'Back to rooms' : 'Back to the chat'} round onPress={onClose} />
+            <IconButton icon="x" label={mode === 'pro' ? 'Close the menu, back to rooms' : 'Close the menu, back to the chat'} round onPress={onClose} />
             <Text accessibilityRole="header" style={{ color: C.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3 }}>Menu</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 }}>
@@ -80,7 +81,7 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
             {pro
               ? <Item first icon="people" title="Open Pro rooms" hint="Several AIs" onPress={mode === 'pro' ? onClose : go(async () => { await setMode('pro'); router.replace('/'); })} />
               : <Item first icon="lock" title="Upgrade to Pro" hint="Several AIs at once" onPress={go(onPro || (() => router.push('/welcome?plans=pro')))} />}
-            <Item icon="bolt" title="Connect an AI" hint="Guides" onPress={go(() => Linking.openURL(SITE + '/docs'))} />
+            <Item icon="bolt" title="Connect an AI" hint="Guides" onPress={go(() => WebBrowser.openBrowserAsync(SITE + '/docs'))} />
           </Group>
 
           <View style={{ gap: 6 }}>
@@ -103,16 +104,14 @@ export function SideMenu({ open, onClose, onPro, onNewChat, mode = 'plus' }) {
     </Modal>);
 }
 
-// The button at the top right of the Plus chat and of the Pro rooms: your picture, with a small mark for where it goes.
+// The button at the top right of the Plus chat and of the Pro rooms. It says where it goes: Rooms (several AIs) or Chat (one AI).
+// Your picture is not on it: a picture means your account, and this is not that.
 export function SwitchButton({ to, locked, onPress }) {
-  const { user } = useSession();
   const label = to === 'pro' ? (locked ? 'Several AIs in one chat, part of Pro' : 'Switch to Pro rooms') : 'Switch to the one-AI chat (Plus)';
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4}
-      style={{ width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
-      <Avatar name={user?.name} userId={user?.id} v={user?.avatar_v} size={42} />
-      <View style={{ position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: locked ? C.card : C.accent, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={locked ? 'lock' : to === 'pro' ? 'people' : 'bolt'} size={11} color={locked ? C.text : C.onAccent} />
-      </View>
+      style={({ pressed }) => ({ height: 44, paddingHorizontal: 10, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
+      <Icon name={locked ? 'lock' : to === 'pro' ? 'people' : 'bolt'} size={16} color={C.text} />
+      <Text maxFontSizeMultiplier={1.2} style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{to === 'pro' ? 'Rooms' : 'Chat'}</Text>
     </Pressable>);
 }

@@ -1,8 +1,8 @@
-// A full-screen player for a video in the chat: plays in the app, with the phone's own controls (play, pause, scrub,
+// A full-screen view of a picture or a video in the chat. A picture just shows, with a button to save or share it. A video plays in the app, with the phone's own controls (play, pause, scrub,
 // full screen) and a button to save or share it. The iPhone player cannot stream a clip from 2Bot2's file link (it is
 // not sent in pieces and not marked as a video), so the clip is first saved to the phone, then played from there.
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, Modal, ActivityIndicator, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { File as FSFile, Paths } from 'expo-file-system';
@@ -19,8 +19,9 @@ function Playing({ uri }) {
 function Player({ file, onClose, onSave }) {
   const pad = useSafeAreaInsets();
   const [uri, setUri] = useState(saved.get(file.id) || null); const [err, setErr] = useState('');
+  const pic = Boolean(file.image);
   useEffect(() => {
-    if (uri) return;
+    if (uri || pic) return;
     let live = true;
     (async () => {
       try {
@@ -31,19 +32,20 @@ function Player({ file, onClose, onSave }) {
       } catch (e) { if (live) setErr('The video did not load. ' + (e?.message || 'Check your connection and try again.')); }
     })();
     return () => { live = false; };
-  }, [file, uri]);
+  }, [file, uri, pic]);
   const chip = { height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', flexDirection: 'row', alignItems: 'center', gap: 6 };
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <View style={{ paddingTop: pad.top + 4, paddingHorizontal: 14, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the video" hitSlop={8} style={chip}>
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={chip}>
           <Icon name="back" size={18} color="#fff" /><Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>Back</Text>
         </Pressable>
-        <Pressable onPress={onSave} accessibilityRole="button" accessibilityLabel="Save or share the video" hitSlop={8} style={chip}>
+        <Pressable onPress={onSave} accessibilityRole="button" accessibilityLabel="Save or share" hitSlop={8} style={chip}>
           <Icon name="send" size={17} color="#fff" /><Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>Save or share</Text>
         </Pressable>
       </View>
-      {uri ? <Playing uri={uri} />
+      {pic ? <Image source={{ uri: BASE + file.url, headers: authHeaders() }} resizeMode="contain" accessibilityLabel={`Picture ${file.name}`} style={{ flex: 1 }} />
+        : uri ? <Playing uri={uri} />
         : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 30 }}>
             {err ? <Text style={{ color: '#fff', fontSize: 15, textAlign: 'center' }}>{err}</Text>
               : <><ActivityIndicator color="#fff" size="large" /><Text style={{ color: '#bbb', fontSize: 14 }}>Loading the video…</Text></>}

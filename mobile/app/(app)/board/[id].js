@@ -110,7 +110,7 @@ export default function Board() {
         </View>
         <Button title="Add task" onPress={() => setAdding(true)} style={{ minHeight: 44, borderRadius: 12 }} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pad.bottom + 24, gap: 10 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { load(); loadRecaps(); }} tintColor={C.accent} />}>
+      <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: pad.bottom + 24, gap: 10 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={busy} onRefresh={() => { load(); loadRecaps(); }} tintColor={C.accent} />}>
         <ErrorText>{err}</ErrorText>
         {!room && err ? <Button title="Try again" kind="plain" onPress={() => { load(); loadRecaps(); }} /> : null}
         {room ? <>
@@ -184,7 +184,7 @@ export default function Board() {
               <View key={m.id} style={{ borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 14, padding: 12, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>{m.text}</Text>
-                  <Text style={{ color: C.mute, fontSize: 12 }}>{m.id} · {cap(m.kind)} · {m.by}</Text>
+                  <Text style={{ color: C.mute, fontSize: 12 }}>{cap(m.kind)} · {m.by}</Text>
                 </View>
                 <Pressable onPress={() => retire(m)} accessibilityRole="button" accessibilityLabel={`Retire: ${m.text}`} hitSlop={8} style={{ minHeight: 36, paddingHorizontal: 10, justifyContent: 'center' }}><Text style={{ color: C.mute, fontSize: 13, fontWeight: '600' }}>Retire</Text></Pressable>
               </View>))}

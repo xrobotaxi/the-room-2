@@ -6,7 +6,7 @@ import { useRouter, useLocalSearchParams, useNavigation, usePreventRemove } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, del } from '../../lib/api';
 import { C } from '../../lib/theme';
-import { Icon, IconButton, Button, ErrorText, barTop } from '../../components/ui';
+import { Icon, IconButton, Button, Glow, ErrorText, barTop } from '../../components/ui';
 
 const TONES = ['Friendly', 'Professional', 'Short and direct', 'Patient teacher', 'Funny'];
 // Ideas to start from, so the page is never blank. Each fills the form; the person can change every word.
@@ -66,6 +66,7 @@ export default function BotEdit() {
     { text: 'Delete', style: 'destructive', onPress: async () => { try { await del('/plus/bots/' + botId); setLeave(() => () => router.replace('/bots')); } catch (e) { setErr(e.message); } } }]);
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+      <Glow />
       <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <IconButton icon="back" label="Back to bots" round onPress={back} />
         {botId ? <IconButton icon="trash" label="Delete this bot" round onPress={remove} /> : <View style={{ width: 44 }} />}

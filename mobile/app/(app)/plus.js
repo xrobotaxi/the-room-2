@@ -12,7 +12,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get, post, uploadFile, BASE, authHeaders } from '../../lib/api';
 import { C } from '../../lib/theme';
-import { Icon, IconButton, Button, ErrorText, barTop } from '../../components/ui';
+import { Icon, IconButton, Button, Glow, ErrorText, barTop } from '../../components/ui';
 import { Sheet } from '../../components/Sheet';
 import ClearList from '../../components/ClearList';
 import { Staged } from '../../components/Staged';
@@ -21,18 +21,20 @@ import { useAiConsent } from '../../components/AiConsent';
 import { RoomDemo } from '../../components/RoomDemo';
 import { SideMenu, SwitchButton, menuStaysOpen } from '../../components/SideMenu';
 import { VideoScreen } from '../../components/VideoScreen';
+import { Rich } from '../../components/Rich';
+import { askForPush } from '../../lib/push';
 import { SKU, loadPlans, buy } from '../../lib/purchases';
 import { useSession } from '../../lib/session';
 import { PRICE, PRO_FEATURES, TIER, getSharp, setSharp, setMode } from '../../lib/plus';
 
 const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
-// The three first-run tips, in order. `at` says which control each one points to.
+// The one first-run tip. `at` says which control it points to.
 const TIPS = [
-  { at: 'model', title: 'Pick a model', text: 'One is already picked for you. Tap the model button any time to switch to another.' },
-  { at: 'menu', title: 'Try a bot', text: 'Study Bot, Math Bot, Trip Bot and more are already set up. Open the menu to find them, along with themes and your account.' },
-  { at: 'sharp', title: 'Sharpen my idea', text: 'Turn on Sharpen my idea and the AI asks you a few questions first, so the answer fits what you want.' },
-  { at: 'add', title: 'Add, create, search, speak', text: 'Just ask for an image or a short video and it gets made, or use the Create image and Create video buttons. Tap + to send a photo or a file.' },
+  { at: 'add', title: 'Ask anything', text: 'Type a question and send it. Tap + to add a photo or a file, or to make an image or a short video. Bots and your past chats are in the menu.' },
 ];
+// Things to try, shown on an empty chat. A tap sends it.
+const STARTERS = ['Plan a 3-day trip to Lisbon for two', 'Explain how interest rates work, simply', 'Write a polite message asking for a refund', 'Give me three quick dinner ideas'];
+const starterBox = () => ({ minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line });
 
 // The chips above the message box, the same as in a Pro room.
 function Chip({ title, on, onPress, role = 'switch', label }) {
@@ -59,7 +61,11 @@ export default function Plus() {
   const [lost, setLost] = useState(''); const [slow, setSlow] = useState(false);
   const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user, setUser } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
-  const list = useRef(null);
+  const list = useRef(null); const stick = useRef(true); // stick: you are at the bottom, so a new message may pull the chat down. Scrolled up to read, it stays put.
+  // pending: your message, shown at once while it is on its way. waitFor: what the wait is for, in words.
+  const [pending, setPending] = useState(''); const [waitFor, setWaitFor] = useState(''); const [recent, setRecent] = useState([]);
+  useEffect(() => { if (!botId) get('/plus/chats').then((r) => setRecent((r.chats || []).filter((c) => !c.bot))).catch(() => {}); }, [botId]);
+  const openChat = (c) => { chatRef.current = c.id; setMsgs([]); open(); };
   // Whether the keyboard is up: then the box sits right on it, with no room left for the home bar.
   const [kb, setKb] = useState(false);
   const [inH, setInH] = useState(44);
@@ -169,6 +175,7 @@ export default function Plus() {
     const t = String(words ?? text).trim();
     if ((!t && !staged.length) || !room || busy) return;
     if (!(await consent.ensure())) return;
+    stick.current = true;
     const last = msgs.reduce((mx, m) => Math.max(mx, m.id), 0);
     const b = { chat: room };
     setErr(''); setBusy(true);
@@ -186,22 +193,22 @@ export default function Plus() {
           if (f.id) ids.push(f.id);
         }
         await post('/plus/' + make, { ...b, prompt: t, ...(ids.length ? { photos: ids } : {}) });
-        setStaged([]); setMake(null); setWaiting(last || 1);
+        setStaged([]); setMake(null); setWaitFor(make === 'video' ? 'Making your video. This takes a few minutes.' : 'Making your image'); setWaiting(last || 1);
       } else if (staged.length && make !== 'link') {
         // Files go up one at a time; the words ride along with the first one, so the AI answers once with everything in hand.
         const files = staged; setText(''); setStaged([]);
         for (let i = 0; i < files.length; i++) { try { await uploadFile(room, files[i], i === files.length - 1 ? t : ''); } catch (e) { setStaged(files.slice(i)); throw e; } } // what did not go up stays in the box
-        setWaiting(last || 1);
+        setWaitFor(''); setWaiting(last || 1);
       } else {
         // A link: the server opens it (or watches the YouTube video) and hands the AI what it says.
         if (make === 'link' && !/https?:\/\//i.test(t)) { setBusy(false); return setErr('Paste the full link, starting with https://'); }
-        setText(''); if (make === 'link') setMake(null);
+        setText(''); setPending(t); setWaitFor(make === 'link' ? 'Reading that link' : search && tools.search?.on ? 'Searching the web' : ''); if (make === 'link') setMake(null);
         const r = await post('/plus/say', { ...b, text: t, client_msg_id: rid(), ...(search && tools.search?.on ? { search: true } : {}), ...(sharp && !asking ? { sharpen: true } : {}) });
         setWaiting(r?.message?.id || last || 1);
         if (search) setSearch(false);
       }
-      load(); open();
-    } catch (e) { setErr(e.message); if (t) setText(t); }
+      await load(); setPending(''); open(); askForPush(); // the first message sent is when the phone asks about notifications
+    } catch (e) { setPending(''); setErr(e.message); if (t) setText(t); }
     setBusy(false);
   };
   const choose = async (id) => {
@@ -227,10 +234,11 @@ export default function Plus() {
   const model = st?.models?.find((m) => m.id === st.model);
   const hl = tip >= 0 ? TIPS[tip].at : null;
   const ring = (k) => (hl === k ? { borderColor: '#fff', borderWidth: 2 } : null);
-  const empty = !msgs.length;
+  const empty = !msgs.length && !pending;
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+      <Glow />
       <View style={{ paddingTop: barTop(pad), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ width: 96, flexDirection: 'row', gap: 8 }}>
           {botId
@@ -249,27 +257,36 @@ export default function Plus() {
       </View>
 
       <ClearList>
-      <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+      <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (stick.current) list.current?.scrollToEnd({ animated: true }); }} scrollEventThrottle={100}
+        onScroll={(e) => { const n = e.nativeEvent; stick.current = n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - 140; }}
         contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 12, gap: 12, justifyContent: empty && !st?.bot ? 'center' : 'flex-start' }}>
         {st ? null : err ? <Button title="Try again" kind="plain" onPress={() => { setErr(''); open(); }} /> : <ActivityIndicator color={C.accent} />}
-        {st && empty && !st.bot ? <Text accessibilityRole="header" style={{ color: C.text, fontSize: 26, fontWeight: '700', textAlign: 'center' }}>What can I help with?</Text> : null}
+        {st && empty && !st.bot ? <>
+          <Text accessibilityRole="header" style={{ color: C.text, fontSize: 26, fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>What can I help with?</Text>
+          {STARTERS.map((s) => <Pressable key={s} onPress={() => send(s)} accessibilityRole="button" style={starterBox()}><Text style={{ color: C.text, fontSize: 15 }}>{s}</Text></Pressable>)}
+          {recent.some((c) => c.id !== room) ? <Text style={{ color: C.mute, fontSize: 13, marginTop: 10 }}>Pick up where you left off</Text> : null}
+          {recent.filter((c) => c.id !== room).slice(0, 3).map((c) => (
+            <Pressable key={c.id} onPress={() => openChat(c)} accessibilityRole="button" accessibilityLabel={`Open the chat ${c.title}`} style={[starterBox(), { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+              <Icon name="book" size={17} color={C.mute} /><Text numberOfLines={1} style={{ flex: 1, color: C.text, fontSize: 15 }}>{c.title}</Text>
+            </Pressable>))}
+        </> : null}
         {st?.bot && empty ? <>
           <View style={{ alignSelf: 'flex-start', maxWidth: '86%', backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14, gap: 4 }}>
             <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st.bot.name}</Text><Text style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{st.bot.hello}</Text>
           </View>
           <Text style={{ color: C.mute, fontSize: 13, marginTop: 4 }}>Try one of these</Text>
           {st.bot.starters.map((s) => (
-            <Pressable key={s} onPress={() => send(s)} accessibilityRole="button" style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>
+            <Pressable key={s} onPress={() => send(s)} accessibilityRole="button" style={starterBox()}>
               <Text style={{ color: C.text, fontSize: 14 }}>{s}</Text>
             </Pressable>))}
         </> : null}
         {msgs.map((m) => { const mine = m.kind === 'human'; const files = m.attachments || []; const plain = !/^Shared a (picture|file)/.test(m.text || ''); return (
           <View key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '88%', backgroundColor: mine ? C.line : C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, gap: 3 }}>
             {mine ? null : <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st?.bot?.name || m.from}</Text>}
-            {plain || !files.length ? <Text selectable style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{m.text}</Text> : null}
+            {plain || !files.length ? (mine ? <Text selectable style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{m.text}</Text> : <Rich selectable text={m.text} />) : null}
             {files.map((a) => (a.image
               ? <View key={a.id} style={{ marginTop: 4, gap: 6 }}>
-                  <Pressable onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`}>
+                  <Pressable onPress={() => setPlaying(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to see it full size.`}>
                     <Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 240, height: 240, borderRadius: 14, backgroundColor: C.bg }} resizeMode="cover" /></Pressable>
                   {/\.gif$/i.test(a.name) ? null : <View style={{ flexDirection: 'row', gap: 8 }}>
                     {tools.image?.on ? <PhotoAct icon="wand" title="Edit" label="Edit this photo" onPress={() => useChatPhoto('image', a)} /> : null}
@@ -292,7 +309,8 @@ export default function Plus() {
                 <Icon name={speaking === m.id ? 'stop' : 'speaker'} size={16} color={C.mute} /><Text style={{ color: C.mute, fontSize: 12, fontWeight: '600' }}>{speaking === m.id ? 'Stop' : 'Listen'}</Text>
               </Pressable>) : null}
           </View>); })}
-        {waiting ? <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4 }}><ActivityIndicator size="small" color={C.mute} /><Text style={{ color: C.mute, fontSize: 14 }}>Working on it</Text></View>
+        {pending ? <View accessibilityLabel={`Sending: ${pending}`} style={{ alignSelf: 'flex-end', maxWidth: '88%', backgroundColor: C.line, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, opacity: 0.6 }}><Text style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{pending}</Text></View> : null}
+        {waiting ? <View accessibilityLiveRegion="polite" style={{ alignSelf: 'flex-start', flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4 }}><ActivityIndicator size="small" color={C.mute} /><Text style={{ flexShrink: 1, color: C.mute, fontSize: 14 }}>{waitFor || `${st?.bot?.name || model?.name || 'The AI'} is working on it`}</Text></View>
           : slow ? <Text accessibilityLiveRegion="polite" style={{ color: C.mute, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 }}>No answer yet. If one arrives it will show up here, or you can ask again.</Text> : null}
       </ScrollView>
       </ClearList>
@@ -300,19 +318,19 @@ export default function Plus() {
       {/* A first-run tip sits beside the control it is about; that control gets a white outline. */}
       {tip >= 0 ? (
         <View accessibilityViewIsModal style={[{ position: 'absolute', left: 18, right: 18, zIndex: 5, backgroundColor: '#fff', borderRadius: 20, paddingVertical: 15, paddingHorizontal: 18, gap: 5 }, hl === 'menu' ? { top: pad.top + 62 } : { bottom: pad.bottom + 150 }]}>
-          <Text style={{ color: '#c0182b', fontSize: 12, fontWeight: '700' }}>STEP {tip + 1} OF {TIPS.length}</Text>
+          {TIPS.length > 1 ? <Text style={{ color: '#c0182b', fontSize: 12, fontWeight: '700' }}>STEP {tip + 1} OF {TIPS.length}</Text> : null}
           <Text style={{ color: '#14151a', fontSize: 20, fontWeight: '700' }}>{TIPS[tip].title}</Text>
           <Text style={{ color: '#3d4150', fontSize: 14, lineHeight: 20 }}>{TIPS[tip].text}</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-            <Pressable onPress={() => setTip(-1)} accessibilityRole="button" style={{ height: 44, justifyContent: 'center' }}><Text style={{ color: '#5a5f70', fontSize: 14, fontWeight: '600' }}>Skip tips</Text></Pressable>
+            {TIPS.length > 1 ? <Pressable onPress={() => setTip(-1)} accessibilityRole="button" style={{ height: 44, justifyContent: 'center' }}><Text style={{ color: '#5a5f70', fontSize: 14, fontWeight: '600' }}>Skip tips</Text></Pressable> : <View />}
             <Pressable onPress={() => setTip(tip + 1 < TIPS.length ? tip + 1 : -1)} accessibilityRole="button" style={{ height: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: '#d31f33', justifyContent: 'center' }}>
               <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>{tip + 1 < TIPS.length ? 'Next' : 'Got it'}</Text>
             </Pressable>
           </View>
         </View>) : null}
 
-      {/* The message bar, the same as in a Pro room: a row of chips (Sharpen my idea, the model, web search), then the text
-          box with + inside it and the Send button beside it. Dictation is the keyboard's own microphone. */}
+      {/* The message bar, the same as in a Pro room: a row of chips (Sharpen my idea, the model, web search; making an image or a video and
+          summarizing a link are under +), then the text box with + inside it and the Send button beside it. Dictation is the keyboard's own microphone. */}
       <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: kb ? 6 : pad.bottom + 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg, gap: 8 }}>
         <ErrorText>{err || lost}</ErrorText>
         {make ? (
@@ -330,9 +348,6 @@ export default function Plus() {
               <Chip title={switching ? 'Switching…' : model ? `${model.name} ▾` : 'Model ▾'} on={false} onPress={() => setPicking(true)} role="button"
                 label={`Model: ${model ? `${model.name}, ${TIER[model.tier]?.[0] || ''}` : 'loading'}. Tap to change.`} />
             </View>
-            {tools.image?.on && !photos.length ? <Chip title="Create image" on={false} role="button" onPress={() => startMake('image')} /> : null}
-            {tools.video?.on && !photos.length ? <Chip title="Create video" on={false} role="button" onPress={() => startMake('video')} /> : null}
-            <Chip title="Summarize a link" on={false} role="button" onPress={() => { setStaged([]); setMake('link'); }} />
             {tools.search?.on ? <Chip title="Web search" on={search} onPress={() => setSearch(!search)} /> : null}
           </ScrollView>
         )}

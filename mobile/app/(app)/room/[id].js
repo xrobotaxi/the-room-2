@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView, Share, Linking, Keyboard, Image, Alert, Vibration, useWindowDimensions } from 'react-native';
+import { View, Text, FlatList, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView, Share, Keyboard, Image, Alert, Vibration, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { File as FSFile, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import * as WebBrowser from 'expo-web-browser';
 import { get, post, SITE, BASE, uploadFile, authHeaders } from '../../../lib/api';
 import { useSession } from '../../../lib/session';
 import { C } from '../../../lib/theme';
@@ -16,6 +17,10 @@ import ClearList from '../../../components/ClearList';
 import { Staged } from '../../../components/Staged';
 import { useCall } from '../../../components/CallHost';
 import { useAiConsent } from '../../../components/AiConsent';
+import { Rich } from '../../../components/Rich';
+import { VideoScreen } from '../../../components/VideoScreen';
+import { askForPush } from '../../../lib/push';
+import { getSharp, setSharp as saveSharp } from '../../../lib/plus';
 import { reportMessage, blockPerson, blockTarget, choose } from '../../../lib/safety';
 
 const STAYS = [['10', '10 min'], ['30', '30 min'], ['60', '1 hour'], ['task', 'Until done']];
@@ -66,7 +71,9 @@ export default function Room() {
   const view = viewRaw && String(viewRaw.room?.id) === String(id) ? viewRaw : null;
   useEffect(() => { setView(null); setJump(null); setHl(null); setStaged([]); setErr(''); setLost(''); lastCount.current = 0; stick.current = true; }, [id]);
   const [panel, setPanel] = useState(false); const [stay, setStay] = useState('10'); const [sharp, setSharp] = useState(false); const [working, setWorking] = useState(false);
-  // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown to everyone; grayed out without a Pro plan. (The per-AI Summon stays on owner accounts.)
+  useEffect(() => { getSharp().then(setSharp); }, []); // Sharpen stays as you left it, the same as in the one-AI chat
+  const [playing, setPlaying] = useState(null); // the picture or video open full screen
+  // Pro AIs: the AIs that come with Pro, picked with checkboxes (same list as the website). Shown to everyone; marked with a lock without a Pro plan. (The per-AI Summon stays on owner accounts.)
   const [selMsg, setSelMsg] = useState(null);
   const [proOpen, setProOpen] = useState(false); const [proInfo, setProInfo] = useState(null); const [proPick, setProPick] = useState({}); const [proErr, setProErr] = useState(''); const [proBusy, setProBusy] = useState(false);
   // iOS shows one sheet at a time, so the People panel closes while the AI permission is asked, then comes back.
@@ -184,7 +191,7 @@ export default function Room() {
       return;
     }
     const t = text.trim(); if (!t) return; setText(''); setErr('');
-    try { await post(`/rooms/${id}/messages`, { text: t, client_msg_id: rid(), ...(sharp && !view?.room?.sharpen ? { sharpen: true } : {}) }); load(); } catch (e) { setErr(e.message); setText(t); }
+    try { await post(`/rooms/${id}/messages`, { text: t, client_msg_id: rid(), ...(sharp && !view?.room?.sharpen ? { sharpen: true } : {}) }); load(); askForPush(); } catch (e) { setErr(e.message); setText(t); }
   };
   const mine = view?.my_agents || []; const others = view?.other_agents || [];
   const ready = mine.filter((a) => a.state === 'available' || a.state === 'away');
@@ -194,6 +201,9 @@ export default function Room() {
     for (const a of ready) { try { await post(`/rooms/${id}/summon`, { connection_id: a.id, request_id: rid(), stay }); } catch (e) { failed.push(`${a.label}: ${e.message}`); } }
     setWorking(false); setErr(failed.join('\n')); load();
   };
+  // The one-tap way in: bring in every AI that is ready, or open the list when none is.
+  const bringIn = () => (ready.length ? summonAll() : setPanel(true));
+  const openGuides = async () => { setPanel(false); await pause(); WebBrowser.openBrowserAsync(SITE + '/docs'); }; // the connect guides, opened inside the app
   // One AI at a time: the Summon button on its row in the People panel (admin accounts only for now, see the preview note there).
   const summonOne = async (a) => {
     if (!(await askFirst(true))) return;
@@ -227,6 +237,8 @@ export default function Room() {
   useEffect(() => { if (ringFrom) Vibration.vibrate([0, 500, 400, 500, 400, 500]); }, [ringFrom]); // buzz once when a ring starts
   const decline = async () => { try { await post(`/rooms/${id}/voice/decline`, { from: ringFrom }); load(); } catch (e) { setErr(e.message); } };
   const busyAi = allAgents(view).find((a) => inRoom(a) && a.activity);
+  const coming = allAgents(view).some((a) => a.state === 'summoned');
+  const spoken = (view?.messages || []).some((m) => m.kind !== 'system');
   const owner = view?.room?.role === 'owner';
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
@@ -260,7 +272,7 @@ export default function Room() {
       </View>
       <ClearList>
       <FlatList ref={list} inverted={shownMsgs.length > 0} maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 140 }} onScrollEndDrag={nearEnd} onMomentumScrollEnd={nearEnd} data={shownMsgs} onScrollToIndexFailed={(f) => { list.current?.scrollToOffset({ offset: f.averageItemLength * f.index, animated: false }); setTimeout(() => list.current?.scrollToIndex({ index: f.index, viewPosition: 0.25, animated: false }), 150); }} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: shownMsgs.length ? 4 : headH + 6, paddingBottom: shownMsgs.length ? headH + 6 : 4 }}
-        ListEmptyComponent={!view && lost ? <Button title="Try again" kind="plain" onPress={load} style={{ marginTop: 40 }} /> : view ? <Text style={{ color: C.mute, textAlign: 'center', marginTop: 40, fontSize: 15, lineHeight: 22 }}>Nothing said yet.{'\n'}Tap the people button at the top right to bring your AIs in.</Text> : null}
+        ListEmptyComponent={!view && lost ? <Button title="Try again" kind="plain" onPress={load} style={{ marginTop: 40 }} /> : view ? <View style={{ marginTop: 40, gap: 14, alignItems: 'center' }}><Text style={{ color: C.mute, textAlign: 'center', fontSize: 15, lineHeight: 22 }}>{here ? 'Your AIs are here. Ask them something.' : coming || working ? 'Your AIs are on the way…' : 'Nothing said yet.'}</Text>{here || coming || working ? null : <Button title={ready.length ? 'Bring in my AIs' : 'Add AIs to this room'} icon="bell" onPress={bringIn} style={{ minHeight: 50, paddingHorizontal: 22 }} />}</View> : null}
         renderItem={({ item: m, index }) => {
           if (m.kind === 'system') return <SystemNotice m={m} />;
           const col = colorOf(m); const ai = m.kind === 'agent';
@@ -275,19 +287,25 @@ export default function Room() {
                   {safe ? <Pressable onPress={() => messageMenu(m)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`More for this message from ${m.from}: select text, report or block`} style={{ marginLeft: 'auto', paddingHorizontal: 4 }}><Text style={{ color: C.mute, fontSize: 18, fontWeight: '700', lineHeight: 18 }}>•••</Text></Pressable>
                     : m.text ? <Pressable onPress={() => setSelMsg(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Select text from this message"><Text style={{ color: C.link, fontSize: 12, fontWeight: '600' }}>Select text</Text></Pressable> : null}
                 </View>
-                {m.text ? <Text accessibilityRole="text" onLongPress={() => (safe ? messageMenu(m) : setSelMsg(m))} style={{ color: col, fontSize: 16, lineHeight: 23, marginTop: 4 }}>{m.text}</Text> : null}
+                {/* The name carries the speaker's color; the words are plain, so long answers stay easy to read. */}
+                {m.text ? <View style={{ marginTop: 4 }}>{ai ? <Rich text={m.text} onLongPress={() => (safe ? messageMenu(m) : setSelMsg(m))} />
+                  : <Text accessibilityRole="text" onLongPress={() => (safe ? messageMenu(m) : setSelMsg(m))} style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{m.text}</Text>}</View> : null}
                 {(m.attachments || []).map((a) => a.image
-                  ? <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to save or share.`} style={{ marginTop: 6 }}><Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 220, height: 220, borderRadius: 14, backgroundColor: C.card }} resizeMode="cover" /></Pressable>
+                  ? <Pressable key={a.id} onPress={() => setPlaying(a)} accessibilityRole="imagebutton" accessibilityLabel={`Picture ${a.name}. Tap to see it full size.`} style={{ marginTop: 6 }}><Image source={{ uri: BASE + a.url, headers: authHeaders() }} style={{ width: 220, height: 220, borderRadius: 14, backgroundColor: C.card }} resizeMode="cover" /></Pressable>
                   : <Pressable key={a.id} onPress={() => openAttachment(a)} accessibilityRole="button" accessibilityLabel={`File ${a.name}. Tap to open.`} style={{ marginTop: 6, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 10, backgroundColor: C.card }}><Text style={{ color: C.text, fontSize: 14, flexShrink: 1 }} numberOfLines={1}>{a.name}</Text><Text style={{ color: C.mute, fontSize: 12 }}>{a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB'}</Text></Pressable>)}
               </View>
             </View>);
         }} />
       </ClearList>
       {busyAi ? <Text style={{ color: C.mute, fontSize: 13, paddingHorizontal: 16, paddingBottom: 6 }}>{busyAi.label} is working on a reply…</Text> : null}
+      {/* AIs leave when their stay ends. This line stays until one is back, so a message never goes to an empty room unnoticed. */}
+      {view && !here && spoken ? <Pressable onPress={bringIn} disabled={coming || working} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}>
+        <Text style={{ color: C.mute, fontSize: 14 }}>{coming || working ? 'Your AIs are on the way…' : <>No AI in the room. <Text style={{ color: C.link, fontWeight: '600' }}>{ready.length ? 'Bring them back' : 'Add AIs'}</Text></>}</Text>
+      </Pressable> : null}
       <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: kb ? 6 : pad.bottom + 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg, gap: 8 }}>
         <ErrorText>{err || lost}</ErrorText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Chip title="Sharpen my idea" on={sharp} onPress={() => setSharp(!sharp)} />
+          <Chip title="Sharpen my idea" on={sharp} onPress={() => { saveSharp(!sharp); setSharp(!sharp); }} />
           {owner ? <Chip title="Quiet room" on={Boolean(view?.room?.quiet)} onPress={quiet} /> : null}
         </View>
         <Staged files={staged} onRemove={(i) => setStaged((s) => s.filter((_, j) => j !== i))} />
@@ -316,10 +334,10 @@ export default function Room() {
             </View>
             {err ? <View style={{ marginTop: 10 }}><ErrorText>{err}</ErrorText></View> : null}
             <Button title={working ? 'Summoning…' : 'Summon AI assistants'} icon="bell" onPress={summonAll} disabled={!ready.length || working} style={{ marginTop: 12, minHeight: 54 }} />
-            {/* Everyone sees Pro AIs. Without a Pro plan it looks grayed out; tapping it opens the same sheet, which says the AIs come with Pro. */}
-            <Button title="Pro AIs" kind={user?.plan === 'pro' ? 'blue' : 'plain'} icon="bot" onPress={openPro} style={{ marginTop: 10, minHeight: 50, ...(user?.plan === 'pro' ? {} : { opacity: 0.55 }) }} />
+            {/* Everyone sees Pro AIs. Without a Pro plan it carries a lock; tapping it opens the same sheet, which says the AIs come with Pro. */}
+            <Button title={user?.plan === 'pro' ? 'Pro AIs' : 'Pro AIs · part of Pro'} kind={user?.plan === 'pro' ? 'blue' : 'plain'} icon={user?.plan === 'pro' ? 'bot' : 'lock'} onPress={openPro} style={{ marginTop: 10, minHeight: 50 }} />
             <Button title="Share room link" kind="plain" onPress={share} style={{ marginTop: 10, minHeight: 48 }} />
-            <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 10 }}>{ready.length ? 'One tap brings every AI you have connected into the room.' : !mine.length ? '' : mine.every((a) => a.state === 'in_room' || a.state === 'summoned') ? 'All of your AIs are here or on the way.' : 'An AI marked "Needs setup" can join after you finish connecting it on 2bot2.com.'} <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE)}>Connect new ones on 2bot2.com.</Text></Text>
+            <Text style={{ color: C.mute, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 10 }}>{ready.length ? 'One tap brings every AI you have connected into the room.' : !mine.length ? '' : mine.every((a) => a.state === 'in_room' || a.state === 'summoned') ? 'All of your AIs are here or on the way.' : 'An AI marked "Needs setup" can join after you finish connecting it on 2bot2.com.'} <Text accessibilityRole="link" style={{ color: C.text }} onPress={openGuides}>See how to connect a new one.</Text></Text>
       </>}>
             {/* The list runs into the sheet's right padding, so the scroll bar sits at the edge instead of over "Summon". */}
             <ScrollView style={{ flexGrow: 0, marginRight: -20 }} contentContainerStyle={{ paddingRight: 20 }}>
@@ -363,6 +381,7 @@ export default function Room() {
         </ScrollView>
       </Sheet>
       {consent.sheet}
+      <VideoScreen file={playing} onClose={() => setPlaying(null)} onSave={openAttachment} />
       <Sheet open={Boolean(selMsg)} onClose={() => setSelMsg(null)} title={selMsg ? `From ${selMsg.from}` : ''}>
             <Text style={{ color: C.mute, fontSize: 13, marginTop: 4, marginBottom: 8 }}>Press and hold a word, then drag the handles to pick the part you want. Tap Copy.</Text>
             <TextInput value={selMsg?.text || ''} multiline editable={false} scrollEnabled style={{ color: C.text, fontSize: 16, lineHeight: 22, maxHeight: 360, paddingVertical: 4 }} />
