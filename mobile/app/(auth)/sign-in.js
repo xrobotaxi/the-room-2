@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, ScrollView, Animated, Easing, AccessibilityInfo } from 'react-native';
+import { View, Text, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, ScrollView, Animated, Easing } from 'react-native';
 import Svg, { Rect, Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -7,6 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { post, SITE } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
+import { useReduceMotion } from '../../lib/motion';
 import { Button, ErrorText, Avatar, Icon } from '../../components/ui';
 
 // The real 2Bot2 mark, as in the app icon: a rounded square holding a thick turned square (diamond) with a solid diamond in the middle, in silver.
@@ -25,23 +26,20 @@ function Mark({ size = 64 }) {
 const AIS = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Meta', 'meta_muse'], ['Gemini', 'gemini_spark'], ['Perplexity', 'perplexity'], ['DeepSeek', 'deepseek'], ['Copilot', 'copilot'], ['Kimi', 'kimi'], ['Qwen', 'qwen']];
 const STEP = 360 / AIS.length;
 function Stage({ progress }) {
-  const still = useRef(false);
+  const reduce = useReduceMotion(); // no circling and no drifting: the AIs just sit nearer or farther
   const pulse = useRef(new Animated.Value(0)).current;
   const spin = useRef(new Animated.Value(0)).current;
   const gather = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    let loops = [];
-    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      still.current = reduce; if (reduce) return;
-      loops = [
-        Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 2400, easing: Easing.out(Easing.quad), useNativeDriver: true })),
-        Animated.loop(Animated.timing(spin, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true })),
-      ];
-      loops.forEach((l) => l.start());
-    });
+    if (reduce) return;
+    const loops = [
+      Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 2400, easing: Easing.out(Easing.quad), useNativeDriver: true })),
+      Animated.loop(Animated.timing(spin, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: true })),
+    ];
+    loops.forEach((l) => l.start());
     return () => loops.forEach((l) => l.stop());
-  }, [pulse, spin]);
-  useEffect(() => { Animated.timing(gather, { toValue: progress, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [progress, gather]);
+  }, [pulse, spin, reduce]);
+  useEffect(() => { Animated.timing(gather, { toValue: progress, duration: reduce ? 0 : 650, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [progress, gather, reduce]);
   const ring = { position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.accent };
   const rot = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const back = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-360deg'] });
@@ -70,11 +68,27 @@ export default function SignIn() {
   const [showEmail, setShowEmail] = useState(false); // email sign-in stays folded into one button until it is tapped
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  // What is wrong with each box, shown under that box; formErr is the server's answer, shown above the button it belongs to.
+  const [bad, setBad] = useState({}); const [formErr, setFormErr] = useState('');
+  const [forgot, setForgot] = useState(false); const [sent, setSent] = useState(false); // Forgot password: ask for the email, then say to look for the link
+  const mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const clear = (k) => { setFormErr(''); setBad((b) => (b[k] ? { ...b, [k]: '' } : b)); };
+  const show = (what) => { setForgot(what === 'forgot'); setSignup(what === 'signup'); setShowEmail(true); setSent(false); setBad({}); setErr(''); setFormErr(''); };
 
   const submit = async () => {
-    setBusy(true); setErr('');
-    try { const r = await post(signup ? '/signup' : '/login', signup ? { name, email, password } : { email, password }); setUser(r.user); }
-    catch (e) { setErr(e.message); } finally { setBusy(false); }
+    const b = {
+      name: signup && !name.trim() ? 'Enter your name.' : '',
+      email: !mailOk ? 'Enter your full email address, like you@example.com.' : '',
+      password: forgot ? '' : signup && password.length < 8 ? 'Use at least 8 characters.' : !password ? 'Enter your password.' : '',
+    };
+    setBad(b); setErr(''); setFormErr('');
+    if (b.name || b.email || b.password) return;
+    setBusy(true);
+    try {
+      if (forgot) { await post('/password/forgot', { email }); setSent(true); }
+      else { const r = await post(signup ? '/signup' : '/login', signup ? { name, email, password } : { email, password }); setUser(r.user); }
+    } catch (e) { setFormErr(!signup && !forgot && e.status === 401 ? `${e.message} If you signed up with Apple or Google, use that button above.` : e.message); }
+    finally { setBusy(false); }
   };
   const apple = async () => {
     setErr('');
@@ -102,8 +116,10 @@ export default function SignIn() {
   // How full the form is: 0 when empty, 1 once an email and a password are in. It drives how close the AIs gather.
   const typed = email.length + password.length + (signup ? name.length : 0);
   const progress = typed === 0 ? 0 : Math.max(0.3, Math.min(1, (Math.min(email.length, 14) + Math.min(password.length, 8) + (signup ? Math.min(name.length, 6) : 0)) / (signup ? 28 : 22)));
-  const input = { backgroundColor: C.card, borderColor: '#33353f', borderWidth: 1, borderRadius: 14, color: C.text, paddingHorizontal: 16, height: 50, fontSize: 16 };
+  const input = { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 14, color: C.text, paddingHorizontal: 16, minHeight: 50, fontSize: 16 };
   const label = { color: C.mute, fontSize: 13, marginBottom: 6 };
+  const boxed = (k) => [input, bad[k] ? { borderColor: C.danger } : null];
+  const Under = (k) => (bad[k] ? <View style={{ marginTop: 6 }}><ErrorText>{bad[k]}</ErrorText></View> : null);
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingTop: pad.top + 8, paddingBottom: pad.bottom + 24, paddingHorizontal: 28 }}>
@@ -113,26 +129,33 @@ export default function SignIn() {
         <View style={{ flexGrow: 1, minHeight: 28 }} />
         <View style={{ alignSelf: 'stretch', gap: 12 }}>
           {Platform.OS === 'ios' && <AppleAuthentication.AppleAuthenticationButton buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE} buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE} cornerRadius={14} style={{ height: 52 }} onPress={apple} />}
-          <Pressable onPress={google} accessibilityRole="button" accessibilityLabel="Continue with Google" style={{ height: 52, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 }}>
+          <Pressable onPress={google} accessibilityRole="button" accessibilityLabel="Continue with Google" style={({ pressed }) => ({ minHeight: 52, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10, opacity: pressed ? 0.7 : 1 })}>
             <Svg width={18} height={18} viewBox="0 0 48 48"><Path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" /><Path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" /><Path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.700s.3-3.200.8-4.700l-7.900-6.100C.9 16.400 0 20.100 0 24s.9 7.600 2.600 10.800l7.900-6.100z" /><Path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.900 2.300-8.300 2.300-6.300 0-11.600-4.100-13.500-9.800l-7.900 6.100C6.500 42.600 14.600 48 24 48z" /></Svg>
             <Text style={{ color: '#1f1f1f', fontSize: 17, fontWeight: '500' }}>Continue with Google</Text>
           </Pressable>
           <ErrorText>{err}</ErrorText>
           {!showEmail ? (
-            <Pressable onPress={() => setShowEmail(true)} accessibilityRole="button" accessibilityLabel="Continue with email" style={{ height: 52, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable onPress={() => setShowEmail(true)} accessibilityRole="button" accessibilityLabel="Continue with email" style={({ pressed }) => ({ minHeight: 52, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
               <Text style={{ color: C.text, fontSize: 17, fontWeight: '500' }}>Continue with email</Text>
             </Pressable>
           ) : (
             <>
-              {signup && <View><Text style={label}>Your name</Text><TextInput accessibilityLabel="Your name" style={input} placeholder="First and last name" placeholderTextColor="#7d818d" autoComplete="name" value={name} onChangeText={setName} /></View>}
-              <View><Text style={label}>Email address</Text><TextInput accessibilityLabel="Email address" style={input} placeholder="you@example.com" placeholderTextColor="#7d818d" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} /></View>
-              <View><Text style={label}>Password</Text><View><TextInput accessibilityLabel="Password" style={[input, { paddingRight: 52 }]} placeholder={signup ? 'At least 8 characters' : 'Your password'} placeholderTextColor="#7d818d" secureTextEntry={!showPw} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} onSubmitEditing={submit} /><Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' }}><Icon name={showPw ? 'eyeoff' : 'eye'} color={C.mute} size={22} /></Pressable></View></View>
-              {busy ? <View style={{ height: 52, justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : <Button title={signup ? 'Create my account' : 'Sign in'} onPress={submit} />}
+              {forgot ? <View style={{ gap: 4 }}>
+                <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20, fontWeight: '700' }}>{sent ? 'Check your email' : 'Reset your password'}</Text>
+                <Text accessibilityLiveRegion="polite" style={{ color: C.mute, fontSize: 15, lineHeight: 21 }}>{sent ? 'If that address has an account, we sent a link to choose a new password. It works for one hour. Nothing there? Check spam, or try again in a few minutes.' : 'Enter your email and we will send you a link to choose a new password.'}</Text>
+              </View> : null}
+              {signup && <View><Text style={label}>Your name</Text><TextInput accessibilityLabel="Your name" style={boxed('name')} placeholder="First and last name" placeholderTextColor={C.hint} autoComplete="name" value={name} onChangeText={(v) => { setName(v); clear('name'); }} />{Under('name')}</View>}
+              {sent ? null : <View><Text style={label}>Email address</Text><TextInput accessibilityLabel="Email address" style={boxed('email')} placeholder="you@example.com" placeholderTextColor={C.hint} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={(v) => { setEmail(v); clear('email'); }} />{Under('email')}</View>}
+              {forgot ? null : <View><Text style={label}>Password</Text><View><TextInput accessibilityLabel="Password" style={[boxed('password'), { paddingRight: 52 }]} placeholder={signup ? 'At least 8 characters' : 'Your password'} placeholderTextColor={C.hint} secureTextEntry={!showPw} autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={(v) => { setPassword(v); clear('password'); }} onSubmitEditing={submit} /><Pressable accessibilityRole="button" accessibilityLabel={showPw ? 'Hide password' : 'Show password'} onPress={() => setShowPw((v) => !v)} hitSlop={8} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' }}><Icon name={showPw ? 'eyeoff' : 'eye'} color={C.mute} size={22} /></Pressable></View>{Under('password')}
+                {signup ? null : <Pressable onPress={() => show('forgot')} accessibilityRole="button" style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}><Text style={{ color: C.link, fontSize: 14, fontWeight: '600' }}>Forgot password?</Text></Pressable>}
+              </View>}
+              <ErrorText>{formErr}</ErrorText>
+              {busy ? <View style={{ height: 52, justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View> : sent ? null : <Button title={forgot ? 'Send reset link' : signup ? 'Create my account' : 'Sign in'} onPress={submit} />}
             </>
           )}
         </View>
-        <Pressable onPress={() => { if (!showEmail) { setSignup(true); setShowEmail(true); } else setSignup(!signup); setErr(''); }} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', marginTop: 10 }}>
-          <Text style={{ color: C.mute, fontSize: 14 }}>{signup ? 'Already have an account? ' : 'New here? '}<Text style={{ color: C.text, fontWeight: '600' }}>{signup ? 'Sign in' : 'Create a free account'}</Text></Text>
+        <Pressable onPress={() => show(forgot || signup ? 'signin' : 'signup')} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center', marginTop: 10 }}>
+          <Text style={{ color: C.mute, fontSize: 14 }}>{forgot ? '' : signup ? 'Already have an account? ' : 'New here? '}<Text style={{ color: C.text, fontWeight: '600' }}>{forgot ? 'Back to sign in' : signup ? 'Sign in' : 'Create an account'}</Text></Text>
         </Pressable>
         <Text style={{ color: C.mute, fontSize: 12, lineHeight: 18, textAlign: 'center' }}>By continuing you agree to the <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE + '/terms')}>Terms</Text> and <Text accessibilityRole="link" style={{ color: C.text }} onPress={() => Linking.openURL(SITE + '/privacy')}>Privacy Policy</Text>.</Text>
       </ScrollView>

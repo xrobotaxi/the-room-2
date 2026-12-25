@@ -1,7 +1,7 @@
 // Asks once before anything of yours goes to an AI company (Apple's rule 5.1.2). Shown only when the server says this account has it (user.safety).
 // ensure() answers true when the person has already agreed, or agrees now; false when they choose Not now.
 import { useRef, useState } from 'react';
-import { View, Text, Modal, Linking, ScrollView } from 'react-native';
+import { View, Text, Linking, ScrollView, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { post, SITE } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -27,8 +27,7 @@ export function useAiConsent() {
   const sheet = (
     <Modal visible={open} animationType="slide" transparent onRequestClose={() => finish(false)}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
-        <View style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 20, paddingTop: 10, paddingBottom: pad.bottom + 16 }}>
-          <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: '#3a3c47', alignSelf: 'center', marginBottom: 8 }} />
+        <View style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 20, paddingTop: 22, paddingBottom: pad.bottom + 16 }}>
           <ScrollView style={{ flexGrow: 0 }}>
             <Text accessibilityRole="header" style={{ color: C.text, fontSize: 22, fontWeight: '700' }}>Share this room with AI?</Text>
             <Text style={{ color: C.text, fontSize: 15, lineHeight: 22, marginTop: 10 }}>

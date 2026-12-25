@@ -11,11 +11,12 @@ let myToken = null;
 export async function setBadge(count) {
   try { await Notifications.setBadgeCountAsync(count); if (myToken) await post('/push/badge', { token: myToken, count }); } catch { /* the icon count is a nicety */ }
 }
-export async function registerForPush() {
+// ask: false only registers a phone that already said yes. The question itself waits for askForPush, after the first message sent.
+export async function registerForPush(ask = true) {
   try {
     if (!Device.isDevice) return null;
     let { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());
+    if (status !== 'granted' && ask) ({ status } = await Notifications.requestPermissionsAsync());
     if (status !== 'granted') return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
@@ -24,6 +25,8 @@ export async function registerForPush() {
     return token;
   } catch { return null; } // notifications are a convenience; never break sign-in over them
 }
+let asked = false;
+export const askForPush = () => { if (!asked) { asked = true; registerForPush(); } };
 export async function forgetPush() {
   try { const projectId = Constants.expoConfig?.extra?.eas?.projectId; const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data; await post('/push/unregister', { token }); } catch { /* fine */ }
 }
