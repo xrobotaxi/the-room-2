@@ -323,9 +323,18 @@ test('the pricing page is sent in its true state: nothing for sale before plans 
   assert.doesNotMatch(closed, /whiteboard|meeting summaries|1,000|save up to 20%|three replies/i);
   assert.match(closed, /2,000 replies a month/); assert.match(closed, /save 20% on Plus, 8% on Pro/);
 
+  const six = ['chatgpt-group-chat-alternative', 'claude-alternative', 'gemini-alternative', 'grok-alternative', 'chatgpt-vs-claude', 'multi-ai-chat'];
+  const says = async (re, offers) => {
+    for (const u of six) assert.match(await (await fetch(`${base}/${u}`)).text(), re, u);
+    const ld = [...(await (await fetch(base + '/pricing')).text()).matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1])).find((x) => x.offers);
+    assert.deepEqual(ld.offers.map((o) => o.name + ' ' + o.price), offers);
+  };
+  await says(/Free is open today\. Plus and Pro are not for sale yet/, ['Free 0.00']);
+
   const keepKeys = app.cfg.proKeys;
   app.cfg.billingPublic = true; app.cfg.proKeys = {};
   try {
+    await says(/Free is open today\. Plus is open too\. Pro is not for sale yet\./, ['Free 0.00', 'Plus 5.00']);
     let open = await (await fetch(base + '/pricing')).text();
     assert.match(open, /<strong>Plus is open today\.<\/strong> Pro is not for sale yet/);
     assert.match(open, /<a class="pr-btn pr-btn-red" href="\/\?upgrade=plus">Start my free month<\/a>/);
@@ -337,6 +346,7 @@ test('the pricing page is sent in its true state: nothing for sale before plans 
     assert.match(open, /<strong>Plus and Pro are open\.<\/strong>/);
     assert.match(open, /<a class="pr-btn pr-btn-light" href="\/\?upgrade=pro">Get Pro<\/a>/);
     assert.doesNotMatch(open, /Not open yet|not for sale/);
+    await says(/Free is open today\. Plus and Pro are open too\./, ['Free 0.00', 'Plus 5.00', 'Pro 20.00']);
     assert.match(open, /<a class="pr-freelink" href="\/\?signup=1">Continue with Free<\/a>/); assert.doesNotMatch(open, /id="plan-free"/);
     assert.match(open, /A card is needed to start\. Cancel before your free month ends and you pay nothing\./);
   } finally { app.cfg.billingPublic = false; app.cfg.proKeys = keepKeys; }

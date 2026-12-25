@@ -18,6 +18,9 @@ const GA_HASH = 'sha256-' + crypto.createHash('sha256').update(GA_INLINE).digest
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
+import { PAGE_FILES, PUBLIC_PAGES, ROOM_TEMPLATES, jsonLd, pageDescription, pageTitle, plainText, withShareTags } from './pages.js';
+
+export { ROOM_TEMPLATES };
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.py': 'text/x-python; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.woff2': 'font/woff2' };
@@ -27,8 +30,6 @@ const MAX_BODY = 262_144;
 const MAX_UPLOAD = 30 * 1024 * 1024;
 const MAX_MCP_BODY = 42 * 1024 * 1024; // a 30 MB file as base64 text, plus the rest of the call
 const COOKIE = 'rooms_session';
-// Room template pages (public/pages/rooms/*.html), each a starting point for a room.
-export const ROOM_TEMPLATES = ['ai-debate', 'ai-board-meeting', 'ai-brainstorm', 'ai-homework-help'];
 
 const STARTED = new Date().toISOString();
 
@@ -105,36 +106,41 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
-  // Only pages that search engines may index belong here. Add a page when its noindex tag is removed.
-  const SITEMAP_PAGES = ['/', '/pricing', '/chatgpt-group-chat-alternative', '/claude-alternative', '/gemini-alternative', '/grok-alternative', '/chatgpt-vs-claude', '/multi-ai-chat', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', ...ROOM_TEMPLATES.map((t) => `/rooms/${t}`), '/docs', '/support', '/privacy', '/terms', ...guideSlugs().map((k) => `/guides/${k}`)];
+  const SITEMAP_PAGES = [...PUBLIC_PAGES, ...guideSlugs().map((k) => `/guides/${k}`)];
   const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
-  const llmsTxt = () => `# 2Bot2
+    SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc>${cfg.pageDates?.[u] ? `<lastmod>${cfg.pageDates[u]}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
+  // Every page of the sitemap, in groups, each described by its own title and description.
+  function llmsTxt() {
+    const line = (u) => {
+      const html = PAGE_FILES[u] ? fs.readFileSync(path.join(PUBLIC_DIR, PAGE_FILES[u]), 'utf8') : guidePage(u.slice(8), cfg.publicUrl);
+      return `- [${u === '/' ? 'Home' : plainText(pageTitle(html)).replace(/\s+[|-]\s+2Bot2$/, '')}](${cfg.publicUrl}${u}): ${plainText(pageDescription(html))}`;
+    };
+    const about = ['/', '/docs', '/pricing', '/work-board', '/support', '/privacy', '/terms'], is = (p) => (u) => u.startsWith(p);
+    const group = (title, list) => `## ${title}\n\n${list.map(line).join('\n')}\n`;
+    return [`# 2Bot2
 
-> One room for you and your AIs. 2Bot2 is a shared chat room where a person summons the AI assistants they already use (such as Claude, ChatGPT, Grok, Meta Muse and Gemini) to join the same conversation. Each assistant connects through its own private MCP link and joins only when its owner summons it.
-
-## Pages
-
-- [Home](${cfg.publicUrl}/): what 2Bot2 is and how it works
-- [Setup guide](${cfg.publicUrl}/docs): how to connect each assistant and how Summon works
-- [Pricing](${cfg.publicUrl}/pricing): what the Free, Plus and Pro plans include
-- [Work board](${cfg.publicUrl}/work-board): the shared task list, room notes and AI team tasks in every room
-- [Support](${cfg.publicUrl}/support): common questions and how to get help
-- [Privacy policy](${cfg.publicUrl}/privacy): what is stored and who can see it
-- [Terms of use](${cfg.publicUrl}/terms)
-
-## Notes
-
-- Rooms, messages and files are private and need a signed-in account.
-- Contact: support@2bot2.com
-`;
+> One room for you and your AIs. 2Bot2 is a multi-AI group chat: one conversation where several people and several AI assistants (such as Claude, ChatGPT, Grok, Meta Muse and Gemini) read and answer the same messages. People summon the assistants they already use. Each assistant connects through its own private MCP link and joins only when its owner summons it.
+`,
+    group('Pages', about), group('Ways to use a room', SITEMAP_PAGES.filter((u) => !about.includes(u) && !is('/rooms/')(u) && !is('/guides/')(u))),
+    group('Room templates', SITEMAP_PAGES.filter(is('/rooms/'))), group('Guides for each AI assistant', SITEMAP_PAGES.filter(is('/guides/'))),
+    '## Notes\n\n- Rooms, messages and files are private and need a signed-in account.\n- Contact: support@2bot2.com\n'].join('\n');
+  }
 
   // The pricing page as it is sent already matches what is really for sale, so a reader that runs no JavaScript (a search
   // engine, an audit) never sees "not open yet" beside plans that can be bought. pricing.js does the same in the browser.
+  const onSale = () => (billing?.enabled() && cfg.billingPublic ? (core.proOffered().length > 0 ? ['Plus', 'Pro'] : ['Plus']) : []);
+  // The comparison pages say the same thing in one sentence, and it has to follow what is for sale too.
+  const PLANS_CLOSED = 'Plus and Pro are not for sale yet, so you cannot be charged; their buttons turn on when they open.';
+  const plansLine = () => ({ 0: PLANS_CLOSED, 1: 'Plus is open too. Pro is not for sale yet.', 2: 'Plus and Pro are open too.' }[onSale().length]);
+  // What search engines read about the plans: only the ones a person can really get today.
+  const offersLd = () => jsonLd({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '2Bot2', url: cfg.publicUrl + '/', applicationCategory: 'CommunicationApplication', operatingSystem: 'Web',
+    offers: [['Free', 0], ['Plus', 5], ['Pro', 20]].filter(([n]) => n === 'Free' || onSale().includes(n)).map(([name, price]) => ({ '@type': 'Offer', name, price: price.toFixed(2), priceCurrency: 'USD', url: cfg.publicUrl + '/pricing',
+      ...(price ? { priceSpecification: { '@type': 'UnitPriceSpecification', price: price.toFixed(2), priceCurrency: 'USD', unitText: 'MONTH' } } : {}) })) });
   function pricingHtml(html) {
-    if (!(billing?.enabled() && cfg.billingPublic)) return html;
-    const pro = core.proOffered().length > 0;
+    html = html.replace('</head>', () => offersLd() + '\n</head>');
+    if (!onSale().length) return html;
+    const pro = onSale().includes('Pro');
     html = html.replace(/<p class="pr-launch">[\s\S]*?<\/p>/, `<p class="pr-launch">${pro ? '<strong>Plus and Pro are open.</strong> Plus is free for your first month.' : '<strong>Plus is open today.</strong> Pro is not for sale yet; its button turns on the day it opens.'}</p>`)
       .replace(/<span class="pr-prelaunch">[\s\S]*?<\/span>/, '')
       .replace('<strong>When Plus opens: invite friends, get Plus free.</strong>', '<strong>Invite friends, get Plus free.</strong>')
@@ -147,6 +153,17 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     return html;
   }
 
+  // Browsers keep a copy but ask each time whether it is still current ("no-cache"). The ETag lets the answer be a short
+  // "not changed" (304) instead of the whole file again. Weak, so Cloudflare keeps it when it compresses the file.
+  const etagOf = (data) => 'W/"' + crypto.createHash('sha256').update(data).digest('base64url').slice(0, 27) + '"';
+  const fileTags = new Map(); // file -> { mtime, size, tag }
+  function fileTag(full) {
+    const st = fs.statSync(full); let t = fileTags.get(full);
+    if (!t || t.mtime !== st.mtimeMs || t.size !== st.size) fileTags.set(full, t = { mtime: st.mtimeMs, size: st.size, tag: etagOf(fs.readFileSync(full)) });
+    return t.tag;
+  }
+  const hasCopy = (req, tag) => Boolean(tag) && String(req?.headers['if-none-match'] || '').split(',').some((t) => t.trim().replace(/^W\//, '') === tag.slice(2));
+
   function serveStatic(res, file, { status = 200, noindex = false, req = null, analytics = false } = {}) {
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
@@ -155,7 +172,21 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     let a = 0, b = size - 1;
     if (range) { if (range[1] === '') { a = Math.max(0, size - Number(range[2])); } else { a = Number(range[1]); if (range[2] !== '') b = Math.min(b, Number(range[2])); } }
     if (range && (a > b || a >= size)) { res.writeHead(416, { 'content-range': `bytes */${size}` }); res.end(); return true; }
-    res.writeHead(range ? 206 : status, {
+    let html = null;
+    if (path.extname(full) === '.html') {
+      // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
+      html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl).replace(PLANS_CLOSED, plansLine)
+        .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
+        .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
+      const url = PUBLIC_PAGES.find((u) => PAGE_FILES[u] === file);
+      if (url && !noindex) html = withShareTags(html, url, cfg.publicUrl, cfg.pageDates?.[url]);
+      if (analytics) html = html.replace(/<head([^>]*)>/i, (m) => m + '\n' + GA_HEAD);
+      if (file === 'pages/pricing.html') html = pricingHtml(html);
+    }
+    const tag = status === 200 && path.extname(full) !== '.mp4' ? (html === null ? fileTag(full) : etagOf(html)) : null;
+    const same = hasCopy(res.req, tag);
+    res.writeHead(same ? 304 : range ? 206 : status, {
+      ...(tag ? { etag: tag } : {}),
       ...(range ? { 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1 } : {}),
       'accept-ranges': 'bytes',
       ...(noindex ? { 'x-robots-tag': 'noindex' } : {}),
@@ -164,14 +195,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
       'content-security-policy': "default-src 'self'; script-src 'self' https://www.googletagmanager.com '" + GA_HASH + "'; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
-    if (path.extname(full) === '.html') {
-      // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
-      const html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl)
-        .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
-        .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
-      const tagged = analytics ? html.replace(/<head([^>]*)>/i, (m) => m + '\n' + GA_HEAD) : html;
-      res.end(file === 'pages/pricing.html' ? pricingHtml(tagged) : tagged);
-    } else {
+    if (same) res.end();
+    else if (html !== null) res.end(html);
+    else {
       fs.createReadStream(full, range ? { start: a, end: b } : undefined).pipe(res);
     }
     return true;
@@ -676,7 +702,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       // HEAD is answered like GET on the pages and files a search engine asks for: same status and headers, and Node leaves
       // the body out by itself. (It used to get 405 with "x-robots-tag: noindex", which tells a crawler to keep the page out.)
       // Every other address, private or unknown, still answers 405 to anything that is not GET.
-      const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === `/${cfg.indexNowKey}.txt`);
+      const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === '/chatgpt-alternative' || p === `/${cfg.indexNowKey}.txt`);
       if (req.method !== 'GET' && !headOk) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // The call screen of the phone app (a web view). /app-call?c=<one-time pass> signs the view in as the app's own session
@@ -692,20 +718,22 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       // One guide per AI: computer, iPhone and Android steps. Public, and never holds a private link.
       const gm = /^\/guides\/([a-z]+)$/.exec(p);
       if (gm) {
-        const html = guidePage(gm[1], cfg.publicUrl);
-        if (!html) return send(res, 404, { error: { code: 'not_found', message: 'No such guide.' } });
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+        const guide = guidePage(gm[1], cfg.publicUrl);
+        if (!guide) return send(res, 404, { error: { code: 'not_found', message: 'No such guide.' } });
+        const html = withShareTags(guide, p, cfg.publicUrl), tag = etagOf(html), same = hasCopy(req, tag);
+        res.writeHead(same ? 304 : 200, { etag: tag, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
           'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'", ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}) });
-        return res.end(html);
+        return res.end(same ? undefined : html);
       }
       // Public pages: privacy, terms, setup guide and support, with their stylesheet and icon.
-      if (p.startsWith('/rooms/') && ROOM_TEMPLATES.includes(p.slice(7))) return serveStatic(res, 'pages/rooms/' + p.slice(7) + '.html');
+      if (p.startsWith('/rooms/') && PAGE_FILES[p]) return serveStatic(res, PAGE_FILES[p]);
       // Unlisted until the owner approves it: no sitemap entry, no links to it, and kept out of search engines.
       if (p === '/2bot2-vs-perplexity-teammates') return serveStatic(res, 'pages/2bot2-vs-perplexity-teammates.html', { noindex: true });
       if (p === '/chatgpt-alternative') { res.writeHead(301, { location: '/chatgpt-group-chat-alternative', 'cache-control': 'public, max-age=3600' }); return res.end(); }
-      if (['/privacy', '/terms', '/docs', '/support', '/pricing', '/chatgpt-group-chat-alternative', '/compare-ai-models', '/best-ai-for-each-task', '/ai-second-opinion', '/all-ai-assistants-one-place', '/ai-group-chat', '/work-board', '/ai-chat-room', '/group-chat-chatgpt-claude-gemini', '/claude-alternative', '/gemini-alternative', '/grok-alternative', '/chatgpt-vs-claude', '/multi-ai-chat'].includes(p)) return serveStatic(res, 'pages/' + p.slice(1) + '.html', { analytics: true });
-      if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/heroesfx.js' || /^\/theme\/heroes\/(idle|idle-nc-off|cyclops|cyclops-behind|rogue|iceman|nightcrawler|wolverine|grain|mist)\.(webp|png)$/.test(p) || /^\/theme\/heroes\/layers\/[a-z]+\.webp$/.test(p) || p === '/alexamaze.js' || p === '/tesseract.js' || p === '/tesseract-game.js' || p === '/tesseract-world.js' || p === '/tess-art.js' || p === '/tess-cut.js' || p === '/tess-space.js' || p === '/tess/stars.webp' || p === '/tess-audio.js' || p === '/sunsetdrive.js' || p === '/neonclub.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/glassfx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.html' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
+      if (p !== '/' && Object.hasOwn(PAGE_FILES, p)) return serveStatic(res, PAGE_FILES[p], { analytics: true });
+      if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/heroesfx.js' || /^\/theme\/heroes\/(idle|idle-nc-off|cyclops|cyclops-behind|rogue|iceman|nightcrawler|wolverine|grain|mist)\.(webp|png)$/.test(p) || /^\/theme\/heroes\/layers\/[a-z]+\.webp$/.test(p) || p === '/alexamaze.js' || p === '/tesseract.js' || p === '/tesseract-game.js' || p === '/tesseract-world.js' || p === '/tess-art.js' || p === '/tess-cut.js' || p === '/tess-space.js' || p === '/tess/stars.webp' || p === '/tess-audio.js' || p === '/sunsetdrive.js' || p === '/neonclub.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/glassfx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/tess\/(run|idle|air|ball|aimup|crouch|crouchup)\.png$/.test(p)) return serveStatic(res, p.slice(1));
+      if (p === '/ouija-lab.html') return serveStatic(res, 'ouija-lab.html', { noindex: true }); // a test page
       if (p === '/noise.png') return serveStatic(res, 'noise.png');
       if (p === '/tess/hole.webp' || p === '/tess/lattice-a.webp' || p === '/tess/lattice-b.webp') return serveStatic(res, p.slice(1));
       if (p === '/tess/intro.mp4' || p === '/tess/intro-720.mp4') return serveStatic(res, p.slice(1), { req }); // the opening cutscene; video needs byte ranges

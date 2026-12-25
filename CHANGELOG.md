@@ -6,6 +6,16 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.50
+
+Search and AI visibility. For everyone.
+
+- Six comparison pages said Plus and Pro were not for sale yet. That line now follows what is really for sale, like the Pricing page.
+- One list of public pages (`src/pages.js`) drives the routes, the sitemap, the Bing ping and llms.txt. Bing now hears about all 35 pages, and the sitemap says when each one last changed.
+- Every public page has a share card and structured data. Pricing lists only the plans that can be bought.
+- Returning visitors no longer download unchanged files again.
+- The four room template pages have more to read, and long titles and descriptions are shorter.
+
 ## 2.0.0-beta.49
 
 Security fixes. For everyone.

@@ -15,6 +15,7 @@ import { createBilling } from './billing.js';
 import { createSafety } from './safety.js';
 import { DEFAULT_INDEXNOW_KEY, pingIndexNow } from './indexnow.js';
 import { guideSlugs, guidePage } from './guides.js';
+import { pageDates, pageHashes } from './pages.js';
 
 function masterKey(dataDir, fromEnv) {
   if (fromEnv) return fromEnv;
@@ -183,6 +184,9 @@ export function createApp(options = {}) {
   const billing = createBilling({ db, cfg, diagnosticsEnabled: (u) => core.diagnosticsEnabled(u), proUsage: (id) => core.proUsage(id), proOffered: () => core.proOffered(), planOf: (id) => core.planOf(id) });
   core.hooks.referral = (userId) => { billing.referral(userId).catch(() => {}); };
   const safety = createSafety({ db, cfg, core });
+  const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+  const guidePages = () => Object.fromEntries(guideSlugs().map((k) => ['/guides/' + k, guidePage(k, cfg.publicUrl)]));
+  cfg.pageDates = pageDates({ db, hashes: pageHashes(publicDir, guidePages()) });
   const server = createHttpServer({ core, mcp, oauth, cfg, billing, safety });
   let sweeper = null;
   return {
@@ -195,8 +199,7 @@ export function createApp(options = {}) {
         try { core.resumeApiSeats(); } catch (e) { console.error('resume API AIs failed:', e.message); }
         // Tell Bing (IndexNow) when a public page changed. Only on the real https site, and only when a page's text is new.
         if (/^https:\/\//.test(cfg.publicUrl) && options.indexNow !== false) {
-          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'),
-            extra: Object.fromEntries(guideSlugs().map((k) => ['/guides/' + k, guidePage(k, cfg.publicUrl)])) }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
+          const t = setTimeout(() => pingIndexNow({ publicUrl: cfg.publicUrl, key: cfg.indexNowKey, db, publicDir, extra: guidePages() }).catch((e) => console.error('IndexNow ping failed:', e.message)), 30_000);
           t.unref();
         }
         resolve(server.address().port);
