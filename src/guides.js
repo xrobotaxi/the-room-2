@@ -9,7 +9,7 @@ const DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', 
 export const guideSlugs = () => Object.keys(GUIDES).filter((k) => !GUIDES[k].unlisted); // unlisted guides are served but kept out of the sitemap and search pings
 
 export function guidePage(slug, site) {
-  const g = GUIDES[slug];
+  const g = Object.hasOwn(GUIDES, slug) ? GUIDES[slug] : null;
   if (!g) return null;
   const checked = DATE.format(new Date(g.checked + 'T00:00:00Z'));
   const shot = (x) => (x ? `<br><img class="gshot" src="${esc(x.src)}" alt="${esc(x.alt)}" width="${x.w}" height="${x.h}" loading="lazy">` : '');

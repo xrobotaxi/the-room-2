@@ -55,6 +55,7 @@ export function blocksOf(content) {
       flush(); const rows = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
         const cells = lines[i].trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        if (cells.length > 40 || rows.length >= 500) bad('A table can have 40 columns and 500 rows at most.');
         if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells.map(runsOf));
         i++;
       }

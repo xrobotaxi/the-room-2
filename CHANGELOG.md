@@ -6,6 +6,18 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.49
+
+Security fixes. For everyone.
+
+- Very long or specially made input (email, web page, PDF, table, memory import) can no longer freeze the site. Tables an AI makes are limited to 40 columns and 500 rows.
+- App Store purchases: stricter check that a record really comes from Apple. The latest purchase decides the plan, and a refund stays a refund.
+- The owner, preview, tester, usage and voice email lists count only once the account's email is confirmed.
+- Claiming an account whose email was never confirmed removes anything someone else left in it (apps, assistants, phones, About me note).
+- An assistant that leaves a room needs a new Summon to come back.
+- Included AI replies, voice and YouTube are counted before the call and given back if it fails, so parallel requests cannot pass the daily limit.
+- A mistyped guide address such as /guides/constructor shows "not found" instead of an error.
+
 ## 2.0.0-beta.48
 
 Everything here is on the owner's and testing accounts only. Other accounts see no change.

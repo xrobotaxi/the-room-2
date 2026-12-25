@@ -87,7 +87,7 @@ export function createCore({ db, box, cfg }) {
   async function signup({ email, name, password } = {}) {
     email = String(email || '').trim().toLowerCase();
     name = String(name || '').trim().slice(0, 60);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new AppError(400, 'bad_email', 'Enter a valid email address.');
+    if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError(400, 'bad_email', 'Enter a valid email address.');
     if (!name) throw new AppError(400, 'bad_name', 'Enter your name.');
     if (String(password || '').length < 8) throw new AppError(400, 'weak_password', 'Use a password of at least 8 characters.');
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError(409, 'email_taken', 'That email already has an account. Sign in instead.');
@@ -131,10 +131,19 @@ export function createCore({ db, box, cfg }) {
   }
   // Google or Apple vouches for the address of an account that never confirmed it: the account goes to that person.
   // Whoever typed the password before them is locked out (new random password, signed out everywhere).
+  // Everything they set up goes too: connected apps and assistants, phones that get its alerts, and the About me note.
+  function dropPlanted(userId) {
+    db.run('UPDATE oauth_grants SET revoked = ? WHERE user_id = ? AND revoked IS NULL', now(), userId);
+    db.run('DELETE FROM oauth_codes WHERE user_id = ?', userId);
+    for (const c of db.all('SELECT id FROM connections WHERE user_id = ? AND revoked IS NULL', userId)) revokeConnection({ id: userId }, c.id);
+    db.run('DELETE FROM push_tokens WHERE user_id = ?', userId);
+    db.run('UPDATE users SET briefing = NULL, briefing_by = NULL, briefing_updated = NULL WHERE id = ?', userId);
+  }
   async function claimVerified(userId) {
     if (!db.get('SELECT email_unverified FROM users WHERE id = ?', userId)?.email_unverified) return;
     db.run('UPDATE users SET email_unverified = NULL, pass_hash = ?, pw_set = 0 WHERE id = ?', await hashPassword(rid('', 32)), userId);
     db.run('DELETE FROM sessions WHERE user_id = ?', userId); db.run('DELETE FROM email_verifications WHERE user_id = ?', userId);
+    dropPlanted(userId);
   }
 
   // Choosing a plan. Only Free can be chosen until paid plans open; nothing is ever charged here.
@@ -175,6 +184,7 @@ export function createCore({ db, box, cfg }) {
 
   async function login({ email, password } = {}) {
     email = String(email || '').trim().toLowerCase();
+    if (email.length > 200) throw new AppError(401, 'bad_login', 'Email or password is incorrect.');
     const fail = loginFailures.get(email);
     if (fail && fail.count >= 10 && fail.until > now()) throw new AppError(429, 'slow_down', 'Too many attempts. Try again in a few minutes.');
     const row = db.get('SELECT id, pass_hash FROM users WHERE email = ?', email);
@@ -183,6 +193,8 @@ export function createCore({ db, box, cfg }) {
     if (!ok) {
       const f = fail && fail.until > now() ? fail : { count: 0, until: now() + 15 * 60_000 };
       f.count += 1;
+      if (loginFailures.size > 5000) for (const [k, v] of loginFailures) if (v.until <= now()) loginFailures.delete(k);
+      if (loginFailures.size > 50_000) loginFailures.clear();
       loginFailures.set(email, f);
       throw new AppError(401, 'bad_login', 'Email or password is incorrect.');
     }
@@ -196,7 +208,7 @@ export function createCore({ db, box, cfg }) {
   async function requestPasswordReset({ email } = {}) {
     email = String(email || '').trim().toLowerCase();
     const answer = { ok: true };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return answer;
+    if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return answer;
     const row = db.get('SELECT id, name FROM users WHERE email = ?', email);
     if (!row) return answer;
     const recent = db.get('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created > ?', row.id, now() - 60 * 60_000).n;
@@ -223,6 +235,7 @@ export function createCore({ db, box, cfg }) {
     // Burn the token first so two requests cannot both use it.
     if (!db.run('DELETE FROM password_resets WHERE token_hash = ?', sha(token)).changes) throw bad;
     const hash = await hashPassword(String(password));
+    if (db.get('SELECT email_unverified FROM users WHERE id = ?', r.user_id)?.email_unverified) dropPlanted(r.user_id); // never confirmed until now
     db.run('UPDATE users SET pass_hash = ?, pw_set = 1, email_unverified = NULL WHERE id = ?', hash, r.user_id); // the reset link came by email, so the address is confirmed
     db.run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
     db.run('DELETE FROM sessions WHERE user_id = ?', r.user_id); // sign out everywhere
@@ -306,11 +319,13 @@ export function createCore({ db, box, cfg }) {
       const plan = cfg.iapProducts[t.productId];
       if (!plan || t.bundleId !== cfg.iapBundle || !t.originalTransactionId || !t.expires) continue;
       seen++;
-      const had = db.get('SELECT user_id FROM iap_subs WHERE original_tx = ?', t.originalTransactionId);
+      const had = db.get('SELECT user_id, purchased, revoked FROM iap_subs WHERE original_tx = ?', t.originalTransactionId);
       if (had && had.user_id !== user.id) { taken = true; continue; }
-      db.run(`INSERT INTO iap_subs (original_tx, user_id, product, plan, expires, revoked, env, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-              ON CONFLICT(original_tx) DO UPDATE SET product = excluded.product, plan = excluded.plan, expires = MAX(iap_subs.expires, excluded.expires), revoked = excluded.revoked, env = excluded.env, updated = excluded.updated`,
-        t.originalTransactionId, user.id, t.productId, plan, t.expires, t.revoked ? now() : null, t.environment, now());
+      // The phone may send an old record again. The latest purchase decides, and a refunded one stays refunded.
+      if (had?.purchased && (t.purchased < had.purchased || (t.purchased === had.purchased && had.revoked && !t.revoked))) continue;
+      db.run(`INSERT INTO iap_subs (original_tx, user_id, product, plan, expires, revoked, env, updated, purchased) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(original_tx) DO UPDATE SET product = excluded.product, plan = excluded.plan, expires = excluded.expires, revoked = excluded.revoked, env = excluded.env, updated = excluded.updated, purchased = excluded.purchased`,
+        t.originalTransactionId, user.id, t.productId, plan, t.expires, t.revoked ? now() : null, t.environment, now(), t.purchased);
     }
     if (taken && iapPlan(user.id) === 'free') throw new AppError(409, 'iap_taken', 'That subscription is already linked to another 2Bot2 account. Sign in to that account, or contact support.');
     notifyUser(user.id);
@@ -325,7 +340,15 @@ export function createCore({ db, box, cfg }) {
   const TRACKED = new Set(['plan_pick_free', 'plan_pick_plus', 'plan_pick_pro', 'limit_rooms', 'limit_people', 'limit_ais']);
   const track = (name, userId = null) => { try { if (TRACKED.has(name)) db.run('INSERT INTO events (at, user_id, name) VALUES (?, ?, ?)', now(), userId, name); } catch { /* counting must never break anything */ } };
   const trackFromPage = (user, name) => { if (user && /^plan_pick_(free|plus|pro)$/.test(String(name))) track(String(name), user.id); return { ok: true }; };
-  const isAdmin = (user) => Boolean(user?.email) && (cfg.adminEmails || []).includes(String(user.email).toLowerCase());
+  // An address on one of the owner's lists counts only once its email is confirmed: anyone can type an address at sign-up.
+  const onList = (list, email) => { const e = String(email || '').toLowerCase(); return Boolean(e) && (list || []).includes(e) && !db.get('SELECT email_unverified FROM users WHERE email = ?', e)?.email_unverified; };
+  const takeReply = (userId, connId, useTopup) => {
+    const id = db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, ?, ?, 1, ?)', userId, connId, now(), useTopup ? 1 : 0).lastInsertRowid;
+    if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', userId);
+    return () => { if (db.run('DELETE FROM supplied_replies WHERE rowid = ?', id).changes && useTopup) db.run('UPDATE users SET topup_used = MAX(0, COALESCE(topup_used, 0) - 1) WHERE id = ?', userId); };
+  };
+  const takeMedia = (userId, kind) => { const id = db.run('INSERT INTO plus_media (user_id, kind, at) VALUES (?, ?, ?)', userId, kind, now()).lastInsertRowid; return () => { db.run('DELETE FROM plus_media WHERE rowid = ?', id); }; };
+  const isAdmin = (user) => onList(cfg.adminEmails, user?.email);
   function requireAdmin(user) { if (!isAdmin(user)) throw new AppError(404, 'not_found', 'Not found.'); }
   // The country an account last used the WEBSITE from, for the owner's Accounts page. It comes from the host's own country header:
   // no address is stored and nothing is sent to another company. The iPhone app never records it (the caller checks).
@@ -403,7 +426,7 @@ export function createCore({ db, box, cfg }) {
   }
   // Before billing is public, the testing accounts (DIAGNOSTIC_EMAILS) already get the limits when Stripe is set up,
   // so the limits can be tried on the live site without touching anyone else.
-  const testerLimits = (userId) => Boolean(cfg.stripeSecretKey) && (cfg.diagnosticEmails || []).includes(String(db.get('SELECT email FROM users WHERE id = ?', userId)?.email || '').toLowerCase());
+  const testerLimits = (userId) => Boolean(cfg.stripeSecretKey) && onList(cfg.diagnosticEmails, db.get('SELECT email FROM users WHERE id = ?', userId)?.email);
   const onFree = (userId) => (limitsOn() || testerLimits(userId)) && planOf(userId) === 'free';
   const UPGRADE = 'Open Plan in your account menu to upgrade to Plus.';
 
@@ -664,16 +687,16 @@ export function createCore({ db, box, cfg }) {
     const messages = [
       { role: 'system', content: 'You write short recaps of a group chat room between people and AI assistants. Use exactly three plain sections titled Summary, Decisions and To-dos. Summary is 2 to 4 sentences. Decisions and To-dos are short "- " bullets (write "- None" if empty); name the owner of a to-do when known. No other text.' },
       { role: 'user', content: `Room: ${room.name}\n${st.notes ? 'Room notes:\n' + st.notes + '\n' : ''}${tasks ? 'Open tasks:\n' + tasks + '\n' : ''}\nConversation:\n${transcript}` }];
+    const giveBack = takeReply(user.id, null, useTopup);
     let res;
     try {
       const rq = chatRequest(vendor, cfg.proKeys[vendorKey], cfg.proModels[vendorKey], messages, NO_THINKING[vendorKey] || {});
       res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
       if (res.status === 400 && Object.keys(NO_THINKING[vendorKey] || {}).length) { const plain = chatRequest(vendor, cfg.proKeys[vendorKey], cfg.proModels[vendorKey], messages); res = await apiPost(plain.url, { headers: plain.headers, body: plain.body, timeoutMs: 60_000 }); }
-    } catch { throw new AppError(502, 'net', 'Could not reach the AI just now. Try again in a minute.'); }
+    } catch { giveBack(); throw new AppError(502, 'net', 'Could not reach the AI just now. Try again in a minute.'); }
     const text = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
+    if (!text) giveBack();
     if (!text) throw new AppError(502, 'no_recap', 'The AI could not write a recap just now. Try again in a minute.');
-    db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, NULL, ?, 1, ?)', user.id, now(), useTopup ? 1 : 0);
-    if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', user.id);
     saveRecap(room.id, 'recap', text, user.name);
     // The recap's to-dos become real tasks on the Work board (a to-do already open on the board is not added twice).
     const added = recapTodos(text).filter((t) => insertTask(room.id, t.text, t.owner, 'Recap')).length;
@@ -704,7 +727,7 @@ export function createCore({ db, box, cfg }) {
       const useTopup = u.used_month >= u.allowance;
       if (useTopup && u.topup_left <= 0) throw new AppError(429, 'monthly', `You have used this month's ${u.allowance} AI replies. A top-up adds more (Plan, in the account menu).`);
       vendorKey = siteVendor; key = cfg.proKeys[siteVendor]; model = cfg.proModels[siteVendor]; extra = NO_THINKING[siteVendor] || {};
-      charge = () => { db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, NULL, ?, 1, ?)', user.id, now(), useTopup ? 1 : 0); if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', user.id); };
+      charge = () => takeReply(user.id, null, useTopup);
     } else {
       const mine = ownKeyIds(user.id).map((id) => ({ conn: db.get('SELECT * FROM connections WHERE id = ?', id), row: db.get('SELECT * FROM api_keys WHERE connection_id = ?', id) }))
         .filter((x) => x.conn && x.row && API_VENDORS[x.row.vendor] && API_VENDORS[x.row.vendor].style !== 'manus' && !keyLocked(x.conn) && !permsOf(x.conn.id).paused); // Manus runs tasks, not quick rewrites
@@ -712,7 +735,7 @@ export function createCore({ db, box, cfg }) {
       const ok = mine.find((x) => { const c = apiCounts(x.conn.id); return c.hour < x.row.per_hour && c.month < x.row.per_month; });
       if (!ok) throw new AppError(429, 'key_limit', 'Your own API key AI has used its replies for now (the hourly or monthly limit you set). Raise the limit under Your AIs, or try later.');
       vendorKey = ok.row.vendor; key = box.open(ok.row.key_enc).key; model = ok.row.model;
-      charge = () => db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', ok.conn.id, now());
+      charge = () => { const id = db.run('INSERT INTO api_calls (connection_id, at) VALUES (?, ?)', ok.conn.id, now()).lastInsertRowid; return () => db.run('DELETE FROM api_calls WHERE rowid = ?', id); };
     }
     const vendor = API_VENDORS[vendorKey];
     const st = roomSettings(room.id), cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
@@ -722,16 +745,17 @@ export function createCore({ db, box, cfg }) {
     const recent = recentMessages(room.id, 12).filter((m) => m.kind !== 'system').reverse().map((m) => `${m.from}: ${cut(String(m.text), 300)}`).join('\n');
     const context = `Room: ${room.name}\nPeople here: ${people}\nAI assistants here now: ${ais || 'none yet'}\n` + guardLine(room.id) + (st.notes ? `Room notes:\n${cut(st.notes, 2500)}\n` : '') + (mem ? `Room memory:\n${cut(mem, 3000)}\n` : '') + (recent ? `The last few messages:\n${cut(recent, 3000)}\n` : '');
     const messages = [{ role: 'system', content: IMPROVE_SYSTEM }, { role: 'user', content: `ROOM CONTEXT\n${context}\nMESSAGE TO REWRITE (from ${user.name})\n${text}` }];
+    const giveBack = charge();
     let res;
     try {
       const rq = chatRequest(vendor, key, model, messages, extra);
       res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 60_000 });
       if (res.status === 400 && Object.keys(extra).length) { const plain = chatRequest(vendor, key, model, messages); res = await apiPost(plain.url, { headers: plain.headers, body: plain.body, timeoutMs: 60_000 }); }
-    } catch { throw new AppError(502, 'net', 'Could not reach the AI just now. Try again in a minute.'); }
+    } catch { giveBack(); throw new AppError(502, 'net', 'Could not reach the AI just now. Try again in a minute.'); }
     let out = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
     out = String(out || '').trim().replace(/^```[a-z]*\n?|\n?```$/g, '').replace(/^"([\s\S]*)"$/, '$1').trim().slice(0, 8000);
+    if (!out) giveBack();
     if (!out) throw new AppError(502, 'no_rewrite', 'The AI could not rewrite it just now. Your message is unchanged. Try again in a minute.');
-    charge();
     return { text: out, counted: isPro(user.id) && key === cfg.proKeys?.[vendorKey] ? 'One AI reply was used.' : 'It used one reply on your own API key.' };
   }
   // Saved prompts: a person's own library, kept on their account so it follows them into every room and onto every device.
@@ -948,7 +972,7 @@ export function createCore({ db, box, cfg }) {
   const VOICE_STALE_MS = 35_000, VOICE_MAX = 6, VOICE_NOTE_MAX = 16_000;
   const voiceAllowed = (roomId) => {
     const e = String(db.get('SELECT u.email FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = ?', roomId)?.email || '').toLowerCase();
-    return Boolean(e) && ((cfg.adminEmails || []).includes(e) || (cfg.voiceEmails || []).includes(e));
+    return onList(cfg.adminEmails, e) || onList(cfg.voiceEmails, e);
   };
   function voicePeers(roomId) {
     const m = voiceRooms.get(roomId); if (!m) return [];
@@ -1266,6 +1290,7 @@ export function createCore({ db, box, cfg }) {
   // At most one alert per person per room every 20 seconds, so a busy AI conversation does not buzz a phone nonstop.
   const lastPing = new Map();
   function registerPush(user, token) {
+    requireVerified(user);
     token = String(token || '').trim();
     if (!/^(Expo|Exponent)PushToken\[[^\]]{10,200}\]$/.test(token)) throw new AppError(400, 'bad_token', 'That is not a phone notification token.');
     db.run('DELETE FROM push_tokens WHERE token = ?', token);
@@ -1683,7 +1708,7 @@ export function createCore({ db, box, cfg }) {
   // ---------- assistant connections ----------
   const mcpUrl = (token) => `${cfg.publicUrl}/mcp/c/${token}`;
   // Preview switch: steps marked `preview` in providers.js are shown only to the accounts listed in PREVIEW_EMAILS.
-  const previewOn = (user) => Boolean(user?.email) && cfg.previewEmails.includes(String(user.email).toLowerCase());
+  const previewOn = (user) => onList(cfg.previewEmails, user?.email);
   const setupFor = (user, p, ctx) => p.setup(ctx).filter((st) => !st.preview || previewOn(user));
 
   function ownConnection(user, id) {
@@ -1901,8 +1926,8 @@ export function createCore({ db, box, cfg }) {
   // use up the plan's AI usage. The sign-in token is sealed at rest and never returned to the browser or logged.
   const USAGE_TTL_MS = 30 * 60_000, USAGE_RETRY_MS = 10 * 60_000;
   const usageGet = (u, o) => (cfg.usageFetch || safeGet)(u, o);
-  const diagnosticsEnabled = (user) => Boolean(user?.email) && (cfg.diagnosticEmails || []).includes(String(user.email).toLowerCase());
-  const usageEnabled = (user) => Boolean(user?.email) && (cfg.usageMeterEmails || []).includes(String(user.email).toLowerCase());
+  const diagnosticsEnabled = (user) => onList(cfg.diagnosticEmails, user?.email);
+  const usageEnabled = (user) => onList(cfg.usageMeterEmails, user?.email);
   const usageInFlight = new Set();
   async function refreshUsage(userId, provider) {
     const key = userId + ':' + provider;
@@ -2488,6 +2513,7 @@ export function createCore({ db, box, cfg }) {
     if (!mediaKey('youtube')) return no('YouTube is not set up on this site yet.');
     if (mediaUsed(conn.user_id, 'youtube') >= cfg.plusDaily.youtube) return no(`They have used today's ${cfg.plusDaily.youtube} YouTube videos; they come back tomorrow.`);
     sayAs(conn, roomId, 'Watching that video. A long one can take a minute or two.');
+    const giveBack = takeMedia(conn.user_id, 'youtube');
     let res = null, notes = null;
     try {
       for (const plain of [false, true]) { // a model that does not take the frame setting: ask again without it
@@ -2497,8 +2523,8 @@ export function createCore({ db, box, cfg }) {
       }
       notes = res.status >= 200 && res.status < 300 ? parseWatch(res.text) : null;
     } catch { /* handled below */ }
+    if (!notes) giveBack();
     if (!notes) return no('It may be private, unlisted, age-limited, live or removed.' + tellDetail(conn.user_id, res));
-    db.run('INSERT INTO plus_media (user_id, kind, at) VALUES (?, ?, ?)', conn.user_id, 'youtube', now());
     return { keep: true, text: `2Bot2: notes on the YouTube video ${link}, made by watching it just now:\n${notes}` };
   }
 
@@ -2618,11 +2644,12 @@ export function createCore({ db, box, cfg }) {
     if (data.length > 12 * 1024 * 1024) throw new AppError(413, 'file_too_large', 'That recording is too long. Keep it under a couple of minutes.');
     const kind = /wav/.test(String(mime)) ? ['speech.wav', 'audio/wav'] : /webm/.test(String(mime)) ? ['speech.webm', 'audio/webm'] : /mpeg|mp3/.test(String(mime)) ? ['speech.mp3', 'audio/mpeg'] : ['speech.m4a', 'audio/m4a'];
     const rq = transcribeRequest(cfg.proKeys.openai, cfg.plusVoiceModel, data, kind[0], kind[1]);
+    const giveBack = takeMedia(user.id, 'voice');
     let res = null;
     try { res = await apiPost(rq.url, { headers: rq.headers, body: rq.body, timeoutMs: 90_000, maxBytes: 200_000 }); } catch { /* handled below */ }
     const text = res && res.status >= 200 && res.status < 300 ? parseTranscript(res.text) : null;
+    if (text === null) giveBack();
     if (text === null) throw new AppError(502, 'voice_failed', 'I could not turn that recording into text. Try again.' + tellDetail(user.id, res));
-    db.run('INSERT INTO plus_media (user_id, kind, at) VALUES (?, ?, ?)', user.id, 'voice', now());
     return { text };
   }
 
@@ -2701,7 +2728,7 @@ export function createCore({ db, box, cfg }) {
     if (row.plus) { const pm = plusRoomModel(roomId, row.vendor); if (pm) row = { ...row, model: pm }; } // the model picked in this chat
     if (permsOf(conn.id).paused) return; // paused by its owner: it stays in the room and says nothing
     // Pro: runs on 2Bot2's key, counted against the owner's monthly replies, daily limit and top-ups.
-    let useTopup = false;
+    let useTopup = false, giveBack = () => {};
     if (row.supplied) {
       if (proAisOff(conn.user_id)) return;
       if (!suppliedOk(conn.user_id)) return apiNote(conn, roomId, 'nopro', 'My owner\'s Pro plan has ended, so I am staying quiet. Pro includes AI assistants like me.', 86_400_000);
@@ -2710,6 +2737,7 @@ export function createCore({ db, box, cfg }) {
       if (u.used_today >= u.daily) return apiNote(conn, roomId, 'pday', `My owner has used today's ${u.daily} AI replies, so I am staying quiet until tomorrow.`, 3_600_000);
       if (u.used_month >= u.allowance && u.topup_left <= 0) return apiNote(conn, roomId, 'pmonth', `My owner has used this month's ${u.allowance} AI replies. A top-up adds 500 more (Plan, in the account menu).`, 86_400_000);
       useTopup = u.used_month >= u.allowance;
+      giveBack = takeReply(conn.user_id, conn.id, useTopup);
     }
     if (!row.supplied && keyLocked(conn)) return apiNote(conn, roomId, 'keylimit', 'I am turned off: my owner\'s Free plan includes one API key of their own. Add more API keys with Plus.', 86_400_000);
     const c = apiCounts(conn.id);
@@ -2729,7 +2757,7 @@ export function createCore({ db, box, cfg }) {
     // A Plus chat: hand over the files and pictures the person sent, and web results when they asked for a search.
     let pics = [];
     if (row.supplied && isPlusRoom(roomId)) {
-      const extra = await plusContext(conn, roomId, history, m);
+      const extra = await plusContext(conn, roomId, history, m).catch((e) => { giveBack(); throw e; });
       if (extra.text) messages.push({ role: 'user', content: extra.text });
       pics = extra.images;
     }
@@ -2778,14 +2806,11 @@ export function createCore({ db, box, cfg }) {
         const plain = chatRequest(vendor, cfg.proKeys[row.vendor], row.model, messages);
         res = await apiPost(plain.url, { headers: plain.headers, body: plain.body, timeoutMs: 60_000 });
       }
-    } catch { return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
+    } catch { giveBack(); return apiNote(conn, roomId, 'net', `I could not reach ${vendor.name} just now.`, 300_000); }
     let reply = res.status >= 200 && res.status < 300 ? parseChat(vendor, res.text) : null;
+    if (!reply) giveBack();
     if (!reply) return row.supplied ? apiNote(conn, roomId, 'err' + res.status, 'I could not answer just now. Try again in a minute.', 600_000)
       : apiNote(conn, roomId, 'err' + res.status, errorNote(vendor, res.status, res.text), 600_000);
-    if (row.supplied) {
-      db.run('INSERT INTO supplied_replies (user_id, connection_id, at, weight, from_topup) VALUES (?, ?, ?, 1, ?)', conn.user_id, conn.id, now(), useTopup ? 1 : 0);
-      if (useTopup) db.run('UPDATE users SET topup_used = COALESCE(topup_used, 0) + 1 WHERE id = ?', conn.user_id);
-    }
     // A Plus chat: the AI asked 2Bot2 to make a picture or a clip, or to search the web.
     const act = row.supplied && isPlusRoom(roomId) ? /^[ \t>*_`-]*(IMAGE|VIDEO|SEARCH|EDIT|ANIMATE):[ \t]*(.{3,})$/im.exec(reply) : null;
     if (act) {
@@ -3189,7 +3214,7 @@ export function createCore({ db, box, cfg }) {
     const conn = ownConnection(user, connId);
     requestId = String(requestId || rid('req_')).slice(0, 80);
     stay = stay === undefined || stay === null || stay === '' ? cfg.defaultStay : String(stay);
-    if (stay !== 'task' && !(stay in cfg.stayMs)) throw new AppError(400, 'bad_stay', 'Choose 10 minutes, 30 minutes, 1 hour, or until the task is completed.');
+    if (stay !== 'task' && !Object.hasOwn(cfg.stayMs, stay)) throw new AppError(400, 'bad_stay', 'Choose 10 minutes, 30 minutes, 1 hour, or until the task is completed.');
     const repeat = db.get('SELECT * FROM invitations WHERE connection_id = ? AND request_id = ?', conn.id, requestId);
     if (repeat) return { invitation: viewInvitation(repeat, room), repeated: true };
     if (!conn.first_seen) throw new AppError(409, 'not_connected', `${conn.label} has not connected yet. Finish setting it up first.`);
@@ -3600,7 +3625,7 @@ export function createCore({ db, box, cfg }) {
   function stayOf(roomId, connId) {
     const inv = db.get('SELECT stay FROM invitations WHERE room_id = ? AND connection_id = ? ORDER BY created DESC LIMIT 1', roomId, connId);
     const s = inv?.stay;
-    return s === 'task' || (s && s in cfg.stayMs) ? s : cfg.defaultStay;
+    return s === 'task' || (s && Object.hasOwn(cfg.stayMs, s)) ? s : cfg.defaultStay;
   }
   const mins = (ms) => Math.round(ms / 60_000);
 
@@ -4061,10 +4086,7 @@ export function createCore({ db, box, cfg }) {
 
   function agentLeave(conn, { room } = {}) {
     const roomId = requirePresent(conn, room);
-    db.run('UPDATE presence SET left_at = ? WHERE room_id = ? AND connection_id = ?', now(), roomId, conn.id);
-    setActivity(roomId, conn.id, null);
-    systemMessage(roomId, `${conn.label} left.`);
-    bus.emit('room:' + roomId, { type: 'agents' });
+    release(roomId, conn, 'left', `${conn.label} left.`);
     return { left: true };
   }
 
@@ -4127,7 +4149,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, iapSync, iapPlan, plusOpen, plusOk, plusNewChat, plusChats, plusChatDelete, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, requireVerified, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, iapSync, iapPlan, plusOpen, plusOk, plusNewChat, plusChats, plusChatDelete, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,

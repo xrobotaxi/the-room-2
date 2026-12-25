@@ -2,7 +2,9 @@
 // literal and hex strings, and fonts that map codes to text through a ToUnicode table (most modern PDFs).
 import zlib from 'node:zlib';
 
-const inflate = (b) => { try { return zlib.inflateSync(b, { maxOutputLength: 30_000_000 }); } catch { try { return zlib.inflateRawSync(b.subarray(2), { maxOutputLength: 30_000_000 }); } catch { return null; } } };
+// One document may unpack to MAX_UNPACKED bytes in all; past that, further compressed parts are skipped.
+const MAX_UNPACKED = 60_000_000; let unpacked = 0;
+const inflate = (b) => { const left = MAX_UNPACKED - unpacked; if (left <= 0) return null; let out = null; try { out = zlib.inflateSync(b, { maxOutputLength: Math.min(30_000_000, left) }); } catch { try { out = zlib.inflateRawSync(b.subarray(2), { maxOutputLength: Math.min(30_000_000, left) }); } catch { out = null; } } if (out) unpacked += out.length; return out; };
 const a85 = (b) => { // ASCII85 decode
   const s = b.toString('latin1').replace(/\s+/g, '').replace(/^<~/, '').replace(/~>.*$/s, ''), out = []; let g = [];
   for (const ch of s) { if (ch === 'z' && !g.length) { out.push(0, 0, 0, 0); continue; } g.push(ch.charCodeAt(0) - 33); if (g.length === 5) { let n = 0; for (const x of g) n = n * 85 + x; out.push(n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255); g = []; } }
@@ -14,10 +16,16 @@ const hexBytes = (h) => { h = h.replace(/\s+/g, ''); if (h.length % 2) h += '0';
 const u16 = (hex) => { const b = hexBytes(hex); let s = ''; for (let i = 0; i + 1 < b.length; i += 2) s += String.fromCharCode(b.readUInt16BE(i)); return s; };
 
 function parseObjects(raw) {
+  unpacked = 0;
   const objs = new Map();
   const add = (num, dict, stream) => { if (!objs.has(num)) objs.set(num, { dict, stream }); };
-  for (const m of raw.matchAll(/(\d+)\s+\d+\s+obj\b([\s\S]*?)\bendobj/g)) {
-    const body = m[2], si = body.search(/stream\r?\n/);
+  // Each object runs from "N G obj" to the next "endobj"; found by position, so a file of unfinished objects cannot make this slow.
+  const head = /(?<!\d)(\d{1,10})\s{1,20}\d{1,10}\s{1,20}obj\b/g;
+  for (let m; (m = head.exec(raw));) {
+    const end = raw.indexOf('endobj', head.lastIndex);
+    if (end < 0) break;
+    const body = raw.slice(head.lastIndex, end); head.lastIndex = end + 6;
+    const si = body.search(/stream\r?\n/);
     let dict = body, stream = null;
     if (si >= 0) {
       dict = body.slice(0, si);
