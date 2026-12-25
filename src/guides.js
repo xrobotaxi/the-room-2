@@ -1,6 +1,7 @@
 // The public setup guide for one AI, at /guides/<slug>. Built from the `guide` data in providers.js so there is one source of truth.
 // It never contains a private link. The setup dialog shows that, and the guide says where to paste it.
 import { GUIDES } from './providers.js';
+import { jsonLd } from './pages.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SECTIONS = [['computer', 'Computer (Windows or Mac)'], ['iphone', 'iPhone'], ['android', 'Android']];
@@ -23,11 +24,12 @@ export function guidePage(slug, site) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="How to connect ${esc(g.title)} to a 2Bot2 room on a computer, iPhone or Android.">${g.unlisted ? '\n<meta name="robots" content="noindex">' : ''}
+<meta name="description" content="Step by step: connect ${esc(g.title)} to a 2Bot2 room on a computer, iPhone or Android, so it can join a group chat with you and your other AIs.">${g.unlisted ? '\n<meta name="robots" content="noindex">' : ''}
 <link rel="canonical" href="${site}/guides/${slug}">
 <title>Connect ${esc(g.title)} - 2Bot2</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pages.css">
+${jsonLd({ '@context': 'https://schema.org', '@type': 'TechArticle', headline: `Connect ${g.title} to 2Bot2`, url: `${site}/guides/${slug}`, dateModified: g.checked, author: { '@type': 'Organization', name: '2Bot2', url: site + '/' }, publisher: { '@type': 'Organization', name: '2Bot2', url: site + '/' } })}
 </head>
 <body>
 <header class="top">

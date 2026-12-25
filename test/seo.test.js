@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { pingIndexNow, PUBLIC_PAGES } from '../src/indexnow.js';
+import { pageDates } from '../src/pages.js';
 
 let app, base, dataDir;
 before(async () => {
@@ -53,7 +54,7 @@ test('the IndexNow key file loads, and Bing is pinged only when the pages change
   assert.equal(await pingIndexNow(args), 'sent 202');
   assert.equal(sent[0].url, 'https://api.indexnow.org/IndexNow');
   assert.equal(sent[0].body.host, '2bot2.com'); assert.equal(sent[0].body.keyLocation, `https://2bot2.com/${key}.txt`);
-  assert.equal(sent[0].body.urlList.length, 19);
+  assert.equal(sent[0].body.urlList.length, PUBLIC_PAGES.length); assert.equal(PUBLIC_PAGES.length, 24);
   assert.match(await pingIndexNow(args), /unchanged/, 'no second ping when nothing changed');
   assert.equal(sent.length, 1);
   // The per-AI guides are sent too, and after that only a page that actually changed is sent again.
@@ -92,4 +93,41 @@ test('the home page HTML links to every page in the sitemap with a plain link', 
   const urls = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(base, '')).filter((u) => u !== '/');
   assert.equal(urls.length, 34);
   for (const u of urls) assert.ok(home.includes(`<a href="${u}">`), 'home links to ' + u);
+});
+
+const pageUrls = async () => [...(await (await fetch(base + '/sitemap.xml')).text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(base, ''));
+test('every page in the sitemap has one share card, valid structured data, and a title and description that fit in results', async () => {
+  for (const u of await pageUrls()) {
+    const html = await (await fetch(base + u)).text(), one = (re) => { const m = [...html.matchAll(re)]; assert.equal(m.length, 1, u + ' ' + re); return m[0][1]; };
+    const title = one(/<title>([^<]*)<\/title>/g), about = one(/<meta name="description" content="([^"]*)"/g);
+    assert.equal(one(/<meta property="og:title" content="([^"]*)"/g), title, u); assert.equal(one(/<meta property="og:url" content="([^"]*)"/g), base + u);
+    assert.equal(one(/<meta property="og:image" content="([^"]*)"/g), base + '/logos/share.png'); one(/<meta name="twitter:card" content="([^"]*)"/g);
+    assert.ok(title.length <= 70, `${u} title ${title.length}`); assert.ok(about.length >= 60 && about.length <= 165, `${u} description ${about.length}`);
+    const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
+    if (u !== '/') { const c = ld.filter((x) => x['@type'] === 'BreadcrumbList'); assert.equal(c.length, 1, u); assert.equal(c[0].itemListElement.at(-1).item, base + u); assert.ok(ld.some((x) => ['WebPage', 'TechArticle'].includes(x['@type'])), u); }
+    assert.ok(!html.includes('{{SITE}}') && !html.includes('undefined'), u);
+  }
+});
+test('llms.txt lists every page of the sitemap once', async () => {
+  const t = await (await fetch(base + '/llms.txt')).text();
+  for (const u of await pageUrls()) assert.equal(t.split(`](${base}${u}): `).length, 2, u);
+  assert.ok(!t.includes('perplexity-teammates') && !/&(amp|#x27|quot);/.test(t));
+});
+test('the sitemap dates each page, and a date moves only when that page changes', async () => {
+  const sm = await (await fetch(base + '/sitemap.xml')).text(); assert.equal((sm.match(/<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/g) || []).length, 35);
+  const db = app.db; db.run("DELETE FROM site_meta WHERE k = 'page_dates'");
+  assert.deepEqual(pageDates({ db, hashes: { '/a': '1', '/b': '1' }, today: '2026-01-01' }), { '/a': '2026-01-01', '/b': '2026-01-01' });
+  assert.deepEqual(pageDates({ db, hashes: { '/a': '1', '/b': '2' }, today: '2026-02-02' }), { '/a': '2026-01-01', '/b': '2026-02-02' });
+});
+test('a browser that has the current copy gets a 304; a changed or missing copy gets the file', async () => {
+  for (const u of ['/', '/app.js', '/style.css', '/pricing', '/guides/claude', '/logos/share.png']) {
+    const first = await fetch(base + u), tag = first.headers.get('etag'), size = (await first.arrayBuffer()).byteLength; assert.match(tag, /^W\/"/, u); assert.ok(size > 0);
+    const again = await fetch(base + u, { headers: { 'if-none-match': tag } }); assert.equal(again.status, 304, u); assert.equal((await again.arrayBuffer()).byteLength, 0); assert.equal(again.headers.get('etag'), tag);
+    assert.equal((await fetch(base + u, { headers: { 'if-none-match': '"old"' } })).status, 200, u);
+  }
+  const missing = await fetch(base + '/no-such-page', { headers: { 'if-none-match': (await fetch(base + '/')).headers.get('etag') } }); assert.equal(missing.status, 404);
+});
+test('test pages stay out of search, and HEAD follows the old ChatGPT address like GET', async () => {
+  assert.equal((await fetch(base + '/ouija-lab.html')).headers.get('x-robots-tag'), 'noindex');
+  const r = await fetch(base + '/chatgpt-alternative', { method: 'HEAD', redirect: 'manual' }); assert.equal(r.status, 301); assert.equal(r.headers.get('location'), '/chatgpt-group-chat-alternative');
 });
