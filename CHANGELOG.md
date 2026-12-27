@@ -6,6 +6,15 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.51
+
+AI search, second pass. For everyone. No new pages.
+
+- New answers on existing pages: can ChatGPT and Claude talk to each other, what happened to old ChatGPT group chats, AI chat room or all-in-one app, does a second opinion from another AI work, and 2Bot2 at a glance.
+- Claims link to their source (OpenAI's notice, two studies, MCP).
+- The AI chat room page and the ChatGPT, Claude and Gemini group chat page are linked from every related page.
+- Structured data: 2Bot2 is one item across the site, tied to its App Store page.
+
 ## 2.0.0-beta.50
 
 Search and AI visibility. For everyone.

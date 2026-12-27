@@ -131,3 +131,13 @@ test('test pages stay out of search, and HEAD follows the old ChatGPT address li
   assert.equal((await fetch(base + '/ouija-lab.html')).headers.get('x-robots-tag'), 'noindex');
   const r = await fetch(base + '/chatgpt-alternative', { method: 'HEAD', redirect: 'manual' }); assert.equal(r.status, 301); assert.equal(r.headers.get('location'), '/chatgpt-group-chat-alternative');
 });
+test('every FAQ answer in the structured data is also on the page, and outside links are https', async () => {
+  const text = (s) => s.replace(/<[^>]+>/g, '').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  for (const u of await pageUrls()) {
+    const html = await (await fetch(base + u)).text(), main = text(/<main[\s\S]*<\/main>/.exec(html)?.[0] || html);
+    for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) for (const q of JSON.parse(m[1]).mainEntity || []) assert.ok(main.includes(text(q.name)), `${u}: ${q.name}`);
+    assert.ok(!/href="http:\/\/(?!127)/.test(html), u);
+  }
+  const org = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(await (await fetch(base + '/')).text())[1])['@graph'];
+  assert.ok(org[0].sameAs.every((x) => x.startsWith('https://'))); assert.equal(org[2]['@id'], base + '/#app');
+});
