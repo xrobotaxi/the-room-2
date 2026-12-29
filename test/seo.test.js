@@ -182,3 +182,23 @@ test('agent files: server card, catalog, skill with a matching digest, and robot
   assert.match(robots, /^Content-Signal: search=yes, ai-input=yes, ai-train=yes$/m); assert.ok(robots.includes('Allow: /mcp/server-card') && robots.includes('Disallow: /mcp\n') && robots.includes('Disallow: /room/'));
   assert.equal((await fetch(base + '/mcp/c/abcdefghijklmnopqrst/server-card')).status, 404, 'a private link says nothing about sign-in');
 });
+test('search for agents: finds the right page, answers in Markdown, is announced on every public page and nowhere private', async () => {
+  const find = async (q) => { const r = await fetch(`${base}/.well-known/search?q=${encodeURIComponent(q)}`); assert.equal(r.status, 200, q); assert.match(r.headers.get('content-type'), /^text\/markdown/); return r.text(); };
+  const top = (t, n = 3) => [...t.matchAll(/^Source: (.+)$/gm)].slice(0, n).map((m) => m[1].replace(base, ''));
+  for (const [q, u] of [['how much does Plus cost', '/pricing'], ['price', '/pricing'], ['how much does it cost', '/pricing'], ['is my chat private', '/privacy'], ['connect Claude on iPhone', '/guides/claude'], ['how do I connect DeepSeek', '/guides/deepseek'], ['work board tasks', '/work-board'], ['ChatGPT group chats ended', '/chatgpt-group-chat-alternative'], ['delete my account data', '/privacy'], ['contact support email', '/support'], ['AI debate', '/rooms/ai-debate']]) {
+    const t = await find(q); assert.ok(t.startsWith('# Search results\n'), q); assert.ok(top(t).includes(u), `${q}: ${top(t)}`);
+  }
+  assert.match(await find('zzxqv'), /Nothing on the public pages matches/);
+  const odd = await find('<script>alert(1)</script>\n# hi [x](http://evil.example) price'); assert.ok(!/<script|\]\(http:\/\/evil|^# hi/m.test(odd));
+  assert.ok((await find('claude '.repeat(5000).slice(0, 5000))).length < 9000);
+  const none = await fetch(base + '/.well-known/search'); assert.equal(none.status, 400); assert.match(none.headers.get('content-type'), /^text\/markdown/);
+  assert.equal((await fetch(base + '/.well-known/search?q=a', { method: 'HEAD' })).status, 200);
+  const ep = `${base}/.well-known/search?q={query}`;
+  for (const u of await pageUrls()) {
+    const html = await (await fetch(base + u)).text(); for (const k of ['instructions', 'endpoint', 'method', 'documentation']) assert.equal(html.split(`<meta name="agent:${k}" `).length, 2, u + ' ' + k);
+    assert.ok(html.indexOf('agent:endpoint') < html.indexOf('</head>') && html.includes(`content="${ep}"`), u);
+    const md = await (await fetch(base + u, { headers: { accept: 'text/markdown' } })).text(); assert.ok(md.startsWith('---\nagent:\n') && md.includes(`  endpoint: "${ep}"\n`), u);
+  }
+  assert.ok(!(await (await fetch(base + '/room/r_abc')).text()).includes('agent:endpoint'));
+  assert.ok((await (await fetch(base + '/llms.txt')).text()).includes(ep));
+});
