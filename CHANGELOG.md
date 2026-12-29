@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.56
+
+- `/.well-known/poppy.json` (Personal Agent Protocol) tells a personal AI agent who runs the site and that it may browse the public pages signed out. Nothing changes on screen.
+
 ## 2.0.0-beta.55
 
 - WebMCP (experimental): an AI assistant working in the visitor's browser can search and read the public pages. Read-only; it cannot reach rooms or accounts. Other browsers ignore it, and nothing changes on screen.
