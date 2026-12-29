@@ -141,3 +141,19 @@ test('every FAQ answer in the structured data is also on the page, and outside l
   const org = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(await (await fetch(base + '/')).text())[1])['@graph'];
   assert.ok(org[0].sameAs.every((x) => x.startsWith('https://'))); assert.equal(org[2]['@id'], base + '/#app');
 });
+test('the home page points AI agents at the API catalog, guide and llms.txt, and every address in them works', async () => {
+  for (const method of ['GET', 'HEAD']) {
+    const res = await fetch(base + '/', { method }), link = res.headers.get('link');
+    const rels = Object.fromEntries([...link.matchAll(/<([^>]+)>; rel="([^"]+)"/g)].map((m) => [m[2], m[1]]));
+    assert.deepEqual(rels, { 'api-catalog': '/.well-known/api-catalog', 'service-doc': '/docs', describedby: '/llms.txt' }, method);
+    for (const u of Object.values(rels)) assert.equal((await fetch(base + u, { method })).status, 200, method + ' ' + u);
+  }
+  const tag = (await fetch(base + '/')).headers.get('etag'), again = await fetch(base + '/', { headers: { 'if-none-match': tag } });
+  assert.equal(again.status, 304); assert.ok(again.headers.get('link'));
+  const cat = await fetch(base + '/.well-known/api-catalog'); assert.match(cat.headers.get('content-type'), /^application\/linkset\+json; profile="https:\/\/www\.rfc-editor\.org\/info\/rfc9727"$/);
+  const head = await fetch(base + '/.well-known/api-catalog', { method: 'HEAD' }); assert.match(head.headers.get('link'), /rel="api-catalog"/); assert.equal((await head.text()).length, 0);
+  const { linkset } = await cat.json(); assert.equal(linkset[0].anchor, base + '/mcp'); assert.equal((await fetch(linkset[0].anchor)).status, 401, 'the MCP server asks for sign-in');
+  for (const k of ['service-doc', 'service-meta', 'status']) for (const l of linkset[0][k]) { const r = await fetch(l.href); assert.equal(r.status, 200, l.href); assert.ok(r.headers.get('content-type').startsWith(l.type), l.href); }
+  for (const u of ['/pricing', '/room/r_abc', '/no-such-page']) assert.equal((await fetch(base + u)).headers.get('link'), null, u);
+  assert.equal((await fetch(base + '/.well-known/ai-catalog.json')).status, 404, 'nothing is advertised that does not exist');
+});

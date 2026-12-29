@@ -6,7 +6,7 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
-## 2.0.0-beta.51
+## 2.0.0-beta.52
 
 AI search, second pass. For everyone. No new pages.
 
@@ -14,6 +14,13 @@ AI search, second pass. For everyone. No new pages.
 - Claims link to their source (OpenAI's notice, two studies, MCP).
 - The AI chat room page and the ChatGPT, Claude and Gemini group chat page are linked from every related page.
 - Structured data: 2Bot2 is one item across the site, tied to its App Store page, YouTube channel and Instagram. The Support page links to all three.
+
+## 2.0.0-beta.51
+
+For AI agents. Nothing changes on screen.
+
+- The home page sends Link headers (RFC 8288) to the API catalog, the setup guide and llms.txt.
+- New `/.well-known/api-catalog` (RFC 9727) listing the MCP server, its guide, sign-in details and status.
 
 ## 2.0.0-beta.50
 
