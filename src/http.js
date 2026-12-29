@@ -107,6 +107,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   const SITEMAP_PAGES = [...PUBLIC_PAGES, ...guideSlugs().map((k) => `/guides/${k}`)];
+  // For AI agents that open the home page: where the machine-readable parts are (RFC 8288). Only real addresses go here.
+  const CATALOG = '/.well-known/api-catalog', CATALOG_TYPE = 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"';
+  const HOME_LINKS = `<${CATALOG}>; rel="api-catalog"; type="application/linkset+json", </docs>; rel="service-doc"; type="text/html", </llms.txt>; rel="describedby"; type="text/plain"`;
+  // The catalog itself (RFC 9727): one entry, the MCP server that assistants sign in to.
+  const apiCatalog = () => JSON.stringify({ linkset: [{ anchor: cfg.publicUrl + '/mcp',
+    'service-doc': [{ href: cfg.publicUrl + '/docs', type: 'text/html' }],
+    'service-meta': [{ href: cfg.publicUrl + '/.well-known/oauth-protected-resource/mcp', type: 'application/json' }],
+    status: [{ href: cfg.publicUrl + '/healthz', type: 'application/json' }] }] }, null, 2) + '\n';
   const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc>${cfg.pageDates?.[u] ? `<lastmod>${cfg.pageDates[u]}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
@@ -164,7 +172,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   }
   const hasCopy = (req, tag) => Boolean(tag) && String(req?.headers['if-none-match'] || '').split(',').some((t) => t.trim().replace(/^W\//, '') === tag.slice(2));
 
-  function serveStatic(res, file, { status = 200, noindex = false, req = null, analytics = false } = {}) {
+  function serveStatic(res, file, { status = 200, noindex = false, req = null, analytics = false, link = '' } = {}) {
     const full = path.join(PUBLIC_DIR, file);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) return false;
     const range = req && path.extname(full) === '.mp4' ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '')) : null; // video needs byte ranges (Safari)
@@ -187,6 +195,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     const same = hasCopy(res.req, tag);
     res.writeHead(same ? 304 : range ? 206 : status, {
       ...(tag ? { etag: tag } : {}),
+      ...(link ? { link } : {}),
       ...(range ? { 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1 } : {}),
       'accept-ranges': 'bytes',
       ...(noindex ? { 'x-robots-tag': 'noindex' } : {}),
@@ -642,6 +651,10 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       const url = new URL(req.url, 'http://local');
       const p = url.pathname;
       if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || undefined, started: STARTED });
+      if (p === CATALOG && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(200, { 'content-type': CATALOG_TYPE, link: `<${CATALOG}>; rel="api-catalog"`, 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
+        return res.end(apiCatalog());
+      }
       if (p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/')) return await handleOAuth(req, res, p);
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
@@ -762,7 +775,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
         return res.end(body);
       }
       // The single-page app: the home page is public; rooms, invites and password reset are private and kept out of search.
-      if (p === '/') return serveStatic(res, 'index.html');
+      if (p === '/') return serveStatic(res, 'index.html', { link: HOME_LINKS });
       if (p === '/reset' || p === '/verify' || /^\/(room|join)\/[\w-]+$/.test(p)) return serveStatic(res, 'index.html', { noindex: true });
       // Anything else is not a page: answer "not found" (the app still loads, so a mistyped address lands on your rooms).
       return serveStatic(res, 'index.html', { status: 404, noindex: true });
