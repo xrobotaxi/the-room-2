@@ -6,6 +6,15 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.52
+
+For AI agents. Nothing changes on screen.
+
+- Every public page is also available as Markdown to an agent that asks for it.
+- `/mcp/server-card` describes the MCP server, and `/.well-known/ai-catalog.json` lists it.
+- One skill, "2bot2-rooms", tells an assistant how to connect and behave in a room.
+- robots.txt says the public pages may be used for search and by AI. Rooms stay private.
+
 ## 2.0.0-beta.51
 
 For AI agents. Nothing changes on screen.
