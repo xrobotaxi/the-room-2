@@ -183,6 +183,7 @@ export function openDb(dataDir) {
   // App Store subscriptions bought in the iPhone app: one row per subscription, tied to the account that bought it.
   db.exec(`CREATE TABLE IF NOT EXISTS iap_subs (original_tx TEXT PRIMARY KEY, user_id TEXT NOT NULL, product TEXT NOT NULL, plan TEXT NOT NULL, expires INTEGER NOT NULL, revoked INTEGER, env TEXT, updated INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS iap_subs_user ON iap_subs (user_id);`);
+  addCol('iap_subs', 'purchased', 'INTEGER'); // when Apple says the current period was bought: a record older than this one is ignored
   // Plus: bots a person built for themselves, and a count of the pictures, clips, searches and voice notes they used.
   db.exec(`CREATE TABLE IF NOT EXISTS plus_bots (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, purpose TEXT NOT NULL, tone TEXT, rules TEXT, hello TEXT, starters TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL);
            CREATE INDEX IF NOT EXISTS plus_bots_user ON plus_bots (user_id);

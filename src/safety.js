@@ -37,7 +37,7 @@ export function createSafety({ db, cfg, core }) {
   }
 
   const mode = String(cfg.appSafety || 'on').toLowerCase();
-  const previewOn = (u) => Boolean(u?.email) && (cfg.previewEmails || []).includes(String(u.email).toLowerCase());
+  const previewOn = (u) => Boolean(u?.email) && (cfg.previewEmails || []).includes(String(u.email).toLowerCase()) && !db.get('SELECT email_unverified FROM users WHERE email = ?', String(u.email).toLowerCase())?.email_unverified;
   const on = (u) => (mode === 'on' ? Boolean(u) : mode === 'preview' ? previewOn(u) : false);
   // What a person reads is filtered only in the app.
   const onIn = (u, app) => Boolean(app) && on(u);

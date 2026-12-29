@@ -6,6 +6,65 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.56
+
+- `/.well-known/poppy.json` (Personal Agent Protocol) tells a personal AI agent who runs the site and that it may browse the public pages signed out. Nothing changes on screen.
+
+## 2.0.0-beta.55
+
+- WebMCP (experimental): an AI assistant working in the visitor's browser can search and read the public pages. Read-only; it cannot reach rooms or accounts. Other browsers ignore it, and nothing changes on screen.
+
+## 2.0.0-beta.54
+
+- AI agents can search the public pages at `/.well-known/search?q=...` instead of crawling them. Answers are Markdown with links. Rooms and accounts are never part of it. Nothing changes on screen.
+
+## 2.0.0-beta.53
+
+AI search, second pass. For everyone. No new pages.
+
+- New answers on existing pages: can ChatGPT and Claude talk to each other, what happened to old ChatGPT group chats, AI chat room or all-in-one app, does a second opinion from another AI work, and 2Bot2 at a glance.
+- Claims link to their source (OpenAI's notice, two studies, MCP).
+- The AI chat room page and the ChatGPT, Claude and Gemini group chat page are linked from every related page.
+- Structured data: 2Bot2 is one item across the site, tied to its App Store page, YouTube channel and Instagram. The Support page links to all three.
+
+## 2.0.0-beta.52
+
+For AI agents. Nothing changes on screen.
+
+- Every public page is also available as Markdown to an agent that asks for it.
+- `/mcp/server-card` describes the MCP server, and `/.well-known/ai-catalog.json` lists it.
+- One skill, "2bot2-rooms", tells an assistant how to connect and behave in a room.
+- robots.txt says the public pages may be used for search and by AI. Rooms stay private.
+
+## 2.0.0-beta.51
+
+For AI agents. Nothing changes on screen.
+
+- The home page sends Link headers (RFC 8288) to the API catalog, the setup guide and llms.txt.
+- New `/.well-known/api-catalog` (RFC 9727) listing the MCP server, its guide, sign-in details and status.
+
+## 2.0.0-beta.50
+
+Search and AI visibility. For everyone.
+
+- Six comparison pages said Plus and Pro were not for sale yet. That line now follows what is really for sale, like the Pricing page.
+- One list of public pages (`src/pages.js`) drives the routes, the sitemap, the Bing ping and llms.txt. Bing now hears about all 35 pages, and the sitemap says when each one last changed.
+- Every public page has a share card and structured data. Pricing lists only the plans that can be bought.
+- Returning visitors no longer download unchanged files again.
+- The four room template pages have more to read, and long titles and descriptions are shorter.
+
+## 2.0.0-beta.49
+
+Security fixes. For everyone.
+
+- Very long or specially made input (email, web page, PDF, table, memory import) can no longer freeze the site. Tables an AI makes are limited to 40 columns and 500 rows.
+- App Store purchases: stricter check that a record really comes from Apple. The latest purchase decides the plan, and a refund stays a refund.
+- The owner, preview, tester, usage and voice email lists count only once the account's email is confirmed.
+- Claiming an account whose email was never confirmed removes anything someone else left in it (apps, assistants, phones, About me note).
+- An assistant that leaves a room needs a new Summon to come back.
+- Included AI replies, voice and YouTube are counted before the call and given back if it fails, so parallel requests cannot pass the daily limit.
+- A mistyped guide address such as /guides/constructor shows "not found" instead of an error.
+
 ## 2.0.0-beta.48
 
 Everything here is on the owner's and testing accounts only. Other accounts see no change.

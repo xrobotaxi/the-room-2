@@ -21,7 +21,7 @@ export function createMemory({ db, bus, now, rid, say, limited }) {
   const iso = (t) => (t ? new Date(t).toISOString() : null);
   const out = (m) => ({ id: 'M' + m.num, kind: m.kind, text: m.text, by: m.by_name, at: iso(m.created) });
   const byRef = (roomId, ref, retired) => {
-    const x = /^\s*#?M?\s*(\d+)\s*$/i.exec(String(ref ?? ''));
+    const x = /^\s*#?M?\s*(\d+)\s*$/i.exec(String(ref ?? '').slice(0, 40));
     const m = x && db.get(`SELECT * FROM room_memory WHERE room_id = ? AND num = ? AND retired IS ${retired ? 'NOT NULL' : 'NULL'}`, roomId, Number(x[1]));
     if (!m) fail(retired ? 'That entry is not in the retired list.' : `There is no live memory entry ${one(ref, 20) || '(none given)'}.`, 'no_entry', 404);
     return m;
@@ -74,7 +74,8 @@ export function createMemory({ db, bus, now, rid, say, limited }) {
   function importText(roomId, who, text) {
     const cap = capOf(roomId), have = new Set(live(roomId).map((m) => m.text.toLowerCase()));
     let kind = 'fact', added = 0, skipped = 0, room = cap - have.size;
-    for (const raw of String(text ?? '').slice(0, 60_000).split('\n')) {
+    for (const long of String(text ?? '').slice(0, 60_000).split('\n')) {
+      const raw = long.replace(/\s+/g, ' ').slice(0, 600); // short, single-spaced lines keep the patterns below fast
       const head = /^\s*#{1,6}\s*(.+?)\s*#*\s*$/.exec(raw) || /^\s*\*\*(.+?)\*\*:?\s*$/.exec(raw) || /^\s*([A-Za-z][A-Za-z ]{2,30}):\s*$/.exec(raw);
       if (head) { const t = head[1].toLowerCase(); kind = /decision/.test(t) ? 'decision' : /preference|style|likes/.test(t) ? 'preference' : /question|open|unknown/.test(t) ? 'question' : 'fact'; continue; }
       let line = raw.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/^M\d+\s*(?:\[[a-z]+\])?\s*/i, '').replace(/\*\*/g, '');

@@ -47,10 +47,38 @@ const unent = (s) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => {
 });
 // A page's readable text: scripts, styles and navigation chrome dropped, block tags turned into line breaks.
 export function htmlToText(html) {
-  const title = unent((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || '').replace(/\s+/g, ' ').trim()).slice(0, 200);
-  let s = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|svg|template|iframe|head|nav|footer|form)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  s = s.replace(/<(br|hr)\b[^>]*>/gi, '\n').replace(/<\/(p|div|section|article|ul|ol|h[1-6]|tr|table|blockquote|pre|header|main|aside|dd|dt)\s*>/gi, '\n').replace(/<(li)\b[^>]*>/gi, '\n- ').replace(/<h[1-6]\b[^>]*>/gi, '\n\n');
-  s = unent(s.replace(/<[^>]+>/g, ' ')).replace(/[ \t\f\v ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  // One pass over the page, cut into text and tags, so a page of unclosed tags or comments cannot make this slow.
+  html = String(html);
+  const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'head', 'nav', 'footer', 'form']);
+  const BREAK = new Set(['p', 'div', 'section', 'article', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'table', 'blockquote', 'pre', 'header', 'main', 'aside', 'dd', 'dt']);
+  const toks = []; // [kind, value]: 't' text, 'o' opening tag name, 'c' closing tag name
+  for (let i = 0; i < html.length;) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) { toks.push(['t', html.slice(i)]); break; }
+    if (lt > i) toks.push(['t', html.slice(i, lt)]);
+    if (html.startsWith('<!--', lt)) { const e = html.indexOf('-->', lt + 4); if (e < 0) { toks.push(['t', html.slice(lt)]); break; } toks.push(['t', ' ']); i = e + 3; continue; }
+    const gt = html.indexOf('>', lt + 1);
+    if (gt < 0) { toks.push(['t', html.slice(lt)]); break; }
+    const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)/.exec(html.slice(lt, Math.min(gt, lt + 40)));
+    toks.push(m ? [m[1] ? 'c' : 'o', m[2].toLowerCase()] : ['t', gt > lt + 1 ? ' ' : '<>']);
+    i = gt + 1;
+  }
+  const lastClose = {}; toks.forEach((t, i) => { if (t[0] === 'c') lastClose[t[1]] = i; });
+  let title = '', out = '';
+  const ti = toks.findIndex((t) => t[0] === 'o' && t[1] === 'title');
+  if (ti >= 0 && lastClose.title > ti) for (let j = ti + 1; !(toks[j][0] === 'c' && toks[j][1] === 'title'); j++) if (toks[j][0] === 't') title += toks[j][1];
+  for (let i = 0; i < toks.length; i++) {
+    const [k, v] = toks[i];
+    if (k === 't') { out += v; continue; }
+    if (k === 'o' && SKIP.has(v) && lastClose[v] > i) { while (!(toks[i][0] === 'c' && toks[i][1] === v)) i++; out += ' '; continue; }
+    if (k === 'o' && (v === 'br' || v === 'hr')) out += '\n';
+    else if (k === 'c' && BREAK.has(v)) out += '\n';
+    else if (k === 'o' && v === 'li') out += '\n- ';
+    else if (k === 'o' && /^h[1-6]$/.test(v)) out += '\n\n';
+    else out += ' ';
+  }
+  title = unent(title.replace(/\s+/g, ' ').trim()).slice(0, 200);
+  const s = unent(out).replace(/[ \t\f\v\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   return { title, text: s };
 }
 
