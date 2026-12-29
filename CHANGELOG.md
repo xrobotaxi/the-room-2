@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.57
+
+- Two themes still being made are visible only to the owner and the accounts the owner ticks on the Accounts page, and are not offered to guests in a room.
+
 ## 2.0.0-beta.56
 
 - `/.well-known/poppy.json` (Personal Agent Protocol) tells a personal AI agent who runs the site and that it may browse the public pages signed out. Nothing changes on screen.

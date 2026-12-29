@@ -360,7 +360,7 @@ export function createCore({ db, box, cfg }) {
   }
   function adminAccounts(user) {
     requireAdmin(user);
-    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.beta_themes, u.vip, u.sub_status, u.plan AS paid_plan, u.plan_period, u.web_country, u.web_country_at,
+    const rows = db.all(`SELECT u.id, u.name, u.email, u.created, u.last_active, u.pw_set, u.plan_comp, u.no_pro_ais, u.beta_themes, u.private_themes, u.vip, u.sub_status, u.plan AS paid_plan, u.plan_period, u.web_country, u.web_country_at,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id AND m.role = 'owner') AS rooms_owned,
         (SELECT COUNT(*) FROM room_members m WHERE m.user_id = u.id) AS rooms_in,
         (SELECT COUNT(*) FROM connections c WHERE c.user_id = u.id) AS assistants,
@@ -376,7 +376,7 @@ export function createCore({ db, box, cfg }) {
     const accounts = rows.map((r) => {
       const paid = ['active', 'trialing', 'past_due'].includes(r.sub_status) && (r.paid_plan === 'plus' || r.paid_plan === 'pro') ? r.paid_plan : null;
       return { id: r.id, name: r.name, email: r.email, created: new Date(r.created).toISOString(), last_active: r.last_active ? new Date(r.last_active).toISOString() : null, country: r.web_country || null, country_at: r.web_country_at ? new Date(r.web_country_at).toISOString() : null,
-        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais), beta_themes: Boolean(r.beta_themes), vip: Boolean(r.vip),
+        sign_in: r.pw_set === 0 ? 'Google' : r.pw_set === 1 ? 'Email' : 'Email or Google', plan: planOf(r.id), comp: r.plan_comp || null, pro_ais_off: Boolean(r.no_pro_ais), beta_themes: Boolean(r.beta_themes), private_themes: Boolean(r.private_themes), vip: Boolean(r.vip),
         paid: paid ? `${paid} ${r.plan_period || ''}`.trim() + (r.sub_status === 'trialing' ? ' (free month)' : r.sub_status === 'past_due' ? ' (payment failed)' : '') : null,
         rooms_owned: r.rooms_owned, rooms_in: r.rooms_in, assistants: r.assistants, invites: r.invites, ais: aisOf.get(r.id) || [],
         site_replies: { month: siteUse.get(r.id)?.month || 0, total: siteUse.get(r.id)?.total || 0, last: siteUse.get(r.id)?.last ? new Date(siteUse.get(r.id).last).toISOString() : null }, admin: (cfg.adminEmails || []).includes(String(r.email).toLowerCase()) };
@@ -390,6 +390,16 @@ export function createCore({ db, box, cfg }) {
   const PRO_AIS_OFF = () => new AppError(403, 'pro_ais_off', 'Pro AIs are not available on this account.');
   // Testing themes: the owner can open them for one other account. Only those themes; nothing else changes for that account.
   const betaOn = (user) => Boolean(user) && (isAdmin(user) || Boolean(db.get('SELECT beta_themes FROM users WHERE id = ?', user.id)?.beta_themes));
+  // Heroes and Old School Hip Hop: the owner and the accounts the owner ticks, no one else. Being a testing account is not enough.
+  const PRIVATE_THEMES = new Set(['heroes', 'hiphop']);
+  const privateThemesOn = (user) => Boolean(user) && (isAdmin(user) || Boolean(db.get('SELECT private_themes FROM users WHERE id = ?', user.id)?.private_themes));
+  function setPrivateThemes(user, id, on) {
+    requireAdmin(user);
+    if (!db.get('SELECT 1 FROM users WHERE id = ?', id)) throw new AppError(404, 'not_found', 'No such account.');
+    db.run('UPDATE users SET private_themes = ? WHERE id = ?', on ? 1 : 0, id);
+    notifyUser(id);
+    return adminAccounts(user);
+  }
   // The owner's VIP mark: a label for the Accounts page only. It gives the account nothing and the account never sees it.
   function setVip(user, id, on) {
     requireAdmin(user);
@@ -881,7 +891,7 @@ export function createCore({ db, box, cfg }) {
   function setRoomTheme(user, roomId, theme) {
     const room = requireMember(user, roomId);
     if (room.owner_id !== user.id) throw new AppError(403, 'not_owner', 'Only the person who made the room can change this.');
-    const next = SHARED_THEMES.has(theme) ? theme : null;
+    const next = SHARED_THEMES.has(theme) && (!PRIVATE_THEMES.has(theme) || privateThemesOn(user)) ? theme : null;
     if (!isPro(user.id)) return { theme: null };
     if ((roomSettings(room.id).theme || null) === next) return { theme: next };
     db.run('UPDATE rooms SET theme = ? WHERE id = ?', next, room.id);
@@ -2981,8 +2991,9 @@ export function createCore({ db, box, cfg }) {
     'SELECT * FROM connections c WHERE c.user_id = ? AND c.revoked IS NULL AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.connection_id = c.id AND k.plus = 1) ORDER BY c.created', user.id).map((c) => agentState(c, room));
 
   // What a guest is offered: the owner's look, only while the owner is on Pro and has not turned sharing off.
-  function sharedThemeOf(roomId, ownerId, st) {
+  function sharedThemeOf(roomId, ownerId, st, viewer) {
     if (!ownerId || !st.theme || st.theme_off || !isPro(ownerId)) return null;
+    if (PRIVATE_THEMES.has(st.theme) && !privateThemesOn(viewer)) return null; // private themes are not offered to guests either
     return { name: st.theme, by: db.get('SELECT name FROM users WHERE id = ?', ownerId)?.name || 'The owner' };
   }
 
@@ -3035,7 +3046,7 @@ export function createCore({ db, box, cfg }) {
       historyHidden = kept.length < messages.length || Boolean(db.get('SELECT 1 FROM messages WHERE room_id = ? AND created < ? LIMIT 1', room.id, cut));
       messages = kept;
     }
-    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), guardrails: guardView(room.id), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, status: roomStatus(user, room), theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
+    return { room: { id: room.id, name: room.name, role: room.role, quiet: Boolean(st.quiet), guardrails: guardView(room.id), notes: notesOut(st), tasks: listTasks(room.id), voice: voiceView(room.id), board: collabOn(room.id) ? collab.board(room.id) : null, memory: memoryRoom(room.id) ? memory.view(room.id) : null, schedules: schedulesRoom(room.id) ? { items: schedules.list(room.id, user.id), limit: schedules.limit } : null, sharpen: sharp.view(room.id, user.id), pro: isPro(user.id), pro_room: proRoom(room.id), history_hidden: historyHidden, status: roomStatus(user, room), theme_share: !st.theme_off, theme: sharedThemeOf(room.id, ownerId, st, user), people_limit: ownerId && onFree(ownerId) ? FREE.people : null }, members, messages, my_agents: listAgents(user, room), other_agents: others };
   }
 
   // ---------- doorbells ----------
@@ -4149,7 +4160,7 @@ export function createCore({ db, box, cfg }) {
     proAis, setProAis,
     keyAllowance,
     bus, EVENT, seatNote, setToolSchema, noteInitialize, noteToolsListed, checkSilentSummons,
-    signup, login, requireVerified, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, iapSync, iapPlan, plusOpen, plusOk, plusNewChat, plusChats, plusChatDelete, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
+    signup, login, requireVerified, verifyEmail, resendVerification, verifyNeeded, googleSignIn, appleSignIn, choosePlan, confirmDeleteByGoogle, hooks, useSupplied, iapSync, iapPlan, plusOpen, plusOk, plusNewChat, plusChats, plusChatDelete, plusModels: async () => { await plusCheckModels(); return plusModels(); }, plusSay, plusImage, plusVideo, plusVoice, plusBotSave, plusBotGet, plusBotDelete, plusIdle: () => Promise.allSettled([...plusJobs]), proUsage, proOffered, planOf, isAdmin, adminAccounts, setCompPlan, setProAisOff, setBetaThemes, privateThemesOn, setPrivateThemes, setVip, betaOn, logout, userFromSession, logCall, markDelivered, callLog, agentCallLog, requestPasswordReset, resetPassword, changePassword,
     agentPlugins, pluginsForConn, pluginsOn, paidOn, pluginsOverview, setRoomCharge, setGuardrails, noteWebCountry, roomAnalytics, toolAnalytics, growthAnalytics, trackFromPage, analyticsOn, pluginGoogleStart, pluginGoogleFinish, pluginSigninStart, pluginSigninFinish, roomFolder, pluginConnect, pluginSetWrites, pluginDisconnect, roomPlugins, setRoomPlugin, testPluginCall, decidePluginAction,
     createRoom, listRooms, requireMember, messagesAround, registerPush, unregisterPush, setBadge, roomView, makeInviteLink, joinByCode, deleteRoom, renameRoom, editMessage, deleteMessage, react, agentReact, agentEdit, agentReadFile, fileByLink, setPrefs, addTrophy, setNotes, notesHistory, boardAct, agentBoard, agentWebRead, addTask, toggleTask, updateTask, removeTask, searchRooms, recapRoom, listRecaps, setQuiet, setRoomTheme, setThemeShare, removeMember, isMember, leaveRoom, deleteCheck, deleteAccount, postAsHuman, addFile, getFile,
     createConnection, renameConnection, setPerms, activityOf, apiEnabled, setApiKey, usageEnabled, diagnosticsEnabled, usageStatus, setUsageLink, removeUsageLink, rotateConnection, revokeConnection, connectionFromToken, oauthConnection, connectionById, notifyUser, publicUser, touchConnection, listAgents,

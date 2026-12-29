@@ -60,3 +60,25 @@ test('the owner marks accounts VIP; it is counted, only the owner can set it, an
   assert.equal((await ed.post(`/api/admin/accounts/${id}/vip`, { on: false })).body.totals.vip, 0);
   assert.equal((await ed.post('/api/admin/accounts/u_nope/vip', { on: true })).status, 404);
 });
+
+test('private themes: the owner and ticked accounts only; testing accounts and room guests never get them', async () => {
+  const again = async (email) => { const p = person(); assert.equal((await p.post('/api/login', { email, password: 'correct horse' })).status, 200); return p; };
+  const ed = await again('ed@example.com'), isaiah = await again('isaiah@example.com'), other = await again('other@example.com');
+  const me = async (p) => (await p.get('/api/me')).body.user, id = (await me(isaiah)).id, oid = (await me(other)).id;
+  await ed.post(`/api/admin/accounts/${oid}/beta`, { on: true });
+  assert.equal((await me(other)).beta, true); assert.equal((await me(other)).private_themes, false, 'testing is not enough');
+  assert.equal((await me(ed)).private_themes, true); assert.equal((await me(isaiah)).private_themes, false);
+  assert.equal((await isaiah.post(`/api/admin/accounts/${id}/private-themes`, { on: true })).status, 404, 'only the owner can tick');
+  const r = await ed.post(`/api/admin/accounts/${id}/private-themes`, { on: true });
+  assert.equal(r.body.accounts.find((a) => a.id === id).private_themes, true); assert.equal((await me(isaiah)).private_themes, true); assert.equal((await me(isaiah)).beta, false);
+  // In the owner's room: the ticked guest is offered the look, the other is not. An ordinary theme still goes to both.
+  app.db.run("UPDATE users SET plan_comp = 'pro'");
+  const room = (await ed.post('/api/rooms', { name: 'Themes' })).body.room.id, eid = (await me(ed)).id;
+  for (const u of [id, oid]) app.db.run("INSERT INTO room_members (room_id, user_id, role, joined) SELECT room_id, ?, 'member', joined FROM room_members WHERE room_id = ? AND user_id = ?", u, room, eid);
+  const look = async (p) => (await p.get(`/api/rooms/${room}`)).body.room.theme?.name || null;
+  for (const t of ['heroes', 'hiphop']) { assert.equal((await ed.post(`/api/rooms/${room}/theme`, { theme: t })).body.theme, t); assert.equal(await look(isaiah), t); assert.equal(await look(other), null); }
+  await ed.post(`/api/rooms/${room}/theme`, { theme: 'neon' }); assert.equal(await look(other), 'neon');
+  // An account that is not ticked cannot put one on its own room.
+  const own = (await other.post('/api/rooms', { name: 'Mine' })).body.room.id; assert.equal((await other.post(`/api/rooms/${own}/theme`, { theme: 'heroes' })).body.theme, null);
+  await ed.post(`/api/admin/accounts/${id}/private-themes`, { on: false }); assert.equal((await me(isaiah)).private_themes, false);
+});

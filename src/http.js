@@ -419,7 +419,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 
     // The account as the apps see it. Sign-in answers with the same shape as /api/me, so a fresh sign-in
     // already knows about admin, testing and plugins (the phone app used to need a restart to find out).
-    const meView = (u) => (u ? { ...u, ...(cfg.canSummonPilot(u.id) ? { summonPilot: true } : {}), usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), plus_preview: core.plusOk(u.id), app_plan: core.iapPlan(u.id), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
+    const meView = (u) => (u ? { ...u, ...(cfg.canSummonPilot(u.id) ? { summonPilot: true } : {}), usage_meter: core.usageEnabled(u), diagnostics: core.diagnosticsEnabled(u), admin: core.isAdmin(u), beta: core.betaOn(u), private_themes: core.privateThemesOn(u), plus_preview: core.plusOk(u.id), app_plan: core.iapPlan(u.id), plugins: core.pluginsOn(u), verify_needed: core.verifyNeeded(u), look: true, paid: core.paidOn(u), analytics: core.analyticsOn(u), inbox: core.inboxOn(u), prompts: core.promptsOn(u), ...(safety ? safety.meFields(u, isApp(req)) : {}) } : null);
 
     if ((is('POST', 'signup') || is('POST', 'login') || is('POST', 'password', 'forgot')) && authLimited(req)) {
       throw new AppError(429, 'slow_down', 'Too many attempts from this connection. Try again in a few minutes.');
@@ -469,6 +469,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     if (is('GET', 'admin', 'accounts')) return send(res, 200, core.adminAccounts(user));
     if (is('POST', 'admin', 'accounts', '*', 'vip')) return send(res, 200, core.setVip(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'beta')) return send(res, 200, core.setBetaThemes(user, parts[2], Boolean((await readJson(req)).on)));
+    if (is('POST', 'admin', 'accounts', '*', 'private-themes')) return send(res, 200, core.setPrivateThemes(user, parts[2], Boolean((await readJson(req)).on)));
     if (is('POST', 'admin', 'accounts', '*', 'proais')) return send(res, 200, core.setProAisOff(user, parts[2], Boolean((await readJson(req)).off)));
     if (is('POST', 'admin', 'accounts', '*', 'plan')) return send(res, 200, core.setCompPlan(user, parts[2], (await readJson(req)).plan));
     if (!user) throw new AppError(401, 'signed_out', 'Sign in first.');
