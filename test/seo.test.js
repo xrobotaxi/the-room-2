@@ -202,3 +202,16 @@ test('search for agents: finds the right page, answers in Markdown, is announced
   assert.ok(!(await (await fetch(base + '/room/r_abc')).text()).includes('agent:endpoint'));
   assert.ok((await (await fetch(base + '/llms.txt')).text()).includes(ep));
 });
+test('WebMCP: two read-only tools register in either form of the API, work, refuse private or outside addresses, and never break a page', async () => {
+  const code = await (await fetch(base + '/agent-tools.js')).text(), vm = await import('node:vm'), calls = [];
+  const run = (window, document) => vm.runInNewContext(code, { window, document, Promise, Error, String, encodeURIComponent, fetch: (u, o) => { calls.push(o); return fetch(base + u, o); } });
+  for (const form of ['new', 'chrome']) {
+    const got = [], api = { registerTool: async (t) => { got.push(t); } }; run(form === 'new' ? { toolManager: api } : {}, form === 'chrome' ? { modelContext: api } : {});
+    assert.deepEqual(got.map((t) => t.name), ['search_2bot2', 'read_2bot2_page']); const d = form === 'new' ? got[0].naturalLanguageProperties : got[0]; assert.ok(d.title && d.description && d.inputSchema.required && d.annotations.readOnlyHint);
+    assert.match((await got[0].execute({ query: 'price' })).content[0].text, /^# Search results/); assert.match((await got[1].execute({ path: '/pricing' })).content[0].text, /# Pick the plan/);
+    for (const path of ['//evil.example/x', 'https://evil.example', '/api/me', '/room/r_abc', '/no-such-page', '']) await assert.rejects(async () => got[1].execute({ path }), path);
+  }
+  assert.ok(calls.length && calls.every((o) => o.credentials === 'omit'));
+  run({}, {}); run({ toolManager: { registerTool() { throw new Error('changed'); } } }, {});
+  for (const u of await pageUrls()) assert.equal((await (await fetch(base + u)).text()).split('<script src="/agent-tools.js" defer>').length, 2, u);
+});
