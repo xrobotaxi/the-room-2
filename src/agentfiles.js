@@ -64,6 +64,9 @@ export function agentFiles({ site, version }) {
     '/mcp/server-card': { type: 'application/mcp-server-card+json', body: json({ $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
       name: host.split('.').reverse().join('.') + '/rooms', version, title: '2Bot2', description: about, websiteUrl: site + '/', remotes: [{ type: 'streamable-http', url: site + '/mcp' }] }) },
     '/.well-known/ai-catalog.json': catalog,
+    // Personal Agent Protocol: `web: {}` says only that a signed-out agent may browse the public pages. We run no agent endpoint,
+    // API or sign-in for that protocol, so none is listed. It needs /.well-known/oauth-protected-resource to stay a 404.
+    '/.well-known/poppy.json': { type: 'application/json; charset=utf-8', body: json({ protocol_version: '1.0', organization: { name: '2Bot2', domain: new URL(site).host, logo_uri: site + '/icon-192.png' }, web: {} }) },
     '/.well-known/agent-skills/index.json': { type: 'application/json; charset=utf-8', body: json({ $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
       skills: [{ name: '2bot2-rooms', type: 'skill-md', description: /^description: (.+)$/m.exec(skill)[1], url: site + SKILL_PATH, digest: 'sha256:' + crypto.createHash('sha256').update(skill).digest('hex') }] }) },
     [SKILL_PATH]: { type: 'text/markdown; charset=utf-8', body: skill },

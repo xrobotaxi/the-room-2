@@ -215,3 +215,11 @@ test('WebMCP: two read-only tools register in either form of the API, work, refu
   run({}, {}); run({ toolManager: { registerTool() { throw new Error('changed'); } } }, {});
   for (const u of await pageUrls()) assert.equal((await (await fetch(base + u)).text()).split('<script src="/agent-tools.js" defer>').length, 2, u);
 });
+test('Personal Agent Protocol: the manifest claims signed-out browsing only, and the root sign-in address stays a 404', async () => {
+  const r = await fetch(base + '/.well-known/poppy.json'), j = await r.json();
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /^application\/json/);
+  assert.equal(j.protocol_version, '1.0'); assert.equal(j.organization.domain, new URL(base).host); assert.deepEqual(j.web, {});
+  assert.deepEqual(Object.keys(j).sort(), ['organization', 'protocol_version', 'web'], 'nothing is claimed that is not built');
+  assert.equal((await fetch(j.organization.logo_uri)).status, 200);
+  assert.equal((await fetch(base + '/.well-known/oauth-protected-resource')).status, 404);
+});
