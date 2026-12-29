@@ -1369,9 +1369,10 @@ const stars = (() => {
 
 // ---------- Themes: Standard, Future (Pro) and Neon Coast (a sunset, neon-lit look for the whole room) ----------
 const BETA_PACKS = ['tokyo', 'rain', 'hiphop', 'heroes']; // still in testing: only the owner picks these; guests see them inside the owner's room
+const OWNER_PACKS = ['heroes', 'hiphop']; // the owner's own: only for the owner and the accounts he ticks (private_themes), not for testing accounts
 const PACKS = ['neon', 'tokyo', 'rain', 'horror', 'matrix', 'hiphop', 'heroes'];
 const onPhone = () => Boolean(window.matchMedia?.('(max-width: 700px), (pointer: coarse) and (max-width: 950px)').matches); // Digital Rain is left off phones
-const packName = () => { if (shared.on) return PACKS.includes(shared.name) && !(shared.name === 'matrix' && onPhone()) ? shared.name : ''; if (!state.user || !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && !(v === 'matrix' && onPhone()) && (!BETA_PACKS.includes(v) || state.user.admin) ? v : ''; } catch { return ''; } };
+const packName = () => { if (shared.on) return PACKS.includes(shared.name) && !(shared.name === 'matrix' && onPhone()) ? shared.name : ''; if (!state.user || !isPro()) return ''; try { const v = localStorage.getItem('pack'); return PACKS.includes(v) && !(v === 'matrix' && onPhone()) && (OWNER_PACKS.includes(v) ? state.user.private_themes : !BETA_PACKS.includes(v) || state.user.admin) ? v : ''; } catch { return ''; } };
 const packOn = () => packName() === 'neon';
 const tokyoOn = () => packName() === 'tokyo';
 const horrorOn = () => packName() === 'horror';
@@ -2175,7 +2176,7 @@ const TROPHIES = [
   { theme: 'horror', id: 'hh_dead', name: 'This Room Is Dead', hint: 'Some rooms do not let you stay to the end.', secret: true },
   { theme: 'heroes', id: 'hr_danger', name: 'Training Session', hint: 'So you trained mutants.', secret: true },
 ];
-const trophyVisible = (th) => !BETA_PACKS.includes(th) || Boolean(state.user?.beta); // testing themes keep their trophies hidden from everyone but the owner
+const trophyVisible = (th) => !BETA_PACKS.includes(th) || Boolean(OWNER_PACKS.includes(th) ? state.user?.private_themes : state.user?.beta); // testing themes keep their trophies hidden from everyone but the owner
 const TV = () => TROPHIES.filter((t) => trophyVisible(t.theme));
 const TROPHY_THEMES = { neon: 'Neon Coast', tokyo: 'Cyber Tokyo Rain', rain: 'Neon Downpour', matrix: 'Digital Rain', hiphop: 'Old School Hip Hop', horror: 'Haunted Hours', heroes: 'Heroes' };
 const STAY_MIN = { tokyo: ['tk_stay', 10], rain: ['rain_stay', 10], matrix: ['mx_stay', 10], hiphop: ['hp_stay', 10], horror: ['hh_stay', 5] }; // a trophy for settling into a theme
@@ -3196,8 +3197,8 @@ function themesDialog(show) {
     { id: 'tokyo', title: 'Cyber Tokyo Rain', sub: 'A rainy neon city at night: flying cars, flickering signs, steam and a searchlight.', locked: !pro, hide: !beta, pick: () => setPack('tokyo') },
     { id: 'rain', title: 'Neon Downpour', sub: 'A photo-real neon street in the rain: pink and cyan signs, puddle ripples and drifting mist.', locked: !pro, hide: !beta, pick: () => setPack('rain') },
     { id: 'matrix', title: 'Digital Rain', sub: 'Falling green code, your room forming out of it, and the chat on an old green CRT monitor.', locked: !pro, hide: onPhone(), pick: () => setPack('matrix') },
-    { id: 'heroes', title: 'Heroes (private)', sub: 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey. Only you can pick this one.', locked: !pro, hide: !beta, pick: () => setPack('heroes') },
-    { id: 'hiphop', title: 'Old School Hip Hop', sub: 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', locked: !pro, hide: !beta, pick: () => setPack('hiphop') },
+    { id: 'heroes', title: 'Heroes (private)', sub: 'A colourless room. Four stick-figure heroes in the middle, ringed by giant robots (only their legs show). When someone speaks, one hero\'s power lights up in colour, then fades back to grey.', locked: !pro, hide: !state.user?.private_themes, pick: () => setPack('heroes') },
+    { id: 'hiphop', title: 'Old School Hip Hop', sub: 'Brooklyn, 90s into the 2000s. A brownstone block at night with stoops, a flickering streetlamp and a gold crown, film grain, gold on black, and dusty vinyl under a slow boom-bap loop.', locked: !pro, hide: !state.user?.private_themes, pick: () => setPack('hiphop') },
     { id: 'horror', title: 'Haunted Hours', sub: 'A dark house after midnight: fog, candlelight, grain and something watching.', locked: !pro, pick: () => setPack('horror') },
   ].filter((t) => !t.hide);
   if (typeof show === 'string') themeSel = show;
@@ -3417,7 +3418,11 @@ async function renderAdmin() {
           h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.beta_themes, 'aria-label': `Testing themes for ${a.email}`, onchange: async (e) => {
             err.textContent = '';
             try { draw(await post(`/api/admin/accounts/${a.id}/beta`, { on: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
-          } }), h('span', { class: 'muted' }, 'Testing: new features being tried (connected apps, the icon strip) and the themes Cyber Tokyo Rain, Neon Downpour, Old School Hip Hop and Heroes (not trophies)')),
+          } }), h('span', { class: 'muted' }, 'Testing: new features being tried (connected apps, the icon strip) and the themes Cyber Tokyo Rain and Neon Downpour (not trophies)')),
+          h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.private_themes, 'aria-label': `Private themes for ${a.email}`, onchange: async (e) => {
+            err.textContent = '';
+            try { draw(await post(`/api/admin/accounts/${a.id}/private-themes`, { on: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
+          } }), h('span', { class: 'muted' }, 'Private themes: Heroes and Old School Hip Hop. Only you and the accounts you tick here can see them.')),
           h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: a.pro_ais_off, 'aria-label': `Pro AIs off for ${a.email}`, onchange: async (e) => {
             err.textContent = '';
             try { draw(await post(`/api/admin/accounts/${a.id}/proais`, { off: e.target.checked })); } catch (ex) { err.textContent = ex.message; e.target.checked = !e.target.checked; }
