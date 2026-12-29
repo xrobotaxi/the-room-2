@@ -145,7 +145,7 @@ test('the home page points AI agents at the API catalog, guide and llms.txt, and
   for (const method of ['GET', 'HEAD']) {
     const res = await fetch(base + '/', { method }), link = res.headers.get('link');
     const rels = Object.fromEntries([...link.matchAll(/<([^>]+)>; rel="([^"]+)"/g)].map((m) => [m[2], m[1]]));
-    assert.deepEqual(rels, { 'api-catalog': '/.well-known/api-catalog', 'service-doc': '/docs', describedby: '/llms.txt' }, method);
+    assert.deepEqual(rels, { 'api-catalog': '/.well-known/api-catalog', 'ai-catalog': '/.well-known/ai-catalog.json', 'service-doc': '/docs', describedby: '/llms.txt' }, method);
     for (const u of Object.values(rels)) assert.equal((await fetch(base + u, { method })).status, 200, method + ' ' + u);
   }
   const tag = (await fetch(base + '/')).headers.get('etag'), again = await fetch(base + '/', { headers: { 'if-none-match': tag } });
@@ -155,5 +155,30 @@ test('the home page points AI agents at the API catalog, guide and llms.txt, and
   const { linkset } = await cat.json(); assert.equal(linkset[0].anchor, base + '/mcp'); assert.equal((await fetch(linkset[0].anchor)).status, 401, 'the MCP server asks for sign-in');
   for (const k of ['service-doc', 'service-meta', 'status']) for (const l of linkset[0][k]) { const r = await fetch(l.href); assert.equal(r.status, 200, l.href); assert.ok(r.headers.get('content-type').startsWith(l.type), l.href); }
   for (const u of ['/pricing', '/room/r_abc', '/no-such-page']) assert.equal((await fetch(base + u)).headers.get('link'), null, u);
-  assert.equal((await fetch(base + '/.well-known/ai-catalog.json')).status, 404, 'nothing is advertised that does not exist');
+});
+test('an agent that asks for Markdown gets every public page as clean Markdown; browsers still get HTML', async () => {
+  const get = (u, accept) => fetch(base + u, { headers: { accept } });
+  for (const u of await pageUrls()) {
+    const r = await get(u, 'text/markdown'), t = await r.text(), h = await get(u, 'text/html,application/xhtml+xml,*/*;q=0.8'), html = await h.text();
+    assert.equal(r.headers.get('content-type'), 'text/markdown; charset=utf-8', u); assert.equal(r.headers.get('vary'), 'Accept', u);
+    assert.match(h.headers.get('content-type'), /^text\/html/, u); assert.equal(h.headers.get('vary'), 'Accept', u); assert.notEqual(r.headers.get('etag'), h.headers.get('etag'), u);
+    assert.match(t, /^# \S/m, u); assert.ok(t.length > 200, u + ' ' + t.length);
+    assert.ok(!/<\/?(?:p|a|li|ul|ol|div|td|tr|strong|h\d|main)\b/i.test(t), u + ' has HTML left: ' + /<\/?(?:p|a|li|ul|ol|div|td|tr|strong|h\d|main)\b.{0,80}/i.exec(t)); assert.ok(!/\]\(\//.test(t), u + ' links are full'); assert.ok(!/&(?:[a-z]+|#\d+);/.test(t), u + ' ' + /&(?:[a-z]+|#\d+);/.exec(t));
+    for (const m of html.matchAll(/<h2[^>]*>([^<&]+)<\/h2>/g)) assert.ok(t.includes('## ' + m[1].trim()), `${u}: ${m[1]}`);
+  }
+  assert.match((await get('/pricing', 'text/html, text/markdown;q=0.5')).headers.get('content-type'), /^text\/html/);
+  assert.match((await get('/pricing', '*/*')).headers.get('content-type'), /^text\/html/);
+  for (const u of ['/room/r_abc', '/no-such-page']) assert.match((await get(u, 'text/markdown')).headers.get('content-type'), /^text\/html/, u);
+});
+test('agent files: server card, catalog, skill with a matching digest, and robots.txt lets the card be read but not the rooms', async () => {
+  const j = async (u, type) => { const r = await fetch(base + u); assert.equal(r.status, 200, u); assert.ok(r.headers.get('content-type').startsWith(type), u); assert.equal(r.headers.get('access-control-allow-origin'), '*', u); assert.equal((await fetch(base + u, { method: 'HEAD' })).status, 200, u); return r.json(); };
+  const cat = await j('/.well-known/ai-catalog.json', 'application/ai-catalog+json'), card = await j('/mcp/server-card', 'application/mcp-server-card+json'), idx = await j('/.well-known/agent-skills/index.json', 'application/json');
+  assert.equal(cat.entries[0].url, base + '/mcp/server-card'); assert.equal(card.remotes[0].url, base + '/mcp'); assert.ok(card.description.length <= 100); assert.equal(card.name.split('/').length, 2);
+  const s = idx.skills[0], body = await (await fetch(s.url)).text();
+  assert.equal(s.digest, 'sha256:' + crypto.createHash('sha256').update(body).digest('hex')); assert.ok(!body.includes('{{SITE}}'));
+  const { TOOLS } = await import('../src/mcp.js'), names = TOOLS.map((t) => t.name);
+  for (const [, n] of body.matchAll(/`(rooms_[a-z_]+)`/g)) assert.ok(names.includes(n), n + ' is a real tool');
+  const robots = await (await fetch(base + '/robots.txt')).text();
+  assert.match(robots, /^Content-Signal: search=yes, ai-input=yes, ai-train=yes$/m); assert.ok(robots.includes('Allow: /mcp/server-card') && robots.includes('Disallow: /mcp\n') && robots.includes('Disallow: /room/'));
+  assert.equal((await fetch(base + '/mcp/c/abcdefghijklmnopqrst/server-card')).status, 404, 'a private link says nothing about sign-in');
 });
