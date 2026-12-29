@@ -131,7 +131,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     });
     return (searchCache = { site: cfg.publicUrl, at: Date.now(), index: buildIndex(pages) }).index;
   }
-  const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
+  const HEAD_FILES = new Set(['/agent-tools.js', '/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc>${cfg.pageDates?.[u] ? `<lastmod>${cfg.pageDates[u]}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
   // Every page of the sitemap, in groups, each described by its own title and description.
@@ -758,6 +758,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
         return res.end();
       }
       if (/^\/app-call\/[\w-]+$/.test(p)) return serveStatic(res, 'pages/app-call.html', { noindex: true });
+      if (p === '/agent-tools.js') return serveStatic(res, 'agent-tools.js');
       if (p === '/call.js' || p === '/call.css') return serveStatic(res, p.slice(1));
       // One guide per AI: computer, iPhone and Android steps. Public, and never holds a private link.
       const gm = /^\/guides\/([a-z]+)$/.exec(p);

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.55
+
+- WebMCP (experimental): an AI assistant working in the visitor's browser can search and read the public pages. Read-only; it cannot reach rooms or accounts. Other browsers ignore it, and nothing changes on screen.
+
 ## 2.0.0-beta.54
 
 - AI agents can search the public pages at `/.well-known/search?q=...` instead of crawling them. Answers are Markdown with links. Rooms and accounts are never part of it. Nothing changes on screen.

@@ -45,8 +45,8 @@ export function resultsMarkdown(index, q, site) {
   return `${head}\n${found.map(({ d, score }, i) => `## ${i + 1}. ${d.title}${d.heading ? ': ' + d.heading : ''}\n\nSource: ${d.url}\nRelevance: ${score.toFixed(2)}\n\n${clip(d.body, 900)}\n`).join('\n')}`;
 }
 
-// How a page tells an agent that the search exists.
+// How a page tells an agent that the search exists. The script offers the same search to an assistant inside the browser (WebMCP).
 const fields = (site) => ({ instructions: 'To find something on 2Bot2, use this search instead of crawling pages. Send a question or keywords; results come back as Markdown with links.',
   endpoint: `${site}${SEARCH_PATH}?q={query}`, method: 'GET', documentation: `${site}/llms.txt` });
-export const searchMeta = (site) => Object.entries(fields(site)).map(([k, v]) => `<meta name="agent:${k}" content="${v}">`).join('\n') + '\n';
+export const searchMeta = (site) => Object.entries(fields(site)).map(([k, v]) => `<meta name="agent:${k}" content="${v}">`).join('\n') + '\n<script src="/agent-tools.js" defer></script>\n';
 export const searchFrontMatter = (site) => `---\nagent:\n${Object.entries(fields(site)).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n')}\n---\n\n`;
