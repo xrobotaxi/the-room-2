@@ -18,6 +18,7 @@ const GA_HASH = 'sha256-' + crypto.createHash('sha256').update(GA_INLINE).digest
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
+import { SEARCH_PATH, buildIndex, resultsMarkdown, searchFrontMatter, searchMeta } from './sitesearch.js';
 import { agentFiles, toMarkdown, wantsMarkdown } from './agentfiles.js';
 import { PAGE_FILES, PUBLIC_PAGES, ROOM_TEMPLATES, jsonLd, pageDescription, pageTitle, plainText, withShareTags } from './pages.js';
 
@@ -119,6 +120,17 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     status: [{ href: cfg.publicUrl + '/healthz', type: 'application/json' }] }] }, null, 2) + '\n';
   let agentCache = null; // rebuilt only if the site's address changes (tests)
   const AGENT_FILES = () => (agentCache?.site === cfg.publicUrl ? agentCache : (agentCache = { site: cfg.publicUrl, files: agentFiles({ site: cfg.publicUrl, version: VERSION }) })).files;
+  // The search index over the public pages. Rebuilt every ten minutes, because the plan wording follows what is for sale.
+  let searchCache = null;
+  function searchIndex() {
+    if (searchCache?.site === cfg.publicUrl && Date.now() - searchCache.at < 600_000) return searchCache.index;
+    const pages = SITEMAP_PAGES.map((u) => {
+      let html = PAGE_FILES[u] ? fs.readFileSync(path.join(PUBLIC_DIR, PAGE_FILES[u]), 'utf8').replaceAll('{{SITE}}', cfg.publicUrl).replace(PLANS_CLOSED, plansLine()) : guidePage(u.slice(8), cfg.publicUrl);
+      if (u === '/pricing') html = pricingHtml(html);
+      return { url: cfg.publicUrl + u, title: u === '/' ? '2Bot2' : plainText(pageTitle(html)).replace(/\s+[|-]\s+2Bot2$/, ''), about: plainText(pageDescription(html)), md: toMarkdown(html, cfg.publicUrl) };
+    });
+    return (searchCache = { site: cfg.publicUrl, at: Date.now(), index: buildIndex(pages) }).index;
+  }
   const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc>${cfg.pageDates?.[u] ? `<lastmod>${cfg.pageDates[u]}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
@@ -136,7 +148,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
 `,
     group('Pages', about), group('Ways to use a room', SITEMAP_PAGES.filter((u) => !about.includes(u) && !is('/rooms/')(u) && !is('/guides/')(u))),
     group('Room templates', SITEMAP_PAGES.filter(is('/rooms/'))), group('Guides for each AI assistant', SITEMAP_PAGES.filter(is('/guides/'))),
-    '## Notes\n\n- Rooms, messages and files are private and need a signed-in account.\n- Contact: support@2bot2.com\n'].join('\n');
+    `## Notes\n\n- Search these pages: GET ${cfg.publicUrl}${SEARCH_PATH}?q={query} (answers in Markdown).\n- Every page is also sent as Markdown when the request says Accept: text/markdown.\n- Rooms, messages and files are private and need a signed-in account.\n- Contact: support@2bot2.com\n`].join('\n');
   }
 
   // The pricing page as it is sent already matches what is really for sale, so a reader that runs no JavaScript (a search
@@ -196,7 +208,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (file === 'pages/pricing.html') html = pricingHtml(html);
       // An AI agent that asks for Markdown gets the page's words without the markup.
       negotiated = Boolean(url) && status === 200 && !noindex;
-      if (negotiated && wantsMarkdown(res.req?.headers.accept)) { html = toMarkdown(html, cfg.publicUrl); markdown = true; }
+      if (negotiated && wantsMarkdown(res.req?.headers.accept)) { html = searchFrontMatter(cfg.publicUrl) + toMarkdown(html, cfg.publicUrl); markdown = true; }
+      else if (negotiated) html = html.replace('</head>', () => searchMeta(cfg.publicUrl) + '</head>');
     }
     const tag = status === 200 && path.extname(full) !== '.mp4' ? (html === null ? fileTag(full) : etagOf(html)) : null;
     const same = hasCopy(res.req, tag);
@@ -668,6 +681,11 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
         res.writeHead(200, { 'content-type': af[p].type, 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
         return res.end(af[p].body);
       }
+      if (p === SEARCH_PATH && (req.method === 'GET' || req.method === 'HEAD')) {
+        const q = (url.searchParams.get('q') || '').slice(0, 300).trim();
+        res.writeHead(q ? 200 : 400, { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': q ? 'public, max-age=600' : 'no-store', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
+        return res.end(q ? resultsMarkdown(searchIndex(), q, cfg.publicUrl) : `# No query\n\nAdd your question or keywords: ${cfg.publicUrl}${SEARCH_PATH}?q={query}\n`);
+      }
       if (p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/')) return await handleOAuth(req, res, p);
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
@@ -746,7 +764,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (gm) {
         const guide = guidePage(gm[1], cfg.publicUrl);
         if (!guide) return send(res, 404, { error: { code: 'not_found', message: 'No such guide.' } });
-        const md = wantsMarkdown(req.headers.accept), html = md ? toMarkdown(guide, cfg.publicUrl) : withShareTags(guide, p, cfg.publicUrl), tag = etagOf(html), same = hasCopy(req, tag);
+        const md = wantsMarkdown(req.headers.accept), html = md ? searchFrontMatter(cfg.publicUrl) + toMarkdown(guide, cfg.publicUrl) : withShareTags(guide, p, cfg.publicUrl).replace('</head>', () => searchMeta(cfg.publicUrl) + '</head>'), tag = etagOf(html), same = hasCopy(req, tag);
         res.writeHead(same ? 304 : 200, { etag: tag, vary: 'Accept', 'content-type': md ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
           'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'", ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}) });
         return res.end(same ? undefined : html);
