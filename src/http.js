@@ -18,6 +18,7 @@ const GA_HASH = 'sha256-' + crypto.createHash('sha256').update(GA_INLINE).digest
 import { BillingError } from './billing.js';
 import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
+import { agentFiles, toMarkdown, wantsMarkdown } from './agentfiles.js';
 import { PAGE_FILES, PUBLIC_PAGES, ROOM_TEMPLATES, jsonLd, pageDescription, pageTitle, plainText, withShareTags } from './pages.js';
 
 export { ROOM_TEMPLATES };
@@ -104,17 +105,20 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
   const setCookie = (token, maxAge) =>
     `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 
-  const robotsTxt = () => ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
+  // Content-Signal: how the public pages may be used by search and AI. Rooms are not covered: they need an account and are blocked below.
+  const robotsTxt = () => ['User-agent: *', 'Content-Signal: search=yes, ai-input=yes, ai-train=yes', 'Allow: /', 'Allow: /mcp/server-card', 'Disallow: /api/', 'Disallow: /room/', 'Disallow: /join/', 'Disallow: /reset',
     'Disallow: /auth/', 'Disallow: /oauth/', 'Disallow: /mcp', 'Disallow: /f/', '', `Sitemap: ${cfg.publicUrl}/sitemap.xml`, ''].join('\n');
   const SITEMAP_PAGES = [...PUBLIC_PAGES, ...guideSlugs().map((k) => `/guides/${k}`)];
   // For AI agents that open the home page: where the machine-readable parts are (RFC 8288). Only real addresses go here.
   const CATALOG = '/.well-known/api-catalog', CATALOG_TYPE = 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"';
-  const HOME_LINKS = `<${CATALOG}>; rel="api-catalog"; type="application/linkset+json", </docs>; rel="service-doc"; type="text/html", </llms.txt>; rel="describedby"; type="text/plain"`;
+  const HOME_LINKS = `<${CATALOG}>; rel="api-catalog"; type="application/linkset+json", </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </docs>; rel="service-doc"; type="text/html", </llms.txt>; rel="describedby"; type="text/plain"`;
   // The catalog itself (RFC 9727): one entry, the MCP server that assistants sign in to.
   const apiCatalog = () => JSON.stringify({ linkset: [{ anchor: cfg.publicUrl + '/mcp',
     'service-doc': [{ href: cfg.publicUrl + '/docs', type: 'text/html' }],
     'service-meta': [{ href: cfg.publicUrl + '/.well-known/oauth-protected-resource/mcp', type: 'application/json' }],
     status: [{ href: cfg.publicUrl + '/healthz', type: 'application/json' }] }] }, null, 2) + '\n';
+  let agentCache = null; // rebuilt only if the site's address changes (tests)
+  const AGENT_FILES = () => (agentCache?.site === cfg.publicUrl ? agentCache : (agentCache = { site: cfg.publicUrl, files: agentFiles({ site: cfg.publicUrl, version: VERSION }) })).files;
   const HEAD_FILES = new Set(['/robots.txt', '/sitemap.xml', '/llms.txt', '/pages.css', '/pricing.css', '/pricing.js', '/style.css', '/app.js', '/icon.svg', '/favicon.svg', '/favicon.ico', '/icon-192.png', '/apple-touch-icon.png']);
   const sitemapXml = () => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     SITEMAP_PAGES.map((u) => `  <url><loc>${cfg.publicUrl}${u}</loc>${cfg.pageDates?.[u] ? `<lastmod>${cfg.pageDates[u]}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
@@ -180,7 +184,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
     let a = 0, b = size - 1;
     if (range) { if (range[1] === '') { a = Math.max(0, size - Number(range[2])); } else { a = Number(range[1]); if (range[2] !== '') b = Math.min(b, Number(range[2])); } }
     if (range && (a > b || a >= size)) { res.writeHead(416, { 'content-range': `bytes */${size}` }); res.end(); return true; }
-    let html = null;
+    let html = null, markdown = false, negotiated = false;
     if (path.extname(full) === '.html') {
       // One favicon for the whole site, in formats Google supports (ICO and PNG, not SVG): the 2Bot2 diamond on a dark square.
       html = fs.readFileSync(full, 'utf8').replaceAll('{{SITE}}', cfg.publicUrl).replace(PLANS_CLOSED, plansLine)
@@ -190,6 +194,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (url && !noindex) html = withShareTags(html, url, cfg.publicUrl, cfg.pageDates?.[url]);
       if (analytics) html = html.replace(/<head([^>]*)>/i, (m) => m + '\n' + GA_HEAD);
       if (file === 'pages/pricing.html') html = pricingHtml(html);
+      // An AI agent that asks for Markdown gets the page's words without the markup.
+      negotiated = Boolean(url) && status === 200 && !noindex;
+      if (negotiated && wantsMarkdown(res.req?.headers.accept)) { html = toMarkdown(html, cfg.publicUrl); markdown = true; }
     }
     const tag = status === 200 && path.extname(full) !== '.mp4' ? (html === null ? fileTag(full) : etagOf(html)) : null;
     const same = hasCopy(res.req, tag);
@@ -199,7 +206,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       ...(range ? { 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1 } : {}),
       'accept-ranges': 'bytes',
       ...(noindex ? { 'x-robots-tag': 'noindex' } : {}),
-      'content-type': TYPES[path.extname(full)] || 'application/octet-stream',
+      ...(negotiated ? { vary: 'Accept' } : {}),
+      'content-type': markdown ? 'text/markdown; charset=utf-8' : TYPES[path.extname(full)] || 'application/octet-stream',
       'cache-control': file.startsWith('wallpapers/') ? 'public, max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(self), geolocation=(), payment=()', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}),
       'content-security-policy': "default-src 'self'; script-src 'self' https://www.googletagmanager.com '" + GA_HASH + "'; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; img-src 'self' blob: https://*.google-analytics.com https://*.googletagmanager.com; media-src 'self' blob: https://*.somafm.com https://stream.radioparadise.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -655,6 +663,11 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
         res.writeHead(200, { 'content-type': CATALOG_TYPE, link: `<${CATALOG}>; rel="api-catalog"`, 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
         return res.end(apiCatalog());
       }
+      const af = req.method === 'GET' || req.method === 'HEAD' ? AGENT_FILES() : {};
+      if (Object.hasOwn(af, p)) {
+        res.writeHead(200, { 'content-type': af[p].type, 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
+        return res.end(af[p].body);
+      }
       if (p === '/mcp' || p.startsWith('/oauth/') || p.startsWith('/.well-known/')) return await handleOAuth(req, res, p);
       const m = p.match(/^\/mcp\/c\/([A-Za-z0-9_-]{16,80})$/);
       if (m) return await handleMcp(req, res, m[1]);
@@ -733,8 +746,8 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (gm) {
         const guide = guidePage(gm[1], cfg.publicUrl);
         if (!guide) return send(res, 404, { error: { code: 'not_found', message: 'No such guide.' } });
-        const html = withShareTags(guide, p, cfg.publicUrl), tag = etagOf(html), same = hasCopy(req, tag);
-        res.writeHead(same ? 304 : 200, { etag: tag, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
+        const md = wantsMarkdown(req.headers.accept), html = md ? toMarkdown(guide, cfg.publicUrl) : withShareTags(guide, p, cfg.publicUrl), tag = etagOf(html), same = hasCopy(req, tag);
+        res.writeHead(same ? 304 : 200, { etag: tag, vary: 'Accept', 'content-type': md ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
           'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'", ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}) });
         return res.end(same ? undefined : html);
       }
