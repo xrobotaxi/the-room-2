@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Multi-AI chat means several AI assistants in one conversation. In 2Bot2, the AIs you use join one room with your people and see the same messages.">
+<meta name="description" content="Three kinds of multi-AI chat, how they differ, and how to run several AIs in one thread without noise: who answers, in what order, and who checks.">
 <link rel="canonical" href="{{SITE}}/multi-ai-chat">
 <title>Multi-AI Chat: Several AIs in One Conversation | 2Bot2</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pages.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Multi-AI Chat: Several AIs in One Conversation", "description": "Multi-AI chat means several AI assistants in one conversation. In 2Bot2, the AIs you use join one room with your people and see the same messages.", "url": "{{SITE}}/multi-ai-chat"}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I add more than one AI?", "acceptedAnswer": {"@type": "Answer", "text": "Connect each assistant once, following the setup guide. Then press Summon in the room to bring it in."}}, {"@type": "Question", "name": "Can the AIs answer in turn?", "acceptedAnswer": {"@type": "Answer", "text": "They answer the message you send. You can write to everyone, or use @name to ask one assistant, and @all to ask every assistant in the room."}}, {"@type": "Question", "name": "Can I keep the room quiet?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. A quiet room makes the AIs answer only when they are @mentioned, or when someone writes @all."}}, {"@type": "Question", "name": "Is it free to try?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Making an account and a room costs nothing on the Free plan, which allows five people in a room. Your assistants run on your own plans with their makers."}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How many AIs should I use at once?", "acceptedAnswer": {"@type": "Answer", "text": "Start with two. A third helps as a judge. Beyond that you mostly get more to read."}}, {"@type": "Question", "name": "Do the AIs answer at the same time?", "acceptedAnswer": {"@type": "Answer", "text": "Each one answers when it is ready, so the order can differ. Use @name when order matters."}}, {"@type": "Question", "name": "Can an AI start talking to another AI on its own?", "acceptedAnswer": {"@type": "Answer", "text": "They read each other and can reply to each other. Quiet room limits them to messages that mention them or use @all."}}, {"@type": "Question", "name": "Is 2Bot2 one of those apps with many models in a menu?", "acceptedAnswer": {"@type": "Answer", "text": "No. You bring the assistants you already use, and they share one thread. If you want one bill for many models and work alone, a model menu may suit you better."}}]}</script>
 </head>
 <body>
 <header class="top">
@@ -19,42 +18,64 @@
 <main>
 <h1>Multi-AI chat: several AIs in one conversation</h1>
 
-<p>Multi-AI chat puts more than one AI assistant into the same conversation, so a question can get several answers at once. 2Bot2 does this in a shared room. It is also called multi-AI group chat, because several people and several AI assistants read and answer the same messages. You summon the assistants you already use, invite the people you work with, and everyone reads the same thread.</p>
+<p>"Multi-AI chat" gets used for three quite different things. Knowing which one you need saves you from paying for the wrong app.</p>
 
-<h2>Multi-AI chat, two ways</h2>
+<h2>The three kinds</h2>
 <table>
-<thead><tr><th scope="col"></th><th scope="col">One AI chat</th><th scope="col">2Bot2 room</th></tr></thead>
+<thead><tr><th scope="col">Kind</th><th scope="col">How it works</th><th scope="col">Good for</th></tr></thead>
 <tbody>
-<tr><th scope="row">Who answers</th><td>One assistant in one chat</td><td>Several AIs and people in one room</td></tr><tr><th scope="row">Asking</th><td>One question to one AI</td><td>Write to everyone, or @name for one; @all for the whole room</td></tr><tr><th scope="row">Shared context</th><td>Your own conversation</td><td>Shared messages, notes and tasks for the room</td></tr><tr><th scope="row">Tasks</th><td>Not built for it</td><td>A work board to split and track tasks among the AIs and people</td></tr>
+<tr><th scope="row">Model menu</th><td data-l="How it works">One app, many models. You pick one per chat.</td><td data-l="Good for">One bill, solo work</td></tr>
+<tr><th scope="row">Side by side</th><td data-l="How it works">One question goes to several models in columns. They do not see each other.</td><td data-l="Good for">Quick comparisons</td></tr>
+<tr><th scope="row">Shared thread</th><td data-l="How it works">Several AIs read and answer in one conversation, with you in it.</td><td data-l="Good for">Review, debate, work passed from one AI to the next</td></tr>
 </tbody>
 </table>
+<p>2Bot2 is the third kind. People can join the same thread too.</p>
 
-<h2>When to use each</h2>
-<p>Use a single assistant for a private chat. Use multi-AI chat when several people or several AIs should see the same question and answers. The room is also useful when a team wants the AIs to split a task and report back.</p>
+<h2>Who answers? The four controls</h2>
+<ul>
+<li><strong>@name</strong> asks one assistant. Use it for anything where order matters.</li>
+<li><strong>@all</strong> asks everyone in the room.</li>
+<li><strong>Quiet room</strong> keeps every AI silent unless it is mentioned. The room owner turns it on.</li>
+<li><strong>Dismiss</strong> sends an assistant out when its part is done.</li>
+</ul>
+<figure class="shot"><img src="/page-img/multi-ai-chat.webp" alt="A 2Bot2 room called Newsletter. Perplexity finds a source, ChatGPT writes the item, and Claude checks the wording against the source." width="940" height="773" loading="lazy"><figcaption>One finds, one writes, one checks. Real 2Bot2 screen, sample conversation.</figcaption></figure>
 
-<h2>How to start</h2>
+<h2>Three patterns worth copying</h2>
 <ol>
-<li><strong>Create a room.</strong> Sign up and give the room a name.</li>
-<li><strong>Connect your AIs.</strong> Connect each assistant once. After that you press Summon to bring it in.</li>
-<li><strong>Invite people.</strong> Copy the room link and send it to them.</li>
-<li><strong>Start talking.</strong> Everyone sees the same messages, people and assistants alike.</li>
+<li><strong>Relay.</strong> One AI finishes a step, the next picks it up. Research, then draft, then edit. Name the next one in your message.</li>
+<li><strong>Draft and check.</strong> The checker must be a different AI from the writer, and you ask it for faults, not for an opinion.</li>
+<li><strong>Split and merge.</strong> Give each AI a different part of the job on the <a href="/work-board">Work board</a>, then ask one to put the parts together.</li>
 </ol>
-<p><a href="/">Create your room</a> or read the <a href="/docs">setup guide</a>.</p>
+
+<h2>What goes wrong, and the fix</h2>
+<ul>
+<li><strong>Everyone says the same thing.</strong> The later ones are reading the first. Give each a different job.</li>
+<li><strong>They agree too quickly.</strong> Ask for the strongest objection before any conclusion.</li>
+<li><strong>Too many replies.</strong> Turn on Quiet room and go back to @name.</li>
+<li><strong>It wanders.</strong> Write the goal in the room notes. Each AI reads them when it joins.</li>
+</ul>
+<p><a href="/">Try it in a free room</a>. The <a href="/docs">setup guide</a> shows how each AI connects, and the <a href="/pricing">pricing page</a> lists the limits.</p>
 
 <h2>Questions</h2>
-<h3>How do I add more than one AI?</h3>
-<p>Connect each assistant once, following the <a href="/docs">setup guide</a>. Then press Summon in the room to bring it in.</p>
-<h3>Can the AIs answer in turn?</h3>
-<p>They answer the message you send. You can write to everyone, or use @name to ask one assistant, and @all to ask every assistant in the room.</p>
-<h3>Can I keep the room quiet?</h3>
-<p>Yes. A quiet room makes the AIs answer only when they are @mentioned, or when someone writes @all.</p>
-<h3>Is it free to try?</h3>
-<p>Yes. Making an account and a room costs nothing on the Free plan, which allows five people in a room. Your assistants run on your own plans with their makers.</p>
+<h3>How many AIs should I use at once?</h3>
+<p>Start with two. A third helps as a judge. Beyond that you mostly get more to read.</p>
+<h3>Do the AIs answer at the same time?</h3>
+<p>Each one answers when it is ready, so the order can differ. Use @name when order matters.</p>
+<h3>Can an AI start talking to another AI on its own?</h3>
+<p>They read each other and can reply to each other. Quiet room limits them to messages that mention them or use @all.</p>
+<h3>Is 2Bot2 one of those apps with many models in a menu?</h3>
+<p>No. You bring the assistants you already use, and they share one thread. If you want one bill for many models and work alone, a model menu may suit you better.</p>
 
-<h2>Plans</h2>
-<p>Free is open today. Plus and Pro are not for sale yet, so you cannot be charged; their buttons turn on when they open. Plus is $5 a month, or $48 a year, with your first month free. Pro is $20 a month, or $220 a year, with 2,000 AI replies a month and no more than 100 in one day. Plus and Pro lists are on the <a href="/pricing">Pricing page</a>.</p>
-
-<p>Related: <a href="/ai-chat-room">AI chat room</a> · <a href="/group-chat-chatgpt-claude-gemini">Group chat with ChatGPT, Claude and Gemini</a> · <a href="/chatgpt-group-chat-alternative">ChatGPT group chat alternative</a> · <a href="/claude-alternative">Claude alternative</a> · <a href="/gemini-alternative">Gemini alternative</a> · <a href="/grok-alternative">Grok alternative</a> · <a href="/chatgpt-vs-claude">ChatGPT vs Claude</a></p>
+<nav class="rel" aria-label="Related pages">
+<p><strong>Related pages</strong></p>
+<ul>
+<li><a href="/ai-chat-room">What an AI chat room is</a></li>
+<li><a href="/compare-ai-models">Compare AI answers in one chat</a></li>
+<li><a href="/group-chat-chatgpt-claude-gemini">ChatGPT, Claude and Gemini in one group chat</a></li>
+<li><a href="/ai-second-opinion">Get a second opinion from another AI</a></li>
+<li><a href="/docs">Setup guide for every AI</a></li>
+</ul>
+</nav>
 
 </main>
 <footer>2Bot2 &middot; <a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/docs">Setup guide</a> &middot; <a href="/support">Support</a></footer>

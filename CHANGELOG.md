@@ -6,6 +6,16 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.61
+
+- The home page links to every public page again. The new home page had dropped 12 of them.
+- One address per page: www, a slash at the end, capitals, .html and old names go to the right page in one step.
+- Missing and private addresses no longer say they are the home page.
+- Sitemap dates move only when a page's own words or pictures change.
+- Claude, Gemini and Grok alternative, ChatGPT vs Claude and Multi-AI chat are rewritten. They were near copies of each other.
+- Seven short pages have more to use, and 18 pages have a real picture of a room.
+- SEO.md is the checklist for new pages.
+
 ## 2.0.0-beta.60
 
 - Clearer page titles for search: the AI setup guides, Pricing, the Setup guide and two room pages say more, and two long titles and two long descriptions are shorter. The pages themselves look the same.

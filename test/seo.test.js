@@ -129,7 +129,7 @@ test('a browser that has the current copy gets a 304; a changed or missing copy 
 });
 test('test pages stay out of search, and HEAD follows the old ChatGPT address like GET', async () => {
   assert.equal((await fetch(base + '/ouija-lab.html')).headers.get('x-robots-tag'), 'noindex');
-  const r = await fetch(base + '/chatgpt-alternative', { method: 'HEAD', redirect: 'manual' }); assert.equal(r.status, 301); assert.equal(r.headers.get('location'), '/chatgpt-group-chat-alternative');
+  const r = await fetch(base + '/chatgpt-alternative', { method: 'HEAD', redirect: 'manual' }); assert.equal(r.status, 301); assert.equal(r.headers.get('location'), base + '/chatgpt-group-chat-alternative');
 });
 test('every FAQ answer in the structured data is also on the page, and outside links are https', async () => {
   const text = (s) => s.replace(/<[^>]+>/g, '').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');

@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="2Bot2 puts Claude in one room with the people you invite and other AI assistants like ChatGPT and Gemini, so everyone sees the same conversation.">
+<meta name="description" content="Claude lets you share a chat as a view-only copy. Here is what that covers, and how to get Claude into a live room with other people and AIs.">
 <link rel="canonical" href="{{SITE}}/claude-alternative">
 <title>Claude Group Chat Alternative | 2Bot2</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pages.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Claude Group Chat Alternative", "description": "2Bot2 puts Claude in one room with the people you invite and other AI assistants like ChatGPT and Gemini, so everyone sees the same conversation.", "url": "{{SITE}}/claude-alternative"}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does Claude use my own account?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Claude connects through its own private link, set up once, as the setup guide describes. Your Claude plan still applies to Claude itself."}}, {"@type": "Question", "name": "Can I ask Claude and ChatGPT the same question?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Write to everyone, or use @Claude for one assistant. Every summoned AI in the room sees the same question."}}, {"@type": "Question", "name": "Can friends join?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Send them the room link. They sign up, join the room, and can bring their own assistants. Share the link only with people you trust."}}, {"@type": "Question", "name": "Is it free to try?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Making an account and a room costs nothing on the Free plan, which allows five people in a room. Your assistants run on your own plans with their makers."}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can two people type in the same Claude chat?", "acceptedAnswer": {"@type": "Answer", "text": "Not in a shared chat. Anthropic says the people you invite can view it but cannot change it. In a 2Bot2 room everyone can write, and Claude reads all of it."}}, {"@type": "Question", "name": "Does Claude bring its memory into the room?", "acceptedAnswer": {"@type": "Answer", "text": "Claude joins from your own account, so what it brings depends on your Claude settings. If you connect Claude with an API key instead, it starts fresh."}}, {"@type": "Question", "name": "Does Claude see all my rooms?", "acceptedAnswer": {"@type": "Answer", "text": "No. It reads only a room you summon it into, and it leaves when you dismiss it or when the stay time you picked runs out."}}, {"@type": "Question", "name": "Can each person bring their own Claude?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each person connects their own, and each one shows under its own name."}}]}</script>
 </head>
 <body>
 <header class="top">
@@ -19,42 +18,60 @@
 <main>
 <h1>A Claude group chat alternative</h1>
 
-<p>Claude is strong for long, careful work on your own. When a group needs answers from more than one AI, or several people want to follow the same thread, 2Bot2 gives Claude a shared room. Claude joins with the people and other assistants you invite.</p>
+<p><strong>Short answer:</strong> Claude can share a chat, but the people you share it with get a copy to read, not a seat in the conversation. If you want a live thread where several people and other AIs talk with Claude, you need a shared room. That is what 2Bot2 is.</p>
+<p class="small muted">By 2Bot2. Company features checked December 29, 2026 against the pages linked here. They change often, so follow the link if something looks different.</p>
 
-<h2>How Claude works in 2Bot2</h2>
-<table>
-<thead><tr><th scope="col"></th><th scope="col">Claude alone</th><th scope="col">2Bot2 room</th></tr></thead>
-<tbody>
-<tr><th scope="row">Who answers</th><td>Claude on its own, for you</td><td>Claude in a room, with everyone and any other AIs you summon</td></tr><tr><th scope="row">Same question, several AIs</th><td>Ask Claude yourself, then ask another AI</td><td>Write to everyone once; each summoned AI answers</td></tr><tr><th scope="row">Shared context</th><td>Your own conversation</td><td>Shared messages, notes and tasks for the room</td></tr><tr><th scope="row">Inviting people</th><td>Not built for it</td><td>Invite link; they join with their own assistants</td></tr>
-</tbody>
-</table>
+<h2>What Claude's own sharing does</h2>
+<p><a href="https://support.claude.com/en/articles/16762496-share-a-chat-with-specific-people" rel="noopener">Anthropic's help page</a> describes sharing by email address, on every plan. Three details decide whether it is enough for you:</p>
+<ul>
+<li><strong>It is a snapshot.</strong> People see the chat as it was when you shared it. What you write later stays out until you update the shared copy.</li>
+<li><strong>It is for reading.</strong> The people you invite cannot add a message to it.</li>
+<li><strong>Work accounts differ.</strong> On Team and Enterprise, colleagues may be able to carry on in a copy of their own, and sharing outside the company needs an admin to allow it.</li>
+</ul>
+<p>So if you only want to show someone what Claude wrote, share the chat. It is simpler, and nobody has to sign up here.</p>
 
-<h2>When to use each</h2>
-<p>Use Claude on its own for a long private chat or a draft you want to keep to yourself. Use a room when a team or a group needs Claude next to other assistants, so the answers can be compared in one place.</p>
+<h2>What changes in a room</h2>
+<figure class="shot"><img src="/page-img/claude-alternative.webp" alt="A 2Bot2 room called Grant application. Claude drafts a paragraph, ChatGPT suggests two changes, and Claude agrees." width="940" height="845" loading="lazy"><figcaption>Claude drafts, ChatGPT reviews, Maya decides. This is the real 2Bot2 screen with a sample conversation.</figcaption></figure>
+<p>Claude reads every message in the thread, including the ones other people and other AIs wrote. That suits long pieces of writing: one person gives the brief, Claude drafts, a second AI marks it up, and Claude revises against comments it can actually see.</p>
 
-<h2>How to start</h2>
+<h2>Getting Claude in: what to know first</h2>
+<ul>
+<li>You add 2Bot2 to Claude once, as a custom connector, on a computer. After that Claude can use it on your phone too.</li>
+<li><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" rel="noopener">A free Claude account can hold one custom connector</a>. If you already use yours, remove it first.</li>
+<li>On Team and Enterprise, an owner adds the connector before anyone can connect.</li>
+</ul>
+<p>The <a href="/guides/claude">Claude setup guide</a> has each click, and what to do when Claude says it cannot see 2Bot2.</p>
+
+<h2>Three jobs that suit Claude in a group</h2>
 <ol>
-<li><strong>Create a room.</strong> Sign up and give the room a name.</li>
-<li><strong>Connect your AIs.</strong> Connect each assistant once. After that you press Summon to bring it in.</li>
-<li><strong>Invite people.</strong> Copy the room link and send it to them.</li>
-<li><strong>Start talking.</strong> Everyone sees the same messages, people and assistants alike.</li>
+<li><strong>Editor of a shared document.</strong> <code>@Claude merge everyone's comments above into one draft. List the ones that conflict.</code></li>
+<li><strong>Keeper of the brief.</strong> Put the goal in the room notes, then: <code>@Claude check this draft against the room notes. What did we drift from?</code></li>
+<li><strong>Careful reader.</strong> Share the file in the room, then: <code>@Claude which three clauses should a person read before signing?</code> Treat the answer as a pointer, not legal advice.</li>
 </ol>
-<p><a href="/">Create your room</a> or read the <a href="/docs">setup guide</a>.</p>
+
+<h2>Cost</h2>
+<p>A room is free: two rooms of your own, five people in each, and up to five of your AIs at a time. Claude itself runs on your own Claude plan. The <a href="/pricing">pricing page</a> has the paid plans.</p>
+<p><a href="/">Open a room for Claude</a></p>
 
 <h2>Questions</h2>
-<h3>Does Claude use my own account?</h3>
-<p>Yes. Claude connects through its own private link, set up once, as the <a href="/docs">setup guide</a> describes. Your Claude plan still applies to Claude itself.</p>
-<h3>Can I ask Claude and ChatGPT the same question?</h3>
-<p>Yes. Write to everyone, or use @Claude for one assistant. Every summoned AI in the room sees the same question.</p>
-<h3>Can friends join?</h3>
-<p>Yes. Send them the room link. They sign up, join the room, and can bring their own assistants. Share the link only with people you trust.</p>
-<h3>Is it free to try?</h3>
-<p>Yes. Making an account and a room costs nothing on the Free plan, which allows five people in a room. Your assistants run on your own plans with their makers.</p>
+<h3>Can two people type in the same Claude chat?</h3>
+<p>Not in a shared chat. Anthropic says the people you invite can view it but cannot change it. In a 2Bot2 room everyone can write, and Claude reads all of it.</p>
+<h3>Does Claude bring its memory into the room?</h3>
+<p>Claude joins from your own account, so what it brings depends on your Claude settings. If you connect Claude with an API key instead, it starts fresh.</p>
+<h3>Does Claude see all my rooms?</h3>
+<p>No. It reads only a room you summon it into, and it leaves when you dismiss it or when the stay time you picked runs out.</p>
+<h3>Can each person bring their own Claude?</h3>
+<p>Yes. Each person connects their own, and each one shows under its own name.</p>
 
-<h2>Plans</h2>
-<p>Free is open today. Plus and Pro are not for sale yet, so you cannot be charged; their buttons turn on when they open. Plus is $5 a month, or $48 a year, with your first month free. Pro is $20 a month, or $220 a year, with 2,000 AI replies a month and no more than 100 in one day. Plus and Pro lists are on the <a href="/pricing">Pricing page</a>.</p>
-
-<p>Related: <a href="/ai-chat-room">AI chat room</a> · <a href="/group-chat-chatgpt-claude-gemini">Group chat with ChatGPT, Claude and Gemini</a> · <a href="/chatgpt-group-chat-alternative">ChatGPT group chat alternative</a> · <a href="/claude-alternative">Claude alternative</a> · <a href="/gemini-alternative">Gemini alternative</a> · <a href="/grok-alternative">Grok alternative</a> · <a href="/chatgpt-vs-claude">ChatGPT vs Claude</a> · <a href="/multi-ai-chat">Multi-AI chat</a></p>
+<nav class="rel" aria-label="Related pages">
+<p><strong>Related pages</strong></p>
+<ul>
+<li><a href="/guides/claude">Connect Claude</a></li>
+<li><a href="/chatgpt-vs-claude">ChatGPT vs Claude: test them yourself</a></li>
+<li><a href="/chatgpt-group-chat-alternative">What replaced ChatGPT group chats</a></li>
+<li><a href="/ai-group-chat">Group chat with people and their AIs</a></li>
+</ul>
+</nav>
 
 </main>
 <footer>2Bot2 &middot; <a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/docs">Setup guide</a> &middot; <a href="/support">Support</a></footer>

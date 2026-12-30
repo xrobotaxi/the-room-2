@@ -20,7 +20,7 @@ import { providerCatalog, ON_CALL_MESSAGE } from './providers.js';
 import { guidePage, guideSlugs } from './guides.js';
 import { SEARCH_PATH, buildIndex, resultsMarkdown, searchFrontMatter, searchMeta } from './sitesearch.js';
 import { agentFiles, toMarkdown, wantsMarkdown } from './agentfiles.js';
-import { PAGE_FILES, PUBLIC_PAGES, ROOM_TEMPLATES, jsonLd, pageDescription, pageTitle, plainText, withShareTags } from './pages.js';
+import { PAGE_FILES, PUBLIC_PAGES, ROOM_TEMPLATES, jsonLd, pageDescription, pageTitle, plainText, withShareTags, withSiteLinks, rightAddress } from './pages.js';
 
 export { ROOM_TEMPLATES };
 
@@ -203,7 +203,9 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
         .replace(/<link\b[^>]*\brel=["'](?:shortcut )?icon["'][^>]*>\s*/gi, '')
         .replace('</head>', '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n</head>');
       const url = PUBLIC_PAGES.find((u) => PAGE_FILES[u] === file);
-      if (url && !noindex) html = withShareTags(html, url, cfg.publicUrl, cfg.pageDates?.[url]);
+      if (url && !noindex) html = withShareTags(withSiteLinks(html, url), url, cfg.publicUrl, cfg.pageDates?.[url]);
+      // A private or missing address is not a copy of the home page, so it must not name one.
+      if (noindex) html = html.replace(/\s*<link rel="canonical"[^>]*>/, '');
       if (analytics) html = html.replace(/<head([^>]*)>/i, (m) => m + '\n' + GA_HEAD);
       if (file === 'pages/pricing.html') html = pricingHtml(html);
       // An AI agent that asks for Markdown gets the page's words without the markup.
@@ -747,7 +749,14 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       // HEAD is answered like GET on the pages and files a search engine asks for: same status and headers, and Node leaves
       // the body out by itself. (It used to get 405 with "x-robots-tag: noindex", which tells a crawler to keep the page out.)
       // Every other address, private or unknown, still answers 405 to anything that is not GET.
-      const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === '/chatgpt-alternative' || p === `/${cfg.indexNowKey}.txt`);
+      // One address per page: www, a slash at the end, other capitals, .html and old names all go straight to the real one.
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const right = rightAddress(req.url, SITEMAP_PAGES), home = new URL(cfg.publicUrl), www = String(req.headers.host || '').toLowerCase() === 'www.' + home.host;
+        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+        const to = right ? right + query : www && !req.url.startsWith('//') ? req.url : null;
+        if (to && (right || www)) { res.writeHead(301, { location: cfg.publicUrl + to, 'cache-control': 'public, max-age=3600', ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}) }); return res.end(); }
+      }
+      const headOk = req.method === 'HEAD' && (SITEMAP_PAGES.includes(p) || HEAD_FILES.has(p) || p === `/${cfg.indexNowKey}.txt`);
       if (req.method !== 'GET' && !headOk) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Not allowed.' } });
       if (p === '/app.js' || p === '/qr.js' || p === '/style.css' || p === '/airoom_client.py') return serveStatic(res, p.slice(1));
       // The call screen of the phone app (a web view). /app-call?c=<one-time pass> signs the view in as the app's own session
@@ -766,7 +775,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (gm) {
         const guide = guidePage(gm[1], cfg.publicUrl);
         if (!guide) return send(res, 404, { error: { code: 'not_found', message: 'No such guide.' } });
-        const md = wantsMarkdown(req.headers.accept), html = md ? searchFrontMatter(cfg.publicUrl) + toMarkdown(guide, cfg.publicUrl) : withShareTags(guide, p, cfg.publicUrl).replace('</head>', () => searchMeta(cfg.publicUrl) + '</head>'), tag = etagOf(html), same = hasCopy(req, tag);
+        const md = wantsMarkdown(req.headers.accept), html = md ? searchFrontMatter(cfg.publicUrl) + toMarkdown(guide, cfg.publicUrl) : withShareTags(withSiteLinks(guide, p), p, cfg.publicUrl).replace('</head>', () => searchMeta(cfg.publicUrl) + '</head>'), tag = etagOf(html), same = hasCopy(req, tag);
         res.writeHead(same ? 304 : 200, { etag: tag, vary: 'Accept', 'content-type': md ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
           'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'", ...(secure ? { 'strict-transport-security': 'max-age=31536000' } : {}) });
         return res.end(same ? undefined : html);
@@ -775,7 +784,6 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (p.startsWith('/rooms/') && PAGE_FILES[p]) return serveStatic(res, PAGE_FILES[p]);
       // Unlisted until the owner approves it: no sitemap entry, no links to it, and kept out of search engines.
       if (p === '/2bot2-vs-perplexity-teammates') return serveStatic(res, 'pages/2bot2-vs-perplexity-teammates.html', { noindex: true });
-      if (p === '/chatgpt-alternative') { res.writeHead(301, { location: '/chatgpt-group-chat-alternative', 'cache-control': 'public, max-age=3600' }); return res.end(); }
       if (p !== '/' && Object.hasOwn(PAGE_FILES, p)) return serveStatic(res, PAGE_FILES[p], { analytics: true });
       if (p === '/fonts/fell-sc.woff2' || p === '/theme/grain.svg' || p === '/theme/cemetery-wide.svg' || p === '/theme/cemetery-wide-still.svg' || p === '/theme/cemetery-tall.svg' || p === '/theme/cemetery-tall-still.svg' || p === '/hiphopfx.js' || p === '/heroesfx.js' || /^\/theme\/heroes\/(idle|idle-nc-off|cyclops|cyclops-behind|rogue|iceman|nightcrawler|wolverine|grain|mist)\.(webp|png)$/.test(p) || /^\/theme\/heroes\/layers\/[a-z]+\.webp$/.test(p) || p === '/alexamaze.js' || p === '/tesseract.js' || p === '/tesseract-game.js' || p === '/tesseract-world.js' || p === '/tess-art.js' || p === '/tess-cut.js' || p === '/tess-space.js' || p === '/tess/stars.webp' || p === '/tess-audio.js' || p === '/sunsetdrive.js' || p === '/neonclub.js' || p === '/rainfx.js' || p === '/theme/cyberpunk-rain-wide.svg' || p === '/theme/cyberpunk-rain-tall.svg' || p === '/theme/cyberpunk-rain-wide-still.svg' || p === '/theme/cyberpunk-rain-tall-still.svg' || p === '/ouija.js' || p === '/haunt.js' || p === '/hscare.js' || p === '/matrixfx.js' || p === '/h666fx.js' || p === '/glassfx.js' || p === '/eyeball.js' || p === '/tokyofx.js' || p === '/vendor/gsap.min.js' || p === '/ouija-lab.js') return serveStatic(res, p.slice(1));
       if (/^\/tess\/(run|idle|air|ball|aimup|crouch|crouchup)\.png$/.test(p)) return serveStatic(res, p.slice(1));
@@ -787,7 +795,7 @@ export function createHttpServer({ core, mcp, oauth, cfg, billing, safety }) {
       if (/^\/theme\/previews\/[a-z]+\.webp$/.test(p)) return serveStatic(res, p.slice(1)); // the wallpaper pictures on the Themes page
       if (/^\/haunt\/[a-z0-9_]+\.(webp|mp3)$/.test(p)) return serveStatic(res, p.slice(1));
       if (/^\/wallpapers\/[a-z]+(-thumb)?\.(webp|mp4)$/.test(p)) return serveStatic(res, p.slice(1), { req });
-      if (/^\/logos\/[a-z]+\.png$/.test(p) || /^\/logos\/apps\/[a-z]+\.svg$/.test(p) || p === '/sounds/miami.mp3' || p === '/sounds/ring.mp3') return serveStatic(res, p.slice(1));
+      if (/^\/logos\/[a-z]+\.png$/.test(p) || /^\/logos\/apps\/[a-z]+\.svg$/.test(p) || /^\/page-img\/[a-z0-9-]+\.webp$/.test(p) || p === '/sounds/miami.mp3' || p === '/sounds/ring.mp3') return serveStatic(res, p.slice(1));
       if (/^\/guide-img\/[a-z0-9-]+\.png$/.test(p)) return serveStatic(res, p.slice(1)); // screenshots shown in the setup guides
       // A short-lived link to one shared file, handed to an assistant in the room. The link itself is the permission.
       if (/^\/f\/[\w-]+$/.test(p) && req.method === 'GET') {
