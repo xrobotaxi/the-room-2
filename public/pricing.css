@@ -35,6 +35,7 @@
 .pr-card li { position: relative; padding-left: 28px; }
 .pr-card li::before { content: ""; position: absolute; left: 2px; top: 4px; width: 12px; height: 7px; border-left: 2.6px solid #1f9d55; border-bottom: 2.6px solid #1f9d55; transform: rotate(-45deg); }
 .pr-plus { border: 2px solid var(--accent-fill); box-shadow: 0 24px 60px rgba(194, 29, 45, .14); }
+@media (prefers-color-scheme: dark) { .pr-plus { box-shadow: none; } } /* the page stays one flat black */
 .pr-badge { position: absolute; top: -14px; left: 26px; background: var(--accent-fill); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .08em; padding: 6px 12px; border-radius: 999px; }
 .pr-soon { font-size: .72rem; font-weight: 700; letter-spacing: .04em; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .pr-pro { background: #121214; color: #f3f3f5; border-color: #2b2b2f; }
