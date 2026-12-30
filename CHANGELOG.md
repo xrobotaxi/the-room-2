@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.60
+
+- Clearer page titles for search: the AI setup guides, Pricing, the Setup guide and two room pages say more, and two long titles and two long descriptions are shorter. The pages themselves look the same.
+
 ## 2.0.0-beta.59
 
 - Home page: the red dots, the floating logos and the chat that pops up message by message now play on every device, also when it asks for less motion. In dark mode the chat window is the same black as the page.

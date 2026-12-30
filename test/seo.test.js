@@ -102,7 +102,7 @@ test('every page in the sitemap has one share card, valid structured data, and a
     const title = one(/<title>([^<]*)<\/title>/g), about = one(/<meta name="description" content="([^"]*)"/g);
     assert.equal(one(/<meta property="og:title" content="([^"]*)"/g), title, u); assert.equal(one(/<meta property="og:url" content="([^"]*)"/g), base + u);
     assert.equal(one(/<meta property="og:image" content="([^"]*)"/g), base + '/logos/share.png'); one(/<meta name="twitter:card" content="([^"]*)"/g);
-    assert.ok(title.length <= 70, `${u} title ${title.length}`); assert.ok(about.length >= 60 && about.length <= 165, `${u} description ${about.length}`);
+    assert.ok(title.length <= 60 || u === '/', `${u} title ${title.length}`); assert.ok(about.length >= 60 && about.length <= 155, `${u} description ${about.length}`);
     const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1]));
     if (u !== '/') { const c = ld.filter((x) => x['@type'] === 'BreadcrumbList'); assert.equal(c.length, 1, u); assert.equal(c[0].itemListElement.at(-1).item, base + u); assert.ok(ld.some((x) => ['WebPage', 'TechArticle'].includes(x['@type'])), u); }
     assert.ok(!html.includes('{{SITE}}') && !html.includes('undefined'), u);

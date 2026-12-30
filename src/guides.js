@@ -26,7 +26,7 @@ export function guidePage(slug, site) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Step by step: connect ${esc(g.title)} to a 2Bot2 room on a computer, iPhone or Android, so it can join a group chat with you and your other AIs.">${g.unlisted ? '\n<meta name="robots" content="noindex">' : ''}
 <link rel="canonical" href="${site}/guides/${slug}">
-<title>Connect ${esc(g.title)} - 2Bot2</title>
+<title>How to Add ${esc(g.title)} to a Group Chat | 2Bot2</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pages.css">
 ${jsonLd({ '@context': 'https://schema.org', '@type': 'TechArticle', headline: `Connect ${g.title} to 2Bot2`, url: `${site}/guides/${slug}`, dateModified: g.checked, author: { '@type': 'Organization', name: '2Bot2', url: site + '/' }, publisher: { '@type': 'Organization', name: '2Bot2', url: site + '/' } })}
