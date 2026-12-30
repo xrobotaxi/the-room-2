@@ -556,7 +556,7 @@ function scrollStory() {
   const steps = STORY.map((s, i) => h('div', { class: 'st-step', 'data-step': i },
     h('div', { class: 'st-n' }, String(i + 1)), h('h2', {}, s.title), h('p', { class: 'muted' }, s.text)));
   // On phones the step text sits under the chat, inside the part that stays in place, so it is never hidden behind it.
-  const capTitle = h('h2', {}), capText = h('p', { class: 'muted' }), capN = h('div', { class: 'st-n' });
+  const capTitle = h('div', { class: 'hp-capt' }), capText = h('p', { class: 'muted' }), capN = h('div', { class: 'st-n' });
   const cap = h('div', { class: 'st-cap', 'aria-hidden': 'true' }, capN, capTitle, capText);
   const wrap = h('section', { class: 'story', 'aria-label': 'How a room works' }, h('div', { class: 'st-stick' }, chat, cap), h('div', { class: 'st-steps' }, steps));
   let shown = -1;
@@ -689,7 +689,8 @@ function renderLanding() {
         h('p', { class: 'hp-cap2' }, 'All three are on the Free plan. Tasks and notes shown are samples. ', h('a', { href: '/work-board' }, 'See how the Work board works'))),
       sec('ais', 'Works with the AIs you already use', 'Pick yours for setup steps on a computer, iPhone or Android.',
         h('div', { class: 'hp-tl' }, [['chatgpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Gemini'], ['grok', 'Grok'], ['perplexity', 'Perplexity'], ['muse', 'Meta Muse'], ['deepseek', 'DeepSeek'], ['kimi', 'Kimi'], ['copilot', 'Copilot'], ['qwen', 'Qwen']]
-          .map(([k, name]) => h('a', { href: '/guides/' + k }, homeAv(name), name)))),
+          .map(([k, name]) => h('a', { href: '/guides/' + k }, homeAv(name), name))),
+        h('p', { class: 'hp-cap2' }, 'There is a guide for ', h('a', { href: '/guides/cursor' }, 'Cursor'), ' too, and anything that accepts a custom MCP server can join.')),
       h('section', { class: 'hp-w hp-sec hp-fq', id: 'faq' }, h('h2', {}, 'FAQ'), h('div', {},
         faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant you already use.', true),
         faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok, Meta Muse, Gemini, Perplexity, Qwen, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
@@ -697,10 +698,12 @@ function renderLanding() {
         faq('Is it free?', ['There is a Free plan with 2 rooms of your own and up to 5 of your AIs in a room at once. The ', h('a', { href: '/pricing' }, 'Pricing page'), ' lists every plan.']))),
       h('section', { class: 'hp-w hp-sec hp-end' }, h('div', { class: 'hp-fc', 'aria-hidden': 'true' }, ['ChatGPT', 'Claude', 'Gemini', 'Grok', 'Meta Muse', 'Perplexity'].map(homeAv)),
         h('h2', {}, 'Put your AIs in the same room'), h('p', {}, 'Open a room, connect one AI, and ask it something you have been putting off.'), h('button', { type: 'button', class: 'hp-bt hp-big', onclick: join }, 'Get started free'))),
-    // Plain links to every public page, so a visitor (and a search engine that runs the page) can reach all of them from the home page.
+    // Links to every public page, the same groups as FOOTER in src/pages.js. test/indexing.test.js fails if a page in the sitemap is missing here.
     h('footer', { class: 'hp-w' }, h('div', { class: 'hp-ft' }, h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'),
-      col('2Bot2', [['/pricing', 'Pricing'], ['/docs', 'Setup guide'], ['/work-board', 'Work board'], ['/support', 'Support'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]),
-      col('Ways to use a room', [['/ai-group-chat', 'Group chat with multiple AIs'], ['/compare-ai-models', 'Compare AI answers'], ['/best-ai-for-each-task', 'Best AI for each task'], ['/ai-second-opinion', 'Get a second opinion'], ['/all-ai-assistants-one-place', 'All your AIs in one place'], ['/chatgpt-group-chat-alternative', 'ChatGPT group chat alternative']]),
+      col('Group chat with AIs', [['/ai-chat-room', 'AI chat room'], ['/ai-group-chat', 'Group chat with multiple AIs'], ['/multi-ai-chat', 'Multi-AI chat'], ['/group-chat-chatgpt-claude-gemini', 'ChatGPT, Claude and Gemini together'], ['/all-ai-assistants-one-place', 'All your AIs in one place'], ['/work-board', 'Work board']]),
+      col('Compare', [['/compare-ai-models', 'Compare AI answers'], ['/chatgpt-vs-claude', 'ChatGPT vs Claude'], ['/best-ai-for-each-task', 'Best AI for each task'], ['/ai-second-opinion', 'AI second opinion'], ['/chatgpt-group-chat-alternative', 'ChatGPT group chat alternative'], ['/claude-alternative', 'Claude group chat alternative'], ['/gemini-alternative', 'Gemini group chat alternative'], ['/grok-alternative', 'Grok group chat alternative']]),
+      col('Room ideas', [['/rooms/ai-debate', 'AI debate room'], ['/rooms/ai-board-meeting', 'AI board meeting'], ['/rooms/ai-brainstorm', 'AI brainstorm'], ['/rooms/ai-homework-help', 'AI homework help']]),
+      col('2Bot2', [['/pricing', 'Pricing'], ['/docs', 'Setup guide'], ['/support', 'Support'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]),
       col('Find us', [['https://apps.apple.com/us/app/2bot2/id6841260113', 'iPhone app'], ['https://www.youtube.com/@2Bot2App', 'YouTube'], ['https://www.instagram.com/2bot2app/', 'Instagram']])),
     h('p', { class: 'hp-fin' }, '2Bot2 ', verEl(), '. The conversation, tasks and notes on this page are samples.'))));
 }

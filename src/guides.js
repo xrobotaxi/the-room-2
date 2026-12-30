@@ -7,6 +7,15 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const SECTIONS = [['computer', 'Computer (Windows or Mac)'], ['iphone', 'iPhone'], ['android', 'Android']];
 const DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
+// What to read next, per guide.
+const MORE = {
+  chatgpt: [['/chatgpt-group-chat-alternative', 'What replaced ChatGPT group chats'], ['/chatgpt-vs-claude', 'ChatGPT vs Claude: test them yourself']],
+  claude: [['/claude-alternative', 'Can you group chat with Claude?'], ['/chatgpt-vs-claude', 'ChatGPT vs Claude: test them yourself']],
+  gemini: [['/gemini-alternative', 'Can you group chat with Gemini?'], ['/group-chat-chatgpt-claude-gemini', 'ChatGPT, Claude and Gemini in one group chat']],
+  grok: [['/grok-alternative', 'Grok in group chats: what works'], ['/rooms/ai-debate', 'Set up an AI debate']],
+  other: [['/multi-ai-chat', 'Ways to run a multi-AI chat'], ['/best-ai-for-each-task', 'Find the best AI for each task']],
+};
+
 export const guideSlugs = () => Object.keys(GUIDES).filter((k) => !GUIDES[k].unlisted); // unlisted guides are served but kept out of the sitemap and search pings
 
 export function guidePage(slug, site) {
@@ -52,7 +61,7 @@ ${sections}
 <ul>${g.unconfirmed.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></section>
 <h2>Sources</h2>
 <ul>${g.sources.map(([l, u]) => `<li><a href="${esc(u)}" rel="noopener noreferrer">${esc(l)}</a></li>`).join('')}</ul>
-<p class="small muted">Other guides: ${others}</p>
+<nav class="rel" aria-label="Related pages">${(MORE[slug] || MORE.other).map(([u, t]) => `<p><a href="${u}">${t}</a></p>`).join('')}<p class="small muted">Other guides: ${others}</p></nav>
 </main>
 <footer>2Bot2 &middot; <a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/docs">Setup guide</a> &middot; <a href="/support">Support</a></footer>
 </body>

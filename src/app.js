@@ -16,6 +16,8 @@ import { createSafety } from './safety.js';
 import { DEFAULT_INDEXNOW_KEY, pingIndexNow } from './indexnow.js';
 import { guideSlugs, guidePage } from './guides.js';
 import { pageDates, pageHashes } from './pages.js';
+// Each page's words as they were in beta.60, so moving to the new kind of hash did not re-date pages nobody touched.
+const PAGE_BASELINE = JSON.parse(fs.readFileSync(new URL('./pagebaseline.json', import.meta.url), 'utf8'));
 
 function masterKey(dataDir, fromEnv) {
   if (fromEnv) return fromEnv;
@@ -186,7 +188,7 @@ export function createApp(options = {}) {
   const safety = createSafety({ db, cfg, core });
   const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
   const guidePages = () => Object.fromEntries(guideSlugs().map((k) => ['/guides/' + k, guidePage(k, cfg.publicUrl)]));
-  cfg.pageDates = pageDates({ db, hashes: pageHashes(publicDir, guidePages()) });
+  cfg.pageDates = pageDates({ db, hashes: pageHashes(publicDir, guidePages()), baseline: PAGE_BASELINE });
   const server = createHttpServer({ core, mcp, oauth, cfg, billing, safety });
   let sweeper = null;
   return {

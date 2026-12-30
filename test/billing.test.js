@@ -323,7 +323,8 @@ test('the pricing page is sent in its true state: nothing for sale before plans 
   assert.doesNotMatch(closed, /whiteboard|meeting summaries|1,000|save up to 20%|three replies/i);
   assert.match(closed, /2,000 replies a month/); assert.match(closed, /save 20% on Plus, 8% on Pro/);
 
-  const six = ['chatgpt-group-chat-alternative', 'claude-alternative', 'gemini-alternative', 'grok-alternative', 'chatgpt-vs-claude', 'multi-ai-chat'];
+  const six = ['chatgpt-group-chat-alternative'];
+  for (const u of ['claude-alternative', 'gemini-alternative', 'grok-alternative', 'chatgpt-vs-claude', 'multi-ai-chat']) assert.doesNotMatch(await (await fetch(`${base}/${u}`)).text(), /not for sale yet|\$\d+ a month/, u + ' leaves plan states to the pricing page');
   const says = async (re, offers) => {
     for (const u of six) assert.match(await (await fetch(`${base}/${u}`)).text(), re, u);
     const ld = [...(await (await fetch(base + '/pricing')).text()).matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map((m) => JSON.parse(m[1])).find((x) => x.offers);
