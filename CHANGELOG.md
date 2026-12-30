@@ -6,6 +6,11 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.58
+
+- New home page. The AI logos float around the headline and gather into one room, with messages passing between them. The setup steps, Work board, Room notes and Team tasks have pictures you can try. Phones get a menu, spacing is even, and there is a sign-up section at the end.
+- In dark mode, the home page, Pricing, the guides and the other public pages are one flat black, with no bands while scrolling.
+
 ## 2.0.0-beta.57
 
 - Two themes still being made are visible only to the owner and the accounts the owner ticks on the Accounts page, and are not offered to guests in a room.

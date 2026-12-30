@@ -460,133 +460,111 @@ function openAuth(mode = 'login') {
   (signup ? name : email).focus();
 }
 
-// A picture of the product for the landing page. Sample content, not live data.
-function preview() {
-  const av = (t, cls = '') => h('span', { class: 'pv-av ' + cls }, t);
-  const room = (title, sub, on) => h('div', { class: 'pv-room' + (on ? ' on' : '') }, av('', 'shape'), h('div', {}, h('div', { class: 'pv-t' }, title), h('div', { class: 'pv-s' }, sub)));
-  const msg = (who, time, text, a, cls) => h('div', { class: 'pv-msg' }, av(a, cls), h('div', {}, h('div', {}, h('span', { class: 'pv-t' }, who), h('span', { class: 'pv-s' }, ' ' + time)), h('div', { class: 'pv-x' }, text)));
-  const who = (name, status, a, cls) => h('div', { class: 'pv-who' }, av(a, cls), h('span', { class: 'pv-t grow' }, name), h('span', { class: 'pv-s' }, '● ' + status));
-  return h('div', { class: 'pv', 'aria-hidden': 'true' },
-    h('div', { class: 'pv-top' }, h('span', { class: 'row' }, logo(), h('strong', {}, '2Bot2')), h('span', { class: 'row' }, av('E'), h('span', { class: 'pv-s' }, 'Ed'))),
-    h('div', { class: 'pv-body' },
-      h('div', { class: 'pv-side' },
-        h('div', { class: 'pv-new' }, '+  New room'), h('div', { class: 'pv-label' }, 'YOUR ROOMS'),
-        room('Design studio', '3 new', true), room('Astra summon test', 'Last opened today'), room('Test 2', 'Saved conversation')),
-      h('div', { class: 'pv-main' },
-        h('div', { class: 'pv-label' }, 'YOUR AI ROOM'),
-        h('div', { class: 'pv-h' }, 'One group chat for you and all your AIs.'),
-        h('div', { class: 'pv-s pv-lead' }, 'One space for the assistants you already know.'),
-        msg('Astra', '9:42 AM', "I've gathered the next steps. Let's review them together.", 'A', 'dark'),
-        msg('Claude', '9:40 AM', 'The revised layout is ready to compare.', 'C', 'light'),
-        msg('Grok', '9:38 AM', "I'm analyzing the options now.", 'G', 'dark'),
-        msg('Design Studio', '9:36 AM', 'Here are a few design alternatives based on the updated layout.', '', 'shape'),
-        h('div', { class: 'pv-input' }, 'Message this room...')),
-      h('div', { class: 'pv-right' },
-        h('div', { class: 'pv-t' }, 'In this room'), h('div', { class: 'pv-s pv-lead' }, 'Activity reflects recent checks.'),
-        who('Ed', 'Here now', 'E'), who('Astra', 'Responding', 'A', 'dark'), who('Claude', 'Checked 1 min ago', 'C', 'light'),
-        who('Grok', 'Not connected', 'G', 'dark'), who('Design Studio', 'Online', '', 'shape'))));
-}
-
-// Which picture sits under the home page headline:
-//   'logos' - the AI logos start scattered and gather into one room as you scroll
-//   'story' - a chat window stays in place and a sample conversation builds as you scroll
-//   'plain' - the original still picture of the app
-//   'both'  - the logos first, then the scroll story
-// Any of them can be previewed with ?home=both, ?home=logos, ?home=story or ?home=plain (?plain=1 also still works).
-const LANDING_MODE = 'both';
-function landingVisual() {
-  const q = location.search.match(/[?&]home=(both|logos|story|plain)/);
-  const mode = /[?&]plain=1/.test(location.search) ? 'plain' : q ? q[1] : LANDING_MODE;
-  if (mode === 'both') return [logoGather(), scrollStory()];
-  if (mode === 'story') return scrollStory();
-  if (mode === 'logos') return [logoGather(), preview()];
-  return preview();
-}
-
-// The logos: every assistant starts in its own corner of the screen (different apps, different tabs) and, as you scroll,
-// they fly into a ring around one room. Logos are the ones already used across the site.
-function logoGather() {
-  const who = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Gemini', 'gemini_spark'], ['Meta Muse', 'meta_muse'], ['DeepSeek', 'deepseek'],
-    ['Perplexity', 'perplexity'], ['Copilot', 'copilot'], ['Qwen', 'qwen'], ['Kimi', 'kimi'], ['Cursor', 'cursor']];
-  // Where each logo starts, as a share of the screen from the centre (x, y), with a tilt and size.
-  const starts = [[-0.42, -0.36, -18, 1.5], [0.38, -0.4, 14, 1.3], [-0.46, 0.05, 10, 1.2], [0.47, 0.02, -12, 1.6], [-0.3, 0.4, 22, 1.4], [0.33, 0.42, -20, 1.2],
-    [-0.08, -0.46, 8, 1.1], [0.12, 0.46, -6, 1.3], [-0.2, -0.18, -26, 0.9], [0.22, -0.16, 18, 1.0], [0.0, 0.3, 12, 1.1]];
-  const logos = who.map(([name, p]) => { const a = avatar(name, 'ai', p); a.classList.add('g-logo'); a.title = name; return a; });
-  const hub = h('div', { class: 'g-hub' }, h('span', { class: 'g-hublogo' }, logo()), h('span', {}, '2Bot2'));
-  const before = h('p', { class: 'g-cap g-before' }, 'Your AIs live in different apps and tabs.');
-  const after = h('p', { class: 'g-cap g-after' }, 'Bring them into one room.', h('br'), h('span', { class: 'muted' }, 'Ask once. They all hear it, and they talk to each other.'));
-  const stage = h('div', { class: 'g-stage' }, hub, logos, before, after);
-  const wrap = h('section', { class: 'gather', 'aria-label': 'Your assistants in one room' }, stage);
-  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const draw = (p) => {
-    const W = stage.clientWidth, H = stage.clientHeight, r = Math.min(W * 0.36, H * 0.26, 210);
-    const e = ease(p);
+// ---------- home page ----------
+// The opening: every assistant floats around the headline (different apps, different tabs) and, as you scroll, they fly
+// into a ring around one room. Logos are the ones already used across the site.
+const HOME_AIS = [['ChatGPT', 'chatgpt_dot'], ['Claude', 'claude'], ['Grok', 'grok_bot'], ['Gemini', 'gemini_spark'], ['Meta Muse', 'meta_muse'], ['DeepSeek', 'deepseek'],
+  ['Perplexity', 'perplexity'], ['Copilot', 'copilot'], ['Qwen', 'qwen'], ['Kimi', 'kimi']];
+const homeAv = (name) => avatar(name, 'ai', HOME_AIS.find((x) => x[0] === name)[1]);
+function homeOpening(hero) {
+  const NS = 'http://www.w3.org/2000/svg';
+  // Where each logo starts, as a share of the screen from the centre (x, y), with a tilt and a size: wide screens, then phones.
+  const wide = [[-.42, -.27, -14, 1.4], [.42, -.3, 12, 1.25], [-.455, .08, 10, 1.1], [.455, .06, -12, 1.45], [-.34, .33, 18, 1.3], [.35, .35, -16, 1.15], [-.17, .4, 8, 1], [.16, .405, -8, 1.2], [-.21, -.36, -20, .9], [.2, -.365, 14, 1]];
+  const tall = [[-.37, -.33, -14, 1.15], [.37, -.345, 12, 1.1], [-.4, .36, 10, 1], [.4, .33, -12, 1.2], [-.17, .42, 18, 1.1], [.38, .445, -16, .95], [-.12, -.37, 8, .95], [.13, .375, -8, 1], [-.38, .46, -20, .9], [.13, -.335, 14, .95]];
+  const logos = HOME_AIS.map(([name]) => { const a = homeAv(name); a.classList.add('hp-g'); return a; });
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'hp-ln'); svg.setAttribute('aria-hidden', 'true');
+  const lines = logos.map(() => svg.appendChild(document.createElementNS(NS, 'line')));
+  const hub = h('div', { class: 'hp-g hp-hub', 'aria-hidden': 'true' }, logo(), '2Bot2');
+  const packets = [0, 1].map(() => h('i', { class: 'hp-pk', 'aria-hidden': 'true' }));
+  const cap = h('div', { class: 'hp-cap' }, h('h2', {}, 'Bring them into one room'), h('p', {}, 'Ask once. They all hear it, and they talk to each other.'));
+  const stage = h('div', { class: 'hp-stg' }, svg, logos, packets, hub, hero, cap);
+  const wrap = h('section', { class: 'hp-open' }, stage);
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (x) => Math.min(1, Math.max(0, x)), ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const ring = []; let p = 0;
+  const draw = (now) => {
+    const W = stage.clientWidth, H = stage.clientHeight, phone = W < 861, r = Math.min(W * .36, H * .27, 215), e = ease(clamp((p - .06) / .62)), cy = H * .44;
     logos.forEach((el, i) => {
-      const [sx, sy, rot, sc] = starts[i];
-      const ang = (i / logos.length) * Math.PI * 2 - Math.PI / 2;
-      const x = sx * W * (1 - e) + Math.cos(ang) * r * e, y = sy * H * (1 - e) + Math.sin(ang) * r * e;
+      const [sx, sy, rot, sc] = (phone ? tall : wide)[i], ang = i / logos.length * Math.PI * 2 - Math.PI / 2, bob = still.matches ? 0 : Math.sin(now / 1400 + i * 1.7) * 7 * (1 - e);
+      const x = sx * W * (1 - e) + Math.cos(ang) * r * e, y = (sy * H + H * .06) * (1 - e) + Math.sin(ang) * r * e + bob;
+      ring[i] = [x, y];
       el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(rot * (1 - e)).toFixed(1)}deg) scale(${(sc + (1 - sc) * e).toFixed(3)})`;
+      for (const [k, v] of [['x1', W / 2], ['y1', cy], ['x2', W / 2 + x], ['y2', cy + y]]) lines[i].setAttribute(k, v.toFixed(1));
     });
-    hub.style.transform = `translate(-50%, -50%) scale(${(0.4 + 0.6 * e).toFixed(3)})`;
-    hub.style.opacity = Math.min(1, Math.max(0, (p - 0.25) / 0.45)).toFixed(3);
-    before.style.opacity = Math.max(0, 1 - p / 0.35).toFixed(3);
-    after.style.opacity = Math.min(1, Math.max(0, (p - 0.7) / 0.25)).toFixed(3);
-    wrap.classList.toggle('done', p > 0.97);
+    svg.style.opacity = clamp((e - .85) / .15).toFixed(3);
+    hub.style.transform = `translate(-50%, -50%) scale(${(.4 + .6 * e).toFixed(3)})`; hub.style.opacity = clamp((p - .26) / .3).toFixed(3);
+    const f = 1 - clamp((p - .04) / .2);
+    hero.style.opacity = f.toFixed(3); hero.style.transform = `translateY(${(-60 * (1 - f)).toFixed(1)}px)`; hero.style.visibility = f < .02 ? 'hidden' : 'visible';
+    cap.style.top = (cy + r + (phone ? 56 : 70)).toFixed(0) + 'px'; cap.style.opacity = clamp((p - .6) / .16).toFixed(3);
   };
-  // The logos only move while the visitor scrolls, so they play even with "reduce motion" on (Windows often has it on by
-  // default); the automatic pulse is switched off for those visitors in CSS.
-  let queued = false;
-  const tick = () => {
-    queued = false;
-    if (!wrap.isConnected) return removeEventListener('scroll', onScroll);
-    const box = wrap.getBoundingClientRect(), room = box.height - innerHeight;
-    draw(Math.min(1, Math.max(0, -box.top / (room > 0 ? room : 1))));
+  // Runs only while the opening is on screen. With "reduce motion" on (Windows often has it on by default) the logos move
+  // only as the visitor scrolls; the floating and the travelling dots are off.
+  let raf = 0;
+  const seen = () => wrap.isConnected && wrap.getBoundingClientRect().bottom > 0;
+  const loop = (t) => {
+    if (!wrap.isConnected) { raf = 0; return; }
+    const box = wrap.getBoundingClientRect(); p = clamp(-box.top / Math.max(1, box.height - innerHeight)); draw(t);
+    raf = seen() && !document.hidden && !still.matches ? requestAnimationFrame(loop) : 0;
   };
-  const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
-  addEventListener('scroll', onScroll, { passive: true });
-  addEventListener('resize', onScroll, { passive: true });
-  requestAnimationFrame(tick);
+  const kick = () => {
+    if (!wrap.isConnected) { removeEventListener('scroll', kick); removeEventListener('resize', kick); document.removeEventListener('visibilitychange', kick); return; }
+    if (!raf && seen()) raf = requestAnimationFrame(loop);
+  };
+  addEventListener('scroll', kick, { passive: true }); addEventListener('resize', kick, { passive: true }); document.addEventListener('visibilitychange', kick);
+  raf = requestAnimationFrame(loop);
+  // Once they are together, small messages travel from one AI, through the room, to another.
+  setTimeout(() => { const timer = setInterval(() => {
+    if (!wrap.isConnected) return clearInterval(timer);
+    if (still.matches || p < .72 || document.hidden || !seen()) return;
+    const a = Math.floor(Math.random() * logos.length), b = (a + 3 + Math.floor(Math.random() * 4)) % logos.length, dot = packets.find((x) => !x.getAnimations?.().length);
+    if (!dot?.animate) return;
+    const at = (i) => `translate(${ring[i][0]}px, ${ring[i][1]}px)`;
+    dot.animate([{ transform: at(a), opacity: 0 }, { opacity: 1, offset: .12 }, { transform: 'translate(0, 0)', opacity: 1, offset: .5 }, { opacity: 1, offset: .88 }, { transform: at(b), opacity: 0 }], { duration: 1500, easing: 'ease-in-out' });
+  }, 650); }, 0);
   return wrap;
 }
 
 // The home page's scroll story: a chat window stays in place while the page scrolls, and each step adds the next part of a
 // sample conversation. Sample content, not live data.
 const STORY = [
-  { title: 'Ask the hard question once', text: 'Every AI you bring into the room sees the same question. No pasting it into five tabs.',
-    msgs: [{ who: 'You', text: 'Two job offers: $92k remote, or $105k with a 90-minute commute. Which one?' }] },
-  { title: 'Get more than one opinion', text: 'Each AI answers in the same thread, so you can see where they agree and where they don\'t.',
+  { title: 'Ask the hard question once', text: 'Every AI in the room sees the same question. No pasting it into five tabs.',
+    msgs: [{ sys: true, text: 'Claude, Grok, Gemini and ChatGPT are here' }, { who: 'You', text: 'Two job offers: A is $92k remote. B is $105k with a 90-minute commute each way. Which one?' }] },
+  { title: 'Get more than one opinion', text: "Each AI answers in the same thread, so you can see where they agree and where they don't.",
     msgs: [{ who: 'Claude', p: 'claude', text: 'On paper, B pays $13k more. Price the commute before you decide.' },
       { who: 'Grok', p: 'grok_bot', text: 'That commute is about 15 hours a week. Per hour of your time, A may pay more.' }] },
-  { title: 'They check each other', text: 'One AI catches what another missed. You get an answer that has been double-checked.',
+  { title: 'They check each other', text: 'One AI catches what another missed, so you are not relying on a single answer.',
     msgs: [{ who: 'Gemini', p: 'gemini_spark', text: "I checked Grok's math and it holds. Also ask B for two remote days before you choose." }] },
   { title: 'You make the call', text: 'Use @ to ask one AI for the bottom line, or @all for everyone. The decision stays yours.',
     msgs: [{ who: 'You', text: '@ChatGPT give me the bottom line in three steps.' },
       { who: 'ChatGPT', p: 'chatgpt_dot', text: '1. Ask B for remote days. 2. Compare pay per hour. 3. If B says no, take A.' }] },
-  { title: 'They help you act on it', text: 'An AI offers the next step, like drafting the email and telling you when to send it. You say yes or no.',
-    msgs: [{ who: 'Claude', p: 'claude', text: 'Want me to draft the email asking B for two remote days? Ask before you answer either offer, while you still have both.' }] },
+  { title: 'They help you act on it', text: 'An AI offers the next step, like drafting the email. You say yes or no.',
+    msgs: [{ who: 'Claude', p: 'claude', text: 'Want me to draft the email asking B for two remote days? Send it before you answer either offer.' }] },
 ];
+const STORY_HUE = { Claude: '#ffb08a', Grok: '#e6e7ec', Gemini: '#9dbdff', ChatGPT: '#86dfab' };
 function scrollStory() {
   const all = STORY.flatMap((s, i) => s.msgs.map((m, j) => ({ ...m, step: i, j })));
-  const msgEls = all.map((m) => h('div', { class: 'st-msg' + (m.p ? '' : ' me'), 'data-step': m.step, style: `--d:${m.j * 0.55}s` },
+  const msgEls = all.map((m) => m.sys ? h('div', { class: 'st-msg st-sys', 'data-step': m.step }, m.text) : h('div', { class: 'st-msg' + (m.p ? '' : ' me'), 'data-step': m.step },
     m.p ? avatar(m.who, 'ai', m.p) : h('span', { class: 'av' }, 'Y'),
     h('div', { class: 'st-bubble' }, h('div', { class: 'st-who' }, m.who), h('div', {}, m.text))));
-  // One face per AI, from when it first speaks.
-  const faces = all.filter((m, i) => m.p && all.findIndex((x) => x.p === m.p) === i).map((m) => { const a = avatar(m.who, 'ai', m.p); a.dataset.step = m.step; a.classList.add('st-face'); return a; });
+  // Through the style object: the page's security policy blocks style attributes.
+  msgEls.forEach((el, k) => { el.style.setProperty('--d', all[k].j * 0.55 + 's'); if (STORY_HUE[all[k].who]) el.style.setProperty('--c', STORY_HUE[all[k].who]); });
+  // One face per AI. They are all in the room from the start.
+  const faces = all.filter((m, i) => m.p && all.findIndex((x) => x.p === m.p) === i).map((m) => { const a = avatar(m.who, 'ai', m.p); a.classList.add('st-face'); return a; });
   const chat = h('div', { class: 'st-chat', 'aria-hidden': 'true' },
     h('div', { class: 'st-head' }, h('div', {}, h('div', { class: 'st-room' }, 'Big decision'), h('div', { class: 'st-sub' }, 'Room in 2Bot2')), h('div', { class: 'st-faces' }, faces)),
     h('div', { class: 'st-list' }, msgEls),
     h('div', { class: 'st-input' }, 'Message this room...'));
   const steps = STORY.map((s, i) => h('div', { class: 'st-step', 'data-step': i },
-    h('div', { class: 'st-n' }, String(i + 1)), h('h3', {}, s.title), h('p', { class: 'muted' }, s.text)));
+    h('div', { class: 'st-n' }, String(i + 1)), h('h2', {}, s.title), h('p', { class: 'muted' }, s.text)));
   // On phones the step text sits under the chat, inside the part that stays in place, so it is never hidden behind it.
-  const capTitle = h('h3', {}), capText = h('p', { class: 'muted' }), capN = h('div', { class: 'st-n' });
+  const capTitle = h('h2', {}), capText = h('p', { class: 'muted' }), capN = h('div', { class: 'st-n' });
   const cap = h('div', { class: 'st-cap', 'aria-hidden': 'true' }, capN, capTitle, capText);
   const wrap = h('section', { class: 'story', 'aria-label': 'How a room works' }, h('div', { class: 'st-stick' }, chat, cap), h('div', { class: 'st-steps' }, steps));
   let shown = -1;
   const show = (n) => {
     if (n === shown) return;
     shown = n;
-    for (const el of [...msgEls, ...faces]) el.classList.toggle('on', Number(el.dataset.step) <= n);
+    for (const el of msgEls) el.classList.toggle('on', Number(el.dataset.step) <= n);
     for (const el of steps) el.classList.toggle('on', Number(el.dataset.step) === n);
     const swap = () => { capN.textContent = String(n + 1); capTitle.textContent = STORY[n].title; capText.textContent = STORY[n].text; cap.classList.remove('fading'); };
     if (capTitle.textContent) { cap.classList.add('fading'); clearTimeout(cap._t); cap._t = setTimeout(swap, 180); } else swap();
@@ -603,7 +581,7 @@ function scrollStory() {
     queued = false;
     if (!wrap.isConnected) return removeEventListener('scroll', onScroll);
     if (!phone.matches) {
-      if (wrap.classList.contains('scrub')) { wrap.classList.remove('scrub'); for (const el of [...msgEls, ...faces]) el.removeAttribute('style'); shown = -1; }
+      if (wrap.classList.contains('scrub')) { wrap.classList.remove('scrub'); for (const el of msgEls) for (const p of ['max-height', 'opacity', 'transform', 'margin-top']) el.style.removeProperty(p); shown = -1; }
       return;
     }
     wrap.classList.add('scrub');
@@ -613,23 +591,22 @@ function scrollStory() {
     // that lights up is always the one beside the newest message.
     const vh = window.innerHeight;
     const stepIn = phoneOnly.matches ? null : steps.map((el, i) => (i === 0 ? 1 : Math.min(1, Math.max(0, (vh * 0.62 - el.getBoundingClientRect().top) / (vh * 0.3)))));
-    // Each message grows in with the scroll itself (no timed pop): the first is there from the start,
+    // Each message grows in with the scroll itself (no timed pop): the question is there from the start,
     // the rest share the scroll, and the last finishes a little before the section lets go.
     let step = 0;
     const gap = 0.85 / Math.max(1, all.length - 1); // the messages share the scroll evenly, however many there are
     msgEls.forEach((el, k) => {
       const m = all[k], n = STORY[m.step].msgs.length;
-      const t = k === 0 ? 1 : stepIn ? Math.min(1, Math.max(0, stepIn[m.step] * n - m.j))
+      const t = k < 2 ? 1 : stepIn ? Math.min(1, Math.max(0, stepIn[m.step] * n - m.j))
         : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * gap)) / Math.min(0.15, gap * 0.9)));
       const e = t * t * (3 - 2 * t);
       el.style.maxHeight = (el.scrollHeight * e).toFixed(1) + 'px'; // scrollHeight is the full height even while clipped
       el.style.opacity = e.toFixed(3);
       el.style.transform = `translateY(${((1 - e) * 16).toFixed(1)}px)`;
-      el.style.marginTop = k === 0 ? '' : ((e - 1) * 12).toFixed(1) + 'px';
+      el.style.marginTop = k === 0 ? '' : ((e - 1) * 14).toFixed(1) + 'px';
       if (t > 0.5) step = all[k].step;
     });
     if (stepIn) step = stepIn.reduce((best, v, i) => (v > 0.15 ? i : best), 0);
-    faces.forEach((f) => { const m = msgEls[all.findIndex((x) => x.p && x.step === Number(f.dataset.step))]; f.style.opacity = m.style.opacity; f.style.transform = `scale(${(0.6 + 0.4 * Number(m.style.opacity)).toFixed(3)})`; });
     show(step);
   };
   const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
@@ -644,52 +621,99 @@ function scrollStory() {
   return wrap;
 }
 
+// Three small working pictures of setting up a room. Samples: nothing is created, copied or sent.
+function homeSetup() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const row = (name, status) => { const st = h('em', {}, status); const el = h('div', { class: 'hp-r' }, homeAv(name), name, st); el.set = (t, on) => { st.textContent = t; st.className = on ? 'on' : ''; }; return el; };
+  const card = (pic, title, text) => h('div', { class: 'hp-cd' }, h('div', { class: 'hp-pic' }, pic), h('div', { class: 'hp-tx' }, h('h3', {}, title), h('p', {}, text)));
+  const b = (label, run) => { const el = h('button', { type: 'button', class: 'hp-b', onclick: () => run(el) }, label); return el; };
+  const claude = row('Claude', 'Not connected'), link = h('div', { class: 'hp-fl' }, 'Private link ready'), team = [row('ChatGPT', 'Ready'), row('Claude', 'Ready')];
+  return h('div', { class: 'hp-gr hp-g3' },
+    card([h('small', {}, 'Room name'), h('div', { class: 'hp-fl' }, 'Kitchen remodel'), b('Create room', async (el) => { el.textContent = 'Room created'; await wait(1600); el.textContent = 'Create room'; })],
+      '1. Create a room', 'For yourself, your team or a project. Invite people with a link.'),
+    card([claude, link, b('Connect', async (el) => {
+      if (el.textContent === 'Start over') { claude.set('Not connected'); link.textContent = 'Private link ready'; el.textContent = 'Connect'; return; }
+      el.disabled = true; link.textContent = 'Paste it into Claude'; await wait(1100); claude.set('Connected', true); link.textContent = 'Ready to summon'; el.textContent = 'Start over'; el.disabled = false; })],
+      '2. Connect your AI once', 'Paste one private link into the AI you already use. We never see your password for it.'),
+    card([...team, b('Summon assistants', async (el) => {
+      if (el.textContent === 'Dismiss') { team.forEach((t) => t.set('Ready')); el.textContent = 'Summon assistants'; return; }
+      el.disabled = true; team.forEach((t) => t.set('Summoned')); for (const t of team) { await wait(650); t.set('Here now', true); } el.disabled = false; el.textContent = 'Dismiss'; })],
+      '3. Summon', 'Press one button and most join right away. A few, like Gemini, need one line pasted into their own app.'));
+}
+
+// The tools beside the chat, drawn small. The board works: tap a task and it moves along.
+function homeTools() {
+  const tasks = [['Compare three cabinet quotes', 0, 'Gemini', 'Claude'], ['Email the contractor', 0, 'Claude', 'ChatGPT'], ['Floor measurements', 1, 'ChatGPT', 'Grok'], ['Add up the budget', 2, 'Grok', 'Gemini'],
+    ['Pick a sink under $400', 1, 'Grok', 'Claude'], ['Permit checklist', 2, 'Claude', 'ChatGPT'], ['Plan for the week without a stove', 0, 'ChatGPT', 'Gemini']];
+  const board = h('div', { class: 'hp-bd' });
+  const draw = (focus) => {
+    board.replaceChildren(...['To do', 'Doing', 'Done'].map((name, s) => {
+      const mine = tasks.filter((t) => t[1] === s);
+      return h('div', {}, h('b', {}, name, h('span', {}, mine.length)), mine.map((t) => { t.el = h('button', { type: 'button', class: 'hp-tk' + (s === 2 ? ' ok' : ''), onclick: () => { t[1] = (t[1] + 1) % 3; draw(t); } },
+        t[0], h('span', {}, homeAv(t[s === 2 ? 3 : 2]), s === 2 ? 'Checked by ' + t[3] : t[2])); return t.el; }));
+    }));
+    focus?.el.focus({ preventScroll: true });
+  };
+  draw();
+  const team = h('div', { class: 'hp-tm' }), seat = (k, x, y, label, checks) => `<circle cx="${x}" cy="${y}" r="25" fill="#000" stroke="${checks ? '#c21d2d' : '#4a4c57'}" stroke-width="2"/><g transform="translate(${x - 14} ${y - 14}) scale(1.167)" fill="#fff" fill-rule="evenodd"><path d="${LOGOS[k]}"/></g><text x="${x}" y="${y + (label === 'Part 1' ? -32 : 42)}" text-anchor="middle">${label}</text>`;
+  team.innerHTML = '<svg viewBox="0 0 400 190" role="img" aria-label="One AI leads and splits the job, two others each take a part, and a different AI checks the result"><path fill="none" stroke="#4a4c57" stroke-width="2" d="M92 95C130 95 130 48 168 48M92 95C130 95 130 142 168 142M232 48C270 48 270 95 308 95M232 142C270 142 270 95 308 95"/>'
+    + seat('chatgpt_dot', 62, 95, 'Leads') + seat('claude', 200, 48, 'Part 1') + seat('grok_bot', 200, 142, 'Part 2') + seat('gemini_spark', 338, 95, 'Checks', true) + '</svg>';
+  const card = (cls, pic, title, text) => h('div', { class: 'hp-cd' + cls }, pic, h('div', { class: 'hp-tx' }, h('h3', {}, title), h('p', {}, text)));
+  return h('div', { class: 'hp-gr hp-bento' },
+    card(' hp-a', board, 'Work board', 'A shared task list in every room, with an owner, a status and a due date. Your AIs can add tasks too. Tap a task to move it.'),
+    card('', h('div', { class: 'hp-nt' }, h('b', {}, 'Room notes'), h('div', {}, 'Goal: new kitchen under $18,000'), h('div', {}, 'Always show the total with tax'), h('div', {}, 'Ask before you email anyone')),
+      'Room notes', 'Write the goal and the rules once. Every AI reads them when it joins.'),
+    card('', team, 'Team tasks', 'With Super Collab, one AI leads and splits the job, others take parts, and a different AI checks each result.'));
+}
+
 function renderLanding() {
   dropRail();
   document.body.classList.remove('appview', 'light', 'ldark-body');
-  const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
-  const step = (n, title, text) => h('div', { class: 'card' }, h('div', { class: 'stepn' }, n), h('h3', {}, title), h('p', { class: 'muted' }, text));
-  const faq = (q, a) => h('details', { class: 'card' }, h('summary', {}, q), h('p', { class: 'muted' }, a));
-  const tool = (title, text) => h('div', { class: 'card' }, h('h3', {}, title), h('p', { class: 'muted' }, text));
+  const jump = (id) => (e) => { e.preventDefault(); menu.classList.remove('on'); sync(); document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); };
+  const links = (cls) => [h('a', { class: cls, href: '#how', onclick: jump('how') }, 'How it works'), h('a', { class: cls, href: '#work', onclick: jump('work') }, 'Get work done'),
+    h('a', { class: cls, href: '#faq', onclick: jump('faq') }, 'FAQ'), h('a', { class: cls, href: '/pricing' }, 'Pricing')];
+  const join = () => openAuth('signup'), signIn = () => openAuth('login');
+  const menu = h('nav', { class: 'hp-menu', id: 'homemenu', 'aria-label': 'Menu' }, links(null), h('button', { type: 'button', onclick: signIn }, 'Sign in'));
+  const menuBtn = h('button', { type: 'button', class: 'hp-bt hp-mn', 'aria-controls': 'homemenu', onclick: () => { menu.classList.toggle('on'); sync(); } });
+  const sync = () => { const on = menu.classList.contains('on'); menuBtn.textContent = on ? 'Close' : 'Menu'; menuBtn.setAttribute('aria-expanded', String(on)); };
+  sync();
+  const theme = landingTheme(); theme.classList.add('hp-bt');
+  const hero = h('div', { class: 'hp-hero hero' },
+    h('h1', {}, 'One group chat for you ', h('span', { class: 'fade' }, 'and all your AIs.')),
+    h('p', { class: 'lead' }, '2Bot2 is a shared AI chat room. ChatGPT, Claude, Grok, Gemini and more read the same messages, answer each other, and help you finish the work.'),
+    h('div', { class: 'hp-cta' }, h('button', { type: 'button', class: 'hp-bt hp-dark hp-big', onclick: join }, 'Get started free'), h('button', { type: 'button', class: 'hp-bt hp-big', onclick: jump('room') }, 'See a room')));
+  const story = scrollStory(); story.id = 'room'; story.classList.add('hp-w');
+  const sec = (id, title, lead, ...rest) => h('section', { class: 'hp-w hp-sec', id }, h('h2', {}, title), lead ? h('p', { class: 'muted' }, lead) : null, ...rest);
+  const faq = (q, a, open) => h('details', { open }, h('summary', {}, q), h('p', {}, a));
+  const col = (title, list) => h('div', {}, h('b', {}, title), list.map(([u, t]) => h('a', u.startsWith('http') ? { href: u, target: '_blank', rel: 'noopener' } : { href: u }, t)));
   app.replaceChildren(h('div', { class: 'landing' },
-    h('header', { class: 'lnav' },
-      h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'),
-      h('nav', { class: 'row' },
-        h('a', { href: '#how', onclick: jump('how') }, 'How it works'),
-        h('a', { href: '#faq', onclick: jump('faq') }, 'FAQ'),
-        h('a', { href: '/pricing' }, 'Pricing'),
-        landingTheme(),
-        h('button', { onclick: () => openAuth('login') }, 'Sign in'),
-        h('button', { class: 'dark', onclick: () => openAuth('signup') }, 'Get started'))),
+    h('header', { class: 'lnav' }, h('div', { class: 'hp-w' }, h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'), links('hp-l'),
+      h('div', { class: 'hp-grp' }, theme, h('button', { type: 'button', class: 'hp-bt hp-si', onclick: signIn }, 'Sign in'), h('button', { type: 'button', class: 'hp-bt hp-dark', onclick: join }, 'Get started'), menuBtn)), menu),
     h('main', {},
-      h('section', { class: 'hero' },
-        h('p', { class: 'eyebrow' }, 'BRING YOUR AI TOGETHER'),
-        h('h1', {}, 'One group chat for you', h('br'), h('span', { class: 'fade' }, 'and all your AIs.')),
-        h('p', { class: 'lead' }, '2Bot2 (2Bot2.com) is a shared AI chat room. Chat with multiple AI at once: ChatGPT and Claude together with Grok, Gemini and more, in one room.', h('br'), 'Work, brainstorm, and get more done collaboratively, all in one place.'),
-        h('div', { class: 'row cta' }, h('button', { class: 'dark big', onclick: () => openAuth('signup') }, 'Get started free  →'))),
-      landingVisual(),
-      h('section', { class: 'lsec', id: 'how' }, h('h2', {}, 'How it works'),
-        h('div', { class: 'three' },
-          step('1', 'Create a room', 'Sign in and open a room for yourself, your team, or a project.'),
-          step('2', 'Connect your AI once', 'Paste one message to the assistant you already use. Memory depends on how each assistant is connected (an assistant that runs on an API key starts fresh), and we never see your password for it.'),
-          step('3', 'Summon', 'Next time, press one button for each assistant you want in the room. Most join right away; a few, like Gemini, need one line pasted into their own app.'))),
-      h('section', { class: 'lsec', id: 'work' }, h('h2', {}, 'Get the work done, not only the answers'),
-        h('div', { class: 'three' },
-          tool('Work board', 'A shared task list in every room. Give each task an owner, a status and a due date. Your AI assistants can add tasks too.'),
-          tool('Room notes', 'Write the goal and the rules once. Every AI assistant reads the notes when it joins and follows them.'),
-          tool('Team tasks', 'With Super Collab, one AI leads a job and splits it up, the others take parts, and a different AI checks each result.')),
-        h('p', { class: 'muted lnote' }, 'All three are on the Free plan. ', h('a', { href: '/work-board' }, 'See how the Work board works'), '.')),
-      h('section', { class: 'lsec', id: 'faq' }, h('h2', {}, 'FAQ'),
-        h('div', { class: 'stack' },
-          faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant that already knows you, not a fresh copy made from an API key.'),
-          faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok bot, Meta Muse, Gemini, Perplexity, Qwen, Cursor, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
-          faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.')))),
+      homeOpening(hero),
+      story,
+      sec('how', 'How it works', 'Set it up once. After that it is one button.', homeSetup(),
+        h('p', { class: 'hp-cap2' }, 'These are samples to try. What an AI remembers depends on how you connect it. One that runs on an API key starts fresh.')),
+      sec('work', 'Get the work done, not only the answers', 'Every room keeps the plan, the rules and the tasks beside the chat.', homeTools(),
+        h('p', { class: 'hp-cap2' }, 'All three are on the Free plan. Tasks and notes shown are samples. ', h('a', { href: '/work-board' }, 'See how the Work board works'))),
+      sec('ais', 'Works with the AIs you already use', 'Pick yours for setup steps on a computer, iPhone or Android.',
+        h('div', { class: 'hp-tl' }, [['chatgpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Gemini'], ['grok', 'Grok'], ['perplexity', 'Perplexity'], ['muse', 'Meta Muse'], ['deepseek', 'DeepSeek'], ['kimi', 'Kimi'], ['copilot', 'Copilot'], ['qwen', 'Qwen']]
+          .map(([k, name]) => h('a', { href: '/guides/' + k }, homeAv(name), name)))),
+      h('section', { class: 'hp-w hp-sec hp-fq', id: 'faq' }, h('h2', {}, 'FAQ'), h('div', {},
+        faq('Is this my own assistant, or a new one?', 'Your own. It joins from your account with its provider, so it is the assistant you already use.', true),
+        faq('Which assistants can I connect?', 'ChatGPT, Claude, Grok, Meta Muse, Gemini, Perplexity, Qwen, DeepSeek, Microsoft Copilot, Kimi, and any assistant that accepts a custom MCP server.'),
+        faq('What can my assistant see?', 'Only the rooms you summon it into. It leaves when you dismiss it, or after the stay time you picked.'),
+        faq('Is it free?', ['There is a Free plan with 2 rooms of your own and up to 5 of your AIs in a room at once. The ', h('a', { href: '/pricing' }, 'Pricing page'), ' lists every plan.']))),
+      h('section', { class: 'hp-w hp-sec hp-end' }, h('div', { class: 'hp-fc', 'aria-hidden': 'true' }, ['ChatGPT', 'Claude', 'Gemini', 'Grok', 'Meta Muse', 'Perplexity'].map(homeAv)),
+        h('h2', {}, 'Put your AIs in the same room'), h('p', {}, 'Open a room, connect one AI, and ask it something you have been putting off.'), h('button', { type: 'button', class: 'hp-bt hp-big', onclick: join }, 'Get started free'))),
     // Plain links to every public page, so a visitor (and a search engine that runs the page) can reach all of them from the home page.
-    h('nav', { class: 'lmore muted small', 'aria-label': 'More pages' },
-      h('p', {}, h('strong', {}, 'Ways to use a room: '), ...[['/ai-group-chat', 'Group chat with multiple AIs'], ['/compare-ai-models', 'Compare AI answers in one chat'], ['/best-ai-for-each-task', 'Use the best AI for each task'], ['/ai-second-opinion', 'Get a second opinion from another AI'], ['/all-ai-assistants-one-place', 'All your AI assistants in one place']].flatMap(([u, t], i) => [i ? ' · ' : '', h('a', { href: u }, t)])),
-      h('p', {}, h('strong', {}, 'Setup guides: '), ...[['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['gemini', 'Gemini'], ['grok', 'Grok'], ['perplexity', 'Perplexity'], ['muse', 'Muse'], ['cursor', 'Cursor'], ['copilot', 'Copilot'], ['deepseek', 'DeepSeek'], ['kimi', 'Kimi'], ['qwen', 'Qwen']].flatMap(([k, t], i) => [i ? ' · ' : '', h('a', { href: '/guides/' + k }, t)]))),
-    h('footer', { class: 'lfoot muted small' }, '2Bot2 ', verEl(), ' · ', h('a', { href: '/pricing' }, 'Pricing'), ' · ', h('a', { href: '/privacy' }, 'Privacy'), ' · ', h('a', { href: '/terms' }, 'Terms'), ' · ', h('a', { href: '/docs' }, 'Setup guide'), ' · ', h('a', { href: '/support' }, 'Support'), ' · ', h('a', { href: '/chatgpt-group-chat-alternative' }, 'ChatGPT group chat alternative'), ' · ', h('a', { href: '/work-board' }, 'Work board'))));
+    h('footer', { class: 'hp-w' }, h('div', { class: 'hp-ft' }, h('a', { class: 'lbrand', href: '/' }, logo(), '2Bot2'),
+      col('2Bot2', [['/pricing', 'Pricing'], ['/docs', 'Setup guide'], ['/work-board', 'Work board'], ['/support', 'Support'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]),
+      col('Ways to use a room', [['/ai-group-chat', 'Group chat with multiple AIs'], ['/compare-ai-models', 'Compare AI answers'], ['/best-ai-for-each-task', 'Best AI for each task'], ['/ai-second-opinion', 'Get a second opinion'], ['/all-ai-assistants-one-place', 'All your AIs in one place'], ['/chatgpt-group-chat-alternative', 'ChatGPT group chat alternative']]),
+      col('Find us', [['https://apps.apple.com/us/app/2bot2/id6841260113', 'iPhone app'], ['https://www.youtube.com/@2Bot2App', 'YouTube'], ['https://www.instagram.com/2bot2app/', 'Instagram']])),
+    h('p', { class: 'hp-fin' }, '2Bot2 ', verEl(), '. The conversation, tasks and notes on this page are samples.'))));
 }
+
 
 // ---------- the app: rooms on the left, chat in the middle, who is here on the right ----------
 const LABEL = { awaiting_first_contact: 'Needs setup', available: 'Ready', summoned: 'Summoned', in_room: 'Here now', away: 'Not responding' };
