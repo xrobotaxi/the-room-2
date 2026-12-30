@@ -309,6 +309,9 @@ body.ldark-body { background: #000; }
 .landing a { color: inherit; }
 .landing [id] { scroll-margin-top: 90px; }
 
+/* On the black page, the chat window and the small pictures are the same black; their borders and bubbles set them apart. */
+.landing.ldark .st-chat, .landing.ldark .hp-pic, .landing.ldark .hp-bd, .landing.ldark .hp-nt, .landing.ldark .hp-tm { background: #000; }
+
 /* ---------- app view (dark by default, light with the toggle) ---------- */
 body.appview { --paper: #0d0e13; --card: #14151b; --ink: #f3f3f5; --muted: #9b9daa; --line: #262832;
   --accent: #c21d2d; --accent-text: #e5505d; --accent-ink: #ffffff; --good: #2fd08a; --warn: #f0a23b; --bad: #e5505d; }

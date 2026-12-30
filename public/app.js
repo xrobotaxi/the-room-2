@@ -479,13 +479,12 @@ function homeOpening(hero) {
   const cap = h('div', { class: 'hp-cap' }, h('h2', {}, 'Bring them into one room'), h('p', {}, 'Ask once. They all hear it, and they talk to each other.'));
   const stage = h('div', { class: 'hp-stg' }, svg, logos, packets, hub, hero, cap);
   const wrap = h('section', { class: 'hp-open' }, stage);
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (x) => Math.min(1, Math.max(0, x)), ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const ring = []; let p = 0;
   const draw = (now) => {
     const W = stage.clientWidth, H = stage.clientHeight, phone = W < 861, r = Math.min(W * .36, H * .27, 215), e = ease(clamp((p - .06) / .62)), cy = H * .44;
     logos.forEach((el, i) => {
-      const [sx, sy, rot, sc] = (phone ? tall : wide)[i], ang = i / logos.length * Math.PI * 2 - Math.PI / 2, bob = still.matches ? 0 : Math.sin(now / 1400 + i * 1.7) * 7 * (1 - e);
+      const [sx, sy, rot, sc] = (phone ? tall : wide)[i], ang = i / logos.length * Math.PI * 2 - Math.PI / 2, bob = Math.sin(now / 1400 + i * 1.7) * 7 * (1 - e);
       const x = sx * W * (1 - e) + Math.cos(ang) * r * e, y = (sy * H + H * .06) * (1 - e) + Math.sin(ang) * r * e + bob;
       ring[i] = [x, y];
       el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(rot * (1 - e)).toFixed(1)}deg) scale(${(sc + (1 - sc) * e).toFixed(3)})`;
@@ -497,14 +496,14 @@ function homeOpening(hero) {
     hero.style.opacity = f.toFixed(3); hero.style.transform = `translateY(${(-60 * (1 - f)).toFixed(1)}px)`; hero.style.visibility = f < .02 ? 'hidden' : 'visible';
     cap.style.top = (cy + r + (phone ? 56 : 70)).toFixed(0) + 'px'; cap.style.opacity = clamp((p - .6) / .16).toFixed(3);
   };
-  // Runs only while the opening is on screen. With "reduce motion" on (Windows often has it on by default) the logos move
-  // only as the visitor scrolls; the floating and the travelling dots are off.
+  // Runs only while the opening is on screen. The motion plays even when the device asks for less of it: Windows often has
+  // that on by default, and the owner wants the home page to look the same for everyone.
   let raf = 0;
   const seen = () => wrap.isConnected && wrap.getBoundingClientRect().bottom > 0;
   const loop = (t) => {
     if (!wrap.isConnected) { raf = 0; return; }
     const box = wrap.getBoundingClientRect(); p = clamp(-box.top / Math.max(1, box.height - innerHeight)); draw(t);
-    raf = seen() && !document.hidden && !still.matches ? requestAnimationFrame(loop) : 0;
+    raf = seen() && !document.hidden ? requestAnimationFrame(loop) : 0;
   };
   const kick = () => {
     if (!wrap.isConnected) { removeEventListener('scroll', kick); removeEventListener('resize', kick); document.removeEventListener('visibilitychange', kick); return; }
@@ -515,7 +514,7 @@ function homeOpening(hero) {
   // Once they are together, small messages travel from one AI, through the room, to another.
   setTimeout(() => { const timer = setInterval(() => {
     if (!wrap.isConnected) return clearInterval(timer);
-    if (still.matches || p < .72 || document.hidden || !seen()) return;
+    if (p < .72 || document.hidden || !seen()) return;
     const a = Math.floor(Math.random() * logos.length), b = (a + 3 + Math.floor(Math.random() * 4)) % logos.length, dot = packets.find((x) => !x.getAnimations?.().length);
     if (!dot?.animate) return;
     const at = (i) => `translate(${ring[i][0]}px, ${ring[i][1]}px)`;
@@ -571,10 +570,9 @@ function scrollStory() {
   };
   if (!('IntersectionObserver' in window)) { wrap.classList.add('still'); show(STORY.length - 1); return wrap; }
   show(0);
-  // Phones, and anyone with "reduce motion" on: messages follow the scroll exactly (nothing moves on its own).
-  const phoneOnly = window.matchMedia('(max-width: 860px)');
-  const less = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const phone = { get matches() { return phoneOnly.matches || less.matches; } };
+  // Phones: messages follow the scroll exactly. Wider screens: they pop up on their own as each step comes into view, on
+  // every device, also when it asks for less motion (Windows often has that on by default, and the scroll then felt jerky).
+  const phone = window.matchMedia('(max-width: 860px)');
   // Phones: the step follows how far you are through the section, so the last step always shows before the section ends.
   let queued = false;
   const tick = () => {
@@ -587,18 +585,12 @@ function scrollStory() {
     wrap.classList.add('scrub');
     const box = wrap.getBoundingClientRect(), room = box.height - window.innerHeight;
     const p = Math.min(1, Math.max(0, -box.top / (room > 0 ? room : 1)));
-    // Wide screens: each step's messages grow in while that step's text passes the middle of the screen, so the text
-    // that lights up is always the one beside the newest message.
-    const vh = window.innerHeight;
-    const stepIn = phoneOnly.matches ? null : steps.map((el, i) => (i === 0 ? 1 : Math.min(1, Math.max(0, (vh * 0.62 - el.getBoundingClientRect().top) / (vh * 0.3)))));
     // Each message grows in with the scroll itself (no timed pop): the question is there from the start,
     // the rest share the scroll, and the last finishes a little before the section lets go.
     let step = 0;
     const gap = 0.85 / Math.max(1, all.length - 1); // the messages share the scroll evenly, however many there are
     msgEls.forEach((el, k) => {
-      const m = all[k], n = STORY[m.step].msgs.length;
-      const t = k < 2 ? 1 : stepIn ? Math.min(1, Math.max(0, stepIn[m.step] * n - m.j))
-        : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * gap)) / Math.min(0.15, gap * 0.9)));
+      const t = k < 2 ? 1 : Math.min(1, Math.max(0, (p - (0.04 + (k - 1) * gap)) / Math.min(0.15, gap * 0.9)));
       const e = t * t * (3 - 2 * t);
       el.style.maxHeight = (el.scrollHeight * e).toFixed(1) + 'px'; // scrollHeight is the full height even while clipped
       el.style.opacity = e.toFixed(3);
@@ -606,7 +598,6 @@ function scrollStory() {
       el.style.marginTop = k === 0 ? '' : ((e - 1) * 14).toFixed(1) + 'px';
       if (t > 0.5) step = all[k].step;
     });
-    if (stepIn) step = stepIn.reduce((best, v, i) => (v > 0.15 ? i : best), 0);
     show(step);
   };
   const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(tick); } };
