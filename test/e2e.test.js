@@ -3002,3 +3002,41 @@ test('wallpapers: the loop video is served with byte ranges (Safari needs them) 
     const r = await fetch(base + `/wallpapers/${n}.webp`); assert.equal(r.status, 200, n); assert.match(r.headers.get('cache-control'), /max-age/);
   }
 });
+
+test('Plus chat sharing (testing accounts first): a coworker joins by link, the same AI answers them, the owner pays and can remove them', async () => {
+  const owner = await newPerson('ShareOwner'), mate = await newPerson('ShareMate');
+  const me = (await owner.get('/api/me')).body.user;
+  app.cfg.proKeys = { openai: 'sk-o', anthropic: '', google: '', xai: '' }; app.cfg.plusVerify = false;
+  app.db.run('UPDATE users SET beta_themes = 1 WHERE id = ?', me.id);
+  const seen = [];
+  app.cfg.apiFetch = async (url, o) => { seen.push(String(o?.body || '')); return { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'answer ' + seen.length } }] }) }; };
+  const waitFor = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const open = (await owner.get('/api/plus')).body, room = open.room_id;
+  assert.deepEqual(open.share, { people: [], limit: 5 });
+  await owner.post(`/api/rooms/${room}/messages`, { text: 'owner question' });
+  assert.ok(await waitFor(() => seen.length === 1));
+  const link = (await owner.post(`/api/rooms/${room}/invite-link`, {})).body.url;
+  const code = link.split('/join/')[1];
+  assert.equal((await mate.post('/api/join', { code })).status, 200);
+  const listed = (await mate.get('/api/rooms')).body.rooms.find((r) => r.id === room);
+  assert.equal(listed.name, 'Shared AI chat');
+  assert.ok(!(await owner.get('/api/rooms')).body.rooms.some((r) => r.id === room), 'still not a room for the owner');
+  await mate.post(`/api/rooms/${room}/messages`, { text: 'coworker question' });
+  assert.ok(await waitFor(() => seen.length === 2), 'the same AI answers the coworker');
+  assert.ok(seen[1].includes('shared with their coworkers') && seen[1].includes('ShareMate'));
+  assert.equal((await owner.get('/api/plus')).body.usage.used_today, 2, 'both replies count against the owner');
+  // Guests cannot invite others, open it through the Plus screen, or see the owner's other chats.
+  assert.equal((await mate.post(`/api/rooms/${room}/invite-link`, {})).body.error.code, 'not_owner');
+  assert.equal((await mate.get(`/api/plus?chat=${room}`)).status >= 400, true);
+  const other = (await owner.post('/api/plus/new', {})).body.room_id;
+  assert.notEqual(other, room, 'New chat is a fresh private one');
+  assert.equal((await mate.get(`/api/rooms/${other}`)).status, 404);
+  // Removing them ends it, and the old link stops working.
+  const id = (await owner.get(`/api/plus?chat=${room}`)).body.share.people[0].id;
+  assert.equal((await owner.post(`/api/rooms/${room}/members/${id}/remove`, {})).status, 200);
+  assert.equal((await mate.get(`/api/rooms/${room}`)).status, 404);
+  assert.equal((await mate.post('/api/join', { code })).body.error.code, 'bad_invite');
+  // Accounts that are not testing it cannot share a chat.
+  app.db.run('UPDATE users SET beta_themes = 0 WHERE id = ?', me.id);
+  app.cfg.apiFetch = null; app.cfg.proKeys = { openai: '', anthropic: '', google: '', xai: '' };
+});

@@ -6,6 +6,10 @@ open a revert pull request in GitHub.
 
 Format: `2.0.0-beta.N` (before November 28, 2026: `2.0.0-alpha.N`). Newest first.
 
+## 2.0.0-beta.62
+
+- Testing accounts only: invite coworkers into a Plus chat by link (5 people in all). They use the same AI, its replies count against the owner, and they see only that chat. The owner can remove them.
+
 ## 2.0.0-beta.61
 
 - The home page links to every public page again. The new home page had dropped 12 of them.
