@@ -2,7 +2,7 @@
 // 2Bot2's AIs in it, so messages go the same way as in a room; the person never sees it as one. A bot is the same screen with
 // its own chat, a welcome line and starter prompts. Testing accounts first.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, TextInput, ScrollView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, Image, Keyboard } from 'react-native';
+import { View, Text, Pressable, TextInput, ScrollView, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, Image, Keyboard, Share } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -60,6 +60,7 @@ export default function Plus() {
   // lost: the check for new messages failed. Kept apart from err, so it clears itself when the connection is back and never wipes a message about something you did.
   const [lost, setLost] = useState(''); const [slow, setSlow] = useState(false);
   const [sharp, setSharpOn] = useState(false); const [picking, setPicking] = useState(false); const [proOpen, setProOpen] = useState(false); const [playing, setPlaying] = useState(null); const { user, setUser } = useSession(); const hasPro = user?.plan === 'pro'; const [menu, setMenu] = useState(menuStaysOpen);
+  const [sharing, setSharing] = useState(false); const [shareErr, setShareErr] = useState('');
   const [waiting, setWaiting] = useState(0); const [asking, setAsking] = useState(false); const [switching, setSwitching] = useState(false); const [tip, setTip] = useState(tips ? 0 : -1);
   const list = useRef(null); const stick = useRef(true); // stick: you are at the bottom, so a new message may pull the chat down. Scrolled up to read, it stays put.
   // pending: your message, shown at once while it is on its way. waitFor: what the wait is for, in words.
@@ -97,6 +98,18 @@ export default function Plus() {
   };
   useEffect(() => { open(); }, [open]);
   const room = st?.room_id;
+  // Invite coworkers into this chat (only offered when the server sends `share`, which is testing accounts for now).
+  const guests = st?.share?.people || [];
+  const openSharing = () => { Keyboard.dismiss(); setShareErr(''); setSharing(true); open(); };
+  const sendInvite = async () => {
+    setShareErr('');
+    try { const r = await post(`/rooms/${room}/invite-link`, {}); await Share.share({ message: `Join my AI chat on 2Bot2: ${r.url}` }); }
+    catch (e) { if (e.message) setShareErr(e.message); }
+  };
+  const removeGuest = (g) => Alert.alert(`Remove ${g.name}?`, 'They lose access to this chat. Invite links you already sent stop working.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Remove', style: 'destructive', onPress: async () => { setShareErr(''); try { await post(`/rooms/${room}/members/${g.id}/remove`, {}); await open(); } catch (e) { setShareErr(e.message); } } },
+  ]);
   // New messages arrive by asking the server every few seconds while the chat is open. System lines (joins and the like) are not shown.
   const load = useCallback(async () => {
     if (!room) return;
@@ -256,6 +269,13 @@ export default function Plus() {
         </View>
       </View>
 
+      {st?.share ? (
+        <Pressable onPress={openSharing} accessibilityRole="button" accessibilityLabel={guests.length ? 'Shared chat. See who is in it' : 'Invite a coworker to this chat'}
+          style={({ pressed }) => ({ alignSelf: 'center', minHeight: 44, marginTop: 4, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : 1 })}>
+          <Icon name="people" size={16} color={C.mute} />
+          <Text numberOfLines={1} style={{ color: C.text, fontSize: 14, fontWeight: '600', maxWidth: 260 }}>{guests.length ? `Shared with ${guests.map((g) => g.name).join(', ')}` : 'Invite a coworker'}</Text>
+        </Pressable>) : null}
+
       <ClearList>
       <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => { if (stick.current) list.current?.scrollToEnd({ animated: true }); }} scrollEventThrottle={100}
         onScroll={(e) => { const n = e.nativeEvent; stick.current = n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - 140; }}
@@ -280,9 +300,9 @@ export default function Plus() {
               <Text style={{ color: C.text, fontSize: 14 }}>{s}</Text>
             </Pressable>))}
         </> : null}
-        {msgs.map((m) => { const mine = m.kind === 'human'; const files = m.attachments || []; const plain = !/^Shared a (picture|file)/.test(m.text || ''); return (
+        {msgs.map((m) => { const mine = m.kind === 'human' && (!m.sender_id || m.sender_id === user?.id); const files = m.attachments || []; const plain = !/^Shared a (picture|file)/.test(m.text || ''); return (
           <View key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '88%', backgroundColor: mine ? C.line : C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, gap: 3 }}>
-            {mine ? null : <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{st?.bot?.name || m.from}</Text>}
+            {mine ? null : <Text style={{ color: C.who[0], fontSize: 12, fontWeight: '600' }}>{m.kind === 'human' ? m.from : st?.bot?.name || m.from}</Text>}
             {plain || !files.length ? (mine ? <Text selectable style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>{m.text}</Text> : <Rich selectable text={m.text} />) : null}
             {files.map((a) => (a.image
               ? <View key={a.id} style={{ marginTop: 4, gap: 6 }}>
@@ -414,6 +434,19 @@ export default function Plus() {
             {PRO_FEATURES.map((x) => (
               <View key={x} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Icon name="check" size={17} color={C.good} /><Text style={{ flex: 1, color: C.text, fontSize: 14, lineHeight: 20 }}>{x}</Text></View>))}
           </View>
+        </ScrollView>
+      </Sheet>
+      <Sheet open={sharing} onClose={() => setSharing(false)} title="Invite a coworker"
+        footer={<Button title="Send invite link" onPress={sendInvite} style={{ borderRadius: 27, minHeight: 54 }} />}>
+        <ScrollView contentContainerStyle={{ gap: 12 }}>
+          <Text style={{ color: C.text, fontSize: 15, lineHeight: 22 }}>They chat with the same AI here. Its replies count against your plan.</Text>
+          <Text style={{ color: C.mute, fontSize: 14, lineHeight: 20 }}>They see everything in this chat, including files, and none of your other chats. A free account is enough. The link works for 7 days.</Text>
+          {guests.map((g) => (
+            <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
+              <Text numberOfLines={1} style={{ flex: 1, color: C.text, fontSize: 16 }}>{g.name}</Text>
+              <Button title="Remove" kind="plain" onPress={() => removeGuest(g)} />
+            </View>))}
+          {shareErr ? <ErrorText>{shareErr}</ErrorText> : null}
         </ScrollView>
       </Sheet>
       <VideoScreen file={playing} onClose={() => setPlaying(null)} onSave={openAttachment} />
